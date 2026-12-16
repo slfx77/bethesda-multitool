@@ -70,15 +70,13 @@ public sealed class NifSkyrimXboxCollisionTwinRetailTests
         }
 
         Assert.True(different.IsEmpty, $"{different.Count} differ: " + string.Join('\n', different.Order().Take(40)));
-        // The converter refuses a model whose partition maps leave vertices out (86 on the disc, 80 of
-        // them first-person armor); these two of them hold collision.
-        Assert.Equal(["deadsalmon02.nif", "deadsalmon02nonail.nif"], refused.Order(StringComparer.Ordinal));
+        Assert.Empty(refused);
         Assert.Equal(
-            "BSFurnitureMarkerNode 109, NiPSysData 870, bhkBlendCollisionObject 723, bhkBoxShape 1247, " +
-            "bhkCapsuleShape 1225, bhkCollisionObject 9633, bhkCompressedMeshShape 6516, " +
-            "bhkCompressedMeshShapeData 6516, bhkConvexTransformShape 514, bhkConvexVerticesShape 2246, " +
-            "bhkLimitedHingeConstraint 552, bhkListShape 281, bhkMoppBvTreeShape 6607, " +
-            "bhkNiTriStripsShape 25, bhkRagdollConstraint 387, bhkRigidBody 7695, bhkRigidBodyT 2661, " +
+            "BSFurnitureMarkerNode 109, NiPSysData 870, bhkBlendCollisionObject 723, bhkBoxShape 1251, " +
+            "bhkCapsuleShape 1225, bhkCollisionObject 9641, bhkCompressedMeshShape 6516, " +
+            "bhkCompressedMeshShapeData 6516, bhkConvexTransformShape 514, bhkConvexVerticesShape 2250, " +
+            "bhkLimitedHingeConstraint 558, bhkListShape 281, bhkMoppBvTreeShape 6607, " +
+            "bhkNiTriStripsShape 25, bhkRagdollConstraint 387, bhkRigidBody 7699, bhkRigidBodyT 2665, " +
             "bhkSPCollisionObject 88, bhkSimpleShapePhantom 88, bhkSphereShape 90, bhkTransformShape 51",
             string.Join(", ", equal.OrderBy(static item => item.Key, StringComparer.Ordinal)
                 .Select(static item => $"{item.Key} {item.Value}")));

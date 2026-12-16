@@ -127,6 +127,7 @@ internal sealed class NifDiscovery(NifConversionState state)
     {
         Dictionary<int, (NifSkyrimXboxPackedGeometry Layout, bool Strips)>? skyrimLayouts = null;
         var globalPackedBlocks = new HashSet<int>();
+        var mappedRows = new Dictionary<int, int>();
         var skyrimPartitions = new Dictionary<int, NifSkinPartitionExpander.SkinPartitionData>();
         if (platform == NifPackedPlatform.X360 && NifSkyrimXboxPackedSkin.IsOriginalConsole(info) &&
             info.Blocks.Any(block => block.TypeName == "BSPackedAdditionalGeometryData"))
@@ -148,7 +149,7 @@ internal sealed class NifDiscovery(NifConversionState state)
                         throw new InvalidDataException("Truncated Skyrim Xbox packed shape.");
                     }
                     var shapeCount = BinaryUtils.ReadUInt16BE(data, shape.DataOffset + 4);
-                    ValidateSkyrimLocalMap(geometry, packedRows, shapeCount, skin);
+                    mappedRows[packed.Index] = MappedSkyrimRows(geometry, packedRows, shapeCount, skin);
                 }
                 else
                 {
@@ -170,7 +171,8 @@ internal sealed class NifDiscovery(NifConversionState state)
                         throw new InvalidDataException($"Unsupported Skyrim Xbox packed layout or owner at block {block.Index}.");
                     }
                     packedData = owner.Layout.Read(data.AsSpan(block.DataOffset, block.Size), owner.Strips,
-                        globalPackedBlocks.Contains(block.Index));
+                        globalPackedBlocks.Contains(block.Index),
+                        mappedRows.TryGetValue(block.Index, out var rows) ? rows : null);
                 }
                 else
                 {
@@ -397,34 +399,28 @@ internal sealed class NifDiscovery(NifConversionState state)
         }
     }
 
-    // Unmapped local rows can contain arbitrary bytes. Diagnose the incomplete map before interpreting them.
-    private static void ValidateSkyrimLocalMap(int geometry, ushort packedRows, ushort shapeCount,
+    /// <summary>
+    ///     The rows of a local vertex buffer that its skin partitions own, first to last. A shape can have vertices
+    ///     that no partition maps, so that nothing draws them: the buffer holds no values for them (they are written as
+    ///     0), and rows after the mapped ones hold what the builder's memory held. The PC files of those shapes leave
+    ///     the very same vertices out of their maps (102 shapes in 86 models of Skyrim's discs).
+    /// </summary>
+    private static int MappedSkyrimRows(int geometry, ushort packedRows, ushort shapeCount,
         NifSkinPartitionExpander.SkinPartitionData skin)
     {
         var mappedRows = skin.Partitions.Sum(part => part.VertexMap.Length);
-        if (mappedRows != packedRows)
+        if (mappedRows > packedRows)
         {
-            throw new InvalidDataException($"Incomplete Skyrim Xbox partition map at geometry block {geometry}: " +
+            throw new InvalidDataException($"Incomplete Skyrim Xbox vertex buffer at geometry block {geometry}: " +
                 $"{mappedRows} mapped rows for {packedRows} packed rows.");
         }
 
-        var covered = new HashSet<ushort>();
-        foreach (var part in skin.Partitions)
+        if (skin.Partitions.Any(part => part.VertexMap.Any(vertex => vertex >= shapeCount)))
         {
-            foreach (var vertex in part.VertexMap)
-            {
-                if (vertex >= shapeCount)
-                {
-                    throw new InvalidDataException("Skyrim Xbox partition vertex exceeds the shape vertex count.");
-                }
-                covered.Add(vertex);
-            }
+            throw new InvalidDataException("Skyrim Xbox partition vertex exceeds the shape vertex count.");
         }
-        if (covered.Count != shapeCount)
-        {
-            throw new InvalidDataException($"Incomplete Skyrim Xbox partition map at geometry block {geometry}: " +
-                $"{covered.Count} mapped shape vertices of {shapeCount}.");
-        }
+
+        return mappedRows;
     }
 
     private void ValidateSkyrimGeometry(byte[] data, BlockInfo block)

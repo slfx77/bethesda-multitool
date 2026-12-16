@@ -97,7 +97,13 @@ internal sealed class NifSkyrimXboxPackedGeometry
         return null;
     }
 
-    internal PackedGeometryData Read(ReadOnlySpan<byte> block, bool strips = false, bool globalVertexBuffer = false)
+    /// <summary>Reads the vertex rows of a packed data block in this layout.</summary>
+    /// <param name="block">The whole packed data block.</param>
+    /// <param name="strips">Whether the shape that owns it is a strip.</param>
+    /// <param name="globalVertexBuffer">Whether it holds a row for each vertex of the shape.</param>
+    /// <param name="usedRows">How many rows from the first on hold a vertex, where that is not all of them.</param>
+    internal PackedGeometryData Read(ReadOnlySpan<byte> block, bool strips = false, bool globalVertexBuffer = false,
+        int? usedRows = null)
     {
         var count = BinaryPrimitives.ReadUInt16BigEndian(block);
         var header = 6 + 25 * _channels.Length;
@@ -124,6 +130,12 @@ internal sealed class NifSkyrimXboxPackedGeometry
         }
 
         var payload = block.Slice((int)start, bytes);
+        if (usedRows is { } used)
+        {
+            count = checked((ushort)used);
+            payload = payload[..(count * _stride)];
+        }
+
         // The wide static effect template also holds meshes without a tangent frame. All verified active
         // frames have +1 in both fourth halves. Across both wide profiles all 19 original strips
         // keep authored UVs without this frame. In triangle lists even finite template UVs can be stale.

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: 0BSD
+using System.Numerics;
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Assets;
 using BethesdaMultitool.Core.Formats.Dds;
@@ -86,18 +87,44 @@ public sealed class SkyrimXboxPackedPreviewTests
 
     [Fact]
     [Trait("Category", TestCategories.BucketB)]
-    public void IncompleteLocalSkinMapExplainsWhyTheModelCouldNotBePrepared()
+    public void AModelWithVerticesThatNoPartitionMaps_DrawsThePcDiscsTriangles()
     {
         BucketBTestGuard.SkipUnlessEnabled();
-        var root = RealAssetPaths.SampleDirectory(Xbox);
-        Assert.SkipWhen(root is null, RealAssetPaths.SkipMessage(Xbox));
-        using var session = AssetBrowseSession.OpenArchive(Path.Combine(root!, "Skyrim - Meshes.bsa"),
-            cancellationToken: TestContext.Current.CancellationToken);
-        var node = Find(session, "meshes/clutter/deadanimals/deadsalmon02.nif");
-        var refusal = Assert.Throws<InvalidDataException>(() =>
-            AssetNifPreviewSource.Load(session, node, TestContext.Current.CancellationToken));
-        Assert.Contains("partition", refusal.Message, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("map", refusal.Message, StringComparison.OrdinalIgnoreCase);
+        const string pc = "Builds/The Elder Scrolls V - Skyrim (2011-10-6, Steam Disc - Final)/Game/Data";
+        var (warning, mine) = Parts(Xbox);
+        var (_, theirs) = Parts(pc);
+
+        Assert.Null(warning);
+        Assert.NotEmpty(mine);
+        Assert.Equal(theirs, mine);
+
+        static (string? Warning, (int Vertices, int Triangles)[] Parts) Parts(string folder)
+        {
+            var root = RealAssetPaths.SampleDirectory(folder);
+            Assert.SkipWhen(root is null, RealAssetPaths.SkipMessage(folder));
+            using var session = AssetBrowseSession.OpenArchive(Path.Combine(root!, "Skyrim - Meshes.bsa"),
+                cancellationToken: TestContext.Current.CancellationToken);
+            var node = Find(session, "meshes/clutter/deadanimals/deadsalmon02.nif");
+            var prepared = AssetNifPreviewSource.Load(session, node, TestContext.Current.CancellationToken, out _,
+                out _);
+            var scene = Assert.IsType<BethesdaViewerScene>(prepared.Scene);
+            return (prepared.ConversionWarning,
+                [.. scene.MeshParts.Select(static part =>
+                    (part.Submesh.Positions.Length / 3, TrianglesWithArea(part.Submesh)))]);
+        }
+
+        // The PC file also lists two triangles without area on the vertices that its partition leaves out.
+        static int TrianglesWithArea(RenderableSubmesh part)
+        {
+            return part.Triangles.Chunk(3).Count(corners =>
+                Vector3.Cross(At(part, corners[1]) - At(part, corners[0]), At(part, corners[2]) - At(part, corners[0]))
+                    .Length() > 1e-6f);
+        }
+
+        static Vector3 At(RenderableSubmesh part, int vertex)
+        {
+            return new Vector3(part.Positions.AsSpan(vertex * 3, 3));
+        }
     }
 
     private static AssetNode Find(AssetBrowseSession session, string path)

@@ -24,7 +24,8 @@ public sealed class NifSkyrimXboxGlobalFrameRetailTests
     {
         BucketBTestGuard.SkipUnlessEnabled();
         var reference = ReadShape(ReadMember(Pc, member), shape);
-        var pcBitangents = Assert.IsType<float[]>(reference.Bitangents);
+        // The array the file stores second, which runs along U: the reader hands it over as the tangents.
+        var pcBitangents = Assert.IsType<float[]>(reference.Tangents);
         Assert.Equal(vertices * 3, pcBitangents.Length);
         var xbox = ReadMember(Xbox, member);
         var source = Assert.IsType<NifInfo>(NifParser.Parse(xbox));
