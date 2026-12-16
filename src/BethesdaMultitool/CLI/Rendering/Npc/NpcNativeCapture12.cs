@@ -35,7 +35,15 @@ internal sealed class NpcNativeCapture12 : IDisposable
 
     private static NpcNativeCapture12? _retained;
     private readonly int _threadId = Environment.CurrentManagedThreadId;
+    private const int LargestDrawnSize = 4096;
+
     private readonly int _size;
+
+    /// <summary>
+    ///     The size of the target, twice the picture's where it fits. Hair, leaves and fences are cut out once per pixel,
+    ///     which the target's samples cannot smooth; shrinking the larger picture does.
+    /// </summary>
+    private readonly int _drawnSize;
     private CancellationToken _commandCancellationToken;
     private bool _portrait;
     private bool _modelThumbnail;
@@ -74,6 +82,7 @@ internal sealed class NpcNativeCapture12 : IDisposable
     private NpcNativeCapture12(int size)
     {
         _size = size;
+        _drawnSize = size <= LargestDrawnSize / 2 ? size * 2 : size;
     }
 
     /// <summary>True only while native uses are retired and a source or output error can leave this batch reusable.</summary>
@@ -369,7 +378,8 @@ internal sealed class NpcNativeCapture12 : IDisposable
         _session = new BethesdaViewerRenderSession12 { CaptureTextureReads = captureDependencies };
         _session.Initialize(_independentGraphics);
         // The callback retains partial construction; the assignment also states successful ownership explicitly.
-        _target = GpuOffscreenSceneTarget12.CreateRetained(_independentGraphics.Gpu, _size, _size, target => _target = target);
+        _target = GpuOffscreenSceneTarget12.CreateRetained(_independentGraphics.Gpu, _drawnSize, _drawnSize,
+            target => _target = target);
         cancellationToken.ThrowIfCancellationRequested();
     }
 
@@ -390,7 +400,8 @@ internal sealed class NpcNativeCapture12 : IDisposable
         _session = new BethesdaViewerRenderSession12();
         _session.Initialize(_lease.Context);
         // Retain the target before allocation so failed initialization remains reachable for retirement.
-        _target = GpuOffscreenSceneTarget12.CreateRetained(_lease.Context.Gpu, _size, _size, target => _target = target);
+        _target = GpuOffscreenSceneTarget12.CreateRetained(_lease.Context.Gpu, _drawnSize, _drawnSize,
+            target => _target = target);
         cancellationToken.ThrowIfCancellationRequested();
         AnsiConsole.MarkupLine("Native actor capture: [cyan]{0}[/], {1}x{1}, live viewer presentation",
             _lease.Context.IsSoftwareAdapter ? "D3D12 WARP" : "D3D12 hardware", _size);
@@ -736,7 +747,10 @@ internal sealed class NpcNativeCapture12 : IDisposable
                 var size = captureBounds?.Size ?? default;
                 return new SpriteResult
                 {
-                    Pixels = pixels,
+                    Pixels = _drawnSize == _size
+                        ? pixels
+                        : HalfSizePicture.Create(pixels, _drawnSize, _drawnSize,
+                            _straightAlphaCapture || _statedBackdropCapture),
                     Width = _size,
                     Height = _size,
                     BoundsWidth = size.X,
