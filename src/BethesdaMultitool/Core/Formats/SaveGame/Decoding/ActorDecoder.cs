@@ -9,12 +9,18 @@ namespace BethesdaMultitool.Core.Formats.SaveGame.Decoding;
 internal static class ActorDecoder
 {
     internal static void DecodeActor(ref FormDataReader r, uint flags, DecodedFormData result, bool isCharacter,
-        int initialDataType)
+        int initialDataType, bool isPlayer = false)
     {
         // ── Phase 0: Initial data (same as REFR — prepended by save infrastructure) ──
         // The save infrastructure writes position/cell data before SaveGame_v2 runs,
         // identically for all reference types including actors.
         RefrDecoder.DecodeRefrInitialData(ref r, flags, result, initialDataType);
+
+        // PlayerCharacter::SaveGame writes the player's own values before it calls Character::SaveGame.
+        if (isPlayer && !PlayerDecoder.DecodeValues(ref r, result))
+        {
+            return;
+        }
 
         // ── Layer 1: process_level (MobileObject::SaveGame_v2) ─────────
         // First byte after initial data is ALWAYS process_level for actors.
@@ -98,7 +104,7 @@ internal static class ActorDecoder
             FormFieldWriter.AddByteField(ref r, result, "ACTOR_LIFESTATE");
         }
 
-        // bit 19 (0x00080000) = ACTOR_PACKAGES — vsval count + (RefID + uint32) per entry
+        // bit 19 (0x00080000) = ACTOR_DISPOSITION_MODIFIERS — vsval count + (the other actor, the change) per entry
         if (FormFieldWriter.HasFlag(flags, 0x00080000))
         {
             var startPos = r.Position;
@@ -110,14 +116,15 @@ internal static class ActorDecoder
                 for (var i = 0; i < count && r.HasData(3); i++)
                 {
                     var entryStart = r.Position;
-                    var pkgRef = r.ReadRefId();
+                    var other = r.ReadRefId();
                     r.TrySkipPipe();
-                    var pkgData = r.HasData(4) ? r.ReadUInt32() : 0;
+                    var change = r.HasData(4) ? r.ReadInt32() : 0;
                     r.TrySkipPipe();
                     entries.Add(new DecodedField
                     {
-                        Name = $"Package[{i}]",
-                        DisplayValue = $"Form={pkgRef}, Data=0x{pkgData:X8}",
+                        Name = $"Disposition[{i}]",
+                        Value = other,
+                        DisplayValue = $"{other}, {change:+0;-0;0}",
                         DataOffset = entryStart,
                         DataLength = r.Position - entryStart
                     });
@@ -125,8 +132,8 @@ internal static class ActorDecoder
 
                 result.Fields.Add(new DecodedField
                 {
-                    Name = "ACTOR_PACKAGES",
-                    DisplayValue = $"{count} package(s)",
+                    Name = "ACTOR_DISPOSITION_MODIFIERS",
+                    DisplayValue = $"{count} actor(s)",
                     DataOffset = startPos,
                     DataLength = r.Position - startPos,
                     Children = entries.Count > 0 ? entries : null
@@ -134,16 +141,16 @@ internal static class ActorDecoder
             }
         }
 
-        // bit 23 (0x00800000) = ACTOR_MODIFIER_LIST_1
+        // bit 23 (0x00800000) = ACTOR_PERMANENT_MODIFIERS
         if (FormFieldWriter.HasFlag(flags, 0x00800000))
         {
-            DecodeActorValueModifierList(ref r, result, "ACTOR_MODIFIER_LIST_1");
+            DecodeActorValueModifierList(ref r, result, "ACTOR_PERMANENT_MODIFIERS");
         }
 
-        // bit 22 (0x00400000) = ACTOR_MODIFIER_LIST_2
+        // bit 22 (0x00400000) = ACTOR_OVERRIDE_MODIFIERS
         if (FormFieldWriter.HasFlag(flags, 0x00400000))
         {
-            DecodeActorValueModifierList(ref r, result, "ACTOR_MODIFIER_LIST_2");
+            DecodeActorValueModifierList(ref r, result, "ACTOR_OVERRIDE_MODIFIERS");
         }
 
         // ── Layer 7: ActorMover state (Actor+0x1a0, unconditional) ─────
@@ -151,6 +158,10 @@ internal static class ActorDecoder
         // This writes movement/pathfinding state AFTER all flag-gated sections.
         // Evidence: Actor::SaveGame_v2 line 13833 in savegame_decompiled.txt.
         DecodeActorMover(ref r, result);
+        if (isPlayer)
+        {
+            PlayerDecoder.DecodeMover(ref r, result);
+        }
 
         // ── Layer 8: Character/Creature tail ─────────────────────────
         // Character::SaveGame writes 2 bytes (+0x1D0, +0x1D1) after Actor::SaveGame_v2.
@@ -161,67 +172,17 @@ internal static class ActorDecoder
             FormFieldWriter.AddByteField(ref r, result, "CHARACTER_FIELD_B");
         }
 
-        // ── Layer 9: Remaining extra flags ─────────────────────────────
-        // Note: bit 28 (ANIMATION) is NOT saved for actors by TESObjectREFR::SaveGame_v2.
-        // The decompilation shows: animation is gated on !IsActor(), so actors skip it.
-        if (FormFieldWriter.HasFlag(flags, 0x04000000)) // REFR_EXTRA_ACTIVATING_CHILDREN
+        // Actor::SaveGame and Character::SaveGame write nothing for the remaining flags: what bits 26, 27 and 29 to 31
+        // stand for lies in the extra data and the inventory above.
+        if (isPlayer)
         {
-            var startPos = r.Position;
-            if (r.HasData(1))
-            {
-                var count = r.ReadByte();
-                r.TrySkipPipe();
-                var children = new List<DecodedField>();
-                for (var i = 0; i < count && r.HasData(3); i++)
-                {
-                    var childStart = r.Position;
-                    var childRefId = r.ReadRefId();
-                    r.TrySkipPipe();
-                    children.Add(new DecodedField
-                    {
-                        Name = $"Child[{i}]",
-                        DisplayValue = childRefId.ToString(),
-                        DataOffset = childStart,
-                        DataLength = r.Position - childStart
-                    });
-                }
-
-                result.Fields.Add(new DecodedField
-                {
-                    Name = "REFR_EXTRA_ACTIVATING_CHILDREN",
-                    DisplayValue = $"{count} child ref(s)",
-                    DataOffset = startPos,
-                    DataLength = r.Position - startPos,
-                    Children = children
-                });
-            }
-        }
-
-        if (FormFieldWriter.HasFlag(flags, 0x08000000)) // REFR_LEVELED_INVENTORY
-        {
-            SharedFieldDecoder.DecodeInventory(ref r, result, "REFR_LEVELED_INVENTORY");
-        }
-
-        // bit 28: SKIP for actors (decompilation: gated on !IsActor())
-
-        if (FormFieldWriter.HasFlag(flags, 0x20000000)) // REFR_EXTRA_ENCOUNTER_ZONE
-        {
-            FormFieldWriter.AddRefIdField(ref r, result, "REFR_EXTRA_ENCOUNTER_ZONE");
-        }
-
-        if (FormFieldWriter.HasFlag(flags, 0x40000000)) // REFR_EXTRA_CREATED_ONLY
-        {
-            ExtraDataDecoder.DecodeExtraDataList(ref r, result, "REFR_EXTRA_CREATED_ONLY");
-        }
-
-        if (FormFieldWriter.HasFlag(flags, 0x80000000)) // REFR_EXTRA_GAME_ONLY
-        {
-            FormFieldWriter.AddRawBlobField(ref r, result, "REFR_EXTRA_GAME_ONLY", "Game-only extra data");
+            PlayerDecoder.DecodeState(ref r, flags, result);
         }
     }
 
     /// <summary>
-    ///     Decodes an actor value modifier list: uint16 count + (uint8 avCode + float value) entries.
+    ///     Decodes a list of changes to an actor's values (ModifierList::SaveGame): a count of variable size and, for
+    ///     each, the value's number and the change.
     /// </summary>
     internal static void DecodeActorValueModifierList(ref FormDataReader r, DecodedFormData result, string name)
     {
@@ -231,7 +192,7 @@ internal static class ActorDecoder
             return;
         }
 
-        var count = r.ReadByte();
+        var count = r.ReadVsval();
         r.TrySkipPipe();
         var modifiers = new List<DecodedField>();
         for (var i = 0; i < count && r.HasData(1); i++)
@@ -250,6 +211,7 @@ internal static class ActorDecoder
             modifiers.Add(new DecodedField
             {
                 Name = $"Mod[{i}]",
+                Value = value,
                 DisplayValue = $"{avName} (AV {avCode}) = {value:F2}",
                 DataOffset = modStart,
                 DataLength = r.Position - modStart
@@ -478,7 +440,7 @@ internal static class ActorDecoder
         // ── RefID at +0x2c (SaveFormID) ──
         FormFieldWriter.AddRefIdField(ref r, result, "MOVER_TARGET_REF");
 
-        // ── Flags byte (encodes presence of combat/weapon/group state) ──
+        // ── Flags byte (which parts of the actor's path follow) ──
         if (!r.HasData(1)) return;
         var flagsStart = r.Position;
         var moverFlags = r.ReadByte();
@@ -491,28 +453,6 @@ internal static class ActorDecoder
             DataLength = r.Position - flagsStart
         });
 
-        // Conditional sections based on flags:
-        // bit 0: combat target state (+0x1c) — type byte + vtable LoadGame
-        if ((moverFlags & 1) != 0 && r.HasData(1))
-        {
-            FormFieldWriter.AddByteField(ref r, result, "MOVER_COMBAT_TYPE");
-            // The combat target object's SaveGame writes variable data
-            FormFieldWriter.AddRawBlobField(ref r, result, "MOVER_COMBAT_DATA",
-                "Combat target state (variable, undecoded)");
-        }
-
-        // bit 1: weapon state (+0x20)
-        if ((moverFlags & 2) != 0 && r.HasData(1))
-        {
-            FormFieldWriter.AddRawBlobField(ref r, result, "MOVER_WEAPON_DATA",
-                "Weapon state (variable, undecoded)");
-        }
-
-        // bit 2 or bit 3: combat group (+0x24) — vtable SaveGame
-        if ((moverFlags & 0x0C) != 0 && r.HasData(1))
-        {
-            FormFieldWriter.AddRawBlobField(ref r, result, "MOVER_GROUP_DATA",
-                "Combat group state (variable, undecoded)");
-        }
+        ActorPathDecoder.Read(ref r, result, moverFlags);
     }
 }

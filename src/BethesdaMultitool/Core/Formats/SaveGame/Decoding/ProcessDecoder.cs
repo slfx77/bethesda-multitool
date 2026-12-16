@@ -51,158 +51,8 @@ internal static class ProcessDecoder
         FormFieldWriter.AddUInt32Field(ref r, result, "BASE_PROC_20");
         FormFieldWriter.AddUInt32Field(ref r, result, "BASE_PROC_24");
 
-        // ActorPackage::SaveGame (variable length due to vtable-dispatched procedure saves)
-        return DecodeActorPackage(ref r, result, "BASE_PROC_PACKAGE");
+        return ActorPackageDecoder.Read(ref r, result, "BASE_PROC_PACKAGE");
     }
-
-#pragma warning disable S907 // goto is idiomatic for state-machine decoders with early termination
-    /// <summary>
-    ///     Decodes ActorPackage::SaveGame.
-    ///     Format: RefID + conditional(procedure_type + procedure_save + idle_type + idle_save +
-    ///     3 × uint32 + target RefID).
-    ///     Returns false if a vtable-dispatched procedure/idle save of unknown length is encountered.
-    /// </summary>
-    internal static bool DecodeActorPackage(ref FormDataReader r, DecodedFormData result, string prefix)
-    {
-        if (!r.HasData(3)) return true;
-
-        var startPos = r.Position;
-        var packageRef = r.ReadRefId();
-        r.TrySkipPipe();
-
-        if (packageRef.IsNull)
-        {
-            // Null package — no further data
-            result.Fields.Add(new DecodedField
-            {
-                Name = prefix,
-                DisplayValue = "null",
-                DataOffset = startPos,
-                DataLength = r.Position - startPos
-            });
-            return true;
-        }
-
-        var children = new List<DecodedField>
-        {
-            new()
-            {
-                Name = "PackageFormID",
-                Value = packageRef,
-                DisplayValue = packageRef.ToString(),
-                DataOffset = startPos,
-                DataLength = r.Position - startPos
-            }
-        };
-
-        // Procedure type byte (0xFF = no procedure data)
-        if (!r.HasData(1)) goto Done;
-        var procStart = r.Position;
-        var procType = r.ReadByte();
-        r.TrySkipPipe();
-        children.Add(new DecodedField
-        {
-            Name = "ProcedureType",
-            DisplayValue = procType == 0xFF ? "none (0xFF)" : $"0x{procType:X2}",
-            DataOffset = procStart,
-            DataLength = r.Position - procStart
-        });
-
-        if (procType != 0xFF)
-        {
-            // Vtable-dispatched procedure save — unknown length, must abort
-            result.Fields.Add(new DecodedField
-            {
-                Name = prefix,
-                DisplayValue = $"Package {packageRef} (procedure type 0x{procType:X2} — can't parse vtable save)",
-                DataOffset = startPos,
-                DataLength = r.Position - startPos,
-                Children = children
-            });
-            return false;
-        }
-
-        // Idle procedure type byte (0xFF = no idle data)
-        if (!r.HasData(1)) goto Done;
-        var idleStart = r.Position;
-        var idleType = r.ReadByte();
-        r.TrySkipPipe();
-        children.Add(new DecodedField
-        {
-            Name = "IdleType",
-            DisplayValue = idleType == 0xFF ? "none (0xFF)" : $"0x{idleType:X2}",
-            DataOffset = idleStart,
-            DataLength = r.Position - idleStart
-        });
-
-        if (idleType != 0xFF)
-        {
-            // Vtable-dispatched idle save — unknown length
-            result.Fields.Add(new DecodedField
-            {
-                Name = prefix,
-                DisplayValue = $"Package {packageRef} (idle type 0x{idleType:X2} — can't parse vtable save)",
-                DataOffset = startPos,
-                DataLength = r.Position - startPos,
-                Children = children
-            });
-            return false;
-        }
-
-        // 3 × uint32 fields (flags/timers at package offsets +0xC, +0x10, +0x14)
-        if (r.HasData(4))
-        {
-            var v = r.ReadUInt32();
-            r.TrySkipPipe();
-            children.Add(new DecodedField
-                { Name = "PkgField_0C", DisplayValue = $"0x{v:X8}", DataOffset = r.Position - 5, DataLength = 5 });
-        }
-
-        if (r.HasData(4))
-        {
-            var v = r.ReadUInt32();
-            r.TrySkipPipe();
-            children.Add(new DecodedField
-                { Name = "PkgField_10", DisplayValue = $"0x{v:X8}", DataOffset = r.Position - 5, DataLength = 5 });
-        }
-
-        if (r.HasData(4))
-        {
-            var v = r.ReadUInt32();
-            r.TrySkipPipe();
-            children.Add(new DecodedField
-                { Name = "PkgField_14", DisplayValue = $"0x{v:X8}", DataOffset = r.Position - 5, DataLength = 5 });
-        }
-
-        // Target RefID
-        if (r.HasData(3))
-        {
-            var tStart = r.Position;
-            var targetRef = r.ReadRefId();
-            r.TrySkipPipe();
-            children.Add(new DecodedField
-            {
-                Name = "TargetRefID",
-                Value = targetRef,
-                DisplayValue = targetRef.ToString(),
-                DataOffset = tStart,
-                DataLength = r.Position - tStart
-            });
-        }
-
-        Done:
-        result.Fields.Add(new DecodedField
-        {
-            Name = prefix,
-            DisplayValue = $"Package {packageRef}",
-            DataOffset = startPos,
-            DataLength = r.Position - startPos,
-            Children = children
-        });
-        return true;
-    }
-
-#pragma warning restore S907
 
     /// <summary>
     ///     Decodes LowProcess::SaveGame_v2 fields.
@@ -241,7 +91,7 @@ internal static class ProcessDecoder
         // Conditional modifier list: bit 21 (0x00200000) of changeFlags
         if (FormFieldWriter.HasFlag(flags, 0x00200000))
         {
-            ActorDecoder.DecodeActorValueModifierList(ref r, result, "LOW_PROC_MODIFIER_LIST");
+            ActorDecoder.DecodeActorValueModifierList(ref r, result, "ACTOR_DAMAGE_MODIFIERS");
         }
 
         return true;
@@ -261,7 +111,7 @@ internal static class ProcessDecoder
         // Conditional modifier list: bit 20 (0x00100000) of changeFlags
         if (FormFieldWriter.HasFlag(flags, 0x00100000))
         {
-            ActorDecoder.DecodeActorValueModifierList(ref r, result, "MIDLOW_PROC_MODIFIER_LIST");
+            ActorDecoder.DecodeActorValueModifierList(ref r, result, "ACTOR_TEMP_MODIFIERS");
         }
 
         return true;

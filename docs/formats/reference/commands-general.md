@@ -486,3 +486,48 @@ themselves still open with the plugin commands and in Explore.
   not met here), ID. KLST: KNAM and CNAM, the kills by ID. JOUR: the journal, written by `save report` as journal.txt.
 
 Measured on the two saves of this machine.
+
+## New Vegas saves: the player's reference (2026-12-16)
+
+`save report` writes actor_values.csv, inventory.csv, perks.csv, active_effects.csv, notes.csv, quest_log.csv and
+objectives.csv for a New Vegas save beside the older files. `SavedPlayer` reads them from the changed record of
+reference 14 (hex). The layout comes from the game's own writer (`PlayerCharacter::SaveGame` of the August 22, 2010
+MemDebug executable and its .pdb). On 25 PC saves it ends on the record's last byte. Fallout 3's player has another
+number of values and has not been measured: its record is left whole as `PLAYER_DATA`.
+
+Of all 282,784 actor records in those saves, 279,709 are read to the last byte, and 11,028 of 11,101 in ten Xbox 360
+saves. The others stop at a kind of extra data that the reader does not know or misreads (`ExtraDataList_Remainder`:
+3,030 and 69 records) or at a package made during play (45 and 4). `HIGH_TAIL_BLOCK` is a block of known length, the
+state of the movement controller, which is not read further.
+
+- Every value is followed by one pipe byte (7C). A count has the variable size of the other lists.
+- After the initial data come 3 x 77 floats, in the order of `FormFieldWriter.ActorValueName`: the temporary, the
+  permanent and the damage changes. One more float is the damage of the health, which the game keeps apart (number 16
+  of the third table stays 0). The current value is the player's own plus all of them. Experience is permanent number
+  24. These are the only fields in front of the part that every actor has.
+- Behind that part: 2 bytes of `Character`, the animation when flag 10000000 is set, about 80 single values, then the
+  lists. `PlayerMover` adds three floats, two uint32 and a float behind its actor's movement state.
+- Lists, in this order: topics, notes, launcher ammunition (as an inventory), perceived actors, perks (record, rank),
+  actions, casinos (ID, winnings, uint16 state), caravan cards, caravan deck, five caravan numbers, quest log (quest,
+  stage number, place of the log entry in the stage), objectives (quest, objective number), active effects, then three
+  fight values, companion perks, three bytes (Hardcore, always Hardcore, can wait), eight hotkey ammunition IDs and
+  four lists of references that wait for the next frame: to enable, to disable, to delete, to fade out.
+- An inventory count is a change against what the plugins give the player, so it can be negative.
+
+The same work corrected what other actors share, each of which left the rest of their record unread or misread:
+
+- The current package holds its own definition only when the game made it during play (record ID FF......), behind a
+  type byte. All others have one byte for the kind of progress: 2 escort, 12 sandbox, 13 patrol, 14 guard, 16 use
+  weapon (nothing follows), FF none. `ActorPackageDecoder` reads them; the reader used to expect both bytes and so
+  stopped at every package. A package made during play still ends the reading (`PROCESS_STATE_TAIL`).
+- The lists of changed values (permanent, override, temporary, damage) have a count of variable size, not a byte.
+- Flag 00080000 is the list of changed dispositions (the other actor, the change), not packages.
+- A detection entry and a detection event hold ONE float of time (`CombatTimeStamp`), not the two of `CombatTimer`.
+- The middle-high process holds a counted list of active effects (an entry states its own length) where one record was
+  read, and a counted list of queued items (record, two uint32, six bytes) where a byte length was read.
+- A conversation's answers are counted, not measured in bytes: two strings, two uint32, a byte and three records.
+- The byte behind the movement state says which parts of the path follow: 1 the request, 2 the path that was found, 4
+  or 8 how it is followed (`ActorPathDecoder`). The request's type adds its own fields; type 1 (cover) adds none.
+
+Flags 04000000, 08000000, 20000000, 40000000 and 80000000 of an actor add nothing at the end of the record. They used
+to take all bytes that were left, which made a misread record look complete.

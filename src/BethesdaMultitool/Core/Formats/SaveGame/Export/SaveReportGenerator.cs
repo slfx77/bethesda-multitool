@@ -42,6 +42,14 @@ public static class SaveReportGenerator
         Write("player_data.txt", () => GeneratePlayerData(save, decodedForms, formIdArray, resolver));
         Write("character.csv", () => SavedCharacterReport.Generate(
             SavedCharacter.Read(save, decodedForms, formIdArray, masterPlayer), resolver));
+        if (SavedPlayer.Read(save, decodedForms, formIdArray) is { } player)
+        {
+            foreach (var (name, render) in new SavedPlayerReport(player, formIdArray, resolver).Files())
+            {
+                Write(name, render);
+            }
+        }
+
         Write("gameplay_stats.csv", () => GenerateStatsCsv(save));
         Write("global_variables.csv", () => GenerateGlobalVariablesCsv(save, formIdArray, resolver));
         Write("visited_worldspaces.csv", () => GenerateVisitedWorldspacesCsv(save, resolver));

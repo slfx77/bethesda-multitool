@@ -31,7 +31,8 @@ public static class ChangedFormDecoder
                     RefrDecoder.DecodeRefr(ref reader, form.ChangeFlags, result, form.Initial?.DataType ?? 0);
                     break;
                 case 1: // ACHR (Character)
-                    ActorDecoder.DecodeActor(ref reader, form.ChangeFlags, result, true, form.Initial?.DataType ?? 0);
+                    ActorDecoder.DecodeActor(ref reader, form.ChangeFlags, result, true, form.Initial?.DataType ?? 0,
+                        form.RefId.ResolveFormId(formIdArray) == PlayerDecoder.PlayerReference);
                     break;
                 case 2: // ACRE (Creature)
                     ActorDecoder.DecodeActor(ref reader, form.ChangeFlags, result, false, form.Initial?.DataType ?? 0);

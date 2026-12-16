@@ -38,6 +38,8 @@ internal static class SaveChangedFieldsReport
         {
             SaveRefId reference => Named(field, reference, formIdArray, resolver),
             SaveCarriedItem item => Describe(item, formIdArray, resolver),
+            SavedListEntry { Record: { } record } => Named(field, record, formIdArray, resolver),
+            SavedActiveEffect effect => Named(field, effect.Item, formIdArray, resolver),
             _ => field.DisplayValue
         };
 

@@ -8,6 +8,9 @@ namespace BethesdaMultitool.Core.Formats.SaveGame.Decoding;
 /// </summary>
 internal static class HighProcessDecoder
 {
+    private static readonly FieldLayout ResponseFields = new("Response.",
+        "Emotion:n EmotionValue:n UseEmotion:b SpeakerIdle:r ListenerIdle:r Sound:r");
+
     /// <summary>
     ///     Decodes MiddleHighProcess::SaveGame_v2 fields.
     ///     Inherits MiddleLowProcess, then adds ~50 fields including scalar fields,
@@ -69,7 +72,7 @@ internal static class HighProcessDecoder
         SharedFieldDecoder.DecodeVsvalRefIdList(ref r, result, "MIDHIGH_REFID_LIST");
 
         // Second ActorPackage::SaveGame (at +0xE4)
-        if (!ProcessDecoder.DecodeActorPackage(ref r, result, "MIDHIGH_PACKAGE")) return false;
+        if (!ActorPackageDecoder.Read(ref r, result, "MIDHIGH_PACKAGE")) return false;
 
         // Conditional animation block: bit 28 (0x10000000) of changeFlags
         // When present, wrapped in a vsval byte-count prefix
@@ -92,17 +95,17 @@ internal static class HighProcessDecoder
             }
         }
 
-        // Unknown save helper at +0x1B8 (func_0x826348f8) — writes a RefID
-        FormFieldWriter.AddRefIdField(ref r, result, "MIDHIGH_REF_1B8");
+        // ActiveEffect::SaveActiveEffectList (+0x1B8)
+        ActiveEffectDecoder.ReadList(ref r, result, "MIDHIGH_ACTIVE_EFFECTS");
 
         // 3 conditional FormIDs (MagicItem pointers — written as FormID + pipe)
         FormFieldWriter.AddRefIdField(ref r, result, "MIDHIGH_MAGIC_ITEM_164");
         FormFieldWriter.AddRefIdField(ref r, result, "MIDHIGH_MAGIC_ITEM_160");
         FormFieldWriter.AddRefIdField(ref r, result, "MIDHIGH_MAGIC_TARGET_1BC");
 
-        // vsval-counted list of package items (linked list at +0x230)
-        // Each item is saved by func_0x827289c0 — unknown sub-function
-        SharedFieldDecoder.DecodeVsvalCountedBlob(ref r, result, "MIDHIGH_PACKAGE_LIST");
+        // Items that wait to be equipped or put away (QueuedItem, +0x230): the item, the place of its extra data, the
+        // number, and equip, now, force equip, play sounds, force unequip, equip calling
+        FieldLayout.ReadList(ref r, result, "MIDHIGH_QUEUED_ITEMS", "rnnbbbbbb");
 
         return true;
     }
@@ -260,12 +263,27 @@ internal static class HighProcessDecoder
 
     /// <summary>
     ///     Decodes DialogueItem::SaveGame.
-    ///     Format: vsval list[DialogueResponse] + uint16 + 4 RefIDs.
+    ///     Format: vsval list[DialogueResponse] + uint16 + 4 RefIDs. A response is two strings (the text and the voice
+    ///     file), the emotion and its strength, whether the emotion is used, and the speaker's idle, the listener's
+    ///     idle and the sound.
     /// </summary>
     internal static void DecodeDialogueItem(ref FormDataReader r, DecodedFormData result)
     {
-        // vsval-counted list of dialogue responses (each via func_0x82666560 — unknown sub-format)
-        SharedFieldDecoder.DecodeVsvalCountedBlob(ref r, result, "DIALOGUE_RESPONSES");
+        if (!r.HasData(1)) return;
+        var start = r.Position;
+        var count = r.ReadVsval();
+        r.TrySkipPipe();
+        result.Fields.Add(new DecodedField
+        {
+            Name = "DIALOGUE_RESPONSES", DisplayValue = $"{count} response(s)", DataOffset = start,
+            DataLength = r.Position - start
+        });
+        for (uint i = 0; i < count && r.HasData(2); i++)
+        {
+            FormFieldWriter.AddLenStringField(ref r, result, $"Response[{i}].Text");
+            FormFieldWriter.AddLenStringField(ref r, result, $"Response[{i}].Voice");
+            ResponseFields.Read(ref r, result);
+        }
 
         // Current response index (0xFFFF if none)
         FormFieldWriter.AddUInt16Field(ref r, result, "DIALOGUE_CURRENT_IDX");
@@ -417,7 +435,7 @@ internal static class HighProcessDecoder
 
     /// <summary>
     ///     Decodes a vsval-counted list of DetectionState items.
-    ///     Each: RefID + 1B + uint32 + float[3] + timer(2 floats) + 3B + uint32 + 1B.
+    ///     Each: RefID + 1B + uint32 + float[3] + time + 3B + uint32 + 1B.
     /// </summary>
     internal static void DecodeDetectionStateList(ref FormDataReader r, DecodedFormData result, string name)
     {
@@ -433,9 +451,8 @@ internal static class HighProcessDecoder
             FormFieldWriter.AddUInt32Field(ref r, result, $"DetState[{i}].Value");
             SharedFieldDecoder.AddFloat3Field(ref r, result, $"DetState[{i}].Position");
 
-            // Timer sub-function (func_0x827b24e8) — assumed 2 floats like CombatTimer
-            FormFieldWriter.AddFloatField(ref r, result, $"DetState[{i}].Timer1");
-            FormFieldWriter.AddFloatField(ref r, result, $"DetState[{i}].Timer2");
+            // CombatTimeStamp::SaveGame: one float, unlike the two of CombatTimer
+            FormFieldWriter.AddFloatField(ref r, result, $"DetState[{i}].Time");
 
             // 3 bytes + uint32 + 1 byte
             FormFieldWriter.AddByteField(ref r, result, $"DetState[{i}].Field_1E");
@@ -457,16 +474,15 @@ internal static class HighProcessDecoder
 
     /// <summary>
     ///     Decodes DetectionEvent::SaveGame.
-    ///     Format: uint32 + float[3] + timer(2 floats) + uint32 + RefID.
+    ///     Format: uint32 + float[3] + time + uint32 + RefID.
     /// </summary>
     internal static void DecodeDetectionEvent(ref FormDataReader r, DecodedFormData result)
     {
         FormFieldWriter.AddUInt32Field(ref r, result, "DET_EVENT_TYPE");
         SharedFieldDecoder.AddFloat3Field(ref r, result, "DET_EVENT_POSITION");
 
-        // Timer sub-function — assumed 2 floats
-        FormFieldWriter.AddFloatField(ref r, result, "DET_EVENT_TIMER1");
-        FormFieldWriter.AddFloatField(ref r, result, "DET_EVENT_TIMER2");
+        // CombatTimeStamp::SaveGame: one float
+        FormFieldWriter.AddFloatField(ref r, result, "DET_EVENT_TIME");
 
         FormFieldWriter.AddUInt32Field(ref r, result, "DET_EVENT_DATA");
         FormFieldWriter.AddRefIdField(ref r, result, "DET_EVENT_SOURCE");
