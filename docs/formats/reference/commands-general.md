@@ -408,11 +408,12 @@ plugin block ends at its declared size.
 ## Oblivion and Oblivion Remastered saves: `save decode` and `save report` (2026-12-16)
 
 `OblivionSaveFile` and `OblivionSaveContents` (Core/Formats/SaveGame/Oblivion) read the original game's `.ess` and the
-remaster's `.sav`. `save report` writes save_fields.csv, save_report.txt, character.csv (race, birthsign, class, hair,
+remaster's `.sav`. `save report` writes save_fields.csv, save_summary.txt, character.csv (race, birthsign, class, hair,
 eyes, the 130 face coefficients), actor_values.csv, skills.csv, attribute_uses.csv, inventory.csv (one row a stack),
-active_effects.csv, quests.csv, quest_log.csv (each journal entry with its date), gameplay_stats.csv, made_items.csv,
-deaths.csv, global_variables.csv, changed_forms.csv and the picture; from the remaster also look.csv (face sliders by
-name, head parts, hair colors). `--esm <Oblivion.esm>` names the records and adds journal.txt.
+active_effects.csv, known_effects.csv, spells.csv, factions.csv, topics.csv, quests.csv, quest_log.csv (each journal
+entry with its date), gameplay_stats.csv, made_items.csv, deaths.csv, global_variables.csv, visited_worldspaces.csv,
+changed_forms.csv and screenshot.png; from the remaster also look.csv (face sliders by name, head parts, hair colors).
+`--esm <Oblivion.esm>` names the records and adds journal.txt.
 
 Measured on the 61 remaster saves of this machine: every player and picture is read whole. Of 5,455,202 changed
 records, all 127,987 quests, people and creatures and all but 822 of 4,770,715 placed references (REFR, ACHR, ACRE)
