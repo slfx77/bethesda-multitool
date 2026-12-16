@@ -1110,6 +1110,15 @@ internal static class NifParticleSystemParser
                 };
             }
 
+            case "BSPSysScaleModifier" when ReadCurve(data, p, end, be) is { } curve:
+                return new ScaleModifierDefinition
+                {
+                    Kind = ParticleModifierKind.Scale,
+                    Active = active,
+                    BlockIndex = modRef,
+                    Curve = curve
+                };
+
             case "BSPSysSubTexModifier":
                 if (p + 28 > end)
                 {
@@ -1366,6 +1375,28 @@ internal static class NifParticleSystemParser
         pos += 4; // Active Material
         pos += 1; // Material Needs Update
         return pos <= end;
+    }
+
+    private static float[]? ReadCurve(byte[] data, int offset, int end, bool be)
+    {
+        if (offset + 4 > end)
+        {
+            return null;
+        }
+
+        var count = BinaryUtils.ReadUInt32(data, offset, be);
+        if (count == 0 || offset + 4 + count * 4L > end)
+        {
+            return null;
+        }
+
+        var curve = new float[count];
+        for (var index = 0; index < curve.Length; index++)
+        {
+            curve[index] = BinaryUtils.ReadFloat(data, offset + 4 + index * 4, be);
+        }
+
+        return Array.TrueForAll(curve, float.IsFinite) ? curve : null;
     }
 
     private static Vector3 ReadVector3(byte[] data, int offset, bool be)

@@ -220,6 +220,7 @@ internal enum ParticleModifierKind
     Spawn,
     BoundUpdate,
     Subtexture,
+    Scale,
     Other
 }
 
@@ -255,7 +256,28 @@ internal sealed class RotationModifierDefinition : ParticleModifierDefinition
     public bool RandomSpeedSign { get; init; }
 }
 
-/// <summary>BSPSysSubTexModifier atlas-frame controller.</summary>
+/// <summary>BSPSysScaleModifier: the size over a particle's life, as a curve of evenly spaced values.</summary>
+internal sealed class ScaleModifierDefinition : ParticleModifierDefinition
+{
+    /// <summary>The factors of the radius from birth to death, at least one.</summary>
+    public float[] Curve { get; init; } = [1f];
+
+    /// <summary>Reads the curve between its values, as BSTableCurve::GetSample does (TESV.exe CA6F90).</summary>
+    /// <param name="lifeFraction">The age as a part of the whole life.</param>
+    internal float Sample(float lifeFraction)
+    {
+        var at = Math.Clamp(lifeFraction, 0f, 1f) * (Curve.Length - 1);
+        var index = Math.Min((int)at, Curve.Length - 1);
+        return index + 1 < Curve.Length
+            ? float.Lerp(Curve[index], Curve[index + 1], at - index)
+            : Curve[index];
+    }
+}
+
+/// <summary>
+///     BSPSysSubTexModifier: the pictures of the atlas that a particle shows one after the other. The frame count is spread
+///     over the particle's life; after the end frame it goes on from the loop's start (TESV.exe CA0080).
+/// </summary>
 internal sealed class SubtextureModifierDefinition : ParticleModifierDefinition
 {
     public float StartFrame { get; init; }
@@ -266,7 +288,7 @@ internal sealed class SubtextureModifierDefinition : ParticleModifierDefinition
     public float FrameCount { get; init; }
     public float FrameCountFudge { get; init; }
 
-    internal int SampleFrame(float age, float seed, int atlasCount)
+    internal int SampleFrame(float lifeFraction, float seed, int atlasCount)
     {
         if (atlasCount <= 1)
         {
@@ -282,11 +304,11 @@ internal sealed class SubtextureModifierDefinition : ParticleModifierDefinition
         var end = EndFrame >= start
             ? Math.Clamp(EndFrame, start, lastFrame)
             : lastFrame;
-        var rate = MathF.Max(0f, FrameCount + FrameCountFudge * (seed - 0.5f));
-        var frame = start + age * rate;
+        var count = MathF.Max(0f, MathF.Floor(FrameCount + FrameCountFudge * (1f - seed)));
+        var frame = MathF.Floor(start) + MathF.Floor(Math.Clamp(lifeFraction, 0f, 1f) * count);
         if (frame > end)
         {
-            var loopStart = Math.Clamp(LoopStartFrame + LoopStartFrameFudge * seed, start, end);
+            var loopStart = MathF.Floor(Math.Clamp(LoopStartFrame + LoopStartFrameFudge * seed, 0f, end));
             var loopLength = MathF.Max(1f, end - loopStart + 1f);
             frame = loopStart + (frame - loopStart) % loopLength;
         }

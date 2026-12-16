@@ -166,6 +166,9 @@ internal static class NifParticleBaker
                         case GrowFadeModifierDefinition grow:
                             p.Size = GrowFadeSize(grow, p.Age, p.LifeSpan, p.BaseSize, p.SpawnGeneration);
                             break;
+                        case ScaleModifierDefinition scale:
+                            p.Size = p.BaseSize * scale.Sample(p.Age / p.LifeSpan);
+                            break;
                         case ColorModifierDefinition color:
                             var lifeFrac = p.LifeSpan > 1e-4f ? p.Age / p.LifeSpan : 0f;
                             p.Color = color.Sample(lifeFrac, emitter.InitialColor);
@@ -217,7 +220,7 @@ internal static class NifParticleBaker
             {
                 var atlasCount = def.SubtextureOffsets.Count;
                 var frame = atlasCount > 0
-                    ? subtexture?.SampleFrame(p.Age, p.AtlasSeed, atlasCount)
+                    ? subtexture?.SampleFrame(p.Age / p.LifeSpan, p.AtlasSeed, atlasCount)
                       ?? Math.Clamp((int)(p.AtlasSeed * atlasCount), 0, atlasCount - 1)
                     : 0;
                 var uvRect = atlasCount > 0 ? def.SubtextureOffsets[frame] : new Vector4(0f, 0f, 1f, 1f);

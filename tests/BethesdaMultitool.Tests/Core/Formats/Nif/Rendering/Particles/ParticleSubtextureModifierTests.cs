@@ -25,7 +25,7 @@ public sealed class ParticleSubtextureModifierTests
             FrameCount = 1f
         };
 
-        Assert.Equal(expected, modifier.SampleFrame(2f, seed, atlasCount));
+        Assert.Equal(expected, modifier.SampleFrame(1f, seed, atlasCount));
     }
 
     [Fact]
@@ -41,4 +41,30 @@ public sealed class ParticleSubtextureModifierTests
 
         Assert.Equal(4, modifier.SampleFrame(1f, 0f, 16));
     }
+
+    /// <summary>The smoke of a shade: 130 frames in a life of almost seven seconds, from any of the 128 pictures on.</summary>
+    [Theory]
+    [InlineData(0f, 0f, 0)]
+    [InlineData(0.5f, 0f, 65)]
+    [InlineData(0.5f, 0.5f, 1)]
+    [InlineData(1f, 0f, 2)]
+    public void The_frames_are_spread_over_the_life(float lifeFraction, float seed, int expected)
+    {
+        var smoke = new SubtextureModifierDefinition
+        {
+            StartFrameFudge = 128f,
+            EndFrame = 127f,
+            FrameCount = 130f
+        };
+
+        Assert.Equal(expected, smoke.SampleFrame(lifeFraction, seed, 128));
+    }
+
+    [Theory]
+    [InlineData(-1f, 0.5f)]
+    [InlineData(0.25f, 0.75f)]
+    [InlineData(0.5f, 1f)]
+    [InlineData(1f, 2f)]
+    public void The_size_follows_its_curve(float lifeFraction, float expected) =>
+        Assert.Equal(expected, new ScaleModifierDefinition { Curve = [0.5f, 1f, 2f] }.Sample(lifeFraction));
 }

@@ -65,6 +65,19 @@ public sealed class NifModernParticleSystemParserTests
         Assert.Equal("BSPSysScaleModifier", definition.Modifiers[1].SourceTypeName);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_size_curve_is_read_in_both_byte_orders(bool bigEndian)
+    {
+        var (data, nif) = BuildFixture(83, bigEndian, 30, [0.8f, 1.5f]);
+
+        var definition = Assert.IsType<ParticleSystemDefinition>(NifParticleSystemParser.Parse(data, nif, 0));
+
+        Assert.Equal([0.8f, 1.5f], Assert.IsType<ScaleModifierDefinition>(definition.Modifiers[1]).Curve);
+        Assert.Empty(definition.UnsupportedSimulatorSteps);
+    }
+
     [Fact]
     public void Parse_InstalledSkyrimFixture_NormalizesBothRetailSystems()
     {
@@ -108,7 +121,7 @@ public sealed class NifModernParticleSystemParserTests
         Assert.False(string.IsNullOrWhiteSpace(definition.DiffuseTexturePath));
         Assert.Equal(ParticleEmitterShape.Cylinder,
             Assert.IsType<ParticleEmitterDefinition>(definition.Emitter).Shape);
-        Assert.Contains(definition.UnsupportedSimulatorSteps, step => step.Contains("BSPSysScaleModifier"));
+        Assert.Contains(definition.Modifiers, modifier => modifier is ScaleModifierDefinition { Curve.Length: > 1 });
         Assert.Contains(definition.UnsupportedSimulatorSteps, step => step.Contains("BSWindModifier"));
     }
 
@@ -149,14 +162,14 @@ public sealed class NifModernParticleSystemParserTests
     }
 
     private static (byte[] Data, NifInfo Nif) BuildFixture(
-        uint bsVersion, bool bigEndian, ushort capacity)
+        uint bsVersion, bool bigEndian, ushort capacity, float[]? sizes = null)
     {
         var blocks = new (string Type, byte[] Payload)[]
         {
             ("NiParticleSystem", BuildSystem(bsVersion, bigEndian)),
             ("NiPSysData", BuildData(capacity, bigEndian)),
             ("NiPSysCylinderEmitter", BuildCylinderEmitter(bigEndian)),
-            ("BSPSysScaleModifier", BuildModifierBase(bigEndian)),
+            ("BSPSysScaleModifier", BuildScaleModifier(bigEndian, sizes ?? [])),
             ("BSEffectShaderProperty", []),
             ("NiAlphaProperty", [])
         };
@@ -258,13 +271,18 @@ public sealed class NifModernParticleSystemParserTests
         return data;
     }
 
-    private static byte[] BuildModifierBase(bool be)
+    private static byte[] BuildScaleModifier(bool be, float[] sizes)
     {
-        var data = new byte[17];
+        var data = new byte[17 + sizes.Length * 4];
         WriteU32(data.AsSpan(4), 3000, be);
         WriteI32(data.AsSpan(8), 0, be);
         data[12] = 1;
-        WriteU32(data.AsSpan(13), 0, be); // BSPSysScaleModifier.Num Scales
+        WriteU32(data.AsSpan(13), (uint)sizes.Length, be);
+        for (var index = 0; index < sizes.Length; index++)
+        {
+            WriteF32(data.AsSpan(17 + index * 4), sizes[index], be);
+        }
+
         return data;
     }
 
