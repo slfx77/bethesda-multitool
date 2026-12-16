@@ -128,10 +128,10 @@ public sealed class LocalizedStringTables
 
         var baseName = Path.GetFileNameWithoutExtension(esmPath);
 
-        // One lazy Data-folder mount serves all table lookups with the exact precedence
-        // the hand-rolled loose→BSA→BA2 chain implemented: loose Data\Strings first (zero archive
-        // opens on a hit), then *.bsa alphabetical, then *.ba2, first hit wins, per-source failures
-        // falling through. Alternate language suffixes are resolved within each layer, so a later
+        // One lazy Data-folder mount serves all table lookups in the mount's order: loose Data\Strings first
+        // (zero archive opens on a hit), then the archives, a plugin's "Patch" archives ahead of its others; first
+        // hit wins, per-source failures falling
+        // through. Alternate language suffixes are resolved within each layer, so a later
         // archive's preferred spelling cannot beat an earlier layer's fallback spelling. Lazy
         // layers keep each table lookup's early-exit (archives past its first suffix hit are not
         // touched by that lookup), and

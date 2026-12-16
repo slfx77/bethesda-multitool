@@ -11,9 +11,11 @@ namespace BethesdaMultitool.Core.Formats.Esm.Parsing.Dialogue;
 ///     Builds the typed dialogue models (<see cref="DialogTopicRecord" /> / <see cref="DialogueRecord" />)
 ///     from Fallout 4 (FO4) DIAL and INFO subrecords, so the schema-driven reader can feed the shared,
 ///     game-agnostic <see cref="Handlers.DialogueTreeBuilder" /> and the Dialogue tab works for FO4.
-///     <b>Fallout 76 reuses this extractor</b> — its DIAL/INFO layout (TRDA response struct, ENAM flags,
-///     localized NAM1/RNAM, ANAM speaker, 32-byte CTDA) is identical to FO4's; only the DIAL DATA Category
-///     enum differs, which affects the cosmetic topic-type label alone.
+///     <b>Fallout 76 reuses this extractor</b>: its DIAL and INFO hold the same subrecords (measured on every INFO of
+///     SeventySix.esm, 2026-12-15: TRDA 20 bytes with the response number at 4 and the sound at 5, NAM1, RNAM, DNAM,
+///     ANAM, 32-byte CTDA). Three things differ: the names of the DIAL DATA categories
+///     (<see cref="DialogTopicCategories" />), an ANAM that names a voice type more often than a person, and an ENAM of
+///     8 bytes from form version 153 on, a u32 of flags whose low byte has Fallout 4's bits.
 ///     <para>
 ///         FO4 sits on the same Skyrim-era framing (lstring text, explicit ANAM speaker, 32-byte CTDA,
 ///         DIAL FULL/QNAM/DATA-Category), so the topic build and condition parse mirror
@@ -25,15 +27,18 @@ namespace BethesdaMultitool.Core.Formats.Esm.Parsing.Dialogue;
 ///         order rather than inferring a platform from the selected game.
 ///     </para>
 ///     <para>
-///         <b>Read for Fallout 4 alone</b> (<c>context.Game == BethesdaGame.Fallout4</c>), never for Fallout 76,
-///         whose program and data are not read yet: the DIAL SNAM subtype and DATA flag byte
+///         <b>Read in both games</b>: the DIAL SNAM subtype and DATA flag byte
 ///         (<see cref="DialogTopicRecord.Subtype4CC" />, <see cref="DialogTopicRecord.TopicFlags" />; the subtype
 ///         decides, Fallout 4 rule 12), the INFO RNAM prompt into <see cref="DialogueRecord.PromptText" /> (the
-///         option's button text, rule 31), DNAM into <see cref="DialogueRecord.SharedInfoFormId" />, and
-///         <see cref="DialogueRecord.Fallout4" />: the whole ENAM word, its reset word, the form flags, GNAM,
-///         TSCE, INTV and INCC (rules 13, 19, 26, 36 and the program's flag names, scout-verify item 6). For
-///         Fallout 76 the output is today's, byte for byte. That the game speaks a DNAM line's borrowed words is
-///         Skyrim's rule, not read in Fallout 4.
+///         option's button text, rule 31; in SeventySix.esm 11,226 INFOs, every one with text) and DNAM into
+///         <see cref="DialogueRecord.SharedInfoFormId" /> (every one names an INFO). That the game speaks a DNAM
+///         line's borrowed words is Skyrim's rule, not read in Fallout 4 or Fallout 76.
+///     </para>
+///     <para>
+///         <b>Read for Fallout 4 alone</b> (<c>context.Game == BethesdaGame.Fallout4</c>):
+///         <see cref="DialogueRecord.Fallout4" />, the whole ENAM word, its reset word, the form flags, GNAM, TSCE,
+///         INTV and INCC (rules 13, 19, 26, 36 and the program's flag names, scout-verify item 6). Fallout 76 stores
+///         them too, but its program is not read and its flags have other names from bit 8 on.
 ///     </para>
 /// </summary>
 internal sealed class Fallout4DialogueExtractor : IDialogueExtractor
@@ -57,7 +62,6 @@ internal sealed class Fallout4DialogueExtractor : IDialogueExtractor
         byte category = 0;
         uint? questFormId = null;
         var priority = 0f;
-        var fallout4 = context.Game == BethesdaGame.Fallout4;
         string? subtype = null;
         byte? topicFlags = null;
 
@@ -74,19 +78,13 @@ internal sealed class Fallout4DialogueExtractor : IDialogueExtractor
                 case "PNAM" when sub.Data.Length >= 4:
                     priority = BinaryUtils.ReadFloat(sub.Data, 0, isBigEndian);
                     break;
-                // DATA: Topic Flags (u8) + Category (u8) + Subtype (u16). Category is the closest analogue
-                // to the model's topic-type byte; bytes 0-6 render with sensible names, but FO4's
-                // "Miscellaneous" (7) collides with the model's FNV-era "Radio" (7), so fold it onto 6.
+                // DATA: Topic Flags (u8) + Category (u8) + Subtype (u16).
                 case "DATA" when sub.Data.Length >= 2:
-                    category = sub.Data[1] == 7 ? (byte)6 : sub.Data[1];
-                    if (fallout4)
-                    {
-                        topicFlags = sub.Data[0];
-                    }
-
+                    topicFlags = sub.Data[0];
+                    category = sub.Data[1];
                     break;
-                // SNAM: the subtype 4CC (Fallout 4 only; rule 12: the 4CC decides, never the DATA word).
-                case "SNAM" when fallout4 && sub.Data.Length >= 4:
+                // SNAM: the subtype 4CC (rule 12: the 4CC decides, never the DATA word).
+                case "SNAM" when sub.Data.Length >= 4:
                     subtype = System.Text.Encoding.ASCII.GetString(sub.Data, 0, 4);
                     break;
             }
@@ -98,6 +96,7 @@ internal sealed class Fallout4DialogueExtractor : IDialogueExtractor
             EditorId = editorId,
             FullName = fullName,
             TopicType = category,
+            CategoryGame = context.Game == BethesdaGame.Fallout76 ? BethesdaGame.Fallout76 : BethesdaGame.Fallout4,
             Priority = priority,
             QuestFormId = questFormId is > 0 ? questFormId : null,
             Subtype4CC = subtype,
@@ -169,13 +168,13 @@ internal sealed class Fallout4DialogueExtractor : IDialogueExtractor
                     infoFlags = RemapInfoFlags((byte)enamWord);
                     resetWord = sub.Data.Length >= 4 ? BinaryUtils.ReadUInt16(sub.Data, 2, isBigEndian) : null;
                     break;
-                // The Fallout 4 reads (rules 12, 13, 19, 31, 36), gated on the game: Fallout 76 keeps today's model.
-                case "RNAM" when fallout4 && prompt is null:
+                case "RNAM" when prompt is null:
                     prompt = context.ReadPromptText(sub.Data);
                     break;
-                case "DNAM" when fallout4 && sub.Data.Length >= 4 && sharedInfo is null:
+                case "DNAM" when sub.Data.Length >= 4 && sharedInfo is null:
                     sharedInfo = BinaryUtils.ReadUInt32(sub.Data, 0, isBigEndian);
                     break;
+                // Read for Fallout 4 alone (rules 13, 19, 36): they go into its own data.
                 case "GNAM" when fallout4 && sub.Data.Length >= 4 && group is null:
                     group = BinaryUtils.ReadUInt32(sub.Data, 0, isBigEndian);
                     break;
@@ -196,6 +195,11 @@ internal sealed class Fallout4DialogueExtractor : IDialogueExtractor
                     if (anam != 0)
                     {
                         speakerFormId ??= anam;
+                        // Fallout 76 alone names voice types here; Fallout 4's 2,555 are all people.
+                        if (context.Game == BethesdaGame.Fallout76 && context.GetRecord(anam)?.RecordType == "VTYP")
+                        {
+                            speakerVoiceTypeFormId = anam;
+                        }
                     }
 
                     break;
@@ -278,8 +282,9 @@ internal sealed class Fallout4DialogueExtractor : IDialogueExtractor
     ///     the FormID. The layout matches Skyrim's 32-byte CTDA: Type@0 / Function@8 / Parameter #1@12 /
     ///     Parameter #2@16 / Run On@20 / Reference storage@24 / signed Parameter #3@28, with numeric fields
     ///     decoded in the containing record's byte order. The shared dialogue model retains all three
-    ///     trailing fields; semantic consumers decide whether offset 24 is a Reference FormID. ANAM remains
-    ///     the primary speaker source; this fills generic/voiced lines that have no ANAM.
+    ///     trailing fields; semantic consumers decide whether offset 24 is a Reference FormID. Only a condition
+    ///     that runs on the subject is about the speaker (one on the target or a quest alias is about somebody
+    ///     else). The conditions come before ANAM in the record, so a person they name goes before ANAM's.
     /// </summary>
     private static void ParseCondition(
         byte[] data,
@@ -306,7 +311,7 @@ internal sealed class Fallout4DialogueExtractor : IDialogueExtractor
         conditions.Add(condition);
 
         var compOp = (typeByte >> 5) & 0x7;
-        var isPositive = !usesGlobal &&
+        var isPositive = !usesGlobal && condition.RunOn == 0 &&
                          ((compOp is 0 or 3 && comparisonValue >= 0.99f) ||
                           (compOp is 1 or 2 && comparisonValue < 0.01f));
         if (!isPositive || param1 == 0)

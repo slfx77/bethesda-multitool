@@ -1,6 +1,7 @@
 using BethesdaMultitool.Core.Formats.Esm.Models.Dialogue;
 using BethesdaMultitool.Core.Formats.Fallout.Dialogue;
 using BethesdaMultitool.Core.Formats.Tes3;
+using BethesdaMultitool.Core.Games;
 
 namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
 
@@ -42,8 +43,18 @@ public record DialogTopicRecord : IReflectedEsmModel
     /// <summary>Speaker NPC FormID from TNAM subrecord (topic-level default speaker).</summary>
     public uint? SpeakerFormId { get; init; }
 
-    /// <summary>Topic type (0=Topic, 1=Conversation, 2=Combat, etc.).</summary>
+    /// <summary>
+    ///     DIAL DATA's type or category byte as stored: a topic type (0 Topic, 1 Conversation, 2 Combat, ...) in
+    ///     Oblivion, Fallout 3 and New Vegas, a category of <see cref="CategoryGame" /> where that is set.
+    /// </summary>
     public byte TopicType { get; init; }
+
+    /// <summary>
+    ///     The game whose category <see cref="TopicType" /> is (Skyrim, Fallout 4, Fallout 76, Starfield:
+    ///     <see cref="DialogTopicCategories" />), or null where it is a topic type. Internal, so the reflective
+    ///     walkers see only what the file stores.
+    /// </summary>
+    internal BethesdaGame? CategoryGame { get; init; }
 
     /// <summary>Raw Starfield DIAL DATA subtype, with its native category in TopicType.</summary>
     public ushort? StarfieldSubtype { get; init; }
@@ -71,14 +82,15 @@ public record DialogTopicRecord : IReflectedEsmModel
 
     /// <summary>
     ///     Fallout 4 DIAL SNAM, the topic's subtype 4CC as stored ("GREE", "SCEN", ...): the subtype the program
-    ///     reads (Fallout 4 rule 12: the 4CC table decides, never the DATA word). Also read from Starfield SNAM. Null for other games or when absent.
+    ///     reads (Fallout 4 rule 12: the 4CC table decides, never the DATA word). Also read from Fallout 76 and
+    ///     Starfield SNAM. Null for other games or when absent.
     /// </summary>
     public string? Subtype4CC { get; init; }
 
     /// <summary>
     ///     Fallout 4 DIAL DATA byte 0, the topic flags as stored (bit 0 the topic's Do All Before Repeating, Fallout 4
     ///     rule 23). Kept apart from <see cref="Flags" />, which holds the older games' Rumors and TopLevel bits. Null
-    ///     for other games and when not stored; Starfield also keeps its DATA flag byte here.
+    ///     for other games and when not stored; Fallout 76 and Starfield also keep their DATA flag byte here.
     /// </summary>
     public byte? TopicFlags { get; init; }
 
@@ -112,19 +124,10 @@ public record DialogTopicRecord : IReflectedEsmModel
     /// <summary>Whether the record was detected as big-endian (Xbox 360).</summary>
     public bool IsBigEndian { get; init; }
 
-    /// <summary>Human-readable topic type name.</summary>
-    public string TopicTypeName => StarfieldSubtype.HasValue ? TopicType switch
-    {
-        0 => "Player",
-        1 => "Command",
-        2 => "Scene",
-        3 => "Combat",
-        4 => "Favor",
-        5 => "Detection",
-        6 => "Service",
-        7 => "Miscellaneous",
-        _ => $"Unknown ({TopicType})"
-    } : GetTopicTypeName(TopicType);
+    /// <summary>The name of the topic's type or, where its game stores one, of its category.</summary>
+    public string TopicTypeName => CategoryGame is { } game
+        ? DialogTopicCategories.NameOf(game, TopicType)
+        : GetTopicTypeName(TopicType);
 
     /// <summary>Whether this is a rumor topic.</summary>
     public bool IsRumors => (Flags & 0x01) != 0;
@@ -132,7 +135,10 @@ public record DialogTopicRecord : IReflectedEsmModel
     /// <summary>Whether this is a top-level topic.</summary>
     public bool IsTopLevel => (Flags & 0x02) != 0;
 
-    /// <summary>Human-readable topic type name for a given type code.</summary>
+    /// <summary>
+    ///     The name of a topic type of Oblivion, Fallout 3 and New Vegas. Not for a category: the later games number
+    ///     other things the same way (<see cref="TopicTypeName" /> names either).
+    /// </summary>
     public static string GetTopicTypeName(byte topicType)
     {
         return topicType switch

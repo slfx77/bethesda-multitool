@@ -560,7 +560,8 @@ public static class DialogueCommand
 
         if (info.SpeakerFormId is > 0)
         {
-            infoTable.AddRow("Speaker", FormRefCell(info.SpeakerFormId.Value, formIdMap));
+            infoTable.AddRow(info.SpeakerIsVoiceType ? "Speaker Voice Type" : "Speaker",
+                FormRefCell(info.SpeakerFormId.Value, formIdMap));
         }
 
         if (!string.IsNullOrEmpty(info.PromptText))
@@ -573,13 +574,13 @@ public static class DialogueCommand
             infoTable.AddRow("Flags", Markup.Escape(string.Join(", ", flagWords)));
         }
 
+        if (info.SharedInfoFormId is > 0)
+        {
+            infoTable.AddRow("Shared INFO (DNAM)", $"0x{info.SharedInfoFormId.Value:X8}");
+        }
+
         if (game == BethesdaGame.Starfield)
         {
-            if (info.SharedInfoFormId is > 0)
-            {
-                infoTable.AddRow("Shared INFO (DNAM)", $"0x{info.SharedInfoFormId.Value:X8}");
-            }
-
             if (info.Starfield is { } native)
             {
                 foreach (var row in DialogueRecordDetailBuilder.StarfieldInfoRows(native))

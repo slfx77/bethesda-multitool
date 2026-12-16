@@ -920,8 +920,9 @@ DialogueConversationBuilder.CreatePlayerChoiceButton), the Details "Prompt" row 
 prompt differs from the step's player line, `dialogue player-lines` (a Fallout 4 topic with RNAM counts as having a
 player line and prints without --include-promptless), version tracking's TrackedDialogue.PromptText
 (SnapshotCache.SchemaVersion 5), `dialogue topic`'s Prompt row, dialogue.csv's PromptText column, the GECK dialogue
-report's Prompt and Player lines and the Dialogue tab's search over prompts. Fallout 76 is unchanged. Seen in the app
-window on November 20, 2026 by a UI Automation look
+report's Prompt and Player lines and the Dialogue tab's search over prompts. Fallout 76's DNAM and RNAM reach the same
+places since December 15, 2026 (fallout4-fallout76.md, "Fallout 76 dialogue"; not looked at). Seen in the app window on
+November 20, 2026 by a UI Automation look
 (TestOutput/evidence-20261116/looks/out/35-record-views-f4-scene-b40r): a Fallout 4 row reading "Its lines are stored in
 another response (shared info)" and "Lines stored in" in its Details; the RNAM button texts were not looked at.
 

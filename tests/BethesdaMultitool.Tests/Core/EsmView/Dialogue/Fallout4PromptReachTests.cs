@@ -21,39 +21,40 @@ namespace BethesdaMultitool.Tests.Core.EsmView.Dialogue;
 ///     topic whose INFO has RNAM as having a player line; a version-tracking snapshot of a Fallout 4 plugin now holds
 ///     the prompt (SnapshotCache.SchemaVersion moves, so a cached Fallout 4 snapshot is extracted again). The two App
 ///     rows (the conversation's player-choice buttons and the Details "Prompt" row) read the same
-///     DialogueRecord.PromptText that test 11 pins. Each near miss is today's model, kept for Fallout 76.
+///     DialogueRecord.PromptText that test 11 pins. Fallout 76 reads the same prompt; each near miss is the same INFO
+///     with no prompt read.
 /// </summary>
 public sealed class Fallout4PromptReachTests
 {
     /// <summary>
     ///     `dialogue player-lines` for an NPC with one Fallout 4 topic (no FULL, no dummy prompt) whose INFO stores
-    ///     RNAM: printed with its prompt, without --include-promptless. Near miss: "0 topic(s)", as today and for
-    ///     Fallout 76.
+    ///     RNAM: printed with its prompt, without --include-promptless. Near miss: "0 topic(s)", as without it.
     /// </summary>
-    [Fact]
-    public void PlayerLines_CountAFallout4PromptAsAPlayerLine()
+    [Theory]
+    [InlineData(BethesdaGame.Fallout4)]
+    [InlineData(BethesdaGame.Fallout76)]
+    public void PlayerLines_CountAPromptAsAPlayerLine(BethesdaGame game)
     {
-        var fallout4 = Render(Build(BethesdaGame.Fallout4));
-        var fallout76 = Render(Build(BethesdaGame.Fallout76));
+        var info = Build(game);
+        var prompted = Render(info);
+        var silent = Render(info with { PromptText = null });
 
-        Assert.Contains("\"You're Still Here\"  (prompt)", fallout4, StringComparison.Ordinal);
-        Assert.Contains("1 topic(s), 1 prompt override(s)", fallout4, StringComparison.Ordinal);
-        Assert.Contains("0 topic(s), 0 prompt override(s)", fallout76, StringComparison.Ordinal);
+        Assert.Contains("\"You're Still Here\"  (prompt)", prompted, StringComparison.Ordinal);
+        Assert.Contains("1 topic(s), 1 prompt override(s)", prompted, StringComparison.Ordinal);
+        Assert.Contains("0 topic(s), 0 prompt override(s)", silent, StringComparison.Ordinal);
     }
 
     /// <summary>
-    ///     A snapshot of a Fallout 4 plugin holds the INFO's prompt, and the cache's schema version is 5 (4 after
-    ///     MW-TEXT-ENCODING). Near miss: a null prompt, as today and for Fallout 76.
+    ///     A snapshot of a Fallout 4 or Fallout 76 plugin holds the INFO's prompt, and the cache's schema version is 6
+    ///     (a version 4 snapshot holds no Fallout 4 prompt, a version 5 one no Fallout 76 prompt).
     /// </summary>
-    [Fact]
-    public void Snapshot_HoldsTheFallout4Prompt()
+    [Theory]
+    [InlineData(BethesdaGame.Fallout4)]
+    [InlineData(BethesdaGame.Fallout76)]
+    public void Snapshot_HoldsThePrompt(BethesdaGame game)
     {
-        var fallout4 = Snapshot(BethesdaGame.Fallout4);
-        var fallout76 = Snapshot(BethesdaGame.Fallout76);
-
-        Assert.Equal("You're Still Here", fallout4.Dialogues[0x100].PromptText);
-        Assert.Null(fallout76.Dialogues[0x100].PromptText);
-        Assert.Equal(5, SnapshotCache.SchemaVersion);
+        Assert.Equal("You're Still Here", Snapshot(game).Dialogues[0x100].PromptText);
+        Assert.Equal(6, SnapshotCache.SchemaVersion);
     }
 
     private static VersionSnapshot Snapshot(BethesdaGame game)

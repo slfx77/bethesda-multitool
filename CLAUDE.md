@@ -116,8 +116,9 @@ file before touching its subject, and do not re-derive what it records.
   Fallout 4 / Fallout 76 record profiles; Fallout 76 object LOD; Fallout 4 BSLightingShader materials; Fallout 4 HDR
   image space; Fallout 4 precombined geometry; Fallout 4 mesh detail steps; Fallout 76 terrain LOD; Fallout 76 terrain
   file origin; Fallout 76 material swaps; Fallout 4 directional ambient; Fallout 76 exterior ambient; Fallout 76 sky
-  light; Fallout 4 scenes as data. Do not get wrong: Lstrings read their table by LOADER CLASS, not signature, from the
-  plugin's OWN tables. FO76 takes FO4's layout only where measured unchanged; its LOD Matrix44 floats are in FILE order,
+  light; Fallout 4 scenes as data; Fallout 76 dialogue. Do not get wrong: Lstrings read their table by LOADER CLASS, not
+  signature, from the plugin's OWN tables. FO76 takes FO4's layout only where measured unchanged; its LOD Matrix44
+  floats are in FILE order,
   and a LOD copy is never paired with a REFR by position. A resolved Fallout 4 .bgsm REPLACES the block's whole texture
   set: no per-slot block fallback. A BSMeshLODTriShape's sizes are cumulative: level 3 is everything and the NEAREST.
 - `docs/formats/reference/starfield.md`: Starfield CE2 layered materials; Starfield record layouts. Do not get wrong:

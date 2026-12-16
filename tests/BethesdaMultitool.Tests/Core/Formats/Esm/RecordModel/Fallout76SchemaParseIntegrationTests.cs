@@ -9,8 +9,8 @@ namespace BethesdaMultitool.Tests.Core.Formats.Esm.RecordModel;
 ///     <c>GenericEsmRecord</c> with a decoded field tree (rich blocks), and the localized DIAL/INFO
 ///     dialogue is surfaced for the Dialogue tab. FO76 ships its string tables <i>inside</i>
 ///     <c>SeventySix - Localization.ba2</c>, so these assertions also prove the loader resolves localized
-///     names/text from a BA2 (not loose .STRINGS). FO76 reuses the FO4 dialogue extractor (identical INFO
-///     layout). Skipped when SeventySix.esm isn't installed.
+///     names/text from a BA2 (not loose .STRINGS). FO76 reuses the FO4 dialogue extractor (the same INFO
+///     subrecords). Skipped when SeventySix.esm isn't installed.
 /// </summary>
 [Trait("Category", TestCategories.BucketB)]
 [Collection(SequentialIntegrationGroup.Name)]
@@ -70,7 +70,7 @@ public class Fallout76SchemaParseIntegrationTests
         Assert.NotNull(result.Records.DialogueTree);
         Assert.NotEmpty(result.Records.DialogueTree!.QuestTrees);
 
-        // Speaker attribution is direct in FO76 (INFO ANAM → NPC_), with CTDA as a fallback.
+        // A condition on the subject or ANAM (a person or a voice type) names the speaker.
         var withSpeaker = result.Records.Dialogues.Count(d => d.SpeakerFormId is > 0);
         Assert.True(withSpeaker > 5000,
             $"Expected many FO76 INFOs to attribute an NPC speaker via ANAM/CTDA; got {withSpeaker}.");

@@ -2,6 +2,7 @@ using BethesdaMultitool.Core.Formats.Esm.Models.Dialogue;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
 using BethesdaMultitool.Core.Formats.Esm.Parsing.Handlers;
 using BethesdaMultitool.Core.Formats.Esm.RecordModel.Decoding;
+using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Utils;
 
 namespace BethesdaMultitool.Core.Formats.Esm.Parsing.Dialogue;
@@ -14,10 +15,10 @@ namespace BethesdaMultitool.Core.Formats.Esm.Parsing.Dialogue;
 ///         Skyrim diverges from Oblivion/FNV in three ways that matter here:
 ///         (1) display text uses the lstring framing — localized plugins store DIAL FULL / INFO RNAM in
 ///         .STRINGS and response NAM1 in .ILSTRINGS, while non-localized sources store inline text; both
-///         are handled through <see cref="RecordParserContext" />; (2) the INFO carries an explicit
-///         <c>ANAM</c> speaker FormID (→ NPC_), so speaker attribution is direct rather than inferred
-///         (CTDA GetIsID is only a
-///         fallback); (3) response flags live in <c>ENAM</c>/<c>DATA</c> as a 16-bit field whose low byte
+///         are handled through <see cref="RecordParserContext" />; (2) the INFO can carry an explicit
+///         <c>ANAM</c> speaker FormID (→ NPC_; 223 of Skyrim.esm's 31,465), read where no GetIsID condition on
+///         the subject names the speaker; (3) response
+///         flags live in <c>ENAM</c>/<c>DATA</c> as a 16-bit field whose low byte
 ///         matches Oblivion's bit positions, and the CTDA condition is the 32-byte Skyrim layout (a union
 ///         comparison value and a trailing Run On / Reference / Parameter #3), though Type@0 / Function@8 /
 ///         Parameter #1@12 sit at the same offsets Oblivion uses. Numeric fields follow the containing
@@ -60,12 +61,9 @@ internal sealed class SkyrimDialogueExtractor : IDialogueExtractor
                 case "PNAM" when sub.Data.Length >= 4:
                     priority = BinaryUtils.ReadFloat(sub.Data, 0, isBigEndian);
                     break;
-                // DATA: Do All Before Repeating (u8) + Category (u8) + Subtype (u16). Category is the
-                // closest analogue to the model's topic-type byte; bytes 0-6 already render with sensible
-                // names, but Skyrim's "Miscellaneous" (7) collides with the model's FNV-era "Radio" (7),
-                // so fold it onto "Miscellaneous" (6).
+                // DATA: Do All Before Repeating (u8) + Category (u8) + Subtype (u16).
                 case "DATA" when sub.Data.Length >= 2:
-                    category = sub.Data[1] == 7 ? (byte)6 : sub.Data[1];
+                    category = sub.Data[1];
                     break;
             }
         }
@@ -76,6 +74,7 @@ internal sealed class SkyrimDialogueExtractor : IDialogueExtractor
             EditorId = editorId,
             FullName = fullName,
             TopicType = category,
+            CategoryGame = BethesdaGame.Skyrim,
             Priority = priority,
             QuestFormId = questFormId is > 0 ? questFormId : null,
             IsBigEndian = isBigEndian
@@ -228,8 +227,9 @@ internal sealed class SkyrimDialogueExtractor : IDialogueExtractor
     ///     Type@0 (1) + unused (3) + Comparison Value@4 (float, or a GLOB FormID when Type bit 2 is set) +
     ///     Function@8 (u16) + unused (2) + Parameter #1@12 (4) + Parameter #2@16 (4) + Run On@20 (4) +
     ///     Reference storage@24 (4) + signed Parameter #3@28 (4). All three trailing fields are retained
-    ///     here; semantic consumers decide whether offset 24 is a Reference FormID. ANAM remains the
-    ///     primary speaker source; this fills generic/voiced lines that have no ANAM.
+    ///     here; semantic consumers decide whether offset 24 is a Reference FormID. Only a condition that runs
+    ///     on the subject is about the speaker (one on the target, the combat target or a quest alias is about
+    ///     somebody else). The conditions come before ANAM in the record, so a person they name goes before ANAM's.
     /// </summary>
     private static void ParseCondition(
         byte[] data,
@@ -258,7 +258,7 @@ internal sealed class SkyrimDialogueExtractor : IDialogueExtractor
         // "Speaker is X" reads as the function equalling true (== / >= ~1) or not-false (!= / > ~0). A
         // global comparison value can't be evaluated statically, so treat it as non-asserting.
         var compOp = (typeByte >> 5) & 0x7;
-        var isPositive = !usesGlobal &&
+        var isPositive = !usesGlobal && condition.RunOn == 0 &&
                          ((compOp is 0 or 3 && comparisonValue >= 0.99f) ||
                           (compOp is 1 or 2 && comparisonValue < 0.01f));
         if (!isPositive || param1 == 0)

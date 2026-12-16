@@ -69,7 +69,7 @@ internal static class DialogueStatsCommand
         // Linking statistics
         var linkedToTopic = result.Dialogues.Count(d => d.TopicFormId is > 0);
         var unlinked = result.Dialogues.Count - linkedToTopic;
-        var withSpeaker = result.Dialogues.Count(d => d.SpeakerFormId is > 0);
+        var withSpeaker = result.Dialogues.Count(d => d.SpeakerFormId is > 0 && !d.SpeakerIsVoiceType);
         var questTopics = result.Game == BethesdaGame.Starfield
             ? result.DialogTopics.Where(t => t.QuestFormId is > 0).Select(t => t.FormId).ToHashSet() : null;
         var withQuest = result.Dialogues.Count(d => d.QuestFormId is > 0 ||

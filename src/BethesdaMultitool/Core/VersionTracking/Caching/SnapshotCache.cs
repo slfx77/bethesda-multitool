@@ -25,8 +25,10 @@ public class SnapshotCache : ITrackableResource
     ///     4: MW-TEXT-ENCODING, a Morrowind plugin's strings (cell, region and map-marker names) read as Windows-1252
     ///     (a version 3 snapshot holds '?' for every byte above 0x7F).
     ///     5: F4-SCENE-READ, a Fallout 4 plugin INFO's PromptText is its RNAM prompt (a version 4 snapshot holds null).
+    ///     6: FO76-DIALOGUE, the same for a Fallout 76 plugin, and no speaker of a Skyrim, Fallout 4 or Fallout 76 INFO
+    ///     is read from a condition on somebody else.
     /// </summary>
-    public const int SchemaVersion = 5;
+    public const int SchemaVersion = 6;
 
     private readonly string _cacheDir;
     private long _hits;

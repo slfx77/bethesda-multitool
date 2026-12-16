@@ -3,6 +3,7 @@ using BethesdaMultitool.Core.Formats.Esm.Models.Dialogue;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
 using BethesdaMultitool.Core.Formats.Esm.Parsing.Handlers;
 using BethesdaMultitool.Core.Formats.Esm.RecordModel.Decoding;
+using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Utils;
 
 namespace BethesdaMultitool.Core.Formats.Esm.Parsing.Dialogue;
@@ -68,6 +69,7 @@ internal sealed class StarfieldDialogueExtractor : IDialogueExtractor
             Priority = priority,
             QuestFormId = quest,
             TopicType = category,
+            CategoryGame = BethesdaGame.Starfield,
             TopicFlags = flags,
             StarfieldSubtype = subtype,
             Subtype4CC = subtypeName,

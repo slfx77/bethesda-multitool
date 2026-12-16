@@ -94,7 +94,10 @@ public record DialogueRecord : IReflectedEsmModel
     /// <summary>Parent quest FormID (QSTI subrecord or runtime pOwnerQuest).</summary>
     public uint? QuestFormId { get; init; }
 
-    /// <summary>Speaker NPC FormID (from ANAM subrecord or CTDA GetIsID condition).</summary>
+    /// <summary>
+    ///     Speaker FormID (from ANAM subrecord or CTDA GetIsID condition): a person, or in Fallout 76, whose ANAM can
+    ///     name a voice type instead, that voice type (<see cref="SpeakerIsVoiceType" />).
+    /// </summary>
     public uint? SpeakerFormId { get; init; }
 
     /// <summary>Speaker faction FormID (from CTDA GetInFaction condition — shared/generic dialogue).</summary>
@@ -103,8 +106,17 @@ public record DialogueRecord : IReflectedEsmModel
     /// <summary>Speaker race FormID (from CTDA GetIsRace condition — creature/race dialogue).</summary>
     public uint? SpeakerRaceFormId { get; init; }
 
-    /// <summary>Speaker voice type FormID (from CTDA GetIsVoiceType condition — generic dialogue).</summary>
+    /// <summary>
+    ///     Speaker voice type FormID (from a CTDA GetIsVoiceType condition: generic dialogue; in Fallout 76 from an
+    ///     ANAM that names a voice type).
+    /// </summary>
     public uint? SpeakerVoiceTypeFormId { get; init; }
+
+    /// <summary>
+    ///     Whether the speaker is named by voice alone: the ANAM of most Fallout 76 lines that have one names a voice
+    ///     type (11,626 of 18,346 in SeventySix.esm), often one that a single character has.
+    /// </summary>
+    internal bool SpeakerIsVoiceType => SpeakerFormId is > 0 && SpeakerFormId == SpeakerVoiceTypeFormId;
 
     /// <summary>Speaker animation FormID (IDLE record from SNAM subrecord — NOT the speaker NPC).</summary>
     public uint? SpeakerAnimationFormId { get; init; }

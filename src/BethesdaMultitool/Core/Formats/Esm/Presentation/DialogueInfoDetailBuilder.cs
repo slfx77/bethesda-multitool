@@ -106,7 +106,7 @@ internal static class DialogueInfoDetailBuilder
         }
 
         AddFormLink(entries, "Quest", info.QuestFormId, resolver);
-        AddFormLink(entries, "Speaker", info.SpeakerFormId, resolver);
+        AddFormLink(entries, "Speaker", info.SpeakerIsVoiceType ? null : info.SpeakerFormId, resolver);
         AddFormLink(entries, "Speaker Faction", info.SpeakerFactionFormId, resolver);
         AddFormLink(entries, "Speaker Race", info.SpeakerRaceFormId, resolver);
         AddFormLink(entries, "Speaker Voice Type", info.SpeakerVoiceTypeFormId, resolver);

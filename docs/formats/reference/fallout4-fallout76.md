@@ -775,11 +775,12 @@ another reference file (the table in CLAUDE.md lists them).
   conversation is a scene (rules 1 to 7). For Fallout 4 ALONE (`BethesdaGame.Fallout4`, never a family)
   SchemaDrivenRecordParser reads every SCEN into `RecordCollection.Scenes` (`SceneRecord`: FNAM, PNAM quest, phases,
   actions) through `Fallout4SceneReader`, and each action's alias name from its quest (QUST ALST, ALLS or ALCS, then
-  ALID). Fallout 76 runs the same INFO extractor and gets none of this: its program and its SCEN are not read
-  (Fallout4SceneGateTests: the same bytes under Fallout 76 keep the earlier model). The layout read: the scene FNAM; the
-  phases, each between an HNAM pair (NAM0, the start conditions, NEXT, the completion conditions, NEXT, WNAM, FNAM); the
-  actor list; the actions, each between an ANAM pair (the opening ANAM holds the type, the closing ANAM ends the
-  action); PNAM. Inside an action each field is its first occurrence: a Timer's second SNAM is its seconds, not its
+  ALID). Fallout 76 runs the same INFO extractor, but its program and its SCEN are not read; what it shares is under
+  "Fallout 76 dialogue" below (Fallout4SceneGateTests: the same bytes under both games). The layout read: the
+  scene FNAM; the phases, each between an HNAM pair (NAM0, the start conditions, NEXT, the completion conditions, NEXT,
+  WNAM, FNAM); the actor list; the actions, each between an ANAM pair (the opening ANAM holds the type, the closing
+  ANAM ends the action); PNAM. Inside an action each field is its first occurrence: a Timer's second SNAM is its
+  seconds, not its
   start phase. The slot 4CCs give the slot (rule 8): PTOP NTOP NETO QTOP and NPOT NNGT NNUT NQUT are slots 0 to 3,
   positive, negative, neutral, question. An NPC Response action stores its own topics in PTOP to QTOP (all 437 do; none
   stores the NPOT group). ⚠ The phase FNAM is TWO bytes (u16) in the master: a four-byte-only read finds no walk-away
@@ -849,6 +850,21 @@ another reference file (the table in CLAUDE.md lists them).
   Fallout4PromptReachTests and Fallout4SceneRebaseTests (default suite); the opt-in Fallout4SceneRetailTests. Nobody has
   read the command's output against the master by eye. In the app window on November 20, 2026 a UI Automation look saw a
   Fallout 4 row's shared note and its "Lines stored in" Details row; the button texts were not looked at.
+- **Fallout 76 dialogue** (2026-12-15; Measured on the installed SeventySix.esm, 944,844,151 bytes, by a reader of its
+  own, TestOutput/matrix-plan-20261116/FO76-MASTER-TEST/oracle; no program was read). 40,860 DIAL and 66,386 INFO with
+  Fallout 4's subrecords. RNAM is the player's prompt (11,226, every one with text), DNAM a shared INFO (5,335), TRDA
+  20 bytes with the response number at 4 and the sound at 5. ⛔ ANAM names a VTYP 11,626 times and an NPC_ 6,720 times:
+  only Fallout 76 does this (Skyrim's 223 and Fallout 4's 2,555 are all people). BMT keeps such a voice type as
+  `SpeakerFormId` too (`SpeakerIsVoiceType`), so the lists by speaker keep the line: of the 589 voice types named, 199
+  belong to one NPC_ or TACT and 280 to none. ⚠ ENAM is 8 bytes from form version 153 on (a u32 of flags), 4 before
+  (86 INFOs); the bits of Random, Say Once and Random End are Fallout 4's, but from bit 8 on xEdit gives them other
+  names, so `DialogueRecord.Fallout4` stays null. ⚠ DIAL DATA's category list is the game's own: 4 is Detection and 5
+  Miscellaneous where Fallout 4 has Favor and Detection (DialogTopicCategories; categories 0 to 7 hold 819, 11,
+  36,895, 878, 439, 1,737, 0 and 81 topics). ⛔ In Skyrim, Fallout 4 and Fallout 76 alike a GetIsID, GetInFaction,
+  GetIsRace or GetIsVoiceType names the speaker only when it runs on the subject: reading the others gave 719 Fallout
+  4, 149 Skyrim and 49 Fallout 76 INFOs somebody else as their speaker. Tests: Fallout76DialogueSpeakerTests,
+  DialogTopicCategoriesTests (default suite); the opt-in Fallout76MasterRetailTests compares every record's type,
+  EditorID and name and every topic, INFO and line.
 - **Fallout 4 texture detail by distance** (2026-12-15; Read in Fallout4.exe 1.10.163 with its PDB, not verified
   independently). TextureUpdateStage gives every shape a level, the number of {800, 1500} its distance exceeds, where the
   distance is |shape center - viewer| less the shape's radius (GetDesiredDegradeLevel 0x140D6A5A0). Level L leaves out

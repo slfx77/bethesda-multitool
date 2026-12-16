@@ -227,7 +227,14 @@ public sealed class DialogueCliMarkupTests
     [Fact]
     public void StarfieldTopicAndInfo_RenderNativeFieldsAndSharedText()
     {
-        var topic = new DialogTopicRecord { TopicType = 2, StarfieldSubtype = 42, Subtype4CC = "SCEN", TopicFlags = 3 };
+        var topic = new DialogTopicRecord
+        {
+            TopicType = 2,
+            CategoryGame = BethesdaGame.Starfield,
+            StarfieldSubtype = 42,
+            Subtype4CC = "SCEN",
+            TopicFlags = 3
+        };
         var rendered = Render(DialogueCommand.BuildTopicTable(topic, []));
         Assert.Contains("Scene", rendered, StringComparison.Ordinal);
         Assert.Contains("SCEN", rendered, StringComparison.Ordinal);

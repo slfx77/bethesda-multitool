@@ -147,7 +147,7 @@ internal sealed class FormUsageIndex
                 continue;
             }
 
-            var context = DialogTopicRecord.GetTopicTypeName(topic.TopicType);
+            var context = topic.TopicTypeName;
             if (topic.ResponseCount > 0)
             {
                 context += $" ({topic.ResponseCount} responses)";

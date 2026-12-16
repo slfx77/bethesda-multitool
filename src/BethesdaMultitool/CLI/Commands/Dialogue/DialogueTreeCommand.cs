@@ -380,12 +380,12 @@ internal static class DialogueTreeCommand
                 .GroupBy(d => d.TopicFormId ?? 0)
                 .OrderBy(g =>
                 {
-                    // Sort by topic type: Conversation first, then Topic, then others
-                    var typeName = g.Key > 0 ? topicTypeMap.GetValueOrDefault(g.Key, "Unknown") : "Unknown";
-                    return typeName switch
+                    // By topic type: Conversation first, then Topic, then the others (or, where the game stores a
+                    // category, its second, its first and the others).
+                    return topics.GetValueOrDefault(g.Key)?.TopicType switch
                     {
-                        "Conversation" => 0,
-                        "Topic" => 1,
+                        1 => 0,
+                        0 => 1,
                         _ => 2
                     };
                 })

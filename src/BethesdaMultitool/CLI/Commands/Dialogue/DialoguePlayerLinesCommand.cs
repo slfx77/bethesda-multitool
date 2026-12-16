@@ -189,11 +189,12 @@ internal static class DialoguePlayerLinesCommand
                 .GroupBy(d => d.TopicFormId!.Value)
                 .OrderBy(g =>
                 {
-                    var t = topicById.GetValueOrDefault(g.Key);
-                    return t?.TopicTypeName switch
+                    // The topics the player picks from first: type Topic, then Conversation (or, where the game
+                    // stores a category, its first two: Player and Command).
+                    return topicById.GetValueOrDefault(g.Key)?.TopicType switch
                     {
-                        "Topic" => 0,
-                        "Conversation" => 1,
+                        0 => 0,
+                        1 => 1,
                         _ => 2
                     };
                 })

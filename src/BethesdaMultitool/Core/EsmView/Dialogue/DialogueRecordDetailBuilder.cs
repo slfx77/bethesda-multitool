@@ -104,7 +104,8 @@ internal static class DialogueRecordDetailBuilder
             rows.Add(new DetailRow("Quest", $"{questName}{TopicQuestSuffix}", topicQuestFormId.Value));
         }
 
-        if (info.SpeakerFormId is > 0)
+        // A speaker named by voice alone has the voice type's row below.
+        if (info.SpeakerFormId is > 0 && !info.SpeakerIsVoiceType)
         {
             var speakerDisplay = resolveSpeakerName(info.SpeakerFormId);
             rows.Add(new DetailRow("Speaker",

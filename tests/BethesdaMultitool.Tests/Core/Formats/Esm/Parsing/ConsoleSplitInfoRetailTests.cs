@@ -78,7 +78,7 @@ public sealed class ConsoleSplitInfoRetailTests
         var records = loaded.Records;
         Assert.Equal(BethesdaGame.Skyrim, records.Game);
 
-        Assert.Equal(new InfoCensus(59507, 31465, 31465, 28042, 13854, 18912), Census(loaded));
+        Assert.Equal(new InfoCensus(59507, 31465, 31465, 28042, 13770, 18828), Census(loaded));
 
         var info = Assert.Single(records.Dialogues, d => d.FormId == SkyrimLines);
         Assert.Equal(0x0001360Eu, info.TopicFormId);
@@ -126,15 +126,16 @@ public sealed class ConsoleSplitInfoRetailTests
     }
 
     /// <summary>
-    ///     Skyrim Steam, the control: one INFO a FormID, nothing to pair, the same 31,465 / 13,854 / 18,912 the console
-    ///     master gives once merged (measure/skyrim-pc-speakers.txt).
+    ///     Skyrim Steam, the control: one INFO a FormID, nothing to pair, the same 31,465 / 13,770 / 18,828 the console
+    ///     master gives once merged. Near miss: a condition on the target or a quest alias taken for one on the speaker
+    ///     (13,854 / 18,912).
     /// </summary>
     [Fact]
     public async Task Skyrim_steam_master_is_read_as_before()
     {
         var loaded = await LoadAsync(RealAssetPaths.Masters.Skyrim(), SkyrimSteamSha256, "Skyrim.esm");
 
-        Assert.Equal(new InfoCensus(31465, 31465, 31465, 0, 13854, 18912), Census(loaded));
+        Assert.Equal(new InfoCensus(31465, 31465, 31465, 0, 13770, 18828), Census(loaded));
     }
 
     /// <summary>
