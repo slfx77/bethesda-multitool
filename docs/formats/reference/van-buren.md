@@ -126,7 +126,10 @@ Measured over the build's 39 scenes with a Python decoder of our own
 - `VTXD`: a count, then per buffer `VTXB`, length, vertex count and the chunks `XYZ ` (3 floats), `NRML`, `DIFU` (B, G,
   R, A bytes), `TXUV` and `LMUV` (2 floats each).
 - `MATD`: `INFO` (count), then `MATR` of 196 bytes: shader name at +4 (64 bytes), blend word at +0x58 (16), surface
-  sound at +0x68 (32), surface word at +0xC0.
+  sound at +0x68 (32), surface word at +0xC0. A texture can move: the bits at +0x88 are 1 SCROLL_U (rate at +0x8C), 2
+  SCROLL_V (+0x90), 4 SIN_U, 8 SIN_V, 0x10 ROTATE, 0x20 ANIMATE, with their numbers up to +0xBC (set at 0x4bf4b4; the
+  names are those of the parser at 0x4d5380). One of the 304 materials uses any: the Mainmenu's clouds, SCROLL_U 0.005
+  (the rate's unit was not read). The app leaves them still.
 - `TXTD`: textures + 1, names + 1, then the names (`TXTR`): the textures first, then the light maps. Light map l is the
   l-th name after the textures, in list order; its `.ctx` is stored in Maps.grp under the same stem as a picture. A
   run's texture number indexes the WHOLE list (CanyonWater01 uses a light map as a texture). ⚠ Mainmenu lists `_1`
@@ -140,9 +143,12 @@ Measured over the build's 39 scenes with a Python decoder of our own
 - ⚠ **The surface word** is the triangle's, not its material's: they differ on 25,286 triangles. Bit 1 two-sided; 0x10 a
   roof; 8 a wall that turns see-through with its roof; 4 a surface hidden at load that appears with the roof off; bits 5
   to 8 the building. The game fades one building's roof to nothing and its walls to 40% (102 of 255) within 300 ms; the
-  app takes every building of a level together. Bit 0 is not read by the code we read.
+  app takes every building of a level together. The parser's names for them are TWO_SIDED, TOP_STORY, BTM_STORY,
+  BTM_STORY_INT and BLD_NUM01 to 15. Bit 0 is FLOOR by its place on that list and by what carries it: 98% of its area
+  lies level, against 39% of the rest. The code we read does not use it.
 - **Light**: `SK_BASE_LM_2X` draws 2 x light map x texture. Its effect also adds the lit vertex color, but sets the
-  ambient light to 0, so only a light placed near the surface would add anything; the app draws no placed light.
+  ambient light to 0, so only a placed light could add anything; whether the game gives a level's own surfaces any was
+  not read, and the app gives them none. What stands in the level takes them (below).
   `BASE_LM_2X` doubles in both stages: 4 x texture x vertex color x light map (2,977 triangles, all of vertex color
   127). A name without `LM` draws texture x vertex color, twice that with `_2X`. 764 triangles have an `SK_` shader and
   no light map page: the app gives them their vertex color; what the game draws there was not seen.
@@ -153,7 +159,8 @@ Measured over the build's 39 scenes with a Python decoder of our own
   surfaces of the tutorial level agree within 8 of 255 on 91% to 97% of their pixels, and Mainmenu's misses are its
   moving clouds and what stands in front. The game's own lighting switch (Ctrl+L) leaves a surface without a light map
   as it is (median ratio 1.00), while the player turns two to three times brighter. 22 of the 34 maps of Maps.grp that
-  have a scene state black: the app then draws the placed objects under white.
+  have a scene state black, and where the scene places no light either, the game's objects are black: the app draws
+  those under white (one object, in Test_Mesa_Tiles).
 - **Cutouts, checked against the running game**: a bush (`BASE_IMAGE_ALPHA_2X`, `OPAQUE`) is cut hard where the
   texture's alpha, filtered between its mip levels, passes 127 of 255. The mean difference over three bushes is 12.0 of
   255 with that rule, 13.9 with 112 or 143, 18 to 19 with 96 or 160, and 22.6 when the card is blended instead. A
@@ -169,7 +176,7 @@ Measured over the build's 39 scenes with a Python decoder of our own
   grid holds 47: with the rows turned they agree better on all 33 levels whose sizes match, cell for cell on 25. The
   app's 2D plan of an archived map was upside down until 2026-12-15.
 - **The walk grid's frame**: cell (0, 0) lies at the low X, low Z corner of the octree's root box, 0.5 units a cell
-  (`LVLD`). `LVLD` also holds `LVL0`, which is not read.
+  (`LVLD`). `LVLD` also holds `LVL0`, the placed lights of each cell (below).
 - Explore > Maps on the install lists the levels with five pictures (roofs off, roofs on, heights, the area map, the
   walk grid) and the map's placements as markers; `classic map export` writes the pictures. All 3,864 triangles of the
   test scene aarontemp2 carry flag 4, so its view with the roofs on is empty, as in the game. The pictures from above
@@ -211,7 +218,23 @@ Opt-in pins: `VanBurenWorldSceneRetailTests`; the shaders' pixels: `VanBurenLeve
 - **Layers**: the roofs (98,597 triangles, shown) and the surfaces the game shows only when a roof is off (37,629,
   hidden as at load) switch for the whole level. ⚠ A cutaway that is also a roof never shows. The walls do not fade.
 - The largest level, 0202_Spelunking, is 295,250 triangles in 171 draws.
-- Open: the 18 placements without a template; lights, effects and sounds are markers only; nothing moves.
+- **Placed lights** (`LGTD`, read and drawn since 2026-12-16; `VB-OBJECT-LIGHTS`): 197 in 22 scenes. A record
+  (`LGTR`, 64 bytes): kind (0 point, 166 of them; 1 spot, 31), falloff, color, position, direction (NaN for a point),
+  intensity, range r, 1.0 (not read), and a spot's inner and outer half angles. The game hands them to Direct3D 9
+  (0x4be880) without ambient or specular color. Falloff 0 does not weaken and reaches 5,000; 1 is 1 / (1 + 19 d / r) up
+  to r; 2 is r / d up to 20 r; 3 is r x r / (d x d) up to 4.47 r. ⚠ The reader adds 1 to the falloff as it loads it
+  (0x5b0d1a) and the conversion compares the sum, so the program's numbers are one higher than the file's.
+- **Which light reaches what**: `LVLD`'s `LVL0` names the lights of each half-unit cell: for every 32 cells a byte
+  offset and a mask (highest bit first), then u16 lists whose top bit changes from one to the next. ⚠ Its first row lies
+  on the HIGH Z edge, unlike the walk grid's. Every frame the game asks it once for each person, creature and thing, at
+  the object's POSITION (0x545aa0, 0x5afce0), and lights the whole model with the answer: of the 111 placed objects in
+  levels with a scene, 90 are reached, by up to 5 lights at once.
+- **The formula**, Direct3D's for each vertex before the triangle is drawn: clamp(vertex color x (map color + the sum
+  of light color x intensity x falloff x cone x cosine)), then the texture stages. The app bakes it into the colors of
+  a model of its own for each object that a light reaches. Two things differ. Normals at a person's joints are made a
+  unit long again after the pose, which the game was not seen to do (0.5% of a level's summed light at most). Lights
+  that belong to effects (fires and the like) are not drawn, since the effects are not.
+- Open: the 18 placements without a template; effects and sounds are markers only; nothing moves.
 
 ## People and creatures as a map places them (VB-PEOPLE, 2026-12-16)
 

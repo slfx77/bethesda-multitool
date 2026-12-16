@@ -57,8 +57,9 @@ internal sealed class VanBurenWorldLevel
     public Vector3 Ambient { get; private init; } = Vector3.One;
 
     /// <summary>
-    ///     Whether <see cref="Ambient" /> is white because the map stores black or no map names the scene. Under a
-    ///     black one an object is dark in the game until a placed light reaches it; here it shows its own vertex light.
+    ///     Whether <see cref="Ambient" /> is white because nothing lights what stands in the level: the map stores
+    ///     black or no map names the scene, and the scene places no light. In the game an object is black there; here
+    ///     it shows its own vertex light. ⚠ A black map whose scene places lights keeps its black.
     /// </summary>
     public bool AmbientAssumed { get; private init; }
 
@@ -105,6 +106,7 @@ internal sealed class VanBurenWorldLevel
                 grid.Height * cell);
         var area = grid is not null && file.AreaMap is { } areaEntry ? install.ReadPicture(areaEntry) : null;
         var stored = map is null ? Vector3.Zero : Color(map.Header.ColourA);
+        var unlit = stored == Vector3.Zero && scene is not { LightGrid: not null, Lights.Count: > 0 };
         return new VanBurenWorldLevel(file)
         {
             Map = map,
@@ -114,9 +116,36 @@ internal sealed class VanBurenWorldLevel
             AreaMap = area is not null && area.Width == grid!.Width && area.Height == grid.Height ? area : null,
             Bounds = bounds,
             GridBounds = gridBounds,
-            Ambient = stored == Vector3.Zero ? Vector3.One : stored,
-            AmbientAssumed = stored == Vector3.Zero
+            Ambient = unlit ? Vector3.One : stored,
+            AmbientAssumed = unlit
         };
+    }
+
+    /// <summary>The placed lights that reach an entity: the game asks for the cell that its position lies in.</summary>
+    /// <param name="entity">Its place in the map's list of entities.</param>
+    /// <returns>The lights.</returns>
+    public IReadOnlyList<VanBurenSceneLight> LightsOn(int entity)
+    {
+        var position = Map!.Entities[entity].Position;
+        return Scene?.LightsAt(new Vector3(position.X, position.Y, position.Z)) ?? [];
+    }
+
+    /// <summary>The light on a placed object's vertices.</summary>
+    /// <param name="entity">
+    ///     Its place in the map's list of entities, or null for one that no placed light reaches.
+    /// </param>
+    /// <returns>The light, or null for an entity that the map does not place.</returns>
+    public VanBurenVertexLight? LightOn(int? entity)
+    {
+        if (entity is not { } index)
+        {
+            return VanBurenVertexLight.White with { Ambient = Ambient };
+        }
+
+        return index >= (Map?.Entities.Count ?? 0)
+            ? null
+            : new VanBurenVertexLight(Ambient, LightsOn(index),
+                VanBurenWorldSceneBuilder.Place(Map!.Entities[index].Position, Map.Entities[index].Rotation));
     }
 
     /// <summary>

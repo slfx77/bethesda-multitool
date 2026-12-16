@@ -101,6 +101,101 @@ public sealed class VanBurenWorldSceneRetailTests
     }
 
     /// <summary>
+    ///     Which lights reach which cells of the 22 scenes that place any: the cells that name one, the names in all
+    ///     the lists, and a sum that weighs each name with its place in the list and the cell's number (a Python
+    ///     reader's, <c>TestOutput/matrix-plan-20261116/VB-OBJECT-LIGHTS/oracle/gridsum.py</c>). Two of the scenes have
+    ///     no grid.
+    /// </summary>
+    [Theory]
+    [InlineData("0201_Furnace_Storage_Mining", 35, 121605, 200785, 2585739689)]
+    [InlineData("0202_Spelunking", 38, 109223, 195774, 2970199562)]
+    [InlineData("0301_Mining_Cave_2", 41, 140718, 284670, 4990557477)]
+    [InlineData("03_Tutorial_Junktown", 11, 217291, 329225, 1482662357)]
+    [InlineData("04_Tutorial_Vault", 14, 47496, 103550, 816905153)]
+    [InlineData("0501_Chiefs_Fallout_Shelter_Surface", 1, 84551, 84551, 42718877)]
+    [InlineData("05_Chiefs_Fallout_Shelter", 14, 18370, 24332, 126077304)]
+    [InlineData("Default_StartMap", 1, 14160, 14160, 7132104)]
+    [InlineData("KihanTest", 2, 1431, 2079, 2169873)]
+    [InlineData("Mainmenu", 1, 15279, 15279, 7695299)]
+    [InlineData("MarkTest", 1, 6174, 6174, 3133865)]
+    [InlineData("Test_Brian", 1, 4457, 4457, 2232865)]
+    [InlineData("Test_City_Building04", 2, 10938, 13986, 13183511)]
+    [InlineData("Test_City_Building05_a", 6, 13662, 79716, 596980520)]
+    [InlineData("Test_City_Building05_b", 6, 12229, 71907, 538484439)]
+    [InlineData("Test_Ext5x5", 2, 7652, 12010, 13691045)]
+    [InlineData("Test_Ext5x5_City1", 8, 14497, 37950, 178872919)]
+    [InlineData("Test_Int10x10_Sewers1", 1, 0, 0, 0)]
+    [InlineData("Test_Int_Mines1_10x10", 4, 167848, 367690, 871947101)]
+    [InlineData("Test_Int_Vault13", 3, 54694, 59101, 49125153)]
+    [InlineData("Test_Mesa_2", 1, 8181, 8181, 4124155)]
+    [InlineData("Test_Tutorial_5x5", 4, 0, 0, 0)]
+    public async Task EachCell_NamesTheLightsThatReachIt(string stem, int lights, int cells, int names, long sum)
+    {
+        await using var source = Open();
+        var token = TestContext.Current.CancellationToken;
+        await source.LoadCatalogAsync(token);
+        Assert.True(source.TryGetLevel(VanBurenWorldIds.Level(stem), out var file));
+        var scene = (await source.LoadLevelAsync(file, token)).Scene!;
+
+        var columns = (int)MathF.Round((scene.Maximum.X - scene.Minimum.X) * 2);
+        var rows = (int)MathF.Round((scene.Maximum.Z - scene.Minimum.Z) * 2);
+        var lists = Enumerable.Range(0, columns * rows).Select(cell => (Cell: cell, Lights: scene.LightGrid?.At(
+            new Vector3(scene.Minimum.X + cell % columns * 0.5f + 0.1f, 0,
+                scene.Maximum.Z - cell / columns * 0.5f - 0.1f)) ?? [])).Where(static item => item.Lights.Count > 0)
+            .ToArray();
+
+        Assert.Equal((lights, cells, names), (scene.Lights.Count, lists.Length,
+            lists.Sum(static item => item.Lights.Count)));
+        Assert.Equal(sum, lists.Sum(static item => item.Lights
+            .Select((light, place) => (place + 1L) * (light + 1) * (item.Cell % 1009 + 1)).Sum()));
+        Assert.All(lists, item => Assert.All(item.Lights, light => Assert.InRange(light, 0, lights - 1)));
+    }
+
+    /// <summary>
+    ///     The placed objects in the light of their places: how many a placed light reaches, and the sum of red, green
+    ///     and blue over the corners of their triangles, against a Python reader that writes Direct3D's formula out
+    ///     again (<c>VB-OBJECT-LIGHTS/oracle/lit.py</c>). ⚠ Near miss: the map's color alone gives the last number.
+    /// </summary>
+    [Theory]
+    [InlineData("03_Tutorial_Junktown", 35, 19, 57235.45, 33541.38)]
+    [InlineData("04_Tutorial_Vault", 21, 18, 23705.45, 11841.48)]
+    [InlineData("05_Chiefs_Fallout_Shelter", 9, 8, 335.76, 0.00)]
+    [InlineData("0202_Spelunking", 37, 37, 7497.04, 0.00)]
+    [InlineData("Mainmenu", 3, 3, 26887.23, 14908.65)]
+    [InlineData("MarkTest", 2, 2, 4816.96, 2330.96)]
+    [InlineData("Test_Brian", 3, 3, 3849.47, 2873.86)]
+    [InlineData("Test_Mesa_Tiles", 1, 0, 8545.50, 8545.50)]
+    public async Task Objects_TakeTheLightOfTheirPlaces(string stem, int objects, int reached, double sum,
+        double withoutLights)
+    {
+        await using var source = Open();
+        var scene = await SceneAsync(source, stem);
+        var token = TestContext.Current.CancellationToken;
+        double shown = 0;
+        foreach (var instance in scene.Document.Instances.Skip(1))
+        {
+            var model = (await scene.Document.Content!.LoadModelAsync(instance.ModelKey, token))!;
+            shown += model.Meshes.SelectMany(static mesh => mesh.Primitives)
+                .Sum(static item => item.Indices.Sum(index => Display(item.Vertices[index].Color)));
+        }
+
+        Assert.Equal((objects, reached), (scene.Objects.Count,
+            scene.Objects.Count(placed => scene.Level.LightsOn(placed.Entity).Count > 0)));
+        Assert.True(Math.Abs(shown - sum) <= sum * 2e-5, $"{shown} is not {sum}");
+        Assert.True(reached == 0 || Math.Abs(shown - withoutLights) > 100, "the placed lights change nothing");
+
+        static double Display(Vector4 linear)
+        {
+            return Channel(linear.X) + Channel(linear.Y) + Channel(linear.Z);
+        }
+
+        static double Channel(double linear)
+        {
+            return linear <= 0.0031308 ? linear * 12.92 : 1.055 * Math.Pow(linear, 1 / 2.4) - 0.055;
+        }
+    }
+
+    /// <summary>
     ///     Four untextured triangles of the tutorial level's signs and power poles against the running game: the median
     ///     of the 120 to 231 pixels that each covers in a picture taken on December 16, 2026 from the game's own
     ///     camera. ⚠ Near miss: times the map's color, (83, 88, 108), each would be a third to two fifths as bright.

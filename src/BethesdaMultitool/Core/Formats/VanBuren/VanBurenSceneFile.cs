@@ -207,8 +207,8 @@ internal sealed class VanBurenSceneFile
     /// <summary>
     ///     The cell grid the <c>LVLD</c> chunk's <c>INFO</c> declares: width, height and the cell
     ///     size on each axis (0.5 on every shipped scene). Absent on the 2 scenes without
-    ///     <c>LVLD</c>. ⚠ The <c>LVL0</c> body beside it opens with the dword
-    ///     <c>ceil8((width/2) * (height/2))</c> on 37/37 and is otherwise NOT decoded.
+    ///     <c>LVLD</c>. The <c>LVL0</c> body beside it names the lights of each cell
+    ///     (<see cref="VanBurenSceneLightGrid" />).
     /// </summary>
     public static bool TryReadLevelGrid(ReadOnlySpan<byte> bytes, VanBurenSceneFile scene, out int width,
         out int height, out float cellX, out float cellZ)

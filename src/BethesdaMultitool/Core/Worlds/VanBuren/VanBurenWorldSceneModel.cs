@@ -71,7 +71,8 @@ internal static class VanBurenWorldSceneModel
             throw new ArgumentException(level.File.Stem + " has no scene to draw.", nameof(level));
         }
 
-        var gathered = new Gathered(new VanBurenSceneMaterialList(pictures, scene.TextureNames), Vector3.One);
+        var gathered = new Gathered(new VanBurenSceneMaterialList(pictures, scene.TextureNames),
+            VanBurenVertexLight.White);
         var shaders = scene.Materials.Select(static material => VanBurenShader.Of(material.Shader)).ToArray();
         foreach (var leaf in scene.Leaves)
         {
@@ -115,20 +116,21 @@ internal static class VanBurenWorldSceneModel
     /// <summary>Builds the document of a placed object.</summary>
     /// <param name="placed">The object.</param>
     /// <param name="identity">The document's source identity.</param>
-    /// <param name="ambient">The light of the level it stands in (<see cref="VanBurenWorldLevel.Ambient" />).</param>
+    /// <param name="light">The light where it stands (<see cref="VanBurenWorldLevel.LightOn" />).</param>
     /// <param name="readPicture">Reads the picture a texture name means, or returns null.</param>
     /// <param name="cancellationToken">Cancels the build.</param>
     /// <returns>The document, or null when the game draws none of the model.</returns>
-    public static ModelDocument? Object(VanBurenWorldPlacedModel placed, string identity, Vector3 ambient,
+    public static ModelDocument? Object(VanBurenWorldPlacedModel placed, string identity, VanBurenVertexLight light,
         Func<string, TopDownImage?> readPicture, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(placed);
+        ArgumentNullException.ThrowIfNull(light);
         ArgumentNullException.ThrowIfNull(readPicture);
         var meshes = placed.Meshes;
         var names = meshes.SelectMany(static mesh => mesh.Groups)
             .SelectMany(static group => group.Textures.Take(1)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         var pictures = names.ConvertAll(name => readPicture(name));
-        var gathered = new Gathered(new VanBurenSceneMaterialList(pictures, names), ambient);
+        var gathered = new Gathered(new VanBurenSceneMaterialList(pictures, names), light);
         for (var mesh = 0; mesh < meshes.Count; mesh++)
         {
             var vertices = meshes[mesh].Vertices;
@@ -196,7 +198,7 @@ internal static class VanBurenWorldSceneModel
     private readonly record struct Key(Part Part, int Material, bool VertexLight, bool VertexAlpha);
 
     /// <summary>The primitives of a document, by what sets them apart.</summary>
-    private sealed class Gathered(VanBurenSceneMaterialList materials, Vector3 ambient)
+    private sealed class Gathered(VanBurenSceneMaterialList materials, VanBurenVertexLight light)
     {
         private readonly Dictionary<Key, VanBurenScenePrimitive> _primitives = [];
 
@@ -210,7 +212,7 @@ internal static class VanBurenWorldSceneModel
                 (blended || shader.AlphaTested) && shader.Alpha != VanBurenAlphaSource.Texture);
             if (!_primitives.TryGetValue(key, out var primitive))
             {
-                primitive = new VanBurenScenePrimitive(key.VertexLight ? ambient : null, key.VertexAlpha);
+                primitive = new VanBurenScenePrimitive(key.VertexLight ? light : null, key.VertexAlpha);
                 _primitives.Add(key, primitive);
             }
 

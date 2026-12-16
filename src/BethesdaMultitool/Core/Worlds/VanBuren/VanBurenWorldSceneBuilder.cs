@@ -85,8 +85,9 @@ internal static class VanBurenWorldSceneBuilder
             var entity = level.Map!.Entities[placed.Entity];
             instances.Add(new WorldSceneInstance(
                 VanBurenWorldLegend.Element(VanBurenWorldLegend.EntityFamily, placed.Entity),
-                VanBurenWorldIds.Object(level.File.Stem, placed.Key), Transform(entity.Position, entity.Rotation),
-                placed.Bounds));
+                VanBurenWorldIds.Object(level.File.Stem, placed.Key,
+                    level.LightsOn(placed.Entity).Count > 0 ? placed.Entity : null),
+                Transform(entity.Position, entity.Rotation), placed.Bounds));
         }
 
         var bounds = new Bounds3(VanBurenWorldFrame.ToScene(scene.Minimum), VanBurenWorldFrame.ToScene(scene.Maximum));
@@ -112,8 +113,17 @@ internal static class VanBurenWorldSceneBuilder
     {
         // Exchanging Y and Z is its own inverse: back to the stored axes, the game's turns, and over again.
         var exchange = new Matrix4x4(1, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 1);
-        var turned = exchange * Matrix4x4.CreateFromYawPitchRoll(rotation.X, rotation.Y, rotation.Z) * exchange;
-        turned.Translation = VanBurenWorldFrame.ToScene(new Vector3(position.X, position.Y, position.Z));
+        return exchange * Place(position, rotation) * exchange;
+    }
+
+    /// <summary>Where an entity's model stands in the stored frame.</summary>
+    /// <param name="position">The stored position.</param>
+    /// <param name="rotation">The stored turns about Y, X and Z, in radians.</param>
+    /// <returns>The transform of the model's stored points.</returns>
+    public static Matrix4x4 Place(VanBurenVector3 position, VanBurenVector3 rotation)
+    {
+        var turned = Matrix4x4.CreateFromYawPitchRoll(rotation.X, rotation.Y, rotation.Z);
+        turned.Translation = new Vector3(position.X, position.Y, position.Z);
         return turned;
     }
 

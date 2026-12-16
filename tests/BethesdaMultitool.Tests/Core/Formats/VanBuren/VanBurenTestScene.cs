@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Text;
+using BethesdaMultitool.Core.Formats.VanBuren;
 
 namespace BethesdaMultitool.Tests.Core.Formats.VanBuren;
 
@@ -25,8 +26,14 @@ internal sealed class VanBurenTestScene
     /// <summary>The light map pages' names, which the file lists after the textures.</summary>
     public List<string> LightMaps { get; } = [];
 
-    /// <summary>The lights: spot or point, color, position, intensity, range.</summary>
-    public List<(bool Spot, Vector3 Color, Vector3 Position, float Intensity, float Range)> Lights { get; } = [];
+    /// <summary>The lights.</summary>
+    public List<VanBurenSceneLight> Lights { get; } = [];
+
+    /// <summary>The lights of the half-unit cells that have any, by the cell's number from the high Z edge.</summary>
+    public SortedDictionary<int, int[]> LightCells { get; } = [];
+
+    /// <summary>How many bytes of the cells' table the file keeps; null keeps it whole.</summary>
+    public int? LightTableLength { get; init; }
 
     /// <summary>Zero bytes after the octree: the near miss of a scene that reads to its end.</summary>
     public int ExtraBytes { get; init; }
@@ -104,8 +111,7 @@ internal sealed class VanBurenTestScene
         // The file counts one byte a triangle in every length, whatever it stores.
         var missing = triangles * (FlagWidth - 1);
         var body = Join(Chunk("HEAD", Words(0, 0, 0, _leaves.Count + 1)), LightChunk(),
-            Chunk("LVLD", Chunk("INFO", Join(Words((int)((Box.Maximum.X - Box.Minimum.X) * 2),
-                (int)((Box.Maximum.Z - Box.Minimum.Z) * 2)), Floats(0.5f, 0.5f)))),
+            LevelChunk(),
             Chunk("MATD", Join(Chunk("INFO", Words(_materials.Count)), [.. _materials.Select(Material)])),
             Chunk("TXTD", Join(Words(Textures.Count + 1, Textures.Count + LightMaps.Count + 1),
                 [.. Textures.Concat(LightMaps).Select(Name)])),
@@ -129,9 +135,39 @@ internal sealed class VanBurenTestScene
         return Lights.Count == 0
             ? []
             : Chunk("LGTD", Join(Chunk("INFO", Words(Lights.Count)), [.. Lights.Select(static light => Chunk("LGTR",
-                Join(Words(light.Spot ? 1 : 0, 0), Floats(light.Color.X, light.Color.Y, light.Color.Z,
-                        light.Position.X, light.Position.Y, light.Position.Z, 0, 0, 0, light.Intensity, light.Range),
-                    new byte[12])))]));
+                Join(Words(light.Spot ? 1 : 0, (int)light.Falloff), Floats(light.Color.X, light.Color.Y,
+                    light.Color.Z, light.Position.X, light.Position.Y, light.Position.Z, light.Direction.X,
+                    light.Direction.Y, light.Direction.Z, light.Intensity, light.Range, 1, light.InnerAngle,
+                    light.OuterAngle))))]));
+    }
+
+    /// <summary>
+    ///     The grid's size, then two dwords for every 32 cells (the byte at which their lists start and a mask of the
+    ///     cells that have one, the first cell its highest bit) and the lists, whose top bit changes from one to the
+    ///     next.
+    /// </summary>
+    private byte[] LevelChunk()
+    {
+        var columns = (int)((Box.Maximum.X - Box.Minimum.X) * 2);
+        var rows = (int)((Box.Maximum.Z - Box.Minimum.Z) * 2);
+        var entries = new uint[(columns * rows + 31) / 32 * 2];
+        var lists = new List<ushort>();
+        var marker = 0x8000;
+        foreach (var (cell, lights) in LightCells)
+        {
+            if (entries[cell / 32 * 2 + 1] == 0)
+            {
+                entries[cell / 32 * 2] = (uint)(entries.Length * 4 + lists.Count * 2);
+            }
+
+            entries[cell / 32 * 2 + 1] |= 0x8000_0000 >> cell % 32;
+            lists.AddRange(lights.Select(light => (ushort)(light | marker)));
+            marker ^= 0x8000;
+        }
+
+        byte[] body = [.. entries.SelectMany(BitConverter.GetBytes), .. lists.SelectMany(BitConverter.GetBytes)];
+        return Chunk("LVLD", Join(Chunk("INFO", Join(Words(columns, rows), Floats(0.5f, 0.5f))),
+            Chunk("LVL0", body[..(LightTableLength ?? body.Length)])));
     }
 
     private byte[] Node()

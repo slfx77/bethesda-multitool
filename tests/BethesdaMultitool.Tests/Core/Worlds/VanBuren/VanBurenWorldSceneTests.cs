@@ -164,6 +164,52 @@ public sealed class VanBurenWorldSceneTests
     }
 
     /// <summary>
+    ///     Under a black map with placed lights, an object that a light reaches has a model of its own in that light's
+    ///     color, and one that none reaches stays black, as in the game: half gray under a light of (0.5, 0.25, 0)
+    ///     straight above. ⚠ Near miss: white in place of the black map would add its 0.2159 to every channel.
+    /// </summary>
+    [Fact]
+    public async Task APlacedLight_LightsTheObjectsThatItReaches()
+    {
+        using var data = new VanBurenWorldTestData();
+        data.AddTemplate("_CRT", "CrittersCow", 0, "Cow_Model");
+        var scene = new VanBurenTestScene { Box = (new Vector3(-1, 0, -2), new Vector3(3, 4, 2)) };
+        scene.AddFloor((-1, -2, 1, 0), 0.5f, (scene.AddMaterial("BASE_2X"), 0, 0), color: 0xFF80_8080);
+        scene.Lights.Add(new VanBurenSceneLight(false, VanBurenLightFalloff.None, new Vector3(1, 0.5f, 0),
+            new Vector3(2, 4000, 1), default, 0.5f, 10, 0, 0));
+        // The cell of (2, 1): six from the low X edge, two rows from the high Z edge, eight cells a row.
+        scene.LightCells.Add(2 * 8 + 6, [0]);
+        data.Add(Types.Map, "00_Yard", Map(Level, (0, 0, 0), Entity("CrittersCow.CRT", Vector3.Zero),
+                Entity("CrittersCow.CRT", new Vector3(2, 0.5f, 1), MathF.PI / 2)))
+            .Add(Types.Scene, Level, scene.Build())
+            .Add(Types.Mesh, "Cow_Model", VanBurenTestModel.Build("BASE_2X", "OPAQUE", "Brown.tga",
+                new Vector4(128 / 255f, 128 / 255f, 128 / 255f, 1), Vector3.Zero, new Vector3(0, 0, 1),
+                new Vector3(0, 2, 0)));
+        await using var source = data.Open();
+
+        var built = await SceneAsync(source);
+
+        Assert.Equal((Vector3.Zero, false), (built.Level.Ambient, built.Level.AmbientAssumed));
+        Assert.Equal([CowKey, CowKey + "/1"],
+            built.Document.Instances.Skip(1).Select(static instance => instance.ModelKey));
+        Assert.Equal(new Vector4(0, 0, 0, 1), await ColorAsync(CowKey));
+        var lit = await ColorAsync(CowKey + "/1");
+        Assert.Equal((0.0513, 0.0144, 0), (Math.Round(lit.X, 4), Math.Round(lit.Y, 4), Math.Round(lit.Z, 4)));
+
+        async Task<Vector4> ColorAsync(string key)
+        {
+            var model = await ModelAsync(source, key);
+            return Assert.Single(Assert.Single(model.Meshes).Primitives[0].Vertices
+                .Select(static vertex => vertex.Color with
+                {
+                    X = MathF.Round(vertex.Color.X, 5),
+                    Y = MathF.Round(vertex.Color.Y, 5),
+                    Z = MathF.Round(vertex.Color.Z, 5)
+                }).Distinct());
+        }
+    }
+
+    /// <summary>
     ///     People wear what their templates say: the first has hair and the other, of the same body, none, so each
     ///     template has a model of its own, which its second copy on the map shares. An item is its model.
     /// </summary>
@@ -219,6 +265,9 @@ public sealed class VanBurenWorldSceneTests
     [InlineData("van-buren/object/02_yard/nobody.crt")]
     [InlineData("van-buren/object/02_yard")]
     [InlineData("van-buren/object/02_yard/")]
+    [InlineData("van-buren/object/02_yard/cow_model/2")]
+    [InlineData("van-buren/object/02_yard/cow_model/-1")]
+    [InlineData("van-buren/object/02_yard/cow_model/cow")]
     [InlineData("arena/level/02_yard")]
     [InlineData("van")]
     public async Task AKeyTheInstallDoesNotServe_IsNull(string key)
@@ -325,6 +374,7 @@ public sealed class VanBurenWorldSceneTests
         Assert.Contains(new KeyValuePair<string, string>("Category", "Creatures and people"), cow.Properties);
         Assert.Contains(new KeyValuePair<string, string>("Template", "CrittersCow.CRT"), cow.Properties);
         Assert.Contains(new KeyValuePair<string, string>("Model", "Cow_Model"), cow.Properties);
+        Assert.Contains(new KeyValuePair<string, string>("Placed lights on it", "0"), cow.Properties);
         Assert.Null(presentation.DescribeElement(Entity(0)));
         Assert.Null(presentation.DescribeElement(Entity(7)));
         Assert.Null(presentation.DescribeElement(VanBurenWorldLegend.Element(VanBurenWorldLegend.EntryPointFamily, 0)));

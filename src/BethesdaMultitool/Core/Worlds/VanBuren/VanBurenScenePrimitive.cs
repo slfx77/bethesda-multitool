@@ -4,9 +4,9 @@ using Slfx77.Multitool.Core.Models;
 namespace BethesdaMultitool.Core.Worlds.VanBuren;
 
 /// <summary>The triangles of one material as they are gathered: every vertex once, in the 3D view's frame.</summary>
-/// <param name="light">The light the vertex colors are multiplied by, or null where the shader leaves them out.</param>
+/// <param name="light">The light that multiplies the vertex colors, or null where the shader leaves them out.</param>
 /// <param name="vertexAlpha">Whether the vertex colors' alpha counts.</param>
-internal sealed class VanBurenScenePrimitive(Vector3? light, bool vertexAlpha)
+internal sealed class VanBurenScenePrimitive(VanBurenVertexLight? light, bool vertexAlpha)
 {
     private readonly List<int> _indices = [];
     private readonly List<Vector2> _lightCoordinates = [];
@@ -24,7 +24,7 @@ internal sealed class VanBurenScenePrimitive(Vector3? light, bool vertexAlpha)
             slot = _vertices.Count;
             _slots.Add((buffer, index), slot);
             _vertices.Add(new SceneVertex(VanBurenWorldFrame.ToScene(vertex.Position), Direction(vertex.Normal),
-                Color(vertex.Color), vertex.Texture));
+                Color(vertex), vertex.Texture));
             _lightCoordinates.Add(vertex.Light);
         }
 
@@ -52,12 +52,17 @@ internal sealed class VanBurenScenePrimitive(Vector3? light, bool vertexAlpha)
     }
 
     /// <summary>The vertex color times the light as a document stores colors: linear light, straight alpha.</summary>
-    private Vector4 Color(Vector4 stored)
+    private Vector4 Color(in VanBurenSceneCorner vertex)
     {
-        var alpha = vertexAlpha ? Math.Clamp(stored.W, 0, 1) : 1;
-        return light is { } factor
-            ? new Vector4(Linear(stored.X * factor.X), Linear(stored.Y * factor.Y), Linear(stored.Z * factor.Z), alpha)
-            : new Vector4(1, 1, 1, alpha);
+        var alpha = vertexAlpha ? Math.Clamp(vertex.Color.W, 0, 1) : 1;
+        if (light is null)
+        {
+            return new Vector4(1, 1, 1, alpha);
+        }
+
+        var lit = light.At(vertex.Position, vertex.Normal);
+        return new Vector4(Linear(vertex.Color.X * lit.X), Linear(vertex.Color.Y * lit.Y),
+            Linear(vertex.Color.Z * lit.Z), alpha);
     }
 
     private static float Linear(float display)

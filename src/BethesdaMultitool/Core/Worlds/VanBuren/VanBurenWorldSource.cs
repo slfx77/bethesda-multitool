@@ -155,7 +155,7 @@ internal sealed class VanBurenWorldSource : IWorldCatalogSource, IAsyncDisposabl
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
         ObjectDisposedException.ThrowIf(_disposed, this);
-        if (!VanBurenWorldIds.TryModelKey(key, out var id, out var model) ||
+        if (!VanBurenWorldIds.TryModelKey(key, out var id, out var model, out var entity) ||
             !TryGetLevel(id, out var file) || file.Scene is null)
         {
             return null;
@@ -169,8 +169,8 @@ internal sealed class VanBurenWorldSource : IWorldCatalogSource, IAsyncDisposabl
                 return VanBurenWorldSceneModel.Level(level, level.Pictures(Install, token), token);
             }
 
-            return Install.ReadPlaced(model) is { } placed
-                ? VanBurenWorldSceneModel.Object(placed, key, level.Ambient, Install.ReadTexture, token)
+            return level.LightOn(entity) is { } light && Install.ReadPlaced(model) is { } placed
+                ? VanBurenWorldSceneModel.Object(placed, key, light, Install.ReadTexture, token)
                 : null;
         }, cancellationToken).ConfigureAwait(false);
     }

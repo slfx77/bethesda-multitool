@@ -112,11 +112,13 @@ public sealed class VanBurenSceneGeometryTests
     {
         var scene = TwoLeaves();
         Assert.Empty(VanBurenSceneGeometry.Parse(scene.Build(), "level").Lights);
-        scene.Lights.Add((true, new Vector3(1, 0.5f, 0.25f), new Vector3(3, 2, 1), 1.5f, 20));
+        var stored = new VanBurenSceneLight(true, VanBurenLightFalloff.Inverse, new Vector3(1, 0.5f, 0.25f),
+            new Vector3(3, 2, 1), new Vector3(0, -1, 0.5f), 1.5f, 20, 0.25f, 0.75f);
+        scene.Lights.Add(stored);
 
         var light = Assert.Single(VanBurenSceneGeometry.Parse(scene.Build(), "level").Lights);
 
-        Assert.Equal(new VanBurenSceneLight(true, new Vector3(1, 0.5f, 0.25f), new Vector3(3, 2, 1), 1.5f, 20), light);
+        Assert.Equal(stored, light);
     }
 
     /// <summary>

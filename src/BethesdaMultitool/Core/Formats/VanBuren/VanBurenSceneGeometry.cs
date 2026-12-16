@@ -77,19 +77,6 @@ internal sealed record VanBurenSceneLeaf(
     uint[] Flags,
     IReadOnlyList<VanBurenSceneRun> Runs);
 
-/// <summary>A light of the scene (<c>LGTR</c>, 64 bytes).</summary>
-/// <param name="Spot">Whether it is a spot light rather than a point light.</param>
-/// <param name="Color">Its color.</param>
-/// <param name="Position">Its position in world units.</param>
-/// <param name="Intensity">Its stored intensity.</param>
-/// <param name="Range">Its stored range.</param>
-internal readonly record struct VanBurenSceneLight(
-    bool Spot,
-    Vector3 Color,
-    Vector3 Position,
-    float Intensity,
-    float Range);
-
 /// <summary>
 ///     What an <c>8TRE</c> scene of the cancelled Van Buren prototype holds inside its chunks: materials, texture
 ///     names, vertex buffers, lights and the octree whose leaves carry the triangles. Little-endian. Read from the
@@ -123,9 +110,9 @@ internal readonly record struct VanBurenSceneLight(
 ///         front.
 ///     </para>
 ///     <para>
-///         <b>Lights.</b> <c>LGTD</c> lists 64-byte lights. F3.exe has a method that hands them out, but no caller of
-///         it was found, and it lights a level by the light maps, the vertex colors and lights that objects carry.
-///         They are most likely what the light maps were baked from.
+///         <b>Lights.</b> <c>LGTD</c> lists 64-byte lights, and <c>LVLD</c> says which of them reach each cell of the
+///         floor. The game lights what stands in the level by them (<see cref="VanBurenSceneLightGrid" />); the level's
+///         own surfaces have their light maps and vertex colors.
 ///     </para>
 /// </remarks>
 internal sealed class VanBurenSceneGeometry
@@ -163,6 +150,9 @@ internal sealed class VanBurenSceneGeometry
 
     /// <summary>The scene's lights.</summary>
     public IReadOnlyList<VanBurenSceneLight> Lights { get; private set; } = [];
+
+    /// <summary>Where the lights reach, or null for a scene that does not say, whose lights reach nothing.</summary>
+    public VanBurenSceneLightGrid? LightGrid { get; private set; }
 
     /// <summary>The lower corner of the octree's box.</summary>
     public Vector3 Minimum { get; private set; }
@@ -236,6 +226,7 @@ internal sealed class VanBurenSceneGeometry
 
             read.ReadTree(bytes, read.Require(scene, "TREE").Offset);
             read.RequireBox();
+            read.LightGrid = VanBurenSceneLightGrid.Read(bytes, scene, read.Minimum, read.Maximum);
             read.RequireReferences();
             geometry = read;
             return true;
@@ -250,6 +241,18 @@ internal sealed class VanBurenSceneGeometry
             error = name + ": a chunk runs past the end of the scene.";
             return false;
         }
+    }
+
+    /// <summary>The lights that reach what stands at a point.</summary>
+    /// <param name="position">The point, in world units.</param>
+    /// <returns>The lights of its cell.</returns>
+    /// <exception cref="InvalidDataException">The cell names a light that the scene does not hold.</exception>
+    public IReadOnlyList<VanBurenSceneLight> LightsAt(Vector3 position)
+    {
+        var lights = LightGrid?.At(position) ?? [];
+        return lights.Any(light => light >= Lights.Count)
+            ? throw new InvalidDataException(Name + ": a cell names a light that the scene does not hold.")
+            : [.. lights.Select(light => Lights[light])];
     }
 
     private static int Word(ReadOnlySpan<byte> bytes, int at)
@@ -328,8 +331,11 @@ internal sealed class VanBurenSceneGeometry
         for (var index = 0; index < count; index++)
         {
             var (body, length) = Expect(bytes, at, "LGTR"u8, LightLength);
-            lights.Add(new VanBurenSceneLight(Word(bytes, body) == 1, Point(bytes, body + 8), Point(bytes, body + 20),
-                Single(bytes, body + 44), Single(bytes, body + 48)));
+            // F3.exe takes 1 and 3 for a spot light; every light of the shipped scenes states 0 or 1.
+            lights.Add(new VanBurenSceneLight(Word(bytes, body) is 1 or 3,
+                (VanBurenLightFalloff)Math.Min((uint)Word(bytes, body + 4), 3), Point(bytes, body + 8),
+                Point(bytes, body + 20), Point(bytes, body + 32), Single(bytes, body + 44), Single(bytes, body + 48),
+                Single(bytes, body + 56), Single(bytes, body + 60)));
             at = body + length;
         }
 

@@ -90,6 +90,8 @@ internal static class VanBurenWorldInspection
             VanBurenWorldLegend.Legend.Categories[VanBurenWorldLegend.Category(entity.Template)].Label);
         AddPlacement(properties, scene.Level, file, family, index);
         Add(properties, "Model", model);
+        Add(properties, "Placed lights on it",
+            scene.Level.LightsOn(index).Count.ToString(CultureInfo.InvariantCulture));
         Add(properties, "Element ID", "0x" + element.ToString("X16", CultureInfo.InvariantCulture));
         return new MapInspectionDetails(VanBurenWorldMarkers.EntityLabel(entity, scene.Level.EntityNames[index]),
             properties);
@@ -106,8 +108,9 @@ internal static class VanBurenWorldInspection
         Add(properties, "Light map pages", (geometry.TextureNames.Count - geometry.TextureCount)
             .ToString("N0", CultureInfo.InvariantCulture));
         Add(properties, "Ambient light", scene.Level.AmbientAssumed
-            ? "white, because the map states none"
+            ? "white, because nothing lights the level's objects"
             : Vector(new VanBurenVector3(scene.Level.Ambient.X, scene.Level.Ambient.Y, scene.Level.Ambient.Z)));
+        Add(properties, "Placed lights", geometry.Lights.Count.ToString(CultureInfo.InvariantCulture));
         Add(properties, "Placed objects drawn", string.Create(CultureInfo.InvariantCulture,
             $"{scene.Objects.Count:N0} of {scene.Level.Map?.Entities.Count ?? 0:N0}"));
         return new MapInspectionDetails(entry.Label, properties);
