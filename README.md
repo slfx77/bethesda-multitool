@@ -388,7 +388,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 | Platform | Records | Dialogue | Audio | Video | Mesh | World | NPC construction | Saves |
 | -------- | ------- | -------- | ----- | ----- | ---- | ----- | ---------------- | ----- |
 | PC       | ✓       | ◐        | ◐     | ◐     | ◐    | ◐     | ◐                | ◐     |
-| Xbox 360 | ✓       | ◐        | ◐     | ◐     | ◐    | ◐     | ✗                | ✗     |
+| Xbox 360 | ✓       | ◐        | ◐     | ◐     | ◐    | ◐     | ◐                | ✗     |
 | PS3      | ⊘       | ⊘        | ⊘     | ⊘     | ⊘    | ⊘     | ⊘                | ⊘     |
 
 - **PC:** Original release on Steam (2026-6-16 update) with Dawnguard, Hearthfire and Dragonborn; Steam retail disc 2011-10-6.
@@ -407,7 +407,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Video (◐): Logo Bink decodes (tests); silent
   - Mesh (◐): Packed models and DDX textures convert; seen in Assets
   - World (◐): Tamriel seen in 2D and 3D, land textured; objects not seen close
-  - NPC construction (✗): PC gaps plus console formats
+  - NPC construction (◐): People composed and posed as on PC; not seen in the app
   - Saves (✗): No Skyrim save reader
 - **PS3:** No build available to test. Unsupported.
 - Note: This table covers the original release: the PC row's Steam build holds its three add-ons, Dawnguard, Hearthfire and Dragonborn, while the Steam retail disc and the Xbox 360 release hold Skyrim.esm alone.
@@ -587,8 +587,8 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Audio (◐): Sounds.grp's 113 sounds play in Assets (tests)
   - Video (◐): Two Bink logos play silent; tested
   - Mesh (◐): Textured B3D models in Assets; Granny to GLB only
-  - World (◐): Level layouts in 2D, placeholder colors; no 3D
-  - NPC construction (◐): Creature models in Assets at rest; clips to GLB only
+  - World (◐): Levels in 2D and 3D with baked and placed lights, objects and dressed people; nothing moves
+  - NPC construction (◐): Creature models in Assets at rest; dressed, armed and posed in the 3D levels; clips to GLB only
   - Saves (✗): Demo keeps no saves; its character files unread
 - Note: Models and creatures export from the command line (`classic mesh export <grp> -e <entry>`); the GUI lists .grp entries as raw files.
 
@@ -723,7 +723,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 
 - **PC:** Steam install.
   - Records (◐): Quest log text works. Isolated CLI candidate restores objectives. Loading needs about 9 GB.
-  - Dialogue (◐): As Fallout 4; latest check out of memory
+  - Dialogue (◐): Prompts, shared lines and voices read (tests); as Fallout 4's view; not looked at
   - Audio (◐): All sounds offered; sample decodes (tests); unheard
   - Video (✗): Four Bink 2 movies declined; no decoder
   - Mesh (◐): Model Tools; Assets previews untested; no Havok
