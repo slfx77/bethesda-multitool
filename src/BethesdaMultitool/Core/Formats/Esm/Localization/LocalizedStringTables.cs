@@ -1,4 +1,6 @@
 using System.Buffers.Binary;
+using System.Text;
+using System.Text.Unicode;
 using BethesdaMultitool.Core.Formats.Esm.Parsing;
 using BethesdaMultitool.Core.Utils;
 using BethesdaMultitool.Core.Vfs;
@@ -294,7 +296,7 @@ public sealed class LocalizedStringTables
             end++;
         }
 
-        return EsmStringUtils.DecodeGameText(data.AsSpan(start, end - start));
+        return DecodeText(data.AsSpan(start, end - start));
     }
 
     private static string? ReadLengthPrefixed(byte[] data, int start)
@@ -319,6 +321,19 @@ public sealed class LocalizedStringTables
 
         // Length includes the trailing null terminator.
         var textLength = data[start + 4 + length - 1] == 0 ? length - 1 : length;
-        return EsmStringUtils.DecodeGameText(data.AsSpan(start + 4, textLength));
+        return DecodeText(data.AsSpan(start + 4, textLength));
+    }
+
+    /// <summary>
+    ///     An entry whose bytes are UTF-8 is UTF-8, every other one Windows-1252. No table says which it uses, and
+    ///     no string measured leaves it open: every table of Fallout 76 and every translation of Fallout 4 and
+    ///     Starfield is UTF-8, and of the English text of those two and Skyrim no accented Windows-1252 string
+    ///     happens to be valid UTF-8 (docs/formats/localized-strings-record-views-20261029.md).
+    /// </summary>
+    private static string DecodeText(ReadOnlySpan<byte> text)
+    {
+        return !Ascii.IsValid(text) && Utf8.IsValid(text)
+            ? Encoding.UTF8.GetString(text)
+            : EsmStringUtils.DecodeGameText(text);
     }
 }

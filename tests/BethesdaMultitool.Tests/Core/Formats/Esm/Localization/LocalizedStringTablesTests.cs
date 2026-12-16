@@ -37,6 +37,28 @@ public class LocalizedStringTablesTests
         Assert.Equal("Another one.", table[11]);
     }
 
+    /// <summary>
+    ///     Fallout 76 stores UTF-8 (INFO 003EEAB0's line), Fallout 4's and Skyrim's English tables Windows-1252
+    ///     ("Touché!"). Near misses: the first read as Windows-1252, the app's text before 2026-12-16, and the
+    ///     second read as UTF-8, which puts a replacement character in it.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ParseTable_Utf8AndWindows1252_AreToldApart(bool lengthPrefixed)
+    {
+        var table = LocalizedStringTables.ParseTable(
+            BuildByteTable(lengthPrefixed, (1u, "Gr\u00fczi!"u8.ToArray()), (2u, [.. "Touch"u8, 0xE9, (byte)'!']),
+                (3u, [.. "don"u8, 0x92, (byte)'t']), (4u, "\u30da\u30f3"u8.ToArray())),
+            lengthPrefixed);
+
+        Assert.Equal("Gr\u00fczi!", table[1]);
+        Assert.NotEqual("Gr\u00c3\u00bczi!", table[1]);
+        Assert.Equal("Touch\u00e9!", table[2]);
+        Assert.Equal("don\u2019t", table[3]);
+        Assert.Equal("\u30da\u30f3", table[4]);
+    }
+
     [Fact]
     public void ParseTable_TruncatedBuffer_ReturnsEmptyWithoutThrowing()
     {
@@ -232,12 +254,17 @@ public class LocalizedStringTablesTests
 
     private static byte[] BuildTable(bool lengthPrefixed, params (uint Id, string Text)[] entries)
     {
+        return BuildByteTable(lengthPrefixed,
+            [.. entries.Select(entry => (entry.Id, Encoding.ASCII.GetBytes(entry.Text)))]);
+    }
+
+    private static byte[] BuildByteTable(bool lengthPrefixed, params (uint Id, byte[] Text)[] entries)
+    {
         var data = new List<byte>();
         var directory = new List<(uint Id, uint Offset)>();
-        foreach (var (id, text) in entries)
+        foreach (var (id, bytes) in entries)
         {
             directory.Add((id, (uint)data.Count));
-            var bytes = Encoding.ASCII.GetBytes(text);
             if (lengthPrefixed)
             {
                 data.AddRange(BitConverter.GetBytes((uint)(bytes.Length + 1))); // length includes null

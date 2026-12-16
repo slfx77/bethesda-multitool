@@ -133,7 +133,12 @@ decoder resolves them through each plugin's own tables (section 8).
   not traced. Other languages are unmeasured.
 - Where the tables are found: loose `Data\Strings`, then the BSAs, then the BA2s by name (BMT's order); the engine's
   archive precedence was not read. On retail each table exists once.
-- Text decoding: Windows-1252 per byte (BMT's game-text decoder); the engine's code page was not read.
+- Text decoding: an entry whose bytes are UTF-8 is read as UTF-8, every other one as Windows-1252 (2026-12-16;
+  before that every entry was Windows-1252, so Fallout 76 showed "GrÃ¼zi" for "Grüzi"). Measured over every
+  string: Fallout 76's 78 tables hold 2,208,196 strings beyond ASCII, all UTF-8; Fallout 4's translations are
+  UTF-8 and its English tables Windows-1252 (75 strings, and 2 Japanese ones in UTF-8; Automatron 3, Nuka-World 2);
+  Starfield's translations are UTF-8 and its English tables Windows-1252 (228). No Windows-1252 string is valid
+  UTF-8 by chance. The engine's code page was not read.
 - Open: an override that drops DESC or CNAM (whether Load resets the id first); the debug flag at 0x1436d95f8 that
   prefixes DL/IL text with `<ID=%08X>` (default not traced; BMT assumes off); that QDelocalized (TESFile+0x334 bit 7,
   Read in A 0x1401320f0 and B 0x1402f9380) mirrors TES4 0x80 (its writer was not traced); Fallout76.exe's and
