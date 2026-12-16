@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
+using BethesdaMultitool.Core.Formats.Nif;
 using BethesdaMultitool.Core.Formats.Nif.Decoding;
 using Slfx77.Multitool.Core.Models;
 
@@ -167,7 +168,7 @@ internal static class NifPackedGeometryReader
                 diagnostics);
         }
 
-        var triangulation = string.Equals(dataBlock.Type, "NiTriStripsData", StringComparison.Ordinal)
+        var triangulation = NifTriangleDataTypes.FieldType(dataBlock.Type) is "NiTriStripsData"
             ? NifModelGeometryData.ReadStrips(dataBlock, vertexCount)
             : NifModelGeometryData.ReadList(dataBlock, vertexCount);
         cancellationToken.ThrowIfCancellationRequested();

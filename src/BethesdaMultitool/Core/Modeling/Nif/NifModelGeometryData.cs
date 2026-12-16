@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Globalization;
 using System.Numerics;
 using System.Text.Json.Nodes;
+using BethesdaMultitool.Core.Formats.Nif;
 using BethesdaMultitool.Core.Formats.Nif.Decoding;
 using Slfx77.Multitool.Core.Models;
 
@@ -337,7 +338,7 @@ internal sealed class NifModelGeometryData
         }
 
         var vertexCount = checked((int)RequireInteger(block, "Num Vertices"));
-        var triangulation = string.Equals(block.Type, "NiTriStripsData", StringComparison.Ordinal)
+        var triangulation = NifTriangleDataTypes.FieldType(block.Type) is "NiTriStripsData"
             ? ReadStrips(block, vertexCount)
             : ReadList(block, vertexCount);
         cancellationToken.ThrowIfCancellationRequested();
@@ -1070,7 +1071,7 @@ internal sealed class NifModelGeometryData
 
     private JsonObject TriangleFacts(NifStructValue root)
     {
-        var isStrips = string.Equals(BlockType, "NiTriStripsData", StringComparison.Ordinal);
+        var isStrips = NifTriangleDataTypes.FieldType(BlockType) is "NiTriStripsData";
         var triangles = new JsonObject
         {
             ["form"] = isStrips ? "strips" : "list",

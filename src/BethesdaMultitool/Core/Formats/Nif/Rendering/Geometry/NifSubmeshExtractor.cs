@@ -73,7 +73,7 @@ internal static class NifSubmeshExtractor
                 useDualQuaternionSkinning,
                 preSkinMorphDeltas,
                 shapeName)
-            : dataBlock.TypeName switch
+            : NifTriangleDataTypes.FieldType(dataBlock.TypeName) switch
             {
                 "NiTriShapeData" => ExtractTriShapeData(
                     data,

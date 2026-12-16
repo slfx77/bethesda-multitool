@@ -239,9 +239,8 @@ internal static class NifModelLegacyGraphScope
 
     /// <summary>
     ///     Every block type of the Oblivion Xbox 360 final's 8,025 models of 20.0.0.5 (user 11, BS 11, little-endian;
-    ///     seven more of its 8,032 have other versions) but NiTriShapeDynamicData and NiTriStripsDynamicData, which
-    ///     nif.xml lacks (89 files). The other 7,936 tile exactly under nif.xml with the NiAGDDataBlock erratum
-    ///     (NifDecodeQuirks quirk 3).
+    ///     seven more of its 8,032 have other versions). All 8,025 tile exactly under nif.xml with the NiAGDDataBlock
+    ///     erratum (NifDecodeQuirks quirk 3).
     /// </summary>
     public static IReadOnlyList<string> Types2005User11 { get; } =
     [
@@ -359,8 +358,10 @@ internal static class NifModelLegacyGraphScope
         "NiTransformInterpolator",
         "NiTriShape",
         "NiTriShapeData",
+        "NiTriShapeDynamicData",
         "NiTriStrips",
         "NiTriStripsData",
+        "NiTriStripsDynamicData",
         "NiVertexColorProperty",
         "NiVisController",
         "NiWireframeProperty",

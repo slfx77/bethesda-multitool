@@ -138,11 +138,15 @@ internal static class SyntheticOblivionXboxPackedNif
     /// <param name="normal">The packed normal of every vertex, or null for <see cref="Normal" />.</param>
     /// <param name="lower">The packed lower frame vector of every vertex, or null for <see cref="Lower" />.</param>
     /// <param name="upper">The packed upper frame vector of every vertex, or null for <see cref="Upper" />.</param>
+    /// <param name="dynamicData">
+    ///     The data block as the disc's grasses and ferns have it: NiTriShapeDynamicData or NiTriStripsDynamicData, the
+    ///     ordinary fields, then Num Vertices again in four bytes.
+    /// </param>
     /// <returns>The file.</returns>
     public static byte[] Build(string layout = "L1", bool strips = false, float[]? inlineVertices = null,
         ushort dataFlags = 0, bool listSkinInstance = false, bool additionalGeometry = false,
         uint[]? additionalStreams = null, bool inlineNormals = false, float[]? normal = null, float[]? lower = null,
-        float[]? upper = null)
+        float[]? upper = null, bool dynamicData = false)
     {
         if (inlineNormals && (dataFlags & 0x1000) != 0)
         {
@@ -153,7 +157,7 @@ internal static class SyntheticOblivionXboxPackedNif
         {
             "NiNode",
             strips ? "NiTriStrips" : "NiTriShape",
-            strips ? "NiTriStripsData" : "NiTriShapeData",
+            (strips ? "NiTriStrips" : "NiTriShape") + (dynamicData ? "DynamicData" : "Data"),
             additionalGeometry ? "NiAdditionalGeometryData" : "BSPackedAdditionalGeometryData"
         };
         if (listSkinInstance)
@@ -196,6 +200,11 @@ internal static class SyntheticOblivionXboxPackedNif
         writer.Write(-1); // Skin Instance.
         writer.Write((byte)0); // Has Shader.
         GeometryData(writer, strips, inlineVertices, dataFlags, inlineNormals);
+        if (dynamicData)
+        {
+            writer.Write(3u);
+        }
+
         if (additionalGeometry)
         {
             AdditionalGeometryData(writer, additionalStreams ?? TwoFloat3Streams);

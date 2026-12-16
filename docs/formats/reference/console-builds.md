@@ -371,21 +371,26 @@ or different block encoding, especially at 2x2 and 1x1. The Xbox DDS retains the
 #   ⚠ The measure walk (NifParser; 20.0.0.x has no Block Size array) reads NiAGDDataBlock.Data as Block Size bytes, the
 #     erratum the strict decoder already read (NifDecodeQuirks quirk 3): nif.xml's Num Data x Block Size tiles 0 of the
 #     7,778 files holding a packed or an NiAdditionalGeometryData block, so before this no such file had a block list
-#     on any route. The Block Size reading tiles 7,936 of the 8,025; the 89 others hold NiTriShapeDynamicData or
-#     NiTriStripsDynamicData (grass, plants), which nif.xml lacks and which are not read.
+#     on any route. The Block Size reading tiles 7,936 of the 8,025, and the 89 others since OB-X360-PLANTS.
+#   ⚑ PLANTS (OB-X360-PLANTS, measured 2026-12-16): 89 grasses, ferns and flowers keep their triangles in an
+#     NiTriShapeDynamicData (50) or an NiTriStripsDynamicData (39): the ordinary block's fields, then four bytes more
+#     that hold Num Vertices again (89 of 89; without them no file tiles). Upstream's nif.xml lacks both types; BMT's
+#     has them. Each file is one static L1 shape. Against the 60 Steam twins of 20.0.0.4: the same triangles on 60,
+#     places within 0.0005 relative, normals within 0.0002, texture coordinates and colors within a half and a byte.
+#     No other console mesh archive holds these types (Fallout 3, New Vegas on both consoles, Skyrim).
 #   ⚠ NEVER CLAMP A COLOR TO MATCH THE PC: where a Steam Color4 component is above 1, the console stores the
 #     exporter's wrapped byte, round(c x 255) mod 256 (21 of 21 components of anvildoormcanim01 block 79, for example
 #     1.0927 stored 23; truncation mod 256 matches none). Both routes draw the stored byte, as the console does.
-#   BMT: the 20.0.0.5 bound (NifModelLegacyGraphScope.Types2005User11) holds every block type of the 8,025 files but
-#     the two dynamic-data types (the 89 files above). The model reader (mesh info, mesh convert, Model Tools'
-#     normalized export) reads every half and float in the byte order the header declares (NifPackedGeometryDecoder;
-#     the Fallout console files, big-endian, read as before) and records it ("byteOrder"); a little-endian file's
-#     colors read in the measured X360 order whatever --platform says, with no assumed-platform diagnostic
-#     (NifPackedGeometryReader.LittleEndianPlatform). The render route (Explore > Assets previews and tiles, Model
-#     Tools, the World viewer, render model, render, export nif) fills an L1 or L2 shape from its packed block
-#     (NifLittleEndianPackedGeometry: the identity, the exact layout and the measured data block gate it), every
-#     channel read at the layout's own offset, never named by a vector length (73 static blocks, anvilupperclass01
-#     blocks 43 and 109 among them, have first frame vectors too short for a length sample); Tangents from the lower
+#   BMT: the 20.0.0.5 bound (NifModelLegacyGraphScope.Types2005User11) holds every block type of the 8,025 files.
+#     The model reader (mesh info, mesh convert, Model Tools' normalized export) reads every half and float in the
+#     byte order the header declares (NifPackedGeometryDecoder; the Fallout console files, big-endian, read as before)
+#     and records it ("byteOrder"); a little-endian file's colors read in the measured X360 order whatever --platform
+#     says, with no assumed-platform diagnostic (NifPackedGeometryReader.LittleEndianPlatform). The render route
+#     (Explore > Assets previews and tiles, Model Tools, the World viewer, render model, render, export nif) fills an L1
+#     or L2 shape from its packed block (NifLittleEndianPackedGeometry: the identity, the exact layout and the measured
+#     data block gate it), every channel read at the layout's own offset, never named by a vector length (73 static
+#     blocks, anvilupperclass01 blocks 43 and 109 among them, have first frame vectors too short for a length sample);
+#     Tangents from the lower
 #     stream as NifOblivionTangentExtraReader names a PC file's pair (the names cross); colors A, R, G, B. A packed
 #     file's NiTriShapeData steps over Data Flags & 63 inline UV sets to the Additional Data ref (nif.xml below
 #     20.2.0.7, the strip reader's rule); every other file keeps its reading.
@@ -423,7 +428,7 @@ or different block encoding, especially at 2x2 and 1x1. The Xbox DDS retains the
 #   ⚠ 1,504 rows name one bone twice; both weights count.
 #   ⚠ .egm morphs: the disc holds 143, and every skinned head or helmet beside one has its rows in the .egm's order
 #     except headhuman_50 (774 rows, 760 vertices) and khajiit/male/headkhajiit (3,968 and 3,955).
-#   Not done (each a follow-up): the dynamic-data types; the two float3 streams of the NiAdditionalGeometryData shapes
+#   Not done (each a follow-up): the two float3 streams of the NiAdditionalGeometryData shapes
 #     (257 files), which neither route reads (if they are the tangent frame, those shapes draw without the PC's); the
 #     TES4 material proof for the packed form
 #     (NifOblivionOrdinarySourceReader proves the TES4 program from 20.0.0.4 PC data only, so these models draw through

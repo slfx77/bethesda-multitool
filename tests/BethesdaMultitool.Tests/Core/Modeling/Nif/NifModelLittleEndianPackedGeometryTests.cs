@@ -38,11 +38,13 @@ public sealed class NifModelLittleEndianPackedGeometryTests
     ///     fourth half 1.0, the shape, data and packed blocks typed and the byte order stated.
     /// </summary>
     [Theory]
-    [InlineData("L1", false)]
-    [InlineData("L2", true)]
-    public void StaticLayouts_TypeTheLittleEndianHalves(string layout, bool strips)
+    [InlineData("L1", false, false)]
+    [InlineData("L2", true, false)]
+    [InlineData("L1", false, true)]
+    [InlineData("L1", true, true)]
+    public void StaticLayouts_TypeTheLittleEndianHalves(string layout, bool strips, bool dynamicData)
     {
-        var bytes = S.Build(layout, strips);
+        var bytes = S.Build(layout, strips, dynamicData: dynamicData);
         Assert.Equal(ModelProbeKind.Supported, Probe(bytes).Kind);
 
         var result = Read(bytes);

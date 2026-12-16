@@ -517,7 +517,7 @@ internal static class NifExportExtractor
                 false,
                 preSkinMorphDeltas,
                 shapeName)
-            : dataBlock.TypeName switch
+            : NifTriangleDataTypes.FieldType(dataBlock.TypeName) switch
             {
                 "NiTriShapeData" => NifSubmeshExtractor.ExtractTriShapeData(
                     data,

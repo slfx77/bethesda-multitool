@@ -12591,6 +12591,15 @@
     </field>
   </niobject>
 
+  <niobject name="NiTriShapeDynamicData" inherit="NiTriShapeData" module="NiMain"
+            versions="V20_0_0_5_OBL">
+    An
+    NiTriShapeData and one more number. Found in 50 models of Oblivion's Xbox 360 disc (grasses and flowers).
+    <field name="Unknown Vertex Count" type="uint">
+      Num Vertices in every one of them.
+    </field>
+  </niobject>
+
   <niobject name="NiTriStrips" inherit="NiTriBasedGeom" module="NiMain">
     A shape node that refers to data organized into strips of triangles
   </niobject>
@@ -12616,6 +12625,15 @@
            width="Strip Lengths" cond="Has Points" since="10.0.1.3">
       The points in the Triangle strips.
       Size is the sum of all entries in Strip Lengths.
+    </field>
+  </niobject>
+
+  <niobject name="NiTriStripsDynamicData" inherit="NiTriStripsData" module="NiMain"
+            versions="V20_0_0_5_OBL">
+    An
+    NiTriStripsData and one more number. Found in 39 models of Oblivion's Xbox 360 disc (ferns and ground cover).
+    <field name="Unknown Vertex Count" type="uint">
+      Num Vertices in every one of them.
     </field>
   </niobject>
 

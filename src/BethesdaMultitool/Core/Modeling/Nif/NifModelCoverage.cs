@@ -1,4 +1,5 @@
 using System.Globalization;
+using BethesdaMultitool.Core.Formats.Nif;
 using BethesdaMultitool.Core.Formats.Nif.Decoding;
 using BethesdaMultitool.Core.Formats.Nif.Schema;
 using Slfx77.Multitool.Core.Assets;
@@ -540,7 +541,7 @@ internal static class NifModelCoverage
             return OtherGeometryReason;
         }
 
-        if (GeometryDataTypes.Contains(type) ||
+        if (GeometryDataTypes.Contains(NifTriangleDataTypes.FieldType(type)) ||
             string.Equals(type, NifModelGeometryReader.PackedAdditionalDataType, StringComparison.Ordinal))
         {
             return UnusedGeometryDataReason;

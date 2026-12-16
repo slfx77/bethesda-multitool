@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
+using BethesdaMultitool.Core.Formats.Nif;
 using BethesdaMultitool.Core.Formats.Nif.Decoding;
 using Slfx77.Multitool.Core.Models;
 
@@ -139,8 +140,8 @@ internal static class NifModelGeometryReader
     public static bool IsStrictType(string type)
     {
         return IsGeometryType(type) ||
-               type is "NiTriShapeData" or "NiTriStripsData" or NifModelMorphReader.MorphDataType or
-                   PackedAdditionalDataType;
+               NifTriangleDataTypes.FieldType(type) is "NiTriShapeData" or "NiTriStripsData" or
+                   NifModelMorphReader.MorphDataType or PackedAdditionalDataType;
     }
 
     /// <summary>
@@ -488,7 +489,7 @@ internal static class NifModelGeometryReader
         }
 
         var target = state.Blocks[link.Index].Type;
-        return string.Equals(target, expectedDataType, StringComparison.Ordinal)
+        return string.Equals(NifTriangleDataTypes.FieldType(target), expectedDataType, StringComparison.Ordinal)
             ? link.Index
             : throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture,
                 $"NIF block {shape.Index} ({shape.Type}) links block {link.Index} ({target}) as its data; a " +

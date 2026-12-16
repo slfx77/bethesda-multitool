@@ -75,6 +75,8 @@ public sealed class OblivionXbox360PackedGeometryRetailTests
     [InlineData("meshes/architecture/ships/wreckedcabininterior01.nif", "L1,L2", 0, true, 0, 30)]
     [InlineData("meshes/architecture/anvil/anvildoormcanim01.nif", "L1,L2", 0, false, 21, 3)]
     [InlineData("meshes/dungeons/misc/shrinealtar01.nif", "L1,inline", 1, true, 0, 0)]
+    [InlineData("meshes/plants/bwfern01.nif", "L1", 0, false, 0, 1)]
+    [InlineData("meshes/plants/groundcoverfern01.nif", "L1", 0, false, 0, 0)]
     public void StaticModels_ReproduceTheSteamTwins(string relativePath, string layouts, int inlineShapes,
         bool pcHasFrame, int wrappedColors, int keptFloatBlocks)
     {
@@ -116,6 +118,8 @@ public sealed class OblivionXbox360PackedGeometryRetailTests
     [InlineData("meshes/architecture/ships/wreckedcabininterior01.nif", 0)]
     [InlineData("meshes/architecture/anvil/anvildoormcanim01.nif", 21)]
     [InlineData("meshes/architecture/anvil/anvilupperclass01.nif", 0)]
+    [InlineData("meshes/plants/gclonggrass01.nif", 0)]
+    [InlineData("meshes/plants/bwgroundcover01.nif", 0)]
     public void RenderRoute_DrawsTheSteamTwins(string relativePath, int wrappedColors)
     {
         var (console, pc) = ReadPair(relativePath);
@@ -192,16 +196,16 @@ public sealed class OblivionXbox360PackedGeometryRetailTests
     /// <summary>
     ///     Every NIF of the console's meshes archive: 8,032 entries, 8,025 of them 20.0.0.5 little-endian and the seven
     ///     others named with their header versions (<see cref="OtherVersionMeshes" />: two creature files and five
-    ///     markers). Of the 8,025, 7,936 walk in NifParser to a block list that tiles the file exactly (its last block
-    ///     ends where the footer's Num Roots and roots end it); the 89 others are exactly the files whose type table
-    ///     lists NiTriShapeDynamicData or NiTriStripsDynamicData, which nif.xml lacks (design/out/analysis.txt). Fails
-    ///     on one file off either way.
+    ///     markers). Each of the 8,025 walks in NifParser to a block list that tiles the file exactly (its last block
+    ///     ends where the footer's Num Roots and roots end it), and the model reader reads them: 35,889 placed shapes.
+    ///     The 89 whose type table lists NiTriShapeDynamicData or NiTriStripsDynamicData (grasses, ferns, flowers) draw
+    ///     4,000 vertices in 2,481 triangles (a Python reader of our own, OB-X360-PLANTS/oracle/totals.py).
     /// </summary>
     [Fact]
-    public void EveryMesh_WalksExceptTheDynamicDataFiles()
+    public void EveryMesh_IsRead()
     {
         using var files = OpenConsole();
-        int total = 0, tiled = 0, dynamicFiles = 0;
+        int total = 0, tiled = 0, shapes = 0, plants = 0, vertices = 0, triangles = 0;
         var failures = new List<string>();
         var others = new List<string>();
         foreach (var entry in files.EnumerateFiles())
@@ -224,21 +228,34 @@ public sealed class OblivionXbox360PackedGeometryRetailTests
             var nif = NifParser.Parse(data);
             var holdsDynamic = nif is not null && (nif.BlockTypeNames.Contains("NiTriShapeDynamicData") ||
                                                    nif.BlockTypeNames.Contains("NiTriStripsDynamicData"));
-            dynamicFiles += holdsDynamic ? 1 : 0;
             var tiles = nif is { Blocks.Count: > 0 } && Tiles(data, nif);
             tiled += tiles ? 1 : 0;
-            if (tiles == holdsDynamic && failures.Count < 20)
+            if (holdsDynamic)
             {
-                failures.Add($"{entry.Path}: tiles {tiles}, dynamic data {holdsDynamic}");
+                plants++;
+                var submesh = Assert.Single(NifGeometryExtractor.Extract(data, nif!, bindPoseOnly: true)!.Submeshes);
+                vertices += submesh.Positions.Length / 3;
+                triangles += submesh.Triangles.Length / 3;
+            }
+
+            try
+            {
+                var document = Read(data, path: entry.Path.Replace('\\', '/')).Document;
+                shapes += NifPackedGeometryComparison.Shapes(document).Count;
+            }
+            catch (Exception exception) when (exception is NotSupportedException or InvalidDataException)
+            {
+                failures.Add($"{entry.Path}: {exception.Message}");
             }
         }
 
         others.Sort(StringComparer.OrdinalIgnoreCase);
-        Assert.Empty(failures);
+        Assert.True(failures.Count == 0, $"{failures.Count}: {string.Join('\n', failures.Take(20))}");
         Assert.Equal(OtherVersionMeshes, others, StringComparer.OrdinalIgnoreCase);
         Assert.Equal(8_025, total);
-        Assert.Equal(7_936, tiled);
-        Assert.Equal(89, dynamicFiles);
+        Assert.Equal(8_025, tiled);
+        Assert.Equal((89, 4_000, 2_481), (plants, vertices, triangles));
+        Assert.Equal(35_889, shapes);
     }
 
     /// <summary>

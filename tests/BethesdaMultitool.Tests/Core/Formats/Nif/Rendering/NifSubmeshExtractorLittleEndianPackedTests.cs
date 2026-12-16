@@ -82,6 +82,34 @@ public sealed class NifSubmeshExtractorLittleEndianPackedTests : IDisposable
     }
 
     /// <summary>
+    ///     A grass or a fern, whose data block is an NiTriShapeDynamicData or an NiTriStripsDynamicData, draws as the
+    ///     same shape in the ordinary block does, in the viewer and in <c>export nif</c>. Near miss: without the four
+    ///     bytes such a block ends with, the packed block is looked for four bytes early and the file has no blocks.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DynamicData_DrawsAsTheOrdinaryBlock(bool strips)
+    {
+        var bytes = S.Build("L1", strips, dynamicData: true);
+
+        var submesh = Extract(bytes);
+
+        Assert.NotNull(submesh);
+        Assert.Equal(S.Positions, submesh.Positions);
+        Assert.Equal(OneTriangle, submesh.Triangles);
+        Assert.Equal(Normals, submesh.Normals);
+        Assert.Equal(S.Uvs, submesh.UVs);
+        Assert.Equal(S.ColorsRgba, submesh.VertexColors);
+        Assert.Equal(strips ? "NiTriStripsDynamicData" : "NiTriShapeDynamicData",
+            NifParser.Parse(bytes)!.Blocks[S.DataBlock].TypeName);
+        Assert.True(NifExportSceneAssembly.TryParseForExport(bytes, out var data, out var nif, out _));
+        var exported = Assert.Single(NifExportExtractor.Extract(data, nif).MeshParts);
+        Assert.Equal(S.Positions, exported.Submesh.Positions);
+        Assert.Equal(OneTriangle, exported.Submesh.Triangles);
+    }
+
+    /// <summary>
     ///     Every channel is read at the layout's own offset, whatever its vectors' lengths: a normal or a frame pair of
     ///     length sqrt(0.5) keeps its channel. Near miss: naming the streams by the average length of the first ten
     ///     vectors (0.9 to 1.1) leaves the short frame pair out (73 retail static blocks, anvilupperclass01 blocks 43
