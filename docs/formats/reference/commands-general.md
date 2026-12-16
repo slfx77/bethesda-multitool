@@ -363,6 +363,12 @@ Apply after qualification. Append this section; no CLAUDE.md or stable README ch
 
 `repack <source> <output>` returns `0` for successful conversion and `1` when source validation rejects the input or a conversion phase fails. `--help` returns `0`. Paths containing square brackets are displayed literally, including in failure messages. Disabling all six selectable phases still runs the normal INI conversion; service cancellation and partial-output handling are unchanged; an unsuccessful service result now returns `1`.
 
+## Fallout 3 and New Vegas saves: the load order (2026-12-16)
+
+The plugin block behind the picture is a form version byte, a uint32 size, a count byte and the names, so it can reach
+about 66,000 bytes. `SaveFileParser` accepts that much; it once stopped at 1,000 bytes, about 38 plugins, and called
+such a save corrupted (19 of the 25 PC New Vegas saves on this machine: 38 to 85 plugins, 1,058 to 2,230 bytes).
+
 ## Skyrim and Fallout 4 save headers: `save decode`, `save report` and Explore's Saves group (2026-12-09, PLUGIN-SAVES)
 
 `PluginSaveHeaderFields` reads the header and plugin lists of a `TESV_SAVEGAME` save (original Skyrim writes version

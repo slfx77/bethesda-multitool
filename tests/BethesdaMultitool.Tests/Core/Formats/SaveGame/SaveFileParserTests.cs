@@ -45,7 +45,19 @@ public class SaveFileParserTests
         Assert.Contains("screenshot", error.Message, StringComparison.OrdinalIgnoreCase);
     }
 
-    internal static byte[] BuildCompletePayload(string? language, uint width = 1, uint height = 1)
+    [Fact]
+    public void Parse_LongLoadOrder_KeepsEveryPlugin()
+    {
+        string[] plugins = [.. Enumerable.Range(0, 255).Select(index => $"An invented plugin {index:D3}.esp")];
+
+        var header = SaveFileParser.Parse(BuildCompletePayload("ENGLISH", 1, 1, plugins)).Header;
+
+        Assert.Equal(27, header.FormVersion);
+        Assert.Equal(plugins, header.Plugins);
+    }
+
+    internal static byte[] BuildCompletePayload(string? language, uint width = 1, uint height = 1,
+        params string[] plugins)
     {
         using var header = new MemoryStream();
         using (var writer = new BinaryWriter(header, Encoding.ASCII, leaveOpen: true))
@@ -68,12 +80,17 @@ public class SaveFileParserTests
             Text("Doc Mitchell's House"); Text("000.05.05");
         }
         var prefix = BuildPayload((uint)header.Length, header.ToArray());
-        var tableOffset = prefix.Length + 3 + 5 + 2;
+        byte[] list =
+        [
+            (byte)plugins.Length, Pipe, .. plugins.SelectMany(name => (byte[])
+                [(byte)name.Length, 0, Pipe, .. Encoding.ASCII.GetBytes(name), Pipe])
+        ];
+        var tableOffset = prefix.Length + 3 + 5 + list.Length;
         var payload = new byte[tableOffset + 128];
         prefix.CopyTo(payload, 0);
         payload[prefix.Length + 3] = language is null ? (byte)20 : (byte)27;
-        BinaryTestWriter.WriteUInt32LE(payload, prefix.Length + 4, 2);
-        payload[tableOffset - 1] = Pipe;
+        BinaryTestWriter.WriteUInt32LE(payload, prefix.Length + 4, (uint)list.Length);
+        list.CopyTo(payload, prefix.Length + 8);
         BinaryTestWriter.WriteUInt32LE(payload, tableOffset, (uint)(tableOffset + 112));
         BinaryTestWriter.WriteUInt32LE(payload, tableOffset + 8, (uint)(tableOffset + 110));
         BinaryTestWriter.WriteUInt32LE(payload, tableOffset + 12, (uint)(tableOffset + 111));

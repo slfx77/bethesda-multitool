@@ -13,6 +13,10 @@ namespace BethesdaMultitool.Core.Formats.SaveGame.Reading;
 public static class SaveFileParser
 {
     private const byte PipeTerminator = 0x7C;
+
+    /// <summary>Room for the 255 plugins a one-byte count can name, with file names of the longest kind.</summary>
+    private const uint MaxPluginInfoSize = 2 + 255 * (255 + 4);
+
     private static readonly byte[] Magic = "FO3SAVEGAME"u8.ToArray();
 
     /// <summary>
@@ -262,7 +266,7 @@ public static class SaveFileParser
             {
                 var fv = data[fvPos];
                 var piSize = BinaryUtils.ReadUInt32LE(data, fvPos + 1);
-                if ((fv is >= 19 and <= 22 or 27) && piSize < 1000 &&
+                if ((fv is >= 19 and <= 22 or 27) && piSize <= MaxPluginInfoSize &&
                     ValidateFormVersionCandidate(data, fvPos + 5 + (int)piSize, maxSearchEnd))
                 {
                     screenshotDataSize = trySize;
@@ -288,7 +292,7 @@ public static class SaveFileParser
                 }
 
                 var piSize = BinaryUtils.ReadUInt32LE(data, i + 1);
-                if (piSize is < 1 or > 1000)
+                if (piSize is < 1 or > MaxPluginInfoSize)
                 {
                     continue;
                 }
@@ -333,7 +337,7 @@ public static class SaveFileParser
                 var piCandidate = BinaryUtils.ReadUInt32LE(data, position + 1);
                 var fltPos = position + 5 + (int)piCandidate;
 
-                if (piCandidate < 1000 && ValidateFormVersionCandidate(data, fltPos, maxSearchEnd))
+                if (piCandidate <= MaxPluginInfoSize && ValidateFormVersionCandidate(data, fltPos, maxSearchEnd))
                 {
                     formVersion = fvCandidate;
                     pluginInfoSize = piCandidate;
@@ -428,9 +432,10 @@ public static class SaveFileParser
             return false; // RefID array should come after changed forms
         }
 
-        if (cfCount > 100_000 || gdt1Count > 100)
+        // A changed record takes more than one byte, and the record IDs stand behind the last one.
+        if (cfCount > refIdOffset - cfOffset || gdt1Count > 100)
         {
-            return false; // Unreasonable counts
+            return false;
         }
 
         // FLT position itself should be before the GDT1 offset
