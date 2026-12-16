@@ -246,6 +246,12 @@ internal sealed class RenderableSubmesh
     /// </summary>
     public bool ClassicEnvironmentMapIsSphereMap { get; set; }
 
+    /// <summary>
+    ///     True for Skyrim, whose reflection is multiplied by the light that reaches the surface. Fallout 3 and New Vegas
+    ///     add theirs unlit.
+    /// </summary>
+    public bool ClassicEnvironmentMapTakesLight { get; set; }
+
     /// <summary>Model-space effect orientation for an opaque TES3 base-only sphere pass.</summary>
     public Quaternion? MorrowindSphereRotation { get; set; }
 

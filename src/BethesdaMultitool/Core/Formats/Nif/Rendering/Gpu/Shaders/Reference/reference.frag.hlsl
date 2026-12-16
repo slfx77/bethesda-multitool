@@ -1611,7 +1611,9 @@ float4 main(PSInput input) : SV_Target
             {
                 env = cubemaps[NonUniformResourceIndex(envSlot)].Sample(sPalette, reflectDir).rgb;
             }
-            lit += env * vertexRgb * (classicEnvMask * input.vEnvMap.y * input.vAlphaState.z);
+            // Skyrim's BSLightingShader type 1 (vEnvMap.z = 1) adds its reflection times the light that reaches the color.
+            float3 envLight = input.vEnvMap.z > 0.5 ? shade : vertexRgb * input.vAlphaState.z;
+            lit += env * envLight * (classicEnvMask * input.vEnvMap.y);
         }
     }
 

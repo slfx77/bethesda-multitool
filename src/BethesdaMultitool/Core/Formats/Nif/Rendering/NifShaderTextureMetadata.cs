@@ -35,6 +35,9 @@ internal sealed class NifShaderTextureMetadata
     public bool UsesSkyrimSeModelSpaceNormals { get; init; }
     public float? EnvMapScale { get; init; }
 
+    /// <summary>Environment Map Scale of a Skyrim (BS 83 and 100) block of shader type 1, or null.</summary>
+    public float? SkyrimEnvironmentMapScale { get; init; }
+
     /// <summary>Strict original-TESV (BS83) inline lighting, before any actor TXST override.</summary>
     public Materials.OriginalSkyrimLightingParameters? OriginalSkyrimLighting { get; init; }
 

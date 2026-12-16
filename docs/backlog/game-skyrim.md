@@ -78,12 +78,16 @@ Status verified 2026-07-18 against git HEAD, retail assets, decompile evidence, 
   while explicit `\LOD\` paths remain imposters; the WhiterunWorld full-detail sibling does not make
   Tamriel's authored LOD redundant. Current GUI verification at the reported distance remains required.
 
-### 🔴 Skyrim surfaces draw without their reflections (found December 15, 2026)
-- Armor, glass, ice and other surfaces with environment mapping (BSLightingShaderProperty type 1) add a cube picture. BMT
-  reads that pass only for Fallout 3 and New Vegas, so Skyrim's shiny surfaces look dull.
+### 🟡 Skyrim's reflections landed (December 15, 2026)
+- Armor, glass, ice and other surfaces with environment mapping (BSLightingShaderProperty type 1) add a cube picture.
+  BMT read that pass only for Fallout 3 and New Vegas, so Skyrim's shiny surfaces looked dull.
 - Read in the Special Edition's shaders011.fxp: color + cube(2 (N.V) N - V) x mask x the block's scale x the same light
   that reaches the color, where the mask is the red of slot 5 or, without one, the alpha of the normal map. Unlike Fallout
-  4, the direction is the ordinary mirrored one. Eyes (type 16) have a program of their own, not read yet.
+  4, the direction is the ordinary mirrored one.
+- Open: eyes (type 16) use the same equation with the direction from the eyeball's center (EyeCenter of the block, moved
+  with the head) in place of the normal. The mesh's own normals are no stand-in: in 51 eye meshes of Skyrim.esm they are 27
+  degrees off on average. BMT draws eyes without a reflection until that center reaches the shader.
+- Open: the game fades the reflection out with distance, like the highlight; BMT keeps it at every distance.
 
 ### 🟡 Skyrim saturated green/cyan lighting correction landed — ⚠ retail GUI comparison owed
 - Skyrim now retains WTHR/IMGS semantics while using GammaACES, applies authored Sunlight Scale

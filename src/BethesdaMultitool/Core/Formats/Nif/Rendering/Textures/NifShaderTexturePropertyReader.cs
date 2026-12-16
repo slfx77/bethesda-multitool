@@ -64,6 +64,7 @@ internal static class NifShaderTexturePropertyReader
                     UsesSkyrimSeModelSpaceNormals = !nif.IsBigEndian && nif.BinaryVersion == 0x14020007 &&
                         nif.UserVersion == 12 && nif.BsVersion == 100 &&
                         (lsFlags1.GetValueOrDefault() & (1u << 12)) != 0,
+                    SkyrimEnvironmentMapScale = ReadSkyrimEnvironmentMapScale(data, nif, propBlock),
                     OriginalSkyrimLighting = ReadOriginalSkyrimLighting(data, nif, propBlock),
                     OriginalSkyrimHairTint = ReadOriginalSkyrimHairTint(data, nif, propBlock),
                     Fallout4Lighting = fallout4Lighting,
@@ -599,6 +600,21 @@ internal static class NifShaderTexturePropertyReader
         }
 
         return new Fallout4AlphaPropertyState(BinaryUtils.ReadUInt16(data, pos, false), data[pos + 2]);
+    }
+
+    /// <summary>
+    ///     Reads the scale that shader type 1 stores behind the common fields of both Skyrim editions (84 bytes after
+    ///     NiObjectNET; nif.xml BSLightingShaderProperty).
+    /// </summary>
+    private static float? ReadSkyrimEnvironmentMapScale(byte[] data, NifInfo nif, BlockInfo propBlock)
+    {
+        var pos = propBlock.DataOffset + 4;
+        var end = propBlock.DataOffset + propBlock.Size;
+        return nif is { UserVersion: 12, BsVersion: 83 or 100 } && propBlock.Size >= 4 &&
+               BinaryUtils.ReadUInt32(data, propBlock.DataOffset, nif.IsBigEndian) == 1 &&
+               NifBinaryCursor.SkipNiObjectNET(data, ref pos, end, nif.IsBigEndian) && pos <= end - 88
+            ? BinaryUtils.ReadFloat(data, pos + 84, nif.IsBigEndian)
+            : null;
     }
 
     private static Materials.OriginalSkyrimLightingParameters? ReadOriginalSkyrimLighting(

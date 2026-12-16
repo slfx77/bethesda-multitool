@@ -83,7 +83,12 @@ internal static class NifNeutralSceneAdapter
                 return false;
             }
 
-            if (part.Submesh is { ClassicEnvironmentMapTexturePath: { } cube, ClassicEnvironmentMaskTexturePath: { } mask })
+            if (part.Submesh is
+                {
+                    ClassicEnvironmentMapTakesLight: false,
+                    ClassicEnvironmentMapTexturePath: { } cube,
+                    ClassicEnvironmentMaskTexturePath: { } mask
+                })
             {
                 if (!prepared.HasResolvedEnvironmentMask ||
                     !string.Equals(prepared.Key.EnvironmentMaskPath, mask, StringComparison.OrdinalIgnoreCase) ||
@@ -811,7 +816,9 @@ internal static class NifNeutralSceneAdapter
         // writers drop them alike (owner decision of 2026-11-23).
         if (submesh.EnvironmentMapTexturePath is not null || submesh.ClassicParallaxHeightMapTexturePath is not null)
             return "Maps beyond diffuse retain the native material writer.";
-        if ((submesh.ClassicEnvironmentMapTexturePath is not null ||
+        // Skyrim's reflection follows the light and the eye; both writers leave it out, as they always have.
+        if (!submesh.ClassicEnvironmentMapTakesLight &&
+            (submesh.ClassicEnvironmentMapTexturePath is not null ||
              submesh.ClassicEnvironmentMaskTexturePath is not null) &&
             (string.IsNullOrWhiteSpace(submesh.ClassicEnvironmentMapTexturePath) ||
              string.IsNullOrWhiteSpace(submesh.ClassicEnvironmentMaskTexturePath) ||

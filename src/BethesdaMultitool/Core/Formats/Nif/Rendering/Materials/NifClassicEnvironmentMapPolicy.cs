@@ -1,9 +1,9 @@
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Materials;
 
 /// <summary>
-///     Resolves the separate FO3/FNV <c>BSShaderPPLightingProperty</c> environment pass.
-///     Classic slot 4 is a cubemap and slot 5 is an optional red-channel mask; this is not the
-///     FO4/FO76 BGSM <c>_s</c> material route.
+///     Resolves the separate FO3/FNV <c>BSShaderPPLightingProperty</c> environment pass and Skyrim's, whose
+///     reflection takes the light that reaches the surface. In both, slot 4 is a cubemap and slot 5 an optional
+///     red-channel mask; this is not the FO4/FO76 BGSM <c>_s</c> material route.
 /// </summary>
 internal static class NifClassicEnvironmentMapPolicy
 {
@@ -13,6 +13,19 @@ internal static class NifClassicEnvironmentMapPolicy
 
     internal static NifClassicEnvironmentMapMaterial? Resolve(NifShaderTextureMetadata? metadata)
     {
+        if (metadata?.SkyrimEnvironmentMapScale is { } skyrimScale)
+        {
+            return skyrimScale > 0f && float.IsFinite(skyrimScale) &&
+                   !string.IsNullOrWhiteSpace(metadata.EnvironmentMapPath)
+                ? new NifClassicEnvironmentMapMaterial(
+                    metadata.EnvironmentMapPath,
+                    string.IsNullOrWhiteSpace(metadata.EnvironmentMaskPath) ? null : metadata.EnvironmentMaskPath,
+                    skyrimScale,
+                    false,
+                    true)
+                : null;
+        }
+
         if (metadata is not
             {
                 PropertyType: "BSShaderPPLightingProperty" or "Lighting30ShaderProperty",
@@ -39,4 +52,5 @@ internal readonly record struct NifClassicEnvironmentMapMaterial(
     string CubeMapTexturePath,
     string? MaskTexturePath,
     float Scale,
-    bool UsesWindowReflection);
+    bool UsesWindowReflection,
+    bool TakesSurfaceLight = false);

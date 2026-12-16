@@ -121,6 +121,7 @@ internal static class RenderableSubmeshCloner
             ClassicEnvironmentMapScale = renderState.ClassicEnvironmentMapScale,
             ClassicEnvironmentMapUsesWindowReflection = renderState.ClassicEnvironmentMapUsesWindowReflection,
             ClassicEnvironmentMapIsSphereMap = renderState.ClassicEnvironmentMapIsSphereMap,
+            ClassicEnvironmentMapTakesLight = renderState.ClassicEnvironmentMapTakesLight,
             MorrowindSphereRotation = renderState.MorrowindSphereRotation,
             ClassicParallaxHeightMapTexturePath = renderState.ClassicParallaxHeightMapTexturePath,
             IsDecal = renderState.IsDecal,

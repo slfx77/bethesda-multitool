@@ -302,6 +302,9 @@ internal sealed class CachedSubmesh12
     /// </summary>
     public bool ClassicEnvMapIsSphereMap { get; init; }
 
+    /// <summary>Skyrim: <see cref="ClassicEnvMap" /> is multiplied by the light that reaches the surface.</summary>
+    public bool ClassicEnvMapTakesLight { get; init; }
+
     public Quaternion? MorrowindSphereRotation { get; init; }
 
     /// <summary>
@@ -323,8 +326,14 @@ internal sealed class CachedSubmesh12
                 "FO4 and classic FO3/FNV environment-map routes are mutually exclusive.");
             var env = ClassicEnvMap ?? EnvMap;
             var scale = ClassicEnvMap is not null ? ClassicEnvMapScale : EnvMapScale;
-            // Negative smoothness identifies the TES3 fixed-function vertex-generated sphere UV.
-            var smoothness = MorrowindSphereRotation.HasValue ? -1f : ClassicEnvMap is not null ? 0f : EnvMapSmoothness;
+            // Negative smoothness identifies the TES3 fixed-function vertex-generated sphere UV. A classic cube has no
+            // smoothness: there 1 marks Skyrim's lit reflection, 0 the unlit one of Fallout 3 and New Vegas.
+            var smoothness = this switch
+            {
+                { MorrowindSphereRotation: not null } => -1f,
+                { ClassicEnvMap: not null } => ClassicEnvMapTakesLight ? 1f : 0f,
+                _ => EnvMapSmoothness
+            };
             // Sphere maps (TES3/TES4-era NiTextureEffect) are ordinary 2D SRVs sampled through
             // the textures[] alias — they must not wait for cube promotion, and indexing a 2D
             // descriptor through the cube alias stays impossible: the cube path keeps its strict

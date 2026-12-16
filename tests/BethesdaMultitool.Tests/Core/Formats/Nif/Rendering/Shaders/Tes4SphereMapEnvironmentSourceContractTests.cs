@@ -55,7 +55,7 @@ public sealed class Tes4SphereMapEnvironmentSourceContractTests
 
         // The additive combine is shared by both arms (mask × scale × material alpha).
         Assert.Contains(
-            "lit += env * vertexRgb * (classicEnvMask * input.vEnvMap.y * input.vAlphaState.z);",
+            "lit += env * envLight * (classicEnvMask * input.vEnvMap.y);",
             block);
     }
 

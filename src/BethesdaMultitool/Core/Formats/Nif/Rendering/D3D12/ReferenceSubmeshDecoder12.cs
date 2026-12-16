@@ -270,6 +270,7 @@ internal static class ReferenceSubmeshDecoder12
                 : new Vector4(fallout4.Smoothness, fallout4.SpecularScale, fallout4.Backlight, fallout4.Rolloff),
             Fallout4SkinTint: fallout4 is null && !submesh.IsFallout76Skin ? null : submesh.Fallout4SkinTint,
             HasHairLight: submesh.HasHairLight,
+            ClassicEnvironmentMapTakesLight: submesh.ClassicEnvironmentMapTakesLight,
             HairStrandTexturePath: submesh.HairStrandTexturePath,
             LightingMapTexturePath: submesh.LightingMapTexturePath);
 

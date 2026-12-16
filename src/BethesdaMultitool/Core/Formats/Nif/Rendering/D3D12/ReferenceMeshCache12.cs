@@ -2765,6 +2765,7 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
                     // Sphere maps ride the ordinary 2D upload above (GetOrUpload never
                     // cube-promotes a 2D DDS); the flag routes EnvMapState + the shader.
                     ClassicEnvMapIsSphereMap = sub.ClassicEnvironmentMapIsSphereMap,
+                    ClassicEnvMapTakesLight = sub.ClassicEnvironmentMapTakesLight,
                     MorrowindSphereRotation = sub.MorrowindSphereRotation,
                     AlphaState = BuildAlphaState(sub),
                     RenderState = BuildRenderState(sub, normalBinding.HasBump),

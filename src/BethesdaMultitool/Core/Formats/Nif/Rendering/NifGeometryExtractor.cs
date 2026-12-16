@@ -476,6 +476,7 @@ internal static class NifGeometryExtractor
             var classicEnvironmentMapScale = 0f;
             var classicEnvironmentMapUsesWindowReflection = false;
             var classicEnvironmentMapIsSphereMap = false;
+            var classicEnvironmentMapTakesLight = false;
             Quaternion? morrowindSphereRotation = null;
             string? classicParallaxHeightMapPath = null;
             var isDoubleSided = false;
@@ -654,6 +655,7 @@ internal static class NifGeometryExtractor
                     classicEnvironmentMaskPath = classicEnvironment.MaskTexturePath;
                     classicEnvironmentMapScale = classicEnvironment.Scale;
                     classicEnvironmentMapUsesWindowReflection = classicEnvironment.UsesWindowReflection;
+                    classicEnvironmentMapTakesLight = classicEnvironment.TakesSurfaceLight;
                 }
 
                 if (NifClassicParallaxPolicy.Resolve(shaderMetadata) is { } classicParallax)
@@ -1302,6 +1304,7 @@ internal static class NifGeometryExtractor
                 submesh.ClassicEnvironmentMapUsesWindowReflection =
                     classicEnvironmentMapUsesWindowReflection;
                 submesh.ClassicEnvironmentMapIsSphereMap = classicEnvironmentMapIsSphereMap;
+                submesh.ClassicEnvironmentMapTakesLight = classicEnvironmentMapTakesLight;
                 submesh.MorrowindSphereRotation = morrowindSphereRotation;
                 submesh.ClassicParallaxHeightMapTexturePath =
                     classicParallaxHeightMapPath is not null &&

@@ -159,6 +159,8 @@ public sealed class NifNeutralFidelityCensusTests
         [nameof(RenderableSubmesh.ClassicEnvironmentMapScale)] = NifNeutralFidelity.NotReadByGlbWriter,
         [nameof(RenderableSubmesh.ClassicEnvironmentMapUsesWindowReflection)] = NifNeutralFidelity.NotReadByGlbWriter,
         [nameof(RenderableSubmesh.ClassicEnvironmentMapIsSphereMap)] = NifNeutralFidelity.NotReadByGlbWriter,
+        // Skyrim's reflection follows the light and the eye, so an exported file cannot hold it.
+        [nameof(RenderableSubmesh.ClassicEnvironmentMapTakesLight)] = NifNeutralFidelity.NotReadByGlbWriter,
         [nameof(RenderableSubmesh.MorrowindSphereRotation)] = NifNeutralFidelity.NotReadByGlbWriter,
         [nameof(RenderableSubmesh.ExternalEmittanceInfluence)] = NifNeutralFidelity.NotReadByGlbWriter,
         [nameof(RenderableSubmesh.SoftParticleFalloffDepth)] = NifNeutralFidelity.NotReadByGlbWriter,
