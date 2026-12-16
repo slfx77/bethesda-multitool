@@ -243,13 +243,15 @@ internal sealed class CachedSubmesh12
     /// <summary>The strand direction texture of a <see cref="HasHairLight" /> surface, or null.</summary>
     public GpuTextureCache12.Entry? HairStrand { get; init; }
 
-    /// <summary>EffectTint.w: 1 = fades by the view angle, -1 = hair light, 0 = neither.</summary>
+    /// <summary>EffectTint.w: 1 = fades by the view angle, 2 = opacity from the color strip, 3 = both, -1 = hair light, 0 = none.</summary>
     public float EffectMode => (HasEffectFalloff, HasHairLight) switch
     {
-        (true, _) => 1f,
+        (true, _) => TakesOpacityFromStrip ? 3f : 1f,
         (_, true) => -1f,
-        _ => 0f
+        _ => TakesOpacityFromStrip ? 2f : 0f
     };
+
+    private bool TakesOpacityFromStrip => GradientMap is not null && (GradientMapUse & EffectPaletteUse.Opacity) != 0;
 
     /// <summary>The EffectFalloff lane of a <see cref="HasHairLight" /> surface.</summary>
     public Vector4 HairLightParams => new(0f, 0f, 0f, HairStrand is { IsResident: true } ? HairStrand.BindlessIndex + 1f : 0f);
@@ -259,6 +261,9 @@ internal sealed class CachedSubmesh12
 
     /// <summary>Palette row (V) for the gradient lookup; only meaningful when <see cref="GradientMap" /> is set.</summary>
     public float GradientMapV { get; init; }
+
+    /// <summary>What <see cref="GradientMap" /> gives the surface: its color, its opacity or both.</summary>
+    public EffectPaletteUse GradientMapUse { get; init; } = EffectPaletteUse.Color;
 
     /// <summary>
     ///     FO4 environment cubemap (BGSM slot 4), or null. The shader adds
@@ -497,7 +502,7 @@ internal sealed class CachedSubmesh12
             {
                 textureStateW = StarfieldVertexMultiplyTextureState;
             }
-            else if (GradientMap is not null)
+            else if (GradientMap is not null && (GradientMapUse & EffectPaletteUse.Color) != 0)
             {
                 textureStateW = GradientMapV;
             }

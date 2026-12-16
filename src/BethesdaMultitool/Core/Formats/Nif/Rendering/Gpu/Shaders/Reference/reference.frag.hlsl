@@ -194,7 +194,7 @@ struct PSInput
     nointerpolation uint4  vTexIndices  : TEXCOORD8;
     float3 vWorldPos    : TEXCOORD9;
     nointerpolation float4 vSpecular   : TEXCOORD10; // xyz = tint, w = Phong exponent (0 = none)
-    nointerpolation float4 vEffectTint    : TEXCOORD11; // rgb = BGEM tint, w = falloff enabled
+    nointerpolation float4 vEffectTint    : TEXCOORD11; // rgb = BGEM tint, w = 1 falloff, 2 strip opacity, 3 both
     nointerpolation float4 vEffectFalloff : TEXCOORD12; // startAngle/stopAngle/startOp/stopOp
     nointerpolation float4 vEnvMap        : TEXCOORD13; // x = cube slot (<0 none), y = scale, z = smoothness, w = blend operation
     nointerpolation float4 vSoftParticle  : TEXCOORD14; // encoded depth slot/view, near, far, signed soft depth
@@ -1225,13 +1225,15 @@ float4 main(PSInput input) : SV_Target
     // startOpacity→stopOpacity as |N·V| crosses startAngle→stopAngle (cosines; a negative span
     // works through the same lerp-t formula). This is what fades an effect plane out at grazing
     // view angles — the term that keeps a crossed-plane mist blob's side planes invisible.
-    if (input.vEffectTint.w > 0.5)
+    float viewOpacity = 1.0;
+    if (fmod(input.vEffectTint.w, 2.0) > 0.5)
     {
         float3 viewDir = normalize(uCameraPosFogPower.xyz - input.vWorldPos);
         float nv = abs(dot(normal, viewDir));
         float span = input.vEffectFalloff.y - input.vEffectFalloff.x;
         float t = (span * span < 1e-8) ? 0.5 : saturate((nv - input.vEffectFalloff.x) / span);
-        sampleAlpha = saturate(sampleAlpha * lerp(input.vEffectFalloff.z, input.vEffectFalloff.w, t));
+        viewOpacity = lerp(input.vEffectFalloff.z, input.vEffectFalloff.w, t);
+        sampleAlpha = saturate(sampleAlpha * viewOpacity);
     }
 
     // Shared atmosphere lighting (rgb). Lighting-off path inside AtmosphereLight reproduces the
@@ -1731,6 +1733,12 @@ float4 main(PSInput input) : SV_Target
         : input.vAlphaState.w > 0.5
             ? saturate(sampleAlpha * input.vAlphaState.z)
             : 1.0;
+    if (input.vEffectTint.w > 1.5 && input.vAlphaState.w > 0.5)
+    {
+        // Skyrim SE's effect pixel shader 0x180043: opacity = strip(texture.a, every other opacity together).a.
+        float2 stripUv = float2(sample.a, vertexCoverageAlpha * viewOpacity * input.vAlphaState.z);
+        outAlpha = textures[NonUniformResourceIndex(input.vTexIndices.w)].SampleLevel(sPalette, stripUv, 0).a;
+    }
 #if ALPHA_TO_COVERAGE
     if (a2cActive)
     {

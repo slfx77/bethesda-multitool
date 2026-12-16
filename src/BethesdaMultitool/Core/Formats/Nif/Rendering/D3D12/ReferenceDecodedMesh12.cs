@@ -70,6 +70,7 @@ internal sealed record DecodedSubmesh12(
     // palette(u: diffuse.G, v: GradientMapV × vertexColor.R).
     string? GradientMapTexturePath = null,
     float GradientMapV = 0f,
+    EffectPaletteUse GradientMapUse = EffectPaletteUse.Color,
     // Decal (BGSM decal byte / shader-flags bits 26-27): coplanar overlay geometry drawn with a
     // depth-biased PSO so it wins the depth tie against its backing surface.
     bool IsDecal = false,

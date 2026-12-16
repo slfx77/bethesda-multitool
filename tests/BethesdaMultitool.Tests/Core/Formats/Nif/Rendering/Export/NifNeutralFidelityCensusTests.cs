@@ -150,6 +150,7 @@ public sealed class NifNeutralFidelityCensusTests
         [nameof(RenderableSubmesh.AuthoredOblivionOrdinaryDiffusePath)] = NifNeutralFidelity.NotReadByGlbWriter,
         [nameof(RenderableSubmesh.LocalBounds)] = NifNeutralFidelity.NotReadByGlbWriter,
         [nameof(RenderableSubmesh.GradientMapV)] = NifNeutralFidelity.NotReadByGlbWriter,
+        [nameof(RenderableSubmesh.GradientMapUse)] = NifNeutralFidelity.NotReadByGlbWriter,
         [nameof(RenderableSubmesh.HasSwapGradientMapV)] = NifNeutralFidelity.NotReadByGlbWriter,
         // Neither writer emits the specular (_s) or gradient map, so the adapter no longer declines them.
         [nameof(RenderableSubmesh.SpecularMapTexturePath)] = NifNeutralFidelity.NotReadByGlbWriter,

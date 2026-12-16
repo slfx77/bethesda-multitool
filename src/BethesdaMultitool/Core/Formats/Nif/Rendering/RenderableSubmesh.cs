@@ -174,6 +174,9 @@ internal sealed class RenderableSubmesh
     /// <summary>Palette row for the grayscale-to-palette lookup (0–1); meaningless when the map is null.</summary>
     public float GradientMapV { get; set; }
 
+    /// <summary>What <see cref="GradientMapTexturePath" /> gives the surface; Skyrim's effects may take their opacity from it.</summary>
+    public EffectPaletteUse GradientMapUse { get; set; } = EffectPaletteUse.Color;
+
     /// <summary>
     ///     Whether <see cref="GradientMapV" /> is the row a material swap stores for this material. It wins over the
     ///     row of the base record (<c>BGSModelMaterialSwap::Apply</c>, 1.10.155).

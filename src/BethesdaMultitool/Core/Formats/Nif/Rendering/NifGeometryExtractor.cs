@@ -464,6 +464,7 @@ internal static class NifGeometryExtractor
             string? specularMapPath = null;
             string? lightingMapPath = null;
             string? gradientMapPath = null;
+            var gradientMapUse = EffectPaletteUse.Color;
             var gradientMapV = 0.5f;
             float? swapGradientMapV = null;
             string? bgsmGlowMapTexturePath = null;
@@ -603,30 +604,15 @@ internal static class NifGeometryExtractor
                 // not a reason to incorrectly apply directional scene lighting to the cached mesh.
                 if (shaderMetadata is { PropertyType: "BSEffectShaderProperty" } effectMetadata)
                 {
-                    if (effectMetadata is
-                        {
-                            EffectBaseColor: { } baseColor,
-                            EffectBaseColorScale: { } baseColorScale
-                        })
+                    var look = SkyrimEffectLook.Of(effectMetadata);
+                    effectTint = look.Tint;
+                    materialAlpha *= look.Opacity;
+                    effectFalloff = look.Falloff ?? effectFalloff;
+                    if (look.Strip is { } strip)
                     {
-                        effectTint = (
-                            baseColor.R * baseColorScale,
-                            baseColor.G * baseColorScale,
-                            baseColor.B * baseColorScale);
-                        // Classic BSEffect BaseColor.A is a distinct authored opacity term; dropping it made
-                        // Skyrim effect planes uniformly opaque even when RGB tint was otherwise correct.
-                        materialAlpha *= Math.Clamp(baseColor.A, 0f, 8f);
-                    }
-
-                    const uint slsf1UseFalloff = 1u << 6;
-                    if (effectMetadata is
-                        {
-                            ShaderFlags: { } effectFlags1,
-                            EffectFalloff: { } inlineFalloff
-                        }
-                        && (effectFlags1 & slsf1UseFalloff) != 0)
-                    {
-                        effectFalloff = inlineFalloff;
+                        gradientMapPath = strip.Path;
+                        gradientMapUse = strip.Use;
+                        gradientMapV = look.StripRow;
                     }
                 }
 
@@ -1291,6 +1277,7 @@ internal static class NifGeometryExtractor
                 submesh.SpecularMapTexturePath = specularMapPath;
                 submesh.LightingMapTexturePath = lightingMapPath;
                 submesh.GradientMapTexturePath = gradientMapPath;
+                submesh.GradientMapUse = gradientMapUse;
                 submesh.GradientMapV = swapGradientMapV ?? gradientMapV;
                 submesh.HasSwapGradientMapV = swapGradientMapV is not null;
                 submesh.BgsmGlowMapTexturePath = bgsmGlowMapTexturePath;

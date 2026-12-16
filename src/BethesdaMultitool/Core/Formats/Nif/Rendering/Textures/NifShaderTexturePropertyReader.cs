@@ -121,6 +121,7 @@ internal static class NifShaderTexturePropertyReader
                         (inline.ShaderFlags1 & ((1u << 4) | (1u << 5))) == 0 &&
                         (inline.ShaderFlags2 & (1u << 17)) == 0,
                     EffectLightingInfluence = inline?.LightingInfluence,
+                    EffectPalette = inline?.Palette,
                     EffectFalloff = inline?.Falloff,
                     SoftEffectFalloffDepth = inline is
                     {
@@ -853,7 +854,7 @@ internal static class NifShaderTexturePropertyReader
 
         if (pos + 4 > end)
         {
-            return new ClassicBsEffectShaderData(flags1, flags2, null, null, null, null, null);
+            return new ClassicBsEffectShaderData(flags1, flags2, null, null, null, null, null, null);
         }
 
         var misc = BinaryUtils.ReadUInt32(data, pos, nif.IsBigEndian);
@@ -862,11 +863,11 @@ internal static class NifShaderTexturePropertyReader
 
         // Four falloff floats + Color4 + BaseColorScale. The immediately-following
         // SoftFalloffDepth now feeds the scene-depth feather when SLSF1_Soft_Effect is set; the
-        // sized GreyscaleTexture after it is unrelated and need not be parsed here.
+        // sized Greyscale Texture after it holds the colors of a surface whose own texture is gray.
         if (pos + 36 > end)
         {
             return new ClassicBsEffectShaderData(
-                flags1, flags2, lightingInfluence, null, null, null, null);
+                flags1, flags2, lightingInfluence, null, null, null, null, null);
         }
 
         var startAngle = BinaryUtils.ReadFloat(data, pos, nif.IsBigEndian);
@@ -883,6 +884,12 @@ internal static class NifShaderTexturePropertyReader
         var softFalloffDepth = pos + 24 <= end
             ? BinaryUtils.ReadFloat(data, pos + 20, nif.IsBigEndian)
             : float.NaN;
+        pos += 24;
+        var paletteUse = (EffectPaletteUse)((flags1 >> 4) & 3u);
+        var palette = paletteUse != EffectPaletteUse.None && pos + 4 <= end &&
+                      NifBinaryCursor.ReadSizedString(data, ref pos, end, nif.IsBigEndian) is { Length: > 0 } path
+            ? new EffectPalette(path, paletteUse)
+            : null;
 
         var falloffFinite = float.IsFinite(startAngle) && float.IsFinite(stopAngle)
                                                        && float.IsFinite(startOpacity) && float.IsFinite(stopOpacity);
@@ -896,7 +903,8 @@ internal static class NifShaderTexturePropertyReader
             baseFinite ? (baseR, baseG, baseB, baseA) : null,
             float.IsFinite(baseScale) ? baseScale : null,
             falloffFinite ? (startAngle, stopAngle, startOpacity, stopOpacity) : null,
-            float.IsFinite(softFalloffDepth) && softFalloffDepth > 0f ? softFalloffDepth : null);
+            float.IsFinite(softFalloffDepth) && softFalloffDepth > 0f ? softFalloffDepth : null,
+            palette);
     }
 
     private static void ReadBsShaderUvTransform(
@@ -1111,5 +1119,6 @@ internal static class NifShaderTexturePropertyReader
         (float R, float G, float B, float A)? BaseColor,
         float? BaseColorScale,
         (float StartAngle, float StopAngle, float StartOpacity, float StopOpacity)? Falloff,
-        float? SoftFalloffDepth);
+        float? SoftFalloffDepth,
+        EffectPalette? Palette);
 }

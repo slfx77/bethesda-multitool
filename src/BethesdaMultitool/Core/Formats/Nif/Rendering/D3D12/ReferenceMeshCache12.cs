@@ -2753,6 +2753,7 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
                     HairStrand = hairStrand,
                     BgsmEmissionColor = hasBgsmEmission ? sub.BgsmEmissionColor : Vector3.Zero,
                     GradientMapV = sub.GradientMapV,
+                    GradientMapUse = sub.GradientMapUse,
                     EnvMap = envMap,
                     EnvMapScale = sub.EnvironmentMapScale,
                     EnvMapSmoothness = sub.EnvironmentMapSmoothness,

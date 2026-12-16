@@ -123,6 +123,10 @@ another reference file (the table in CLAUDE.md lists them).
   pose. Special Edition's skinned shapes keep their vertices in NiSkinPartition, and a partition may hold collapsed
   triangles that the shape's own list lacks (DragonTundra.nif).
   Not read: crossbows on the back, MWGT bone scales, inventory armor of people without an outfit, the tail's own motion.
+- **Color strips of effect surfaces** (2026-12-16; Special Edition's shaders011.fxp, pixel shaders 0x80043 and 0x180043).
+  BSEffectShaderProperty stores a Greyscale Texture after the soft falloff depth. Shader Flags 1 bit 4 takes the color
+  from it: strip(texture.g, BaseColor.r x vertex.r) x BaseColorScale; bit 5 the opacity: strip(texture.a, BaseColor.a x
+  vertex.a x view falloff x material alpha).a (SkyrimEffectLook). Flames, spriggan leaves and glows are gray without it.
 - **Original Skyrim actor pose** (2026-10-25/27; the same TESV.exe; docs/formats/nif-animation-engine-behavior-20260925.md
   "Explicit original-Skyrim HKX clip binding"). Havok2010PackfileReader reads ONLY packfile v8 "hk_2010.2.0-r1", in
   the little-endian layouts 04 01 00 01 (32-bit, the original release's on the PC; its big-endian twin 04 00 00 01 is

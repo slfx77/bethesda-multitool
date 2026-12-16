@@ -246,6 +246,7 @@ internal static class NpcExportSceneBuilder
                         sseMaterial?.Prepare(part.Submesh) ?? part.Submesh, selection.Triangles)
                 };
                 OriginalSkyrimSkinMaterialPolicy.Apply(selectedPart.Submesh, selection.TextureSet, bodyTint, sourceProfile);
+                SkyrimEffectLook.Apply(selectedPart.Submesh);
                 visible.Add(selectedPart);
             }
         }

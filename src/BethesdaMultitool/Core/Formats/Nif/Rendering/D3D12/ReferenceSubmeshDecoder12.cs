@@ -170,6 +170,7 @@ internal static class ReferenceSubmeshDecoder12
             !submesh.HasSwapGradientMapV
                 ? remapV
                 : submesh.GradientMapV,
+            submesh.GradientMapUse,
             submesh.IsDecal,
             new Vector3(submesh.EffectTint.R, submesh.EffectTint.G, submesh.EffectTint.B),
             submesh.EffectFalloff is { } falloff
