@@ -38,14 +38,23 @@ internal static class Fallout4ActorSkinTint
     /// <returns>Whether the surface took the color.</returns>
     internal static bool Apply(RenderableSubmesh mesh, NpcAppearance appearance)
     {
-        var isSkin = mesh.Fallout4Material?.IsSkinTinted == true || (mesh is
-            { IsFallout76Skin: true, EffectFalloff: null, BgsmGlowMapTexturePath: null } && mesh.BgsmEmissionColor == Vector3.Zero);
-        if (appearance.Fallout4BodyTint is not { } tint || !isSkin)
+        if (appearance.Fallout4BodyTint is not { } tint || !TakesColor(mesh))
         {
             return false;
         }
 
         mesh.Fallout4SkinTint = tint;
         return true;
+    }
+
+    private static bool TakesColor(RenderableSubmesh mesh)
+    {
+        if (mesh.Fallout4Material?.IsSkinTinted == true)
+        {
+            return true;
+        }
+
+        return mesh is { IsFallout76Skin: true, EffectFalloff: null, BgsmGlowMapTexturePath: null } &&
+            mesh.BgsmEmissionColor == Vector3.Zero;
     }
 }

@@ -106,24 +106,12 @@ internal static class FalloutActorSceneBuilder
                 materialSwaps: source?.FalloutArmature?.MaterialSwap)
             ?? throw new InvalidDataException($"Fallout actor mesh has no renderable material geometry: {path}");
         var texture = source?.FalloutArmature?.TextureSet;
-        var skinTextures = game == BethesdaGame.Fallout4 && texture is not null
-            ? Fallout4ActorSkinTexture.Read(texture, textures)
-            : null;
-        if (skinTextures is null && !string.IsNullOrWhiteSpace(texture?.MaterialPath))
+        IReadOnlyList<string?>? skinTextures = null;
+        if (texture is not null)
         {
-            // Reuse the normal material reader before it produces draw state; replacing texture
-            // strings alone would retain the old material's alpha, culling and lighting settings.
-            var swaps = MaterialSwapTable.Create(materialModel.Submeshes
-                .Select(static mesh => mesh.ShaderMetadata?.MaterialPath)
-                .Where(static material => !string.IsNullOrWhiteSpace(material))
-                .Select(material => new MaterialSwapPair(NifTexturePathUtility.Normalize(material!), texture.MaterialPath)));
-            if (swaps is null || textures.TryGetMaterial(texture.MaterialPath) is null)
-            {
-                throw new NotSupportedException($"Cannot apply Fallout skin material '{texture.MaterialPath}'.");
-            }
-            materialModel = NifGeometryExtractor.Extract(raw.Data, raw.Info, textures,
-                skipSkinning: true, materialSwaps: swaps)
-                ?? throw new InvalidDataException("Fallout skin material extraction failed.");
+            skinTextures = game == BethesdaGame.Fallout4
+                ? Fallout4ActorSkinTexture.Read(texture, textures)
+                : Fallout76ActorSkinTexture.Read(texture, textures);
         }
         var asset = new GlbScene();
         foreach (var part in extracted.MeshParts)
@@ -165,28 +153,20 @@ internal static class FalloutActorSceneBuilder
         NifExportSceneBuilder.ApplyModernMaterialState(asset, materialModel);
         foreach (var part in asset.MeshParts)
         {
-            if (skinTextures is not null)
+            var surface = part.Submesh;
+            if (skinTextures is not null && game == BethesdaGame.Fallout4)
             {
-                Fallout4ActorSkinTexture.Apply(part.Submesh, skinTextures);
+                Fallout4ActorSkinTexture.Apply(surface, skinTextures);
             }
-            else if (texture is not null && string.IsNullOrWhiteSpace(texture.MaterialPath))
+            else if (skinTextures is not null)
             {
-                var selected = Fallout76ActorMaterial.ApplyInlineSkin(part.Submesh, texture);
-                scene.MeshParts.Add(new GlbMeshPart
-                {
-                    Name = part.Name, NodeIndex = part.NodeIndex, Submesh = selected,
-                    Skin = part.Skin, FollowBoneName = part.FollowBoneName
-                });
-                continue;
+                surface = Fallout76ActorSkinTexture.Apply(surface, skinTextures);
             }
-            if (headwear is null)
+            // Only now: the material model above finds its shapes by their full triangle count.
+            var visible = headwear is null ? surface : headwear.Show(surface, part.Name, raw.Data, raw.Info);
+            if (visible is not null)
             {
-                scene.MeshParts.Add(part);
-            }
-            else if (headwear.Show(part.Submesh, part.Name, raw.Data, raw.Info) is { } visible)
-            {
-                // Only now: the material model above finds its shapes by their full triangle count.
-                scene.MeshParts.Add(new GlbMeshPart
+                scene.MeshParts.Add(ReferenceEquals(visible, part.Submesh) ? part : new GlbMeshPart
                 {
                     Name = part.Name,
                     NodeIndex = part.NodeIndex,

@@ -42,7 +42,8 @@ internal sealed class Fallout4BodySlots
         return clothes.Concat(body).Where(skin.ContainsKey).Select(piece => WithSkin(piece, skin[piece])).ToArray();
     }
 
-    private static EquippedItem WithSkin(EquippedItem piece, FalloutActorArmature? skin)
+    /// <summary>The piece with the skin texture set of another armature; the same piece when that is null.</summary>
+    internal static EquippedItem WithSkin(EquippedItem piece, FalloutActorArmature? skin)
     {
         var own = piece.FalloutArmature!;
         if (skin is null || skin.TextureSetFormId == own.TextureSetFormId)

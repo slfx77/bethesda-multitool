@@ -1,3 +1,4 @@
+using System.Numerics;
 using BethesdaMultitool.Core.Games;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
@@ -28,7 +29,7 @@ internal static class FalloutActorParts
                     throw new NotSupportedException("Overlapping Fallout outfit armatures require an explicit layered selection.");
                 }
                 occupied |= part.BipedFlags;
-                selected.Add(part);
+                selected.Add(Fallout4BodySlots.WithSkin(part, WearerSkin(part, appearance.SkinParts)));
             }
         }
         foreach (var skin in appearance.SkinParts)
@@ -42,6 +43,18 @@ internal static class FalloutActorParts
             }
         }
         return selected;
+    }
+
+    /// <summary>
+    ///     The body part whose skin texture set a piece of clothes shows: the one on the lowest slot that both have.
+    ///     Null when the piece has a set of its own or covers no such part.
+    /// </summary>
+    private static FalloutActorArmature? WearerSkin(EquippedItem piece, IReadOnlyList<EquippedItem> body)
+    {
+        return piece.FalloutArmature?.TextureSet is not null
+            ? null
+            : body.Where(part => part.FalloutArmature?.TextureSet is not null && (part.BipedFlags & piece.BipedFlags) != 0)
+                .MinBy(part => BitOperations.TrailingZeroCount(part.BipedFlags & piece.BipedFlags))?.FalloutArmature;
     }
 
     private static void RequirePart(EquippedItem part)

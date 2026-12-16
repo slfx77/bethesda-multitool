@@ -56,8 +56,10 @@ public sealed class Fallout76InlineMaterialTests
     {
         var mesh = Extract(NifK7Fallout76Fixtures.Scene(shader: new NifK7Lighting
         {
-            ShaderType = 5, TypeFloats = [1f, 1f, 1f],
-            Flags1 = [NifFallout76ShaderFlags.GrayscaleToPaletteColor, NifFallout76ShaderFlags.HairTint], Flags2 = [],
+            ShaderType = 5,
+            TypeFloats = [1f, 1f, 1f],
+            Flags1 = [NifFallout76ShaderFlags.GrayscaleToPaletteColor, NifFallout76ShaderFlags.HairTint],
+            Flags2 = [],
             GrayscaleToPaletteScale = 0.988f,
             Slots = ["HairLong01Grayscale_d.dds", "hair_n.dds", "", palette, "", "", "", "", "", "hair_r.dds", "hair_l.dds", "hair_f.dds", "", "", ""]
         }));

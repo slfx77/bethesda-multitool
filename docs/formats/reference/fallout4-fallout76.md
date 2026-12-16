@@ -721,8 +721,16 @@ another reference file (the table in CLAUDE.md lists them).
   material file takes the first eight textures of that file only (BGSTextureSet::GetTexturesFromMaterial). ⚠ Not done:
   armor with a base addon index other than 0 and outfits from leveled lists stay refused, and the game's one exception
   to the equal-priority rule (the earlier ARMA has a skin swap list, NAM2 / NAM3) is left out: only three arms of the
-  synth armor have such a list. Fallout 76's program is not read; it keeps BMT's older rule (whole skin material,
-  overlapping clothes refused).
+  synth armor have such a list.
+- **Fallout 76 clothes on people** (2026-12-15; Counted in SeventySix.esm and its meshes; the program is not read, so
+  the rules are Inferred). The dressing of Fallout 4 does not carry over as it is: an outfit's ARMO has only slot 57
+  (BOD2 0x08000000) and lists the naked hands as a piece of its own, which share no slot with it. BMT therefore keeps
+  its older choice of pieces (a piece hides the body part whose ARMA slots it covers; overlapping clothes refused). The
+  skin does carry over: 65 of 3,110 ARMA have a skin texture set, and the ghouls, the children and the Lost each wear
+  human clothes over a naked body with a set of its own, so a piece without a set takes that of the body part on the
+  lowest slot that both have. A set replaces the textures of skin surfaces only: every body and hand mesh of the 65
+  has the skin tint byte, and the gloves among them that show no skin have none (before, they were drawn as bare
+  hands).
 - **Fallout 4 standard head parts** (2026-12-15; Read in the files, Measured on five stored heads). A RACE holds one
   list of standard head parts per sex: NAM0, then MNAM or FNAM, then pairs of INDX and HEAD. A person whose record
   names no hair (Nat, most children, Sylvia Cooper) has the standard hair of the race in the stored head, as a shape
