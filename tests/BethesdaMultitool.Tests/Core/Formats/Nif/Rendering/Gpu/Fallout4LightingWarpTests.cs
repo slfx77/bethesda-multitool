@@ -192,6 +192,44 @@ public sealed class Fallout4LightingWarpTests
     }
 
     /// <summary>
+    ///     R10: the cube is read opposite to the mirrored direction. An eye above a floor (the first row) sees the sky,
+    ///     which the cube files hold on their -Z face. Near miss: the mirrored direction itself, the same row negated.
+    /// </summary>
+    [Fact]
+    public void EnvironmentIsReadOppositeToTheMirroredDirection()
+    {
+        GpuTestGuard.SkipUnlessEnabled();
+        (Vector3 View, Vector3 Normal, Vector3 Expected)[] rows =
+        [
+            (Vector3.UnitZ, Vector3.UnitZ, -Vector3.UnitZ),
+            (new Vector3(0.6f, 0f, 0.8f), Vector3.UnitZ, new Vector3(0.6f, 0f, -0.8f)),
+            (new Vector3(0f, -1f, 0f), new Vector3(0f, -0.8f, 0.6f), new Vector3(0f, 0.28f, -0.96f))
+        ];
+        var source = new StringBuilder();
+        source.AppendLine("#include \"fo4_lighting.hlsli\"");
+        source.AppendLine("RWStructuredBuffer<float4> Output : register(u0);");
+        source.AppendLine("[numthreads(1, 1, 1)]");
+        source.AppendLine("void main(uint3 id : SV_DispatchThreadID)");
+        source.AppendLine("{");
+        for (var i = 0; i < rows.Length; i++)
+        {
+            source.AppendLine(string.Create(CultureInfo.InvariantCulture,
+                $"    Output[{i}] = float4(Fo4EnvironmentDirection({V3(rows[i].View)}, {V3(rows[i].Normal)}), 0.0);"));
+        }
+
+        source.AppendLine("}");
+        using var probe = new Fallout4LightingWarpProbe(source.ToString(), rows.Length);
+        var values = probe.Capture();
+
+        for (var i = 0; i < rows.Length; i++)
+        {
+            var actual = new Vector3(values[i * 4], values[i * 4 + 1], values[i * 4 + 2]);
+            Assert.True(MaxDifference(rows[i].Expected, actual) <= 1e-5f,
+                $"Direction {i}: expected {rows[i].Expected}, WARP {actual}.");
+        }
+    }
+
+    /// <summary>
     ///     R19: the body color of Shaders011.fxp group 8 PS 0x1040002. The expected values come from a float64 model
     ///     written from the disassembly, with sRGB decoding and encoding around it. Near miss: multiplying the texture by
     ///     the color, which darkens the first row where the game lightens it.

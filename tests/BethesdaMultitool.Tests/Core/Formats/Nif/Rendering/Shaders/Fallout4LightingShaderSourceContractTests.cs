@@ -41,6 +41,7 @@ public sealed class Fallout4LightingShaderSourceContractTests
             "if (!fallout4Lighting && uSunColorLighting.w >= 0.5 && input.vRenderState.y > 0.5 && input.vSpecular.w > 0.0",
             "if (!fallout4Lighting && uSunColorLighting.w >= 0.5 && input.vRenderState.y > 0.5 &&",
             "Fo4EnvironmentWeight(fallout4Mask, fallout4S, input.vEnvMap.y)",
+            "Fo4EnvironmentDirection(fallout4View, normal)",
             "Fo4EnvironmentLod(fallout4S, length(uCameraPosFogPower.xyz - input.vWorldPos))");
     }
 

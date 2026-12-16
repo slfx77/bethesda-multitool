@@ -97,10 +97,15 @@ back = (1 - sat(NV))^0.01 sat(V.(-L)) c r. The buffer stores acc / 3 and the com
 
 **R9, composite (C28; Read, DFComposite PS 0x8 / 0x28).** color = albedo x sum(acc) + sum(spec) + emission + env.
 
-**R10, environment (C14, C22, C28; Read).** Only under Environment_Mapping: env = cube(reflect(-V, N), lod 6(1 - s) +
+**R10, environment (C14, C22, C28; Read).** Only under Environment_Mapping: env = cube(V - 2 (N.V) N, lod 6(1 - s) +
 z / 512) x 3 mask min(1, sqrt(sat(s - 0.3))) envScale x sum(acc), envScale = file byte 58 (its copy to mat+0xd0 is
 Inferred, SA-16). No Fresnel or geometry term; the mask is the G-buffer mask; s <= 0.3 reflects nothing (183 shapes,
-design D7).
+design D7). The direction is the opposite of the mirrored one (corrected December 15, 2026; until then this rule said
+reflect(-V, N), with V toward the eye). Three places of Shaders011.fxp agree: DFComposite PS 0x28, the forward Lighting PS
+0x101 and the effect programs with a cube; so do Fallout 76's effect programs. Run on 16,384 made-up pixels, the game's
+composite and this rule differ by at most 0.00007, and by 2.98 with the mirrored direction (tools/validation/shader_compare). The cube files are painted for it:
+in all seven outdoor and metal cubes measured, the -Z face is the bright sky and the +Z face the dark ground.
+BMT reads a smaller level where the cube shrinks on screen; the game reads the level of the rule and smooths over its frames.
 
 **R11, grayscale (C13, C16, K8).** String 3 is the lookup texture (engine slot 3), never the cube: BgsmMaterial's
 non-gradient Fallout 4 map is 0x0000000F7F24F610 (string 3 read and discarded). Retail: ConcreteRoadHW01.BGSM, 183

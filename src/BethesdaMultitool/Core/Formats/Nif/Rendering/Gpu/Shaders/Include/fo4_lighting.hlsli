@@ -149,4 +149,12 @@ float Fo4EnvironmentLod(float s, float viewDepth)
     return 6.0 * (1.0 - saturate(s)) + viewDepth * 0.001953;
 }
 
+// Where the game looks in a material's cube: the opposite of the mirrored direction, V - 2 (N.V) N with V toward the eye.
+// The deferred program (DFComposite PS 0x28), the forward one (Lighting PS 0x101) and the effect programs of Fallout 4 and
+// 76 agree, and the cube files are painted for it: the sky lies on the -Z face.
+float3 Fo4EnvironmentDirection(float3 V, float3 N)
+{
+    return reflect(V, N);
+}
+
 #endif

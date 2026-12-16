@@ -1617,20 +1617,19 @@ float4 main(PSInput input) : SV_Target
 
     // FO4 cubemap environment reflections — the dominant "shiny" term for FO4 metal/gloss
     // (BGSM slot 4 + fEnvironmentMappingMaskScale). Grounded in fo76utils drawPixel_FO4 /
-    // calculateLighting_FO4: e = cube(reflect(V,N)) at mip (1−smoothness)·maxMip, with
+    // calculateLighting_FO4: e = cube(Fo4EnvironmentDirection) at mip (1−smoothness)·maxMip, with
     // smoothness = material smoothness × _s.G; the term adds e · envMapScale · specLevel · g,
     // where specLevel = _s.R (the same per-texel mask specular uses) and
     // g = N·V / (N·V + kEnv − N·V·kEnv), kEnv = (1−smoothness)²/2. Gates: scene lighting on,
     // normal map + _s map bound (fo76utils draws NO env term without textureS), non-emissive,
     // and a PROMOTED TextureCube descriptor (vEnvMap.x stays −1 until the cube is GPU-resident,
-    // so this never indexes a 2D descriptor through the cube alias). The world-space reflection
-    // vector samples the cube directly — the engine's own shaders rely on D3D cube hardware with
-    // no axis swizzle, so the shipped faces are authored against exactly this convention.
+    // so this never indexes a 2D descriptor through the cube alias). Fallout 4 has its own term below, and a
+    // Fallout 76 surface with its reflectance texture reflects the surroundings instead of a cube of its material.
     // fo76utils multiplies by a constant envColor = 1.0 (its renders are always-day); this viewer
     // modulates by the scene shade factor instead — a labeled stand-in pending an FO4
     // BSLightingShader decompile — so night metal doesn't reflect a daylight cube at full strength.
     if (!fallout4Lighting && uSunColorLighting.w >= 0.5 && input.vRenderState.y > 0.5 &&
-        HasMaterialSpecularMap(input.vTextureState.z) &&
+        !fallout76Surface && HasMaterialSpecularMap(input.vTextureState.z) &&
         input.vRenderState.w <= 0.5 && input.vEnvMap.x >= 0.0 && input.vEnvMap.y > 0.0 &&
         specMask > 0.0)
     {
@@ -1640,9 +1639,8 @@ float4 main(PSInput input) : SV_Target
         float cubeW, cubeH;
         uint cubeMips;
         cubemaps[NonUniformResourceIndex(cubeSlot)].GetDimensions(0, cubeW, cubeH, cubeMips);
-        float3 reflectDir = reflect(-V, normal);
-        float3 env = cubemaps[NonUniformResourceIndex(cubeSlot)]
-            .SampleLevel(sPalette, reflectDir, (1.0 - smoothness) * max((float)cubeMips - 1.0, 0.0)).rgb;
+        float3 env = cubemaps[NonUniformResourceIndex(cubeSlot)].SampleLevel(sPalette,
+            Fo4EnvironmentDirection(V, normal), (1.0 - smoothness) * max((float)cubeMips - 1.0, 0.0)).rgb;
         float nDotV = abs(dot(normal, V));
         float rEnv = 1.0 - min(smoothness, 0.999);
         float kEnv = rEnv * rEnv * 0.5;
@@ -1661,9 +1659,14 @@ float4 main(PSInput input) : SV_Target
         if (fallout4EnvWeight > 0.0)
         {
             uint fallout4CubeSlot = (uint)input.vEnvMap.x;
+            float3 fallout4Direction = Fo4EnvironmentDirection(fallout4View, normal);
             float fallout4Lod = Fo4EnvironmentLod(fallout4S, length(uCameraPosFogPower.xyz - input.vWorldPos));
+            // The game reads this level even where the cube shrinks on screen and smooths the sparkle over its frames. A
+            // still picture has one frame, so the level is never finer than the size on screen asks for.
+            fallout4Lod = max(fallout4Lod, cubemaps[NonUniformResourceIndex(fallout4CubeSlot)]
+                .CalculateLevelOfDetail(sPalette, fallout4Direction));
             float3 fallout4Env = cubemaps[NonUniformResourceIndex(fallout4CubeSlot)]
-                .SampleLevel(sPalette, reflect(-fallout4View, normal), fallout4Lod).rgb;
+                .SampleLevel(sPalette, fallout4Direction, fallout4Lod).rgb;
             lit += fallout4Env * fallout4EnvWeight * (shade + fallout4Acc);
         }
     }
