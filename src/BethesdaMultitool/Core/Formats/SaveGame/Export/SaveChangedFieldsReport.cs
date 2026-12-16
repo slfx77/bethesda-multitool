@@ -36,10 +36,16 @@ internal static class SaveChangedFieldsReport
     internal static string Describe(DecodedField field, uint[] formIdArray, FormIdResolver? resolver) =>
         field.Value switch
         {
-            SaveRefId { IsNull: false } reference => Name(reference, formIdArray, resolver) ?? field.DisplayValue,
+            SaveRefId reference => Named(field, reference, formIdArray, resolver),
             SaveCarriedItem item => Describe(item, formIdArray, resolver),
             _ => field.DisplayValue
         };
+
+    /// <summary>The field's text with the record's name in place of the ID that the save stores.</summary>
+    private static string Named(DecodedField field, SaveRefId reference, uint[] formIdArray, FormIdResolver? resolver) =>
+        Name(reference, formIdArray, resolver) is { } name
+            ? field.DisplayValue.Replace(reference.ToString(), name, StringComparison.Ordinal)
+            : field.DisplayValue;
 
     private static string Describe(SaveCarriedItem item, uint[] formIdArray, FormIdResolver? resolver)
     {

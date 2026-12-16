@@ -345,9 +345,9 @@ internal static class BaseTypeDecoder
         if (FormFieldWriter.HasFlag(flags, 0x80000000)) // FORM_LIST_ADDED_FORM
         {
             var startPos = r.Position;
-            if (r.HasData(1))
+            if (r.HasData(4))
             {
-                var count = r.ReadByte();
+                var count = r.ReadUInt32();
                 r.TrySkipPipe();
                 var forms = new List<DecodedField>();
                 for (var i = 0; i < count && r.HasData(3); i++)
@@ -358,6 +358,7 @@ internal static class BaseTypeDecoder
                     forms.Add(new DecodedField
                     {
                         Name = $"Added[{i}]",
+                        Value = formRef,
                         DisplayValue = formRef.ToString(),
                         DataOffset = fStart,
                         DataLength = r.Position - fStart
@@ -383,7 +384,7 @@ internal static class BaseTypeDecoder
             var startPos = r.Position;
             if (r.HasData(1))
             {
-                var count = r.ReadByte();
+                var count = r.ReadVsval();
                 r.TrySkipPipe();
                 var objects = new List<DecodedField>();
                 for (var i = 0; i < count && r.HasData(3); i++)
@@ -395,10 +396,14 @@ internal static class BaseTypeDecoder
                     r.TrySkipPipe();
                     var itemCount = r.HasData(2) ? r.ReadUInt16() : (ushort)0;
                     r.TrySkipPipe();
+                    var health = r.HasData(4) ? r.ReadFloat() : 1;
+                    r.TrySkipPipe();
                     objects.Add(new DecodedField
                     {
                         Name = $"Entry[{i}]",
-                        DisplayValue = $"Form={formRef}, Level={level}, Count={itemCount}",
+                        Value = formRef,
+                        DisplayValue = $"Form={formRef}, Level={level}, Count={itemCount}, " +
+                                       $"Health={FormFieldWriter.FormatFloat(health)}",
                         DataOffset = eStart,
                         DataLength = r.Position - eStart
                     });
@@ -446,11 +451,38 @@ internal static class BaseTypeDecoder
         }
     }
 
+    /// <summary>
+    ///     The amount counted so far and the state (<c>TESChallenge::SaveGame</c>): bit 1 the challenge is unlocked,
+    ///     2 it is completed, 4 a recurring one was completed before and counts again.
+    /// </summary>
     internal static void DecodeChallenge(ref FormDataReader r, uint flags, DecodedFormData result)
     {
-        if (FormFieldWriter.HasFlag(flags, 0x00000002)) // CHALLENGE_VALUE
+        if (!FormFieldWriter.HasFlag(flags, 0x00000002)) // CHALLENGE_VALUE
         {
-            FormFieldWriter.AddUInt32Field(ref r, result, "CHALLENGE_VALUE");
+            return;
         }
+
+        FormFieldWriter.AddUInt32Field(ref r, result, "CHALLENGE_VALUE");
+        var startPos = r.Position;
+        if (!r.HasData(4))
+        {
+            return;
+        }
+
+        var state = r.ReadUInt32();
+        r.TrySkipPipe();
+        string[] names =
+        [
+            .. new (uint Bit, string Name)[] { (1, "unlocked"), (2, "completed"), (4, "completed before") }
+                .Where(flag => (state & flag.Bit) != 0).Select(flag => flag.Name)
+        ];
+        result.Fields.Add(new DecodedField
+        {
+            Name = "CHALLENGE_STATE",
+            Value = state,
+            DisplayValue = $"0x{state:X8}" + (names.Length == 0 ? "" : $" ({string.Join("; ", names)})"),
+            DataOffset = startPos,
+            DataLength = r.Position - startPos
+        });
     }
 }

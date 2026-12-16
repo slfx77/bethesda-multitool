@@ -369,6 +369,15 @@ The plugin block behind the picture is a form version byte, a uint32 size, a cou
 about 66,000 bytes. `SaveFileParser` accepts that much; it once stopped at 1,000 bytes, about 38 plugins, and called
 such a save corrupted (19 of the 25 PC New Vegas saves on this machine: 38 to 85 plugins, 1,058 to 2,230 bytes).
 
+## New Vegas saves: form lists, leveled lists and challenges (2026-12-16)
+
+A changed form list (type 37) is a uint32 count and the record IDs the game added, a changed challenge (type 50) the
+uint32 amount counted so far and a uint32 state: 1 unlocked, 2 completed, 4 a recurring one completed before. From
+`BGSListForm::SaveGame`, `TESChallenge::SaveGame` and `TESChallengeManager::UpdateChallenge` of the MemDebug program;
+551 lists and 1,452 challenges in 25 PC saves use exactly these bytes. A changed leveled list (types 38 to 40) is a
+variable-size count and, for each record the game added, its ID, uint16 level, uint16 count and a float with the
+item's health as a share of the whole (`TESLeveledList::SaveGame`; 39 lists in the same saves).
+
 ## Skyrim and Fallout 4 save headers: `save decode`, `save report` and Explore's Saves group (2026-12-09, PLUGIN-SAVES)
 
 `PluginSaveHeaderFields` reads the header and plugin lists of a `TESV_SAVEGAME` save (original Skyrim writes version
