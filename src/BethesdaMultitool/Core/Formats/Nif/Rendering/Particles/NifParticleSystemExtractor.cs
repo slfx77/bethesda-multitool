@@ -100,7 +100,7 @@ internal static class NifParticleSystemExtractor
                 baked =
                 [
                     new BakedParticle(Vector3.Zero, 0.01f, Vector4.Zero,
-                        new Vector4(0f, 0f, 1f, 1f))
+                        new Vector4(0f, 0f, 1f, 1f), Ribbon: def.Ribbon is null ? null : ParticleRibbon.Hidden)
                 ];
             }
 
@@ -335,6 +335,11 @@ internal static class NifParticleSystemExtractor
             return null;
         }
 
+        if (def.Ribbon is not null)
+        {
+            return ParticleRibbonMesh.Build(particles, systemWorld) is { } ribbons ? Finish(ribbons, def) : null;
+        }
+
         // The bitangent corner offset is a SIZE in NIF-local units (the VS multiplies it by the REFR scale),
         // so bake the system's own scale into it; the center is fully transformed into NIF-local.
         var sysScale = new Vector3(systemWorld.M11, systemWorld.M12, systemWorld.M13).Length();
@@ -421,6 +426,11 @@ internal static class NifParticleSystemExtractor
             triangles[ti + 5] = (ushort)(baseV + 3);
         }
 
+        return Finish(new ParticleGeometry(positions, normals, uvs, tangents, bitangents, colors, triangles), def);
+    }
+
+    private static RenderableSubmesh Finish(ParticleGeometry geometry, ParticleSystemDefinition def)
+    {
         // Lighting comes from the attached shader family, not from the blend equation. SandDust02 uses
         // ordinary SRC_ALPHA/INV_SRC_ALPHA compositing but its PCloud01 property is explicitly
         // BSShaderNoLightingProperty (the engine has a dedicated BSSM_NOLIGHTING_PSYS pass). Preserve that
@@ -428,21 +438,22 @@ internal static class NifParticleSystemExtractor
         // Additive legacy particles without shader metadata remain full-bright as before.
         var isEmissive = def.UsesUnlitShader || def.DstBlendMode == 0;
 
-        // The cards always show their front, so the fading by the view angle has nothing to do here.
+        // The cards always show their front, so the fading by the view angle has nothing to do with them.
         var look = def.EffectLook;
+        var ribbons = def.Ribbon is not null;
         return new RenderableSubmesh
         {
             ShapeName = "ParticleCloud",
-            Positions = positions,
-            Triangles = triangles,
-            Normals = normals,
-            UVs = uvs,
-            Tangents = tangents,
-            Bitangents = bitangents,
-            VertexColors = colors,
+            Positions = geometry.Positions,
+            Triangles = geometry.Triangles,
+            Normals = geometry.Normals,
+            UVs = geometry.TextureCoordinates,
+            Tangents = geometry.Tangents,
+            Bitangents = geometry.Bitangents,
+            VertexColors = geometry.Colors,
             UseVertexColors = true,
             DiffuseTexturePath = def.DiffuseTexturePath,
-            IsLeafBillboard = true,
+            IsLeafBillboard = !ribbons,
             IsParticleCloud = true,
             IsEmissive = isEmissive,
             IsDoubleSided = true,
@@ -451,6 +462,7 @@ internal static class NifParticleSystemExtractor
             DstBlendMode = def.DstBlendMode,
             MaterialAlpha = look?.Opacity ?? 1f,
             EffectTint = look?.Tint ?? (1f, 1f, 1f),
+            EffectFalloff = ribbons ? look?.Falloff : null,
             GradientMapTexturePath = look?.Strip?.Path,
             GradientMapUse = look?.Strip?.Use ?? EffectPaletteUse.Color,
             GradientMapV = look?.StripRow ?? 0f,

@@ -151,6 +151,8 @@ internal static class NifParticleSystemParser
             }
         }
 
+        def.Ribbon = ParticleRibbonDefinition.Read(data, nif, dataRef, def.Modifiers);
+
         // Density comes from the live BIRTH RATE curve, not the capacity (which is only the buffer maximum).
         // Preserve the two-stage sequence/controller clocks and every rate key so the renderer can advance the
         // rate instead of holding the busiest key forever.
@@ -1170,6 +1172,15 @@ internal static class NifParticleSystemParser
                     LifeSpanVariation = BinaryUtils.ReadFloat(data, p + 22, be)
                 };
             }
+            case "BSPSysStripUpdateModifier" when p + 4 <= end:
+                return new RibbonModifierDefinition
+                {
+                    Kind = ParticleModifierKind.Ribbon,
+                    Active = active,
+                    BlockIndex = modRef,
+                    UpdateInterval = BinaryUtils.ReadFloat(data, p, be)
+                };
+
             case "NiPSysBoundUpdateModifier":
                 return new ParticleModifierDefinition
                     { Kind = ParticleModifierKind.BoundUpdate, Active = active, BlockIndex = modRef };

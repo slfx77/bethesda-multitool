@@ -10,7 +10,8 @@ internal readonly record struct BakedParticle(
     Vector4 UvRect = default,
     float Rotation = 0f,
     float AspectRatio = 1f,
-    int Generation = 0);
+    int Generation = 0,
+    ParticleRibbon? Ribbon = null);
 
 /// <summary>Tunables for the deterministic particle bake.</summary>
 internal sealed class ParticleBakeOptions
@@ -66,7 +67,7 @@ internal static class NifParticleBaker
             ? emitter.BirthRate
             : capacityTarget / avgLifespan;
 
-        var simSeconds = avgLifespan + opt.SettleMarginSeconds;
+        var simSeconds = avgLifespan + opt.SettleMarginSeconds + (def.Ribbon?.Duration ?? 0f);
         var totalSteps = (int)MathF.Ceiling(simSeconds / dt);
         var snapshotTime = float.IsFinite(opt.SnapshotTimeSeconds) ? opt.SnapshotTimeSeconds : 0f;
         var simulationStart = snapshotTime - totalSteps * dt;
@@ -97,7 +98,7 @@ internal static class NifParticleBaker
                 {
                     var p = live[i];
                     p.Age += dt;
-                    if (p.Age > p.LifeSpan)
+                    if (p.Age > p.LifeSpan && p.Trail is null or { IsSpent: true })
                     {
                         // Release the dying particle's authored-capacity slot before spawning its children.
                         // Otherwise a system at capacity rejected every death-spawn despite the slot becoming
@@ -209,6 +210,12 @@ internal static class NifParticleBaker
                     p.Rotation += p.RotationSpeed * dt;
                 }
 
+                if (def.Ribbon is { } ribbon)
+                {
+                    p.Trail ??= new ParticleRibbonTrail(ribbon);
+                    p.Trail.Advance(simulationStart + (step + 1) * dt, p.Position, p.Size, p.Color, p.Age <= p.LifeSpan);
+                }
+
                 live[i] = p;
             }
         }
@@ -216,7 +223,8 @@ internal static class NifParticleBaker
         var baked = new List<BakedParticle>(live.Count);
         foreach (var p in live)
         {
-            if (p.Size > 1e-4f)
+            var ribbon = p.Trail?.Shape();
+            if (def.Ribbon is null ? p.Size > 1e-4f : ribbon is not null)
             {
                 var atlasCount = def.SubtextureOffsets.Count;
                 var frame = atlasCount > 0
@@ -226,7 +234,7 @@ internal static class NifParticleBaker
                 var uvRect = atlasCount > 0 ? def.SubtextureOffsets[frame] : new Vector4(0f, 0f, 1f, 1f);
                 baked.Add(new BakedParticle(
                     p.Position, p.Size, p.Color, uvRect, p.Rotation,
-                    def.AspectRatio > 1e-4f ? def.AspectRatio : 1f, p.SpawnGeneration));
+                    def.AspectRatio > 1e-4f ? def.AspectRatio : 1f, p.SpawnGeneration, ribbon));
             }
         }
 
@@ -750,6 +758,9 @@ internal static class NifParticleBaker
         public float Rotation;
         public float RotationSpeed;
         public float AtlasSeed;
+
+        /// <summary>The ribbon behind the particle, in a system that draws those.</summary>
+        public ParticleRibbonTrail? Trail;
     }
 
     private readonly record struct MeshSample(Vector3 Position, Vector3 Normal);

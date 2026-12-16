@@ -88,12 +88,7 @@ internal static class ParticleLiveSnapshotBuilder
             return ParticleGeometrySnapshot.Invalid;
         }
 
-        var centers = new Vector3[vertices.Length / 4];
-        for (var i = 0; i < centers.Length; i++)
-        {
-            centers[i] = vertices[i * 4].Tangent;
-        }
-
-        return new ParticleGeometrySnapshot(vertices, submesh.Triangles, centers);
+        return new ParticleGeometrySnapshot(vertices, submesh.Triangles,
+            ParticleDepthSort.CentersOf(vertices, submesh.IsLeafBillboard));
     }
 }

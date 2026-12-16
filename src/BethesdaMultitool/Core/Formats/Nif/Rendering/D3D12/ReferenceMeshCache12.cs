@@ -2948,7 +2948,7 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
 
     private static Vector3[]? ExtractParticleCenters(DecodedSubmesh12 sub)
     {
-        // The particle extractor emits exactly four vertices + six indices per quad and stores
+        // The particle extractor emits exactly four vertices + six indices per quad; a card also stores
         // the common center in every vertex tangent for the camera-facing VS reconstruction.
         // Reject malformed payloads here so the draw path can safely fall back to the static IB.
         if (!sub.IsParticleCloud || sub.Vertices.Length == 0 ||
@@ -2957,13 +2957,7 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
             return null;
         }
 
-        var centers = new Vector3[sub.Vertices.Length / 4];
-        for (var i = 0; i < centers.Length; i++)
-        {
-            centers[i] = sub.Vertices[i * 4].Tangent;
-        }
-
-        return centers;
+        return ParticleDepthSort.CentersOf(sub.Vertices, sub.IsLeafBillboard);
     }
 
     /// <summary>

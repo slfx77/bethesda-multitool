@@ -1,4 +1,5 @@
 using System.Numerics;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Particles;
 
@@ -10,6 +11,24 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Particles;
 internal static class ParticleDepthSort
 {
     public const int IndicesPerQuad = 6;
+
+    /// <summary>The middles of the quads, which the drawing order goes by.</summary>
+    /// <param name="vertices">Four vertices for each quad.</param>
+    /// <param name="cards">Whether the quads turn to the camera; those keep their middle as the tangent.</param>
+    /// <returns>One place for each quad.</returns>
+    public static Vector3[] CentersOf(ReadOnlySpan<GpuMeshUploader.GpuVertex> vertices, bool cards)
+    {
+        var centers = new Vector3[vertices.Length / 4];
+        for (var i = 0; i < centers.Length; i++)
+        {
+            var corners = vertices.Slice(i * 4, 4);
+            centers[i] = cards
+                ? corners[0].Tangent
+                : (corners[0].Position + corners[1].Position + corners[2].Position + corners[3].Position) * 0.25f;
+        }
+
+        return centers;
+    }
 
     /// <summary>
     ///     Writes six R16 indices per quad in stable far-to-near order. Local centers are transformed

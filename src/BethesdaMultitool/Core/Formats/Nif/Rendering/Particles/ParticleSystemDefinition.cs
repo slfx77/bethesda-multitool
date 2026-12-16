@@ -53,6 +53,9 @@ internal sealed class ParticleSystemDefinition
     /// </summary>
     public List<string> UnsupportedSimulatorSteps { get; } = [];
 
+    /// <summary>What the particles drag behind them in place of being drawn themselves; null for ordinary particles.</summary>
+    public ParticleRibbonDefinition? Ribbon { get; set; }
+
     /// <summary>Compact diagnostic value suitable for renderer/capture telemetry.</summary>
     public string SupportTelemetry => UnsupportedSimulatorSteps.Count == 0
         ? $"{SourceTypeName}:{SourceLayout}:supported"
@@ -221,6 +224,7 @@ internal enum ParticleModifierKind
     BoundUpdate,
     Subtexture,
     Scale,
+    Ribbon,
     Other
 }
 
@@ -244,6 +248,13 @@ internal sealed class GrowFadeModifierDefinition : ParticleModifierDefinition
     public float FadeTime { get; init; }
     public ushort FadeGeneration { get; init; }
     public float BaseScale { get; init; } = 1f;
+}
+
+/// <summary>BSPSysStripUpdateModifier: moves the ribbons of the particles on.</summary>
+internal sealed class RibbonModifierDefinition : ParticleModifierDefinition
+{
+    /// <summary>The seconds between two updates.</summary>
+    public float UpdateInterval { get; init; }
 }
 
 /// <summary>NiPSysRotationModifier authored initial angle and angular velocity.</summary>
