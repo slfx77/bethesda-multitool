@@ -85,10 +85,12 @@ public sealed class SkyrimWornEffectTests
     private static Vector3 Place(GlbScene scene, GlbMeshPart part) =>
         Vector3.Transform(new Vector3(part.Submesh.Positions.AsSpan(0, 3)), scene.Nodes[part.NodeIndex!.Value].WorldTransform);
 
+    private static readonly string[] Names = ["Root", "First", "Second", "Shape", "AttachT"];
+
     private static byte[] Model(string? root, string? first, string? second)
     {
         var builder = new NifTestFileBuilder(false, 83, 12);
-        var names = new[] { "Root", "First", "Second", "Shape", "AttachT" }.Select(builder.AddString).ToArray();
+        var names = Names.Select(builder.AddString).ToArray();
         void Node(int name, int way, bool hasWay, Vector3 place, int[] children) => builder.AddBlock("NiNode", writer =>
         {
             NifTestBlockLayouts.ObjectNet(writer, names[name], hasWay ? [way] : []);

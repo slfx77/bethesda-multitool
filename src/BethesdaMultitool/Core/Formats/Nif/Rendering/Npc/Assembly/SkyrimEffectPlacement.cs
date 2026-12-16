@@ -109,7 +109,7 @@ internal sealed class SkyrimEffectPlacement
         .Select(static way => way[ByBone.Length..])
         .FirstOrDefault(hasBone);
 
-    private IReadOnlyList<string> Ways(int node)
+    private List<string> Ways(int node)
     {
         var block = _nif.Blocks[node];
         var (at, end) = (block.DataOffset, block.DataOffset + block.Size);

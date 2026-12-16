@@ -629,7 +629,7 @@ internal static class NifShaderTexturePropertyReader
     ///     actor), and Glow_Map of shader type 2 adds the texture in slot 2.
     /// </summary>
     private static SkyrimSurfaceGlow? ReadSkyrimGlow(byte[] data, NifInfo nif, BlockInfo propBlock,
-        IReadOnlyList<string?> slots)
+        List<string?> slots)
     {
         const uint ownGlow = 1u << 22;
         const uint glowMap = 1u << 6;

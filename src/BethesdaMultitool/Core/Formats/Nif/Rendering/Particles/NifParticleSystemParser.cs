@@ -996,7 +996,9 @@ internal static class NifParticleSystemParser
                 var bombObj = BinaryUtils.ReadInt32(data, p, be);
                 return new BombModifierDefinition
                 {
-                    Kind = ParticleModifierKind.Bomb, Active = active, BlockIndex = modRef,
+                    Kind = ParticleModifierKind.Bomb,
+                    Active = active,
+                    BlockIndex = modRef,
                     HasBombObject = bombObj >= 0,
                     ForceObjectIndex = bombObj,
                     BombObjectTransform = ResolveObjectTransform(data, nif, bombObj),
@@ -1016,7 +1018,9 @@ internal static class NifParticleSystemParser
                 var gravObj = BinaryUtils.ReadInt32(data, p, be);
                 return new GravityModifierDefinition
                 {
-                    Kind = ParticleModifierKind.Gravity, Active = active, BlockIndex = modRef,
+                    Kind = ParticleModifierKind.Gravity,
+                    Active = active,
+                    BlockIndex = modRef,
                     HasGravityObject = gravObj >= 0,
                     ForceObjectIndex = gravObj,
                     GravityObjectTransform = ResolveObjectTransform(data, nif, gravObj),
@@ -1071,7 +1075,9 @@ internal static class NifParticleSystemParser
                 var dragObj = BinaryUtils.ReadInt32(data, p, be);
                 return new DragModifierDefinition
                 {
-                    Kind = ParticleModifierKind.Drag, Active = active, BlockIndex = modRef,
+                    Kind = ParticleModifierKind.Drag,
+                    Active = active,
+                    BlockIndex = modRef,
                     HasDragObject = dragObj >= 0,
                     ForceObjectIndex = dragObj,
                     DragObjectTransform = ResolveObjectTransform(data, nif, dragObj),

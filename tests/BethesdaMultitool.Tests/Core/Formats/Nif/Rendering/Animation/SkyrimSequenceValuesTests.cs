@@ -56,10 +56,12 @@ public sealed class SkyrimSequenceValuesTests
         return Assert.Single(NifGeometryExtractor.Extract(data, nif)!.Submeshes);
     }
 
+    private static readonly string[] Names = ["Root", "Shape", "Rest"];
+
     private static byte[] Model(uint cycle)
     {
         var builder = new NifTestFileBuilder(false, 83, 12);
-        var names = new[] { "Root", "Shape", "Rest" }.Select(builder.AddString).ToArray();
+        var names = Names.Select(builder.AddString).ToArray();
         builder.AddBlock("NiNode", writer =>
         {
             NifTestBlockLayouts.ObjectNet(writer, names[0]);
