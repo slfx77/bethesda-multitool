@@ -1,6 +1,7 @@
 using System.Numerics;
 using BethesdaMultitool.Core.Formats.Nif.Parser;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Animation;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Geometry;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Particles;
 
@@ -185,7 +186,7 @@ internal static class NifParticleSystemExtractor
     ///     Decode a mesh emitter's indexed surface in the particle system's LOCAL frame. Positions, normals,
     ///     and triangle topology are retained so the baker can implement every EmitFrom/VelocityType mode.
     /// </summary>
-    private static void ResolveMeshEmitterGeometry(
+    internal static void ResolveMeshEmitterGeometry(
         byte[] data, NifInfo nif, ParticleSystemDefinition def, Matrix4x4 systemWorld,
         IReadOnlyDictionary<int, Matrix4x4> worldTransforms)
     {
@@ -215,8 +216,11 @@ internal static class NifParticleSystemExtractor
             }
 
             var shape = nif.Blocks[meshIndex];
-            var dataRef = NifBlockParsers.ParseShapeDataRef(
-                data, shape, nif.BsVersion, nif.BinaryVersion, nif.IsBigEndian, nif.HasInlineStrings);
+            // From Skyrim SE on a shape holds its vertices itself.
+            var dataRef = shape.TypeName is "BSTriShape" or "BSSubIndexTriShape" or "BSMeshLODTriShape" or "BSDynamicTriShape"
+                ? meshIndex
+                : NifBlockParsers.ParseShapeDataRef(
+                    data, shape, nif.BsVersion, nif.BinaryVersion, nif.IsBigEndian, nif.HasInlineStrings);
             if (dataRef < 0 || dataRef >= nif.Blocks.Count)
             {
                 continue;
@@ -231,6 +235,8 @@ internal static class NifParticleSystemExtractor
                 "NiTriStripsData" => NifBlockParsers.ExtractTriStripsData(
                     data, dataBlock, nif.IsBigEndian, nif.BsVersion, nif.BinaryVersion, relative),
                 "NiTriShapeData" => NifBlockParsers.ExtractTriShapeData(
+                    data, dataBlock, nif.IsBigEndian, nif.BsVersion, nif.BinaryVersion, relative),
+                _ when dataRef == meshIndex => NifSubmeshExtractor.ExtractBsTriShape(
                     data, dataBlock, nif.IsBigEndian, nif.BsVersion, nif.BinaryVersion, relative),
                 _ => null
             };
