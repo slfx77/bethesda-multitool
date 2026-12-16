@@ -89,7 +89,7 @@ The biggest gaps are ranked below the tables. In brief: Explore > Assets preview
 
 Most console releases of the plugin games that the app covers are only partly tested in the app: beside New Vegas on Xbox 360, Fallout 3 on Xbox 360 has its Records, Dialogue and Mesh cells accepted, New Vegas on PS3 its Records and Dialogue, the two Morrowind Xbox releases their Records and Dialogue, Skyrim on Xbox 360 its Records and Oblivion on Xbox 360 its World cell. Ten PC installer discs keep their data in installer cabinets; since November 16 the app reads the cabinets of nine of them (the Knights of the Nine disc's self-extracting installers are not read). Since December 3 the Morrowind CDs and the 2006 Oblivion DVD are also read in place as game sources: records and dialogue were seen in the app, and their maps and actors are tested (December 14) but not yet opened in the app.
 
-Of 352 cells over 44 rows: 54 Yes, 235 Partial, 1 CLI only, 23 No, 35 N/A, 4 Unknown. A further 23 releases are marked Unsupported. Where a cell's text in the list under its table starts with "Untested", it gives the expected result for a feature not yet tried on that build in the app, not a tested result; the cell's symbol is a rating when the build's data or a tested sibling release is enough evidence for one, and **?** (Unknown) otherwise.
+Of 352 cells over 44 rows: 54 Yes, 240 Partial, 1 CLI only, 18 No, 35 N/A, 4 Unknown. A further 23 releases are marked Unsupported. Where a cell's text in the list under its table starts with "Untested", it gives the expected result for a feature not yet tried on that build in the app, not a tested result; the cell's symbol is a rating when the build's data or a tested sibling release is enough evidence for one, and **?** (Unknown) otherwise.
 
 Each game or edition has a table with a row per platform. Symbols: **✓** (Yes) works in the app; **◐** (Partial) works, with the gaps listed under the table; **✗** (No) not available; **CLI** the command line has it and the GUI does not yet; **?** (Unknown) not enough evidence yet to rate it, usually because it has not been tried on that build; **n/a** (N/A) the build has no such content; **⊘** (Unsupported) a release that is out of scope: no support is planned.
 
@@ -235,7 +235,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Records (✓): Labeled fields, links, scripts; expansions load
   - Dialogue (✓): Topic tree, choices walked, expansions merged
   - Audio (◐): Voices, effects, music reach player; not yet played
-  - Video (◐): 17 Bink movies decode (tests); silent
+  - Video (◐): 17 Bink movies decode, 14 with sound (tests)
   - Mesh (✓): Previews, thumbnails, built-in idles
   - World (◐): Terrain, objects, weather; creatures in 3D; no people drawn
   - NPC construction (◐): Built from body parts; seen, not yet accepted
@@ -244,7 +244,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Records (◐): Disc master read in place; records seen
   - Dialogue (◐): Disc master read in place; dialogue seen
   - Audio (◐): Every sound reaches the player (tests); unheard
-  - Video (◐): Loose Bink movies decode (tests); silent
+  - Video (◐): Loose Bink movies decode, with sound (tests)
   - Mesh (✓): Installer models previewed and tiled (seen)
   - World (◐): Disc read in place: land and preview (tests)
   - NPC construction (◐): Actors built from the disc in place (tests)
@@ -253,7 +253,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Records (◐): Expansion masters read in place (tests)
   - Dialogue (◐): Expansion topics and lines read in place (tests)
   - Audio (◐): Every sound reaches the player (tests); unheard
-  - Video (◐): Bloodmoon's 10 cabinet movies decode (tests); silent
+  - Video (◐): Bloodmoon's 10 cabinet movies decode, with sound (tests)
   - Mesh (◐): Installer models textured (seen); idles faint
   - World (◐): Bloodmoon's Solstheim land read in place (tests)
   - NPC construction (◐): Built over the disc's Morrowind.esm (tests)
@@ -262,7 +262,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Records (✓): Labeled values, links, scripts as on Steam
   - Dialogue (✓): Topic tree, choices walked, voice lines load
   - Audio (◐): Voices decode and load; not yet played
-  - Video (◐): 8 and 18 Bink movies decode (tests); silent
+  - Video (◐): 8 and 18 Bink movies decode, with sound (tests)
   - Mesh (◐): Tiles, previews, dynamo clip seen
   - World (◐): Seen in the app; creatures in 3D; no people drawn
   - NPC construction (◐): NPCs and creatures built from the disc; not yet seen
@@ -294,7 +294,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Records (✓): 13 Oblivion views; other kinds as field lists
   - Dialogue (◐): Choices step; INFO result scripts read (code)
   - Audio (◐): Voice lines played; effects and music untried
-  - Video (◐): 9 Bink movies decode (tests); silent
+  - Video (◐): 9 Bink movies decode, 4 with sound (tests)
   - Mesh (✓): Previews, thumbnails, moving flame, KF animation
   - World (✓): Full world; no NPCs, fire particles, LOD trees
   - NPC construction (◐): FaceGen, gear, thumbnails; wrist seam, colors unverified
@@ -303,7 +303,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Records (◐): 2006 DVD master read in place; records seen
   - Dialogue (◐): 2006 DVD master read in place; dialogue seen
   - Audio (◐): Disc sounds reach the player (tests); unheard
-  - Video (◐): 18 cabinet Bink movies decode (tests); silent
+  - Video (◐): 18 cabinet Bink movies decode, with sound (tests)
   - Mesh (◐): Model previewed from the DVD cabinets (tests)
   - World (◐): 2006 DVD land read in place (tests)
   - NPC construction (◐): 2006 DVD actors built in place (tests)
@@ -312,10 +312,10 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Records (◐): As Steam; exterior cells in their worlds (code)
   - Dialogue (◐): Split responses and scripts merged (tests); not yet seen
   - Audio (◐): XMA effects play in Assets; not looked at
-  - Video (◐): 10 Bink movies decode (tests); silent
-  - Mesh (◐): Static models drawn textured; skinned models refused
+  - Video (◐): 10 Bink movies decode, 5 with sound (tests)
+  - Mesh (◐): Static models seen textured; skinned ones read (tests), not yet seen
   - World (✓): Worlds, terrain, land textures and static models drawn
-  - NPC construction (◐): Textured static Baurus GLB from the original Xbox 360 disc
+  - NPC construction (◐): Textured static Baurus GLB seen; skinned bodies read since (tests)
   - Saves (✗): No Oblivion save reader (Fallout saves only)
 - **PS3:** No build available to test. Unsupported.
 - **J2ME (Travels):** 2006-7-14 (the JAR or its unpacked folder).
@@ -340,7 +340,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Records (◐): Pack entries, strings, actors, items, conversations and quests
   - Dialogue (◐): Post-alpha viewer follows stored choices
   - Audio (◐): Music plays; effects and movie sound via audio decode
-  - Video (◐): Four April 2007 Bink movies decode (tests)
+  - Video (◐): Four April 2007 Bink movies decode, 3 with sound (tests)
   - Mesh (CLI): Zones export to GLB and Blender (scene convert)
   - World (✓): Every zone, 2D and 3D, objects pickable
   - NPC construction (✗): No actor table; NPCs not spawned
@@ -363,7 +363,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 
 | Platform          | Records | Dialogue | Audio | Video | Mesh | World | NPC construction | Saves |
 | ----------------- | ------- | -------- | ----- | ----- | ---- | ----- | ---------------- | ----- |
-| PC                | ✓       | ✓        | ◐     | ✗     | ✓    | ✓     | ✓                | ✗     |
+| PC                | ✓       | ✓        | ◐     | ◐     | ✓    | ✓     | ✓                | ✗     |
 | Xbox Series X\|S  | ⊘       | ⊘        | ⊘     | ⊘     | ⊘    | ⊘     | ⊘                | ⊘     |
 | PS5               | ⊘       | ⊘        | ⊘     | ⊘     | ⊘    | ⊘     | ⊘                | ⊘     |
 | Nintendo Switch 2 | ⊘       | ⊘        | ⊘     | ⊘     | ⊘    | ⊘     | ⊘                | ⊘     |
@@ -372,7 +372,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Records (✓): Original Oblivion.esm; remaster plugins not applied
   - Dialogue (✓): Original dialogue; remaster plugins not applied
   - Audio (◐): Data sounds reach the player (tests); Unreal unread
-  - Video (✗): Bink 2 movies declined; no decoder
+  - Video (◐): 24 Bink 2 movies play; one MP4 not listed (tests)
   - Mesh (✓): Original models; Unreal Engine assets unread
   - World (✓): Original world data; Unreal Engine content unread
   - NPC construction (✓): Original data: actors drawn; Unreal Engine characters unread
@@ -395,7 +395,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Records (✓): Skyrim's own views, log text and Papyrus
   - Dialogue (◐): Story order seen; voice playback not yet seen
   - Audio (◐): Music and voice lines play in Assets (tests)
-  - Video (◐): Logo Bink decodes (tests); silent
+  - Video (◐): Logo Bink decodes, with sound (tests)
   - Mesh (◐): Models preview textured in Assets; seen, not yet accepted
   - World (◐): Full world; no NPCs drawn
   - NPC construction (◐): Actors posed and dressed; checked in the app
@@ -404,7 +404,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Records (✓): Split INFO merged; Skyrim's views, log text seen
   - Dialogue (◐): Split responses merged (code); speaker lines not yet seen
   - Audio (◐): Music and voice seen in Assets; effects tested
-  - Video (◐): Logo Bink decodes (tests); silent
+  - Video (◐): Logo Bink decodes, with sound (tests)
   - Mesh (◐): Packed models and DDX textures convert; seen in Assets
   - World (◐): Tamriel seen in 2D and 3D, land textured; objects not seen close
   - NPC construction (◐): People composed and posed as on PC; not seen in the app
@@ -429,7 +429,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Records (◐): Special Edition seen in the app; not yet accepted
   - Dialogue (◐): Stored line order seen; lip sync in tests
   - Audio (◐): Voices, effects, music routed to player (code)
-  - Video (◐): 1080p logo Bink decodes (tests); silent
+  - Video (◐): 1080p logo Bink decodes, with sound (tests)
   - Mesh (◐): Model Tools; no hkx in Assets
   - World (◐): Tamriel seen in 2D and 3D after the armor model-path fix
   - NPC construction (◐): People and creatures from their records; not yet seen in the app
@@ -481,11 +481,11 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 
 | Platform | Records | Dialogue | Audio | Video | Mesh | World | NPC construction | Saves |
 | -------- | ------- | -------- | ----- | ----- | ---- | ----- | ---------------- | ----- |
-| N-Gage   | ◐       | ✗        | ◐     | n/a   | ◐    | ◐     | ◐                | ✗     |
+| N-Gage   | ◐       | ◐        | ◐     | n/a   | ◐    | ◐     | ◐                | ✗     |
 
 - **N-Gage:** N-Gage 2004-10-27 (open `system\apps\6r51`).
   - Records (◐): 16,562 records: scripts, strings, menus, entities, products, sounds
-  - Dialogue (✗): Rated release has menu records only
+  - Dialogue (◐): Menu scripts as conversations; no speakers (tests)
   - Audio (◐): Effects and Ogg music in Assets; audio decode writes WAV
   - Video (n/a): Ships no movie files
   - Mesh (◐): Models preview; animation frames stepped by hand
@@ -533,7 +533,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Records (✓): 116 missions, 1,331 triggers, 1,537 templates
   - Dialogue (◐): Mission speech in the Dialogue tab as BOS.exe plays it
   - Audio (◐): Speaker box plays voices; not yet listened to
-  - Video (◐): Bink movies play silent; seen, not yet accepted
+  - Video (◐): Bink movies play; their sound since the look (tests)
   - Mesh (n/a): 2D game; sprites decode
   - World (✓): 128 missions in 2D, by design
   - NPC construction (◐): All 918 sprites offered, samples draw (tests)
@@ -568,7 +568,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Records (◐): Raw definition records; no scripts
   - Dialogue (◐): 3,857 strings; no speakers or flow
   - Audio (◐): Effects, music and speech play in Assets (tests)
-  - Video (◐): 39 Bink movies play silent; tested
+  - Video (◐): 39 Bink movies play, 21 with sound (tests)
   - Mesh (◐): Clump models and textures open (tests); not inside a disc image
   - World (◐): 52 of 54 levels in 3D; gamma in 2D only
   - NPC construction (◐): Posed in levels; no list or thumbnails
@@ -585,7 +585,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Records (◐): 285 templates, 119 scripts; creatures' numbers shown
   - Dialogue (◐): 36 conversations stepped from their compiled scripts
   - Audio (◐): Sounds.grp's 113 sounds play in Assets (tests)
-  - Video (◐): Two Bink logos play silent; tested
+  - Video (◐): Two Bink logos play, with sound (tests)
   - Mesh (◐): Textured B3D models in Assets; Granny to GLB only
   - World (◐): Levels in 2D and 3D with baked and placed lights, objects and dressed people; nothing moves
   - NPC construction (◐): Creature models in Assets at rest; dressed, armed and posed in the 3D levels; clips to GLB only
@@ -604,7 +604,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Records (✓): Browsable: quests, scripts, links; presentation needs polish
   - Dialogue (✓): Full tree, voice
   - Audio (◐): Original PC Ogg voice plays with FFmpeg
-  - Video (◐): 35 and 32 Bink movies decode (tests); silent
+  - Video (◐): 35 and 32 Bink movies decode, with sound (tests)
   - Mesh (✓): Previews, thumbnails, KF animation
   - World (◐): Full world with actors; sky open
   - NPC construction (◐): FaceGen, gear, alternate textures, thumbnails
@@ -613,7 +613,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Records (✓): Browsable like PC: quests, scripts, links
   - Dialogue (✓): Every INFO one record, lines seen
   - Audio (◐): XMA sounds play in Assets; voices untried
-  - Video (◐): 32 Bink movies decode (tests); silent
+  - Video (◐): 32 Bink movies decode, with sound (tests)
   - Mesh (✓): Previews, thumbnails, animation; two models seen
   - World (◐): Wasteland seen, drawn and lit as PC; sky open
   - NPC construction (◐): Textured Lucas Simms GLB from the original Xbox 360 build
@@ -636,7 +636,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Records (✓): Browsable: quests, scripts, links; presentation needs polish
   - Dialogue (◐): Full tree, voice
   - Audio (◐): Original retail Ogg voice plays with FFmpeg
-  - Video (◐): One Bink intro decodes (tests); silent
+  - Video (◐): One Bink intro decodes, with sound (tests)
   - Mesh (✓): Previews, thumbnails, KF animation
   - World (✓): Full world with actors, water, sky, walk
   - NPC construction (◐): FaceGen, gear, alternate textures, thumbnails
@@ -645,7 +645,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Records (✓): Browsable like PC; three prototypes opened
   - Dialogue (✓): Split lines merged, seen; XMA silent
   - Audio (◐): XMA plays in Assets; voices via the Transcriber
-  - Video (◐): Final and prototype Bink movies decode (tests); silent
+  - Video (◐): Final and prototype Bink movies decode, with sound (tests)
   - Mesh (✓): Preview, thumbnail, animation; one model seen
   - World (✓): As PC; small DDX texture losses
   - NPC construction (◐): As PC; final build not tested in GUI
@@ -654,7 +654,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Records (✓): Browsable like PC: quests, conditions, links
   - Dialogue (✓): Xbox 360 layout; lines seen
   - Audio (◐): All sounds reach the player (tests); unheard
-  - Video (◐): Bink intro decodes (tests); silent
+  - Video (◐): Bink intro decodes, with sound (tests)
   - Mesh (◐): Models, KF seen; PS3 textures not yet judged
   - World (◐): Mojave opens in 2D by default and carries into 3D
   - NPC construction (◐): Textured Boone GLB with the original PS3 FaceGen archive
@@ -686,7 +686,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 
 | Platform                                | Records | Dialogue | Audio | Video | Mesh | World | NPC construction | Saves |
 | --------------------------------------- | ------- | -------- | ----- | ----- | ---- | ----- | ---------------- | ----- |
-| PC                                      | ✓       | ◐        | ◐     | ✗     | ◐    | ◐     | ◐                | ◐     |
+| PC                                      | ✓       | ◐        | ◐     | ◐     | ◐    | ◐     | ◐                | ◐     |
 | Xbox One                                | ⊘       | ⊘        | ⊘     | ⊘     | ⊘    | ⊘     | ⊘                | ⊘     |
 | PS4                                     | ⊘       | ⊘        | ⊘     | ⊘     | ⊘    | ⊘     | ⊘                | ⊘     |
 | Xbox Series X\|S                        | ⊘       | ⊘        | ⊘     | ⊘     | ⊘    | ⊘     | ⊘                | ⊘     |
@@ -697,7 +697,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Records (✓): Views, log text, Papyrus and own names seen
   - Dialogue (◐): Topics and responses by quest; no choice tree
   - Audio (◐): All sounds offered; sample decodes (tests)
-  - Video (✗): 14 Bink 2 movies declined; no decoder
+  - Video (◐): 14 Bink 2 movies play, 13 with sound (tests)
   - Mesh (◐): Models preview textured in Assets (BA2); no Havok
   - World (◐): World draws; gaps in materials, collision, speed
   - NPC construction (◐): Original Piper placement and native bind pose. Candidate auto-discovers BA2s.
@@ -715,7 +715,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 
 | Platform         | Records | Dialogue | Audio | Video | Mesh | World | NPC construction | Saves |
 | ---------------- | ------- | -------- | ----- | ----- | ---- | ----- | ---------------- | ----- |
-| PC               | ◐       | ◐        | ◐     | ✗     | ◐    | ◐     | ◐                | n/a   |
+| PC               | ◐       | ◐        | ◐     | ◐     | ◐    | ◐     | ◐                | n/a   |
 | Xbox One         | ⊘       | ⊘        | ⊘     | ⊘     | ⊘    | ⊘     | ⊘                | ⊘     |
 | PS4              | ⊘       | ⊘        | ⊘     | ⊘     | ⊘    | ⊘     | ⊘                | ⊘     |
 | Xbox Series X\|S | ⊘       | ⊘        | ⊘     | ⊘     | ⊘    | ⊘     | ⊘                | ⊘     |
@@ -725,7 +725,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Records (◐): Quest log text works. Isolated CLI candidate restores objectives. Loading needs about 9 GB.
   - Dialogue (◐): Prompts, shared lines and voices read (tests); as Fallout 4's view; not looked at
   - Audio (◐): All sounds offered; sample decodes (tests); unheard
-  - Video (✗): Four Bink 2 movies declined; no decoder
+  - Video (◐): Four Bink 2 movies play, two with sound (tests)
   - Mesh (◐): Model Tools; Assets previews untested; no Havok
   - World (◐): World draws; fidelity gaps; master needs 9 GB
   - NPC construction (◐): Original Duchess placement and native bind pose. Candidate auto-discovers BA2s.
@@ -741,7 +741,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 
 | Platform         | Records | Dialogue | Audio | Video | Mesh | World | NPC construction | Saves |
 | ---------------- | ------- | -------- | ----- | ----- | ---- | ----- | ---------------- | ----- |
-| PC               | ◐       | ◐        | ◐     | ✗     | ◐    | ◐     | ✗                | ✗     |
+| PC               | ◐       | ◐        | ◐     | ◐     | ◐    | ◐     | ✗                | ✗     |
 | Xbox Series X\|S | ⊘       | ⊘        | ⊘     | ⊘     | ⊘    | ⊘     | ⊘                | ⊘     |
 | PS5              | ⊘       | ⊘        | ⊘     | ⊘     | ⊘    | ⊘     | ⊘                | ⊘     |
 
@@ -749,7 +749,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Records (◐): Starfield layouts decode 115 types; others names only
   - Dialogue (◐): Quest and topic trees, localized lines; voices by command line
   - Audio (◐): Sounds play with FFmpeg; not yet from Dialogue
-  - Video (✗): 36 Bink 2 movies declined; no decoder
+  - Video (◐): 36 Bink 2 movies play, two with sound (tests)
   - Mesh (◐): Standalone .mesh previews and thumbnails, no .af
   - World (◐): Terrain and meshes; atmosphere, materials unfinished
   - NPC construction (✗): Lists NPCs; no 3D actor assembly
