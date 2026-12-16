@@ -61,6 +61,13 @@ void AccumulatePlacedLight(uint lightIndex, float3 N, float3 worldPos, inout flo
 #endif
     contribution += light.ColorIntensity.rgb *
         (light.ColorIntensity.w * ndotl * attenuation);
+#ifdef FO76_LIGHTING_HLSLI
+    if (gFo76Surface.Active)
+    {
+        gFo76PlacedHighlight += LightToLinear(light.ColorIntensity.rgb * (light.ColorIntensity.w * attenuation)) *
+            Fo76Highlight(N, L, gFo76Surface.View, gFo76Surface.F0, gFo76Surface.Roughness) * (ndotl / kFo76SunShare);
+    }
+#endif
 }
 
 // Summed diffuse contribution of the placed point lights (count = uAtmosphereParams.w) at a

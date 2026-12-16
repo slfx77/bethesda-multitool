@@ -731,6 +731,30 @@ another reference file (the table in CLAUDE.md lists them).
   lowest slot that both have. A set replaces the textures of skin surfaces only: every body and hand mesh of the 65
   has the skin tint byte, and the gloves among them that show no skin have none (before, they were drawn as bare
   hands).
+- **Fallout 76 surface light** (2026-12-15; Read in the shipped shaders012.fxp, the census Counted over the 26,284 .bgsm
+  of the archives). A surface is lit by two textures, not by the numbers of its .bgsm. `_r` (file string 6, texture slot
+  8; inline slot 9) is the reflectance F0, decoded by its stored format: BC1 sRGB in 8,778 files, BC4 in 16,665, where the
+  one channel stands for gray; the 47 hair programs read none and take 0.01. `_l` (string 7, slot 9; inline slot 10) holds the smoothness in red and the occlusion in
+  green. 25,699 materials name both, 384 neither, 8 one of them, 193 were not readable by the count's own walker.
+  Surface (DFPrePass 0416): color x (1 - F0); g = lerp(0.25, 0.99, red), r = 1 - g, a = r^2, k = a / 2. Sun
+  (DFLight 0002) and lamps (DFLight 0018, DFTLLighting 0000): E = light x NL x shadow; color x E; highlight E F D V / 4 with F = F0 + (1 - F0)
+  2^(-12.537889 VH), D = a^2 / (pi (NH^2 (a^2 - 1) + 1)^2), V = 1 / ((NL (1 - k) + k)(NV (1 - k) + k)). (DFLight 0003 is a
+  variant with a color of 0.5 and F0 = 0.) Composite (DFComposite 0032, 0020, 0029): min(occlusion, SSAO) x (color x
+  surroundings x 1.2 + the lit color x 0.85) + highlight + reflection, the reflection eight samples of the probe cubes, each
+  F VH NR V / NH times sat(1 + 1.3 N.R)^2, times sat((NV + o)^2 + o - 1); reflection, its occlusion, highlight and the rest
+  each go through an exponent of cb12[56], not read and taken as 1.
+  BMT: RenderableSubmesh.LightingMapTexturePath beside SpecularMapTexturePath, Specular.w -2, fo76_lighting.hlsli. ⚠
+  Approximations: BMT has no probe cubes, so the ambient light toward the reflected direction stands for them (a chrome
+  surface shows no picture of its surroundings); the eight samples are a fitted pair of weights (root mean square 0.014);
+  BMT's diffuse light is still summed as encoded values, the shine is added in linear light; no SSAO, no screen
+  reflections, no wetness. Not done: the blue channel of `_l`, which only some surface programs read, the light through
+  thin surfaces, and the bit that chooses between the 95 programs with a colored F0 and those that take its red for all
+  three channels (BMT keeps the colors of the file). Hair's second highlight along the strands (0.04 F0, fHairPrimSpec*)
+  stays under a thousandth of the light and is left out.
+  Materials without both textures keep the older light from the numbers of the file.
+  Measured with tools/validation/shader_compare on 16,384 made-up pixels, the game's programs against fo76_lighting.hlsli:
+  sun and hair diffuse light and the final color equal; highlights 0.00001 apart on average, 0.011 at most; the reflection
+  of even surroundings 0.005 apart on average and up to 0.2 at grazing angles, the fit's share.
 - **Fallout 4 standard head parts** (2026-12-15; Read in the files, Measured on five stored heads). A RACE holds one
   list of standard head parts per sex: NAM0, then MNAM or FNAM, then pairs of INDX and HEAD. A person whose record
   names no hair (Nat, most children, Sylvia Cooper) has the standard hair of the race in the stored head, as a shape

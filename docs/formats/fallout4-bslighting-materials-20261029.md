@@ -136,7 +136,7 @@ diffuse = min(gray, sat(1.2 strand(-0.40, 160) + max(NL, 0))), added highlight =
 light's color; the backscatter and back light of R8 stay, with roughness 1 - T.x and the gray texel as back light. The six
 numbers are `[HairLighting]` of Fallout4_Default.ini, equal to the program's defaults. Only three shipped materials name a
 strand texture (the long, the short and the wig hair with a cutout), in their glow slot.
-Fallout 76 (`shaders012.fxp`, programs 0288 and 0332 for the surface, 0003 for the light; Read) keeps smoothness and
+Fallout 76 (`shaders012.fxp`, programs 0288 and 0332 for the surface, 0002 for the light; Read) keeps smoothness and
 highlight and adds the strand light: the texture (inline slot 11, .bgsm string 8; hair mark CRC 1264105798 or the byte 23
 before the end) holds x and y of the direction and a mask in blue, z is -1, and the direction is turned away from the eye.
 Where the sun arrives, light += mask 0.89 strand(1.2, 98), and the ordinary highlight is scaled by 1 - mask. The numbers are

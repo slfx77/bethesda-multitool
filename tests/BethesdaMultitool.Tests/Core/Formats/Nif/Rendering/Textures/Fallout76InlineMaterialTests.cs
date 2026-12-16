@@ -69,6 +69,8 @@ public sealed class Fallout76InlineMaterialTests
         Assert.Equal(0.988f, mesh.GradientMapV);
         Assert.True(mesh.HasHairLight);
         Assert.Equal("hair_f.dds", mesh.HairStrandTexturePath);
+        Assert.Equal("hair_r.dds", mesh.SpecularMapTexturePath);
+        Assert.Equal("hair_l.dds", mesh.LightingMapTexturePath);
         Assert.Null(mesh.ShaderMetadata!.OriginalSkyrimHairTint);
         Assert.Null(mesh.Fallout4Material);
     }
@@ -84,6 +86,7 @@ public sealed class Fallout76InlineMaterialTests
 
         Assert.Null(mesh.NormalMapTexturePath);
         Assert.Null(mesh.GradientMapTexturePath);
+        Assert.Null(mesh.LightingMapTexturePath);
         Assert.False(mesh.HasHairLight);
         Assert.Equal("model_n.dds", mesh.ShaderMetadata!.NormalMapPath);
         Assert.Equal("unselected.dds", mesh.ShaderMetadata.GetTextureSlot(3));

@@ -373,10 +373,36 @@ internal sealed class CachedSubmesh12
     /// <summary>An actor's body color (rgb) and its weight (alpha) on a Fallout 4 or 76 skin surface, or null.</summary>
     public Vector4? Fallout4SkinTint { get; init; }
 
-    /// <summary>Reevaluated after texture promotion; pinned fallback pixels are not loaded normals.</summary>
-    public Vector4 EffectiveSpecular => OblivionOrdinarySpecularPolicy.Resolve(
-        Specular, UsesOblivionOrdinarySpecularPolicy, HasBump,
-        Normal.CacheKey is not null, Normal.IsResident, Normal.Format);
+    /// <summary>
+    ///     The smoothness and occlusion texture of a Fallout 76 surface, or null. With it <see cref="SpecularMap" /> is
+    ///     the surface's reflectance.
+    /// </summary>
+    public GpuTextureCache12.Entry? LightingMap { get; init; }
+
+    /// <summary>
+    ///     The shader's Specular lanes, read again after a texture has loaded: placeholder pixels are neither a normal
+    ///     map nor a reflectance. W -2 marks a Fallout 76 surface with both of its light textures loaded; X is then the
+    ///     index of <see cref="LightingMap" /> + 1 and Y how the reflectance is stored (0 = as it is, 1 = sRGB, 2 = one
+    ///     channel).
+    /// </summary>
+    public Vector4 EffectiveSpecular =>
+        LightingMap is { IsResident: true } lighting && SpecularMap is { IsResident: true } reflectance
+            ? new Vector4(lighting.BindlessIndex + 1f, ReflectanceStorage(reflectance), 0f, Fallout76SurfaceMark)
+            : OblivionOrdinarySpecularPolicy.Resolve(
+                Specular, UsesOblivionOrdinarySpecularPolicy, HasBump,
+                Normal.CacheKey is not null, Normal.IsResident, Normal.Format);
+
+    private const float Fallout76SurfaceMark = -2f;
+
+    private static float ReflectanceStorage(GpuTextureCache12.Entry reflectance)
+    {
+        if (reflectance.Format == GpuTexturePayloadFormat.BC4)
+        {
+            return 2f;
+        }
+
+        return reflectance.StoredSrgb ? 1f : 0f;
+    }
 
     public Vector4 TextureState
     {
@@ -537,7 +563,8 @@ internal sealed class CachedSubmesh12
     internal bool HasLiveTextureAdmissionHold(GpuTextureCache12 cache)
     {
         if (cache.IsLiveAdmissionHeld(Diffuse) || cache.IsLiveAdmissionHeld(Normal) ||
-            cache.IsLiveAdmissionHeld(SpecularMap) || cache.IsLiveAdmissionHeld(GradientMap) ||
+            cache.IsLiveAdmissionHeld(SpecularMap) || cache.IsLiveAdmissionHeld(LightingMap) ||
+            cache.IsLiveAdmissionHeld(GradientMap) ||
             cache.IsLiveAdmissionHeld(OblivionHairLayer) || cache.IsLiveAdmissionHeld(OriginalSkyrimSubsurface) ||
             cache.IsLiveAdmissionHeld(OriginalSkyrimSpecular) || cache.IsLiveAdmissionHeld(OriginalSkyrimFacegenDetail) ||
             cache.IsLiveAdmissionHeld(OriginalSkyrimFacegenTint) || cache.IsLiveAdmissionHeld(Lighting30GlowMap) ||
@@ -591,7 +618,7 @@ internal sealed class CachedSubmesh12
     {
         GpuTextureCache12.Entry?[] slots =
         [
-            Diffuse, Normal, SpecularMap, GradientMap, OblivionHairLayer, FalloutHairLayer, FalloutHairAniso,
+            Diffuse, Normal, SpecularMap, LightingMap, GradientMap, OblivionHairLayer, FalloutHairLayer, FalloutHairAniso,
             OriginalSkyrimSubsurface, OriginalSkyrimSpecular, OriginalSkyrimFacegenDetail, OriginalSkyrimFacegenTint,
             Lighting30GlowMap, BgsmGlowMap, HairStrand, EnvMap, ClassicEnvMap, ClassicEnvMask, ClassicParallaxHeightMap,
             StarfieldOpacity, .. FlipFrames ?? []
@@ -601,7 +628,8 @@ internal sealed class CachedSubmesh12
     }
 
     public bool TexturesReady => Diffuse.IsReady && Normal.IsReady &&
-                                  SpecularMap is not { IsReady: false } && GradientMap is not { IsReady: false } &&
+                                  SpecularMap is not { IsReady: false } && LightingMap is not { IsReady: false } &&
+                                  GradientMap is not { IsReady: false } &&
                                   OblivionHairLayer is not { IsReady: false } &&
                                   FalloutHairLayer is not { IsReady: false } &&
                                   FalloutHairAniso is not { IsReady: false } &&

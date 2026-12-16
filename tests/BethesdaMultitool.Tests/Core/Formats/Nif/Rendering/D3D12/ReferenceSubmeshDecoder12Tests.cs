@@ -321,6 +321,29 @@ public sealed class ReferenceSubmeshDecoder12Tests
     }
 
     /// <summary>
+    ///     A Fallout 76 surface keeps both light textures without the material's specular switch and reflects the
+    ///     surroundings instead of the material's cube. Without the second texture the cube stays.
+    /// </summary>
+    /// <param name="lighting">The smoothness and occlusion texture.</param>
+    [Theory]
+    [InlineData(@"textures\k7\mat_l.dds")]
+    [InlineData(null)]
+    public void DecodeKeepsTheFallout76LightTexturesInPlaceOfTheMaterialsCube(string? lighting)
+    {
+        var source = Fallout4Submesh(null);
+        source.SpecularMapTexturePath = @"textures\k7\mat_r.dds";
+        source.LightingMapTexturePath = lighting;
+        source.EnvironmentMapTexturePath = @"textures\shared\cube.dds";
+        source.EnvironmentMapScale = 1f;
+
+        var decoded = Decode(source);
+
+        Assert.Equal(source.SpecularMapTexturePath, decoded.SpecularMapTexturePath);
+        Assert.Equal(lighting, decoded.LightingMapTexturePath);
+        Assert.Equal(lighting is null ? source.EnvironmentMapTexturePath : null, decoded.EnvironmentMapTexturePath);
+    }
+
+    /// <summary>
     ///     SF-LAYERS Part B, test 18 (B13, B17): a drawn layer-stack candidate's vertices carry the raw .mesh COLOR
     ///     (alpha 0x40 stays 0x40), its state is the base-layer fallback and it carries the draw; without a COLOR stream
     ///     every vertex is white. Near miss: today's policy stream, the constant Multiply color (13, 55, 133) at alpha

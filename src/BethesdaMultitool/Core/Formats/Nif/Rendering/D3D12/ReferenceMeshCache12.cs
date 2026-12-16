@@ -2602,6 +2602,10 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
                 var specularMap = !string.IsNullOrEmpty(sub.SpecularMapTexturePath)
                     ? resources.AcquireTexture(() => ResolveTexture(sub.SpecularMapTexturePath!))
                     : null;
+                var lightingMap = specularMap is not null && !sub.IsEmissive && sub.Fallout4Lighting is null &&
+                                  !string.IsNullOrEmpty(sub.LightingMapTexturePath)
+                    ? resources.AcquireTexture(() => ResolveTexture(sub.LightingMapTexturePath!))
+                    : null;
                 // This named union arm never sets the specular-map flag. Keep incompatible
                 // decoded payloads on their existing material path even in release builds.
                 var hairLayerCompatible = sub.SpecularMapTexturePath is null &&
@@ -2730,6 +2734,7 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
                     StarfieldStackOnly = starfieldStackOnly,
                     HasDerivedStarfieldNormal = normalBinding.IsDerived,
                     SpecularMap = specularMap,
+                    LightingMap = lightingMap,
                     OriginalSkyrimSkin = sub.OriginalSkyrimSkin,
                     UsesModelSpaceNormals = sub.UsesModelSpaceNormals,
                     OriginalSkyrimHairTint = sub.OriginalSkyrimHairTint,

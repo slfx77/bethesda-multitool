@@ -240,4 +240,6 @@ internal sealed record DecodedSubmesh12(
     // Fallout 4 and 76 hair (RenderableSubmesh.HasHairLight) and its strand direction texture, which the mesh cache binds
     // through the EffectFalloff lane.
     bool HasHairLight = false,
-    string? HairStrandTexturePath = null);
+    string? HairStrandTexturePath = null,
+    // Fallout 76: the smoothness and occlusion texture beside the reflectance in SpecularMapTexturePath.
+    string? LightingMapTexturePath = null);

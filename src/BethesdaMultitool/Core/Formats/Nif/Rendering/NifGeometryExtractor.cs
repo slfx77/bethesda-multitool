@@ -462,6 +462,7 @@ internal static class NifGeometryExtractor
             // Keep the raw byte stream, but do not feed that channel into surface coverage.
             var useVertexAlpha = !isTreeAnimationShape;
             string? specularMapPath = null;
+            string? lightingMapPath = null;
             string? gradientMapPath = null;
             var gradientMapV = 0.5f;
             float? swapGradientMapV = null;
@@ -766,6 +767,7 @@ internal static class NifGeometryExtractor
                         var smooth = Math.Clamp(inline76.Smoothness, 0f, 1f);
                         materialGlossiness = 4f + smooth * smooth * 124f;
                         specularMapPath = shaderMetadata.GetTextureSlot(9) ?? shaderMetadata.GetTextureSlot(6);
+                        lightingMapPath = shaderMetadata.GetTextureSlot(9) is null ? null : shaderMetadata.GetTextureSlot(10);
                         if (inline76.Has(Fo76Flags.ModelSpaceNormals))
                         {
                             normalMapPath = null; // Do not bind a model-space source as a tangent-space normal map.
@@ -1086,6 +1088,16 @@ internal static class NifGeometryExtractor
                             specularMapPath ??= bgsm.GetTexturePath(6) ?? bgsm.GetTexturePath(8);
                         }
 
+                        // Fallout 76 lights a surface by its reflectance and lighting textures alone. The numbers
+                        // read above stand in only for the few hundred materials that name neither texture.
+                        lightingMapPath = null;
+                        if (nif.BsVersion == 155 && bgsm.GetTexturePath(8) is { } reflectancePath &&
+                            bgsm.GetTexturePath(9) is { } lightingPath)
+                        {
+                            specularMapPath = reflectancePath;
+                            lightingMapPath = lightingPath;
+                        }
+
                         // Regular BGSM emission is an additive material term, not the legacy
                         // NoLighting/BGEM IsEmissive route. Preserve it independently so a later
                         // FO4/FO76 shader can sample slot 2 without changing the base pass identity.
@@ -1275,6 +1287,7 @@ internal static class NifGeometryExtractor
                     NifOblivionHairSourceReader.IsEligible(data, nif, shapeIndex);
                 submesh.FalloutHair = FalloutHairMaterialPolicy.Resolve(nif, shaderMetadata);
                 submesh.SpecularMapTexturePath = specularMapPath;
+                submesh.LightingMapTexturePath = lightingMapPath;
                 submesh.GradientMapTexturePath = gradientMapPath;
                 submesh.GradientMapV = swapGradientMapV ?? gradientMapV;
                 submesh.HasSwapGradientMapV = swapGradientMapV is not null;

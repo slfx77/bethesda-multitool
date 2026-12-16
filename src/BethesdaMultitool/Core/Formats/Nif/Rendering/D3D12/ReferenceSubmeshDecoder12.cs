@@ -100,8 +100,9 @@ internal static class ReferenceSubmeshDecoder12
 
         // The environment term still needs the _s mask/smoothness map when ordinary specular is
         // disabled. This matches the existing reference shader's FO4/FO76 route.
+        // A Fallout 76 surface with its light textures reflects the surroundings, never the material's own cube.
         var hasEnvironmentMap = !string.IsNullOrEmpty(submesh.EnvironmentMapTexturePath) &&
-                                submesh.EnvironmentMapScale > 0f;
+                                submesh.EnvironmentMapScale > 0f && submesh.LightingMapTexturePath is null;
         var isTallGrass = string.Equals(
             submesh.ShaderMetadata?.PropertyType,
             "TallGrassShaderProperty",
@@ -161,7 +162,9 @@ internal static class ReferenceSubmeshDecoder12
             specularEnabled,
             submesh.IsLeafBillboard,
             alphaState.DepthWritingBlend,
-            specularEnabled || hasEnvironmentMap ? submesh.SpecularMapTexturePath : null,
+            specularEnabled || hasEnvironmentMap || submesh.LightingMapTexturePath is not null
+                ? submesh.SpecularMapTexturePath
+                : null,
             submesh.GradientMapTexturePath,
             options.GradientMapVOverride is { } remapV && submesh.GradientMapTexturePath is not null &&
             !submesh.HasSwapGradientMapV
@@ -267,7 +270,8 @@ internal static class ReferenceSubmeshDecoder12
                 : new Vector4(fallout4.Smoothness, fallout4.SpecularScale, fallout4.Backlight, fallout4.Rolloff),
             Fallout4SkinTint: fallout4 is null && !submesh.IsFallout76Skin ? null : submesh.Fallout4SkinTint,
             HasHairLight: submesh.HasHairLight,
-            HairStrandTexturePath: submesh.HairStrandTexturePath);
+            HairStrandTexturePath: submesh.HairStrandTexturePath,
+            LightingMapTexturePath: submesh.LightingMapTexturePath);
 
         return submesh.StarfieldLayers switch
         {

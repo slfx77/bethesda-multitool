@@ -60,6 +60,35 @@ public sealed class Fallout76MaterialSwapFallbackTests
         Assert.Equal(Vector3.Zero, submesh.BgsmEmissionColor);
     }
 
+    /// <summary>
+    ///     A material that names both light textures takes both, with its specular switch on or off; one that names the
+    ///     reflectance alone keeps the numbers of its file.
+    /// </summary>
+    /// <param name="lighting">The material's smoothness and occlusion texture.</param>
+    /// <param name="specular">The material's specular switch.</param>
+    [Theory]
+    [InlineData("textures/test/target_l.dds", true)]
+    [InlineData("textures/test/target_l.dds", false)]
+    [InlineData("", true)]
+    [InlineData("", false)]
+    public void LightTexturesCountOnlyTogether(string lighting, bool specular)
+    {
+        ArgumentNullException.ThrowIfNull(lighting);
+        const string reflectance = "textures/test/target_r.dds";
+        var file = NifK7MaterialFiles.Bgsm(new NifK6MaterialHeader(),
+            ["textures/test/target_d.dds", "textures/test/target_n.dds", "", "", "", "", reflectance, lighting, "", ""],
+            specular: specular);
+        using var source = new MaterialSource(new Dictionary<string, byte[]> { [Target] = file });
+        using var resolver = new NifTextureResolver([source]);
+        var submesh = Extract(resolver);
+
+        Assert.Equal(lighting.Length > 0 ? lighting : null, submesh.LightingMapTexturePath);
+        if (lighting.Length > 0)
+        {
+            Assert.Equal(reflectance, submesh.SpecularMapTexturePath);
+        }
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

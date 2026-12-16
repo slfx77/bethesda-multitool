@@ -74,7 +74,11 @@ void Fo4DirectionalLight(float3 N, float3 L, float3 V, float3 lightColor, float3
     spec += lightColor * specular;
 }
 
-// Hair (R20: DFLight PS 0x201's class-1 branch; Fallout 76's shaders012.fxp, program 0003, has the same function). TL and
+// The lights and colors of this renderer are encoded values; the terms that the games add up are linear amounts.
+float3 LightToLinear(float3 encoded) { return pow(max(encoded, 0.0), 2.2); }
+float3 LightToEncoded(float3 amount) { return pow(max(amount, 0.0), 1.0 / 2.2); }
+
+// Hair (R20: DFLight PS 0x201's class-1 branch; Fallout 76's shaders012.fxp, program 0002, has the same function). TL and
 // TV are the strand direction against the light and the eye, shift in radians. Every amount here is linear light.
 float HairStrand(float TL, float TV, float shift, float power)
 {

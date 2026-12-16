@@ -15,6 +15,7 @@ internal static class Fallout76ActorSkinTexture
     private const int PaletteSlot = 3;
     private const int EnvironmentSlot = 4;
     private const int ReflectanceSlot = 8;
+    private const int LightingSlot = 9;
 
     /// <summary>The set's ten textures in slot order.</summary>
     /// <param name="set">The TXST record.</param>
@@ -49,6 +50,7 @@ internal static class Fallout76ActorSkinTexture
         mesh.DiffuseTexturePath = slots[0];
         mesh.NormalMapTexturePath = slots[1];
         mesh.SpecularMapTexturePath = slots[ReflectanceSlot];
+        mesh.LightingMapTexturePath = slots[ReflectanceSlot] is null ? null : slots[LightingSlot];
         if (mesh.GradientMapTexturePath is not null)
         {
             mesh.GradientMapTexturePath = slots[PaletteSlot];

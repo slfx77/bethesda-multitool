@@ -37,6 +37,7 @@ cbuffer PerFrame : register(b0) { float4x4 uViewProj; }
 static const float kEmissiveLumaCap = 6.0;
 
 #include "atmosphere.hlsli"
+#include "fo76_lighting.hlsli"
 #define TES3_REFERENCE_PLACED_ATTENUATION 1
 #include "scene_lighting.hlsli"
 #include "fog.hlsli"
@@ -101,7 +102,43 @@ float3 ApplyFog(float3 color, float3 worldPos, float blendOperation)
 uint FogBlendEquation(float code) { return ((uint)round(code)) & 3u; }
 
 #include "shadow_sampling.hlsli"
-#include "fo4_lighting.hlsli"
+
+// The ambient light (rgb) that reaches a surface facing unitNormal, at full strength.
+float3 AtmosphereAmbient(float3 unitNormal)
+{
+    // FNV basic SLS lighting: finalRGB = BaseMap * (Ambient + NdotL*Sunlight), ambient at FULL strength.
+    // pc_basic_sls_shader_disassembly.txt's `mad r1, NdotL, PSLightColor, AmbientColor` has no scale
+    // constant in ANY SLS variant, and Sun::Update stores the NAM0 Ambient band into the light's m_kAmb
+    // unscaled (atmosphere_decompiled.txt:1911). An earlier reading applied a 0.3 "ambient scale" here
+    // (fRam8323ca10) — REFUTED 2026-07-02: that constant is the LIGHTNING-FLASH ambient boost fraction.
+    // Sky::SetColor ADDS 0.3·flashIntensity to the blended band (fadds at atmosphere_decompiled.txt:
+    // 3385-3391, clamped to the weather's Lightning Color bytes) and the flash decays to zero within
+    // seconds (Sky::Update :4365-4371) — it never multiplies the band. Steady-state engine ambient is the
+    // pure time-blended NAM0 Ambient band; the night look is authored INTO the bands (FNV's bright
+    // moonlit Night ambient is vanilla-faithful), so no scale is needed for nights either.
+    // uAmbientColor.w carries GameProfile.AmbientLightScale (engine value 1.0; kept as a per-game knob);
+    // falls back to 1.0 when the slot is unset (legacy/headless paths).
+    float kAmbientScale = uAmbientColor.w > 0.0001 ? uAmbientColor.w : 1.0;
+    float3 ambient = uAmbientColor.rgb;
+    if (uDirectionalAmbientMode.x > 0.5)
+    {
+        // Skyrim retail BSLightingShader: dp4 each row of the CPU-packed DirectionalAmbient
+        // float3x4 against the normalized world-space normal with homogeneous w=1.
+        float4 ambientNormal = float4(unitNormal, 1.0);
+        ambient = float3(
+            dot(uSkyrimDirectionalAmbientRow0, ambientNormal),
+            dot(uSkyrimDirectionalAmbientRow1, ambientNormal),
+            dot(uSkyrimDirectionalAmbientRow2, ambientNormal));
+    }
+    else if (uAmbientPositiveX.w > 0.5)
+    {
+        float3 normalSquared = unitNormal * unitNormal;
+        ambient = (unitNormal.x >= 0.0 ? uAmbientPositiveX.rgb : uAmbientNegativeX.rgb) * normalSquared.x +
+                  (unitNormal.y >= 0.0 ? uAmbientPositiveY.rgb : uAmbientNegativeY.rgb) * normalSquared.y +
+                  (unitNormal.z >= 0.0 ? uAmbientPositiveZ.rgb : uAmbientNegativeZ.rgb) * normalSquared.z;
+    }
+    return ambient * kAmbientScale;
+}
 
 // Per-pixel light factor (rgb) for a world-space normal. When lighting is disabled
 // (uSunColorLighting.w == 0) this returns the EXACT legacy flat shade — scalar 0.4 + 0.6*lambert
@@ -126,41 +163,9 @@ float3 AtmosphereLight(
         return max(legacyAmbient + 0.6 * legacyLambert, 0.0);
     }
 
-    // FNV basic SLS lighting: finalRGB = BaseMap * (Ambient + NdotL*Sunlight), ambient at FULL strength.
-    // pc_basic_sls_shader_disassembly.txt's `mad r1, NdotL, PSLightColor, AmbientColor` has no scale
-    // constant in ANY SLS variant, and Sun::Update stores the NAM0 Ambient band into the light's m_kAmb
-    // unscaled (atmosphere_decompiled.txt:1911). An earlier reading applied a 0.3 "ambient scale" here
-    // (fRam8323ca10) — REFUTED 2026-07-02: that constant is the LIGHTNING-FLASH ambient boost fraction.
-    // Sky::SetColor ADDS 0.3·flashIntensity to the blended band (fadds at atmosphere_decompiled.txt:
-    // 3385-3391, clamped to the weather's Lightning Color bytes) and the flash decays to zero within
-    // seconds (Sky::Update :4365-4371) — it never multiplies the band. Steady-state engine ambient is the
-    // pure time-blended NAM0 Ambient band; the night look is authored INTO the bands (FNV's bright
-    // moonlit Night ambient is vanilla-faithful), so no scale is needed for nights either.
-    // uAmbientColor.w carries GameProfile.AmbientLightScale (engine value 1.0; kept as a per-game knob);
-    // falls back to 1.0 when the slot is unset (legacy/headless paths).
-    float kAmbientScale = uAmbientColor.w > 0.0001 ? uAmbientColor.w : 1.0;
-    float3 unitNormal = normalize(N);
-    float3 ambient = uAmbientColor.rgb;
-    if (uDirectionalAmbientMode.x > 0.5)
-    {
-        // Skyrim retail BSLightingShader: dp4 each row of the CPU-packed DirectionalAmbient
-        // float3x4 against the normalized world-space normal with homogeneous w=1.
-        float4 ambientNormal = float4(unitNormal, 1.0);
-        ambient = float3(
-            dot(uSkyrimDirectionalAmbientRow0, ambientNormal),
-            dot(uSkyrimDirectionalAmbientRow1, ambientNormal),
-            dot(uSkyrimDirectionalAmbientRow2, ambientNormal));
-    }
-    else if (uAmbientPositiveX.w > 0.5)
-    {
-        float3 normalSquared = unitNormal * unitNormal;
-        ambient = (unitNormal.x >= 0.0 ? uAmbientPositiveX.rgb : uAmbientNegativeX.rgb) * normalSquared.x +
-                  (unitNormal.y >= 0.0 ? uAmbientPositiveY.rgb : uAmbientNegativeY.rgb) * normalSquared.y +
-                  (unitNormal.z >= 0.0 ? uAmbientPositiveZ.rgb : uAmbientNegativeZ.rgb) * normalSquared.z;
-    }
     // Lighting30Shader::SetupGeometryConstants_Emittance folds no-glow emission into AmbientColor.
     // In SDR it clamps that componentwise sum before direct lights; HDR keeps the authored range.
-    ambient = ambient * kAmbientScale + materialEmission;
+    float3 ambient = AtmosphereAmbient(normalize(N)) + materialEmission;
     if (!hdrActive)
     {
         ambient = min(ambient, 1.0);
@@ -470,9 +475,12 @@ bool HasHairLight(float4 effectTint)
     return effectTint.w < -0.5;
 }
 
-// The light arithmetic of this renderer works on encoded values; the hair terms are linear amounts.
-float3 HairToLinear(float3 encoded) { return pow(max(encoded, 0.0), 2.2); }
-float3 HairToEncoded(float3 amount) { return pow(max(amount, 0.0), 1.0 / 2.2); }
+// Specular.w -2 = a Fallout 76 surface with both of its light textures loaded; Specular.x is the index of _l + 1 and
+// Specular.y says how _r is stored (0 = as it is, 1 = sRGB, 2 = one channel).
+bool HasFallout76Surface(float4 specular)
+{
+    return specular.w < -1.5;
+}
 
 float4 SampleMaterialTexture(uint slot, float2 uv, float packedState)
 {
@@ -1187,6 +1195,32 @@ float4 main(PSInput input) : SV_Target
             input.vTexIndices.z, materialUv, input.vTextureState.z).rg;
     }
 
+    // Fallout 76 (DFPrePass 0416): the part of the light that the surface reflects is missing from its color.
+    bool fallout76Surface = HasFallout76Surface(input.vSpecular) && !fallout4Lighting &&
+        input.vRenderState.w <= 0.5 && uSunColorLighting.w >= 0.5;
+    if (fallout76Surface)
+    {
+        float3 reflectance = kFo76HairReflectance;
+        if (!HasHairLight(input.vEffectTint))
+        {
+            reflectance = SampleMaterialTexture(input.vTexIndices.z, materialUv, input.vTextureState.z).rgb;
+            reflectance = input.vSpecular.y > 1.5
+                ? reflectance.rrr
+                : input.vSpecular.y > 0.5
+                    ? Fo4SrgbToLinear(reflectance)
+                    : reflectance;
+        }
+
+        float2 smoothOcclusion = SampleMaterialTexture(
+            (uint)(input.vSpecular.x - 0.5), materialUv, input.vTextureState.z).rg;
+        gFo76Surface.Active = true;
+        gFo76Surface.F0 = reflectance;
+        gFo76Surface.Roughness = Fo76Roughness(smoothOcclusion.r);
+        gFo76Surface.Occlusion = smoothOcclusion.g;
+        gFo76Surface.View = normalize(uCameraPosFogPower.xyz - input.vWorldPos);
+        sample.rgb *= LightToEncoded(1.0 - reflectance);
+    }
+
     // BGEM view-angle falloff (fo76utils getDiffuseColor_Effect): opacity ramps
     // startOpacity→stopOpacity as |N·V| crosses startAngle→stopAngle (cosines; a negative span
     // works through the same lerp-t formula). This is what fades an effect plane out at grazing
@@ -1286,6 +1320,11 @@ float4 main(PSInput input) : SV_Target
                 normal, input.vWorldPos, input.Position.xy, fallout4Lit ? 0.0 : sunShadow,
                 hasLighting30Glow ? 0.0 : emission,
                 hdrActive);
+            if (fallout76Surface)
+            {
+                // DFComposite 0032: occlusion takes its share of every light, the sun's and the lamps' too.
+                shade *= LightToEncoded(gFo76Surface.Occlusion.xxx);
+            }
             if (originalSkyrimSkin && input.vEffectFalloff.y > 0.5 && uSunColorLighting.w >= 0.5)
             {
                 // Original pa00c07 Sss: positive difference of two cubic smoothsteps, added
@@ -1375,16 +1414,16 @@ float4 main(PSInput input) : SV_Target
         float3 hairAlbedo = sample.rgb * vertexRgb;
         float3 hairSun = uSunColorLighting.rgb * sunShadow;
         float hairNL = dot(normal, uSunDirIntensity.xyz);
-        float hairLight = HairToLinear(max(hairNL, 0.0).xxx).x;
+        float hairLight = LightToLinear(max(hairNL, 0.0).xxx).x;
         float hairTL = dot(hairStrand, uSunDirIntensity.xyz);
         float hairTV = dot(hairStrand, hairEye);
-        float hairDiffuse = HairToEncoded(Fo4HairDiffuse(HairToLinear(hairSource.xxx).x, hairLight, hairTL, hairTV).xxx).x;
+        float hairDiffuse = LightToEncoded(Fo4HairDiffuse(LightToLinear(hairSource.xxx).x, hairLight, hairTL, hairTV).xxx).x;
         float hairBack = pow(saturate(1.0 - saturate(dot(hairEye, normal))), 0.01) *
             saturate(dot(hairEye, -uSunDirIntensity.xyz)) * saturate(hairNL) * (1.0 - hairViewX);
         lit = hairAlbedo * (shade + hairSun * (hairDiffuse + hairBack) +
             hairSun * hairAlbedo * (hairSource * saturate(-hairNL)));
-        lit = HairToEncoded(HairToLinear(lit) +
-            HairToLinear(hairSun) * Fo4HairHighlight(hairLight, hairTL, hairTV));
+        lit = LightToEncoded(LightToLinear(lit) +
+            LightToLinear(hairSun) * Fo4HairHighlight(hairLight, hairTL, hairTV));
     }
     else if (fallout4Lit)
     {
@@ -1404,11 +1443,26 @@ float4 main(PSInput input) : SV_Target
         // gives way to it by the mask.
         if (dot(normal, uSunDirIntensity.xyz) * sunShadow > 0.0001)
         {
-            float3 hairReached = HairToLinear(sample.rgb * vertexRgb * uSunColorLighting.rgb * sunShadow);
-            lit = HairToEncoded(HairToLinear(lit) + hairReached * hairMask *
+            float3 hairReached = LightToLinear(sample.rgb * vertexRgb * uSunColorLighting.rgb * sunShadow);
+            lit = LightToEncoded(LightToLinear(lit) + hairReached * hairMask *
                 Fo76HairDiffuse(dot(hairStrand, uSunDirIntensity.xyz), dot(hairStrand, hairEye)));
         }
         specMask *= 1.0 - hairMask;
+    }
+
+    if (fallout76Surface)
+    {
+        // The highlights of the sun and the lamps, and the surroundings in the direction the eye sees reflected. This
+        // renderer has no pictures of the surroundings, so the ambient light of that direction stands for them.
+        float3 toEye = gFo76Surface.View;
+        float sunReached = max(dot(normal, uSunDirIntensity.xyz), 0.0) * sunShadow * (1.0 - hairMask);
+        float3 shine = gFo76PlacedHighlight + LightToLinear(uSunColorLighting.rgb) * (sunReached / kFo76SunShare) *
+            Fo76Highlight(normal, uSunDirIntensity.xyz, toEye, gFo76Surface.F0, gFo76Surface.Roughness);
+        float facing = abs(dot(normal, toEye));
+        float2 weights = Fo76ReflectionWeights(gFo76Surface.Roughness, facing);
+        shine += LightToLinear(AtmosphereAmbient(reflect(-toEye, normal))) / kFo76AmbientShare *
+            (gFo76Surface.F0 * weights.x + weights.y) * Fo76ReflectionOcclusion(facing, gFo76Surface.Occlusion);
+        lit = LightToEncoded(LightToLinear(lit) + shine);
     }
 
     // FO3/FNV hair sun specular, SM3003 (TextureState.w -8, demoted to -7 while the AnisoMap is not resident). It has

@@ -20,7 +20,9 @@ public sealed class Fallout4LightingShaderSourceContractTests
     public void UberShaderDrawsTheReadLightPassUnderBit23()
     {
         var reference = SourceContract.ReadShaderSource("reference.frag.hlsl");
-        Assert.Contains("#include \"fo4_lighting.hlsli\"", reference, StringComparison.Ordinal);
+        Assert.Contains("#include \"fo76_lighting.hlsli\"", reference, StringComparison.Ordinal);
+        Assert.Contains("#include \"fo4_lighting.hlsli\"", SourceContract.ReadShaderSource("fo76_lighting.hlsli"),
+            StringComparison.Ordinal);
         Assert.Contains("(MaterialTextureFlags(packedState) & 8388608u) != 0u", reference, StringComparison.Ordinal);
         var uber = SourceContract.Extract(reference, "float4 main(PSInput input) : SV_Target",
             "ReferenceCaptureOutput main(PSInput input)");
@@ -80,13 +82,39 @@ public sealed class Fallout4LightingShaderSourceContractTests
             "bool hairLit = HasHairLight(input.vEffectTint) && !fullBright && uSunColorLighting.w >= 0.5;",
             "hairViewX = max(dot(hairStrand, cameraRight), 0.0);",
             "if (fallout4Lit && hairLit)",
-            "Fo4HairDiffuse(HairToLinear(hairSource.xxx).x, hairLight, hairTL, hairTV)",
+            "Fo4HairDiffuse(LightToLinear(hairSource.xxx).x, hairLight, hairTL, hairTV)",
             "else if (fallout4Lit)",
             "Fo4DirectionalLight(normal,",
             "if (hairLit && !fallout4Lighting && hairMask > 0.0)",
             "Fo76HairDiffuse(",
             "specMask *= 1.0 - hairMask;",
             "float specTerm = pow(saturate(dot(normal, H)), exponent);");
+    }
+
+    /// <summary>
+    ///     Fallout 76: hair has a fixed reflectance, the reflectance leaves the color before the light, occlusion dims every
+    ///     light, and the shine is added after the hair's own light, which takes the sun's highlight away by its mask.
+    /// </summary>
+    [Fact]
+    public void UberShaderLightsFallout76SurfacesByTheirReflectance()
+    {
+        var reference = SourceContract.ReadShaderSource("reference.frag.hlsl");
+        Assert.Contains("return specular.w < -1.5;", reference, StringComparison.Ordinal);
+        var uber = SourceContract.Extract(reference, "float4 main(PSInput input) : SV_Target",
+            "ReferenceCaptureOutput main(PSInput input)");
+
+        SourceContract.AssertOrder(uber,
+            "bool fallout76Surface = HasFallout76Surface(input.vSpecular) && !fallout4Lighting &&",
+            "float3 reflectance = kFo76HairReflectance;",
+            "sample.rgb *= LightToEncoded(1.0 - reflectance);",
+            "shade = AtmosphereLight(",
+            "shade *= LightToEncoded(gFo76Surface.Occlusion.xxx);",
+            "float3 baseLit = sample.rgb * shade;",
+            "specMask *= 1.0 - hairMask;",
+            "float3 shine = gFo76PlacedHighlight +",
+            "lit = LightToEncoded(LightToLinear(lit) + shine);");
+        Assert.Contains("gFo76PlacedHighlight += ", SourceContract.ReadShaderSource("scene_lighting.hlsli"),
+            StringComparison.Ordinal);
     }
 
     /// <summary>

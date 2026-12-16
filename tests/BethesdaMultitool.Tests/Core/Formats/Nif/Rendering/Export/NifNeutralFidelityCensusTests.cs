@@ -136,6 +136,8 @@ public sealed class NifNeutralFidelityCensusTests
         // The original-Skyrim carrier feeds ReferenceSubmeshDecoder12; the GLB material preparation reads only
         // the generic diffuse/tangent-normal paths projected by OriginalSkyrimSkinMaterialPolicy.Apply.
         [nameof(RenderableSubmesh.OriginalSkyrimSkin)] = NifNeutralFidelity.NotReadByGlbWriter,
+        // The GLB writer makes its metal and roughness from the material's numbers, not from Fallout 76's light textures.
+        [nameof(RenderableSubmesh.LightingMapTexturePath)] = NifNeutralFidelity.NotReadByGlbWriter,
         // The strand highlight of Fallout 4 and 76 hair follows the light and the eye, so an exported file cannot hold it.
         [nameof(RenderableSubmesh.HasHairLight)] = NifNeutralFidelity.NotReadByGlbWriter,
         [nameof(RenderableSubmesh.HairStrandTexturePath)] = NifNeutralFidelity.NotReadByGlbWriter,
