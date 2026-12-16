@@ -26,26 +26,13 @@ internal static class NpcExportHeadAssembler
         NifTextureResolver textureResolver,
         NpcCompositionCaches compositionCaches,
         Dictionary<string, int>? nodeIndicesByBoneName,
-        ActorSpeechSceneCapture? speechCapture = null,
-        SkyrimActorSourceProfile sourceProfile = SkyrimActorSourceProfile.OriginalSkyrim)
+        ActorSpeechSceneCapture? speechCapture = null)
     {
         var npc = plan.Appearance;
         var headPlan = plan.Head;
         if (npc.Game == BethesdaGame.Skyrim)
         {
-            if (!plan.Options.IncludeHair)
-            {
-                throw new NotSupportedException("Skyrim baked FaceGen parts cannot be filtered without an exact HDPT-to-shape binding.");
-            }
-
-            if (nodeIndicesByBoneName is null || headPlan.FaceGenNifPath is null)
-            {
-                throw new NotSupportedException("Skyrim FaceGen composition requires its authored skeleton and baked NPC source.");
-            }
-
-            NpcExportSceneBuilder.AddOriginalSkyrimSkinnedNif(scene, headPlan.FaceGenNifPath, meshArchives,
-                nodeIndicesByBoneName, bodyTint: npc.BodyTint, sourceProfile: sourceProfile);
-            return;
+            throw new NotSupportedException("A Skyrim head needs the skeleton of the whole person.");
         }
 
         var usedBaseRaceMesh = false;

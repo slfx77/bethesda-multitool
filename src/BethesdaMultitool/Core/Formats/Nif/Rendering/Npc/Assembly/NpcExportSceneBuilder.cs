@@ -203,10 +203,6 @@ internal static class NpcExportSceneBuilder
 
         if (source?.SkyrimArmature is { AlternateTextures.Count: > 0 } selectedArmature)
         {
-            if (sse && selectedArmature.AlternateTextures.Any(entry => entry.Key.TextureSetFormId != 0))
-            {
-                throw new NotSupportedException("SSE armature geometry-ordinal alternate textures are not yet qualified.");
-            }
             extracted = OriginalSkyrimAlternateTexturePolicy.Apply(raw.Data, raw.Info, extracted,
                 selectedArmature.AlternateTextures);
             // A complete authored texture-set cull is valid and must not enter the rigid-shield route.

@@ -129,9 +129,9 @@ public sealed class OriginalSkyrimWeaponTests
         Assert.NotNull(OriginalSkyrimWeaponAttachment.CreatePlan(visual, null).AttachmentOmitReason);
     }
 
-    /// <summary>Head-only composition ignores an undisplayed weapon while full-body composition retains its admission failure.</summary>
+    /// <summary>A crossbow has no place at rest yet: the whole person is planned without it, and the plan says why.</summary>
     [Fact]
-    public void HeadOnlySkipsUnsupportedWeaponWhileFullBodyStillRefusesIt()
+    public void AWeaponWithoutAPlaceAtRestIsLeftOutOfTheWholePerson()
     {
         using var meshes = MeshArchiveSet.Open(AssetSourcePlan.FromPaths([]));
         using var textures = new NifTextureResolver();
@@ -153,8 +153,9 @@ public sealed class OriginalSkyrimWeaponTests
         Assert.Null(plan.Weapon);
         Assert.Null(plan.Skeleton);
         Assert.Empty(plan.BodyParts);
-        Assert.Throws<NotSupportedException>(() => NpcCompositionPlanner.CreatePlan(appearance, meshes, textures,
-            new NpcCompositionCaches(), new NpcCompositionOptions()));
+        var whole = NpcCompositionPlanner.CreatePlan(appearance, meshes, textures,
+            new NpcCompositionCaches(), new NpcCompositionOptions());
+        Assert.NotNull(Assert.IsType<NpcWeaponCompositionPlan>(whole.Weapon).AttachmentOmitReason);
     }
 
     /// <summary>Noncommuting authored transforms distinguish blade ancestry from the independently reparented Scb shape.</summary>

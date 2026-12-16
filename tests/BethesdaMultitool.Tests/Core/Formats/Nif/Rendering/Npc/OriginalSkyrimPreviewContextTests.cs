@@ -143,9 +143,17 @@ public sealed class OriginalSkyrimPreviewContextTests
         Assert.Null(context.RightHandWeaponType);
     }
 
-    /// <summary>Selected or unresolved items outside the bounded hand context cannot silently become empty hands.</summary>
+    /// <summary>A shield whose equipment slot is unknown leaves the left hand undecided.</summary>
+    [Fact]
+    public void RefusesAShieldWithoutSlotEvidence()
+    {
+        var result = Prepare(Plan(sources: [Part(1, 1u << 9, 1u << 9, 0)], weapon: Sword()), Multiplier(.5f));
+        Assert.Null(result.Context);
+        Assert.False(string.IsNullOrWhiteSpace(result.UnavailableReason));
+    }
+
+    /// <summary>A weapon that the picture leaves out leaves the hand empty; the person is posed without it.</summary>
     [Theory]
-    [InlineData("shield")]
     [InlineData("bow-ammo")]
     [InlineData("crossbow")]
     [InlineData("dagger-ammo")]
@@ -156,13 +164,13 @@ public sealed class OriginalSkyrimPreviewContextTests
     [InlineData("addon")]
     [InlineData("ammo")]
     [InlineData("drawn")]
-    public void RefusesUnsupportedSelectedHandContext(string scenario)
+    public void AWeaponThatIsNotShownLeavesTheHandEmpty(string scenario)
     {
-        EquippedItem[] sources = scenario == "shield" ? [Part(1, 1u << 9, 1u << 9, 0)] : [];
-        var result = Prepare(Plan(sources: sources, weapon: Sword(scenario),
+        var result = Prepare(Plan(weapon: Sword(scenario),
             omitWeaponPlan: scenario == "missing-plan", attachmentFailure: scenario == "missing-attachment"), Multiplier(.5f));
-        Assert.Null(result.Context);
-        Assert.False(string.IsNullOrWhiteSpace(result.UnavailableReason));
+        var context = Assert.IsType<OriginalSkyrimPreviewContext>(result.Context);
+        Assert.Equal(0, context.RightHandType);
+        Assert.Null(context.RightHandWeaponFormId);
     }
 
     /// <summary>Automatic preparation cannot replace a requested bind/explicit pose or invent a full-body head-only context.</summary>

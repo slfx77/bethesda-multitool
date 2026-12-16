@@ -73,6 +73,7 @@ internal sealed class NpcNativeCapture12 : IDisposable
     private bool _running;
     private bool _unfencedSubmission;
     private bool _nativeUseUnproven;
+    private bool _recording;
     private bool _sequenceActive;
     private bool _retirementProven;
     private bool _disposed;
@@ -444,7 +445,7 @@ internal sealed class NpcNativeCapture12 : IDisposable
         {
             AttachIdleForCapture(source, scene, idleSeconds, token);
         }
-        return CaptureScene(scene, token);
+        return CaptureAndRelease(scene, token);
     }
 
     /// <summary>Streams the initial neutral pose and one frame for each ordered update through one native session.</summary>
@@ -533,7 +534,7 @@ internal sealed class NpcNativeCapture12 : IDisposable
         {
             AttachIdleForCapture(source, scene, idleSeconds, token);
         }
-        return CaptureScene(scene, token);
+        return CaptureAndRelease(scene, token);
     }
 
     /// <summary>Binds the authored idle for one fixed-time sample, refusing any static substitute.</summary>
@@ -553,6 +554,36 @@ internal sealed class NpcNativeCapture12 : IDisposable
         AnsiConsole.MarkupLine(Markup.Escape(CliText.Format("Cli_IdleAnimationSample", report.SourcePath,
             report.ClipName, seconds, report.DurationSeconds, report.FollowingRigidPartCount,
             report.StillRigidPartCount)));
+    }
+
+    /// <summary>Captures one actor of a batch; if that fails, the renderer lets go of it so that the next one can follow.</summary>
+    private SpriteResult CaptureAndRelease(BethesdaViewerScene scene, CancellationToken token)
+    {
+        try
+        {
+            return CaptureScene(scene, token);
+        }
+        catch
+        {
+            ReleaseFailedActor();
+            throw;
+        }
+    }
+
+    /// <summary>
+    ///     Takes a failed actor out of the renderer. A frame that broke off while it was recorded, or that may have reached
+    ///     the device without its fence, leaves the batch stopped as before.
+    /// </summary>
+    private void ReleaseFailedActor()
+    {
+        if (!_nativeUseUnproven || _recording || _unfencedSubmission || _session is not { } session ||
+            (_independentGraphics ?? _lease?.Context) is not { IsDeviceTerminal: false } graphics)
+        {
+            return;
+        }
+        graphics.WaitForGpuIdle();
+        session.SetScene(null);
+        _nativeUseUnproven = false;
     }
 
     /// <summary>Uses the same settled initial-pose rendering for command captures and full-actor gallery thumbnails.</summary>
@@ -650,11 +681,6 @@ internal sealed class NpcNativeCapture12 : IDisposable
             {
                 throw new InvalidOperationException("The requested speech portrait has no qualified initial region; no full-body fallback was captured.");
             }
-            if (_portrait && (scene.InitialHavokPose is not null ||
-                scene.AnimationClips.Any(static clip => clip.HavokAnimation is not null)))
-            {
-                throw new InvalidOperationException(CliText.Get("Cli_HavokPortraitUnavailable"));
-            }
             camera.Frame(captureBounds, scene.Game, scene.Purpose);
         }
         // Only a model tile can state an eye (CapturePreparedCore refuses one elsewhere); actor tiles, portraits and
@@ -698,6 +724,7 @@ internal sealed class NpcNativeCapture12 : IDisposable
                 graphics.WaitForGpuIdle();
             }
             bool captured;
+            _recording = true;
             using (var recording = graphics.BeginFrame())
             {
                 var commandList = graphics.Recorder.CommandList;
@@ -732,6 +759,7 @@ internal sealed class NpcNativeCapture12 : IDisposable
                     submission.ThrowIfFailed();
                 }
             }
+            _recording = false;
             if (captured)
             {
                 graphics.WaitForGpuIdle();

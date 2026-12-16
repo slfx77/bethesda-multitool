@@ -117,7 +117,10 @@ public sealed class BethesdaViewerDisplayTransformSourceContractTests
 
         // Every capture route installs its scene through SetCaptureScene.
         Assert.Equal(2, SourceContract.CountOccurrences(capture, "SetCaptureScene(scene, token);"));
-        Assert.Equal(1, SourceContract.CountOccurrences(capture, "session.SetScene("));
+        Assert.Equal(1, SourceContract.CountOccurrences(capture, "session.SetScene(scene);"));
+        // The only other one takes a failed actor out.
+        Assert.Equal(1, SourceContract.CountOccurrences(capture, "session.SetScene(null);"));
+        Assert.Equal(2, SourceContract.CountOccurrences(capture, "session.SetScene("));
     }
 
     /// <summary>

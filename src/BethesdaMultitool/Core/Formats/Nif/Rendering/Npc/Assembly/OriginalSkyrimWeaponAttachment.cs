@@ -15,12 +15,12 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Assembly;
 internal static class OriginalSkyrimWeaponAttachment
 {
     /// <summary>Resolves the original TESV subtype mount without loading a Fallout holster animation.</summary>
-    /// <exception cref="NotSupportedException">The subtype or attachment mode has no supported sheathed presentation.</exception>
+    /// <remarks>A weapon without a place at rest, such as a crossbow, gives a plan that says why it is left out.</remarks>
     internal static NpcWeaponCompositionPlan CreatePlan(WeaponVisual weapon, NpcSkeletonComposition? skeleton)
     {
         if (weapon.AttachmentMode != WeaponAttachmentMode.HolsterPose)
         {
-            throw new NotSupportedException("Original Skyrim weapon preparation requires the sheathed preview state.");
+            return new NpcWeaponCompositionPlan { WeaponVisual = weapon, AttachmentOmitReason = "A drawn weapon is not prepared." };
         }
         if (weapon.SkyrimWeaponType == OriginalSkyrimWeaponType.Staff)
         {
@@ -32,7 +32,14 @@ internal static class OriginalSkyrimWeaponAttachment
                 AttachmentSourceLabel = " (original Skyrim staff intentionally hidden while sheathed)"
             };
         }
-        var mount = ResolveSheathedNode(weapon.SkyrimWeaponType);
+        if (SheathedNode(weapon.SkyrimWeaponType) is not { } mount)
+        {
+            return new NpcWeaponCompositionPlan
+            {
+                WeaponVisual = weapon,
+                AttachmentOmitReason = $"A weapon of the type '{weapon.SkyrimWeaponType}' is not prepared at rest."
+            };
+        }
         var found = skeleton?.WeaponAttachmentBones?.TryGetValue(mount, out _) == true;
         return new NpcWeaponCompositionPlan
         {
@@ -46,7 +53,11 @@ internal static class OriginalSkyrimWeaponAttachment
 
     /// <summary>Returns a visible sheathed mount; intentionally hidden staffs have no required mount, and drawn/crossbow policies remain unqualified.</summary>
     /// <exception cref="NotSupportedException">The subtype has no prepared sheathed attachment policy.</exception>
-    internal static string ResolveSheathedNode(OriginalSkyrimWeaponType? type) => type switch
+    internal static string ResolveSheathedNode(OriginalSkyrimWeaponType? type) => SheathedNode(type) ??
+        throw new NotSupportedException($"Original Skyrim sheathed weapon subtype '{type}' is not prepared.");
+
+    /// <summary>The skeleton node a resting weapon of this type hangs from, or null for a type without one.</summary>
+    private static string? SheathedNode(OriginalSkyrimWeaponType? type) => type switch
     {
         // TESV WeaponUtils::GetWeaponBoneName 004ED890 and FixedStrings 004A53FC..004A545C.
         OriginalSkyrimWeaponType.OneHandSword => "WeaponSword",
@@ -55,7 +66,7 @@ internal static class OriginalSkyrimWeaponAttachment
         OriginalSkyrimWeaponType.OneHandMace => "WeaponMace",
         OriginalSkyrimWeaponType.TwoHandSword or OriginalSkyrimWeaponType.TwoHandAxe => "WeaponBack",
         OriginalSkyrimWeaponType.Bow => "WeaponBow",
-        _ => throw new NotSupportedException($"Original Skyrim sheathed weapon subtype '{type}' is not prepared.")
+        _ => null
     };
 
     /// <summary>Loads the selected original NIF, retaining its source identity even when a sheathed staff is intentionally hidden.</summary>
@@ -75,15 +86,10 @@ internal static class OriginalSkyrimWeaponAttachment
             ?? throw new InvalidDataException($"Original Skyrim weapon model is unavailable: {path}");
         var info = raw.Info;
         SkyrimActorSource.Require(info, path, sourceProfile);
-        if (sourceProfile == SkyrimActorSourceProfile.SkyrimSpecialEdition &&
-            plan.WeaponVisual.SkyrimWeaponType is not
-                (OriginalSkyrimWeaponType.OneHandSword or OriginalSkyrimWeaponType.OneHandDagger))
-        {
-            throw new NotSupportedException("SSE sheathed attachment currently requires an authored rigid one-hand sword or dagger.");
-        }
         if (plan.WeaponVisual.SkyrimWeaponType == OriginalSkyrimWeaponType.Staff)
         {
-            ValidateHiddenStaff(raw.Data, info);
+            // A staff at rest is hidden in both editions; the check of its model knows the first edition's shapes only.
+            if (sourceProfile == SkyrimActorSourceProfile.OriginalSkyrim) ValidateHiddenStaff(raw.Data, info);
             return;
         }
         var extracted = NifExportExtractor.Extract(raw.Data, info);
@@ -326,7 +332,7 @@ internal static class OriginalSkyrimWeaponAttachment
         return ReadPrivateProject(raw.Data, raw.Info, roots[0].BlockIndex);
     }
 
-    /// <summary>Reads the original LE nine-byte BSBehaviorGraphExtraData linked from the exact NIF root.</summary>
+    /// <summary>Reads the nine-byte BSBehaviorGraphExtraData linked from the exact NIF root, alike in both editions.</summary>
     /// <param name="data">Borrowed original NIF bytes corresponding to the parsed block metadata.</param>
     /// <param name="info">Borrowed validated NIF header, blocks and string table.</param>
     /// <param name="rootBlock">Exact selected model-root block index.</param>
@@ -339,9 +345,9 @@ internal static class OriginalSkyrimWeaponAttachment
     /// and path length, with only path-sized additional storage.</remarks>
     internal static string ReadPrivateProject(byte[] data, NifInfo info, int rootBlock)
     {
-        if (info.IsBigEndian || info.BinaryVersion != 0x14020007 || info.UserVersion != 12 || info.BsVersion != 83 ||
-            (uint)rootBlock >= (uint)info.Blocks.Count)
-            throw new NotSupportedException("Private bow metadata requires an original Skyrim LE source root.");
+        if (info.IsBigEndian || info.BinaryVersion != 0x14020007 || info.UserVersion != 12 ||
+            info.BsVersion is not (83 or 100) || (uint)rootBlock >= (uint)info.Blocks.Count)
+            throw new NotSupportedException("Private bow metadata requires the root of a Skyrim model for the PC.");
         var root = info.Blocks[rootBlock];
         var offset = root.DataOffset;
         var end = checked(offset + root.Size);

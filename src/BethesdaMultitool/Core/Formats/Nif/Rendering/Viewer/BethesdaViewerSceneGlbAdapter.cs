@@ -35,6 +35,7 @@ internal static class BethesdaViewerSceneGlbAdapter
         target.Nodes.Clear();
         target.AssetReadReceipts = source.AssetReadReceipts;
         target.AssetUses = source.AssetUses;
+        target.SourceNotes.AddRange(source.SourceNotes);
 
         foreach (var node in source.Nodes)
         {

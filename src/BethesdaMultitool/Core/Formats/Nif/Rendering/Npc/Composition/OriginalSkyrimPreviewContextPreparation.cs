@@ -27,11 +27,6 @@ internal static class OriginalSkyrimPreviewContextPreparation
         {
             return Unavailable("Original Skyrim context requires a full-body composed preview without a pose override.");
         }
-        if (plan.Appearance.SourcePreparationIssues.Count != 0)
-        {
-            return Unavailable("The selected actor has unresolved appearance sources: " +
-                string.Join("; ", plan.Appearance.SourcePreparationIssues));
-        }
         if (plan.Appearance.Weight is not { } weight || !float.IsFinite(weight) || weight < 0 || weight > 100)
         {
             return Unavailable("Original Skyrim context requires an authored finite actor weight from 0 to 100.");
@@ -113,7 +108,8 @@ internal static class OriginalSkyrimPreviewContextPreparation
             rightHandWeaponType, leftHandArmor), null);
     }
 
-    /// <summary>Admits explicit empty hands or one composed sheathed weapon, preserving selected-item failures and staff identity.</summary>
+    /// <summary>Finds what the right hand holds. A weapon that is not shown leaves the hand empty, as the picture has it.</summary>
+    /// <returns>Why the plan contradicts itself, or null.</returns>
     private static string? ResolveRightHand(NpcCompositionPlan plan, out uint? weaponFormId,
         out OriginalSkyrimWeaponType? weaponType)
     {
@@ -128,21 +124,15 @@ internal static class OriginalSkyrimPreviewContextPreparation
         {
             return plan.Weapon is null ? null : "The weapon plan has no corresponding selected appearance weapon.";
         }
-        if (!selected.IsVisible)
+        if (plan.Weapon is not { } weapon)
         {
-            return selected.SourceKind == WeaponVisualSourceKind.OmittedUnequipped &&
-                selected.WeaponFormId is null && plan.Weapon is null
-                ? null : "The preview weapon selection is unresolved or omitted; empty hands cannot be inferred.";
+            return null;
         }
-        if (plan.Weapon is not { } weapon || !ReferenceEquals(weapon.WeaponVisual, selected))
+        if (!ReferenceEquals(weapon.WeaponVisual, selected))
         {
-            return "The selected weapon is missing from the exact composition plan.";
+            return "The weapon plan belongs to another weapon than the selected one.";
         }
-        if (weapon.AttachmentOmitReason is { } reason)
-        {
-            return "The selected weapon attachment is unavailable: " + reason;
-        }
-        if (selected.SourceKind is not (WeaponVisualSourceKind.EsmPackage or WeaponVisualSourceKind.EsmBestWeapon or
+        if (!selected.IsVisible || weapon.AttachmentOmitReason is not null || selected.SourceKind is not (WeaponVisualSourceKind.EsmPackage or WeaponVisualSourceKind.EsmBestWeapon or
             WeaponVisualSourceKind.GeneratedPreviewInventory) ||
             selected.SkyrimWeaponType is not (OriginalSkyrimWeaponType.OneHandSword or OriginalSkyrimWeaponType.OneHandDagger or
                 OriginalSkyrimWeaponType.OneHandAxe or OriginalSkyrimWeaponType.OneHandMace or
@@ -153,7 +143,7 @@ internal static class OriginalSkyrimPreviewContextPreparation
             !selected.RenderStandaloneMesh || selected.AmmoFormId.HasValue || selected.AddonMeshes is { Count: > 0 } ||
             weapon.AddonMeshes.Count != 0)
         {
-            return "The selected weapon context is unsupported; only one original Skyrim sheathed sword, dagger, axe, mace, greatsword, battleaxe, bow or staff is prepared.";
+            return null;
         }
         weaponFormId = selected.WeaponFormId;
         // TESV GetEquipTypeID 0046D060 returns the WEAP subtype through 004092D0, without a sheathing test.

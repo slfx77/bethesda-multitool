@@ -26,16 +26,6 @@ internal static class NpcCompositionExportAdapter
         ArgumentNullException.ThrowIfNull(textureResolver);
         ArgumentNullException.ThrowIfNull(compositionCaches);
 
-        if (plan.Appearance.Game == BethesdaGame.Skyrim && plan.Appearance.SourcePreparationIssues.Count > 0)
-        {
-            throw new NotSupportedException(string.Join(" ", plan.Appearance.SourcePreparationIssues));
-        }
-        if (plan.Appearance.Game == BethesdaGame.Skyrim && !plan.Options.HeadOnly &&
-            plan.Options.IncludeWeapon && plan.Appearance.AmmunitionIssues.Count > 0)
-        {
-            throw new NotSupportedException(string.Join(" ", plan.Appearance.AmmunitionIssues));
-        }
-
         var scene = plan.Options.HeadOnly
             ? BuildHeadOnlyScene(plan, meshArchives, textureResolver, compositionCaches)
             : BuildFullBodyScene(plan, meshArchives, textureResolver, compositionCaches, speechCapture);
@@ -154,16 +144,18 @@ internal static class NpcCompositionExportAdapter
         }
 
         var scene = skeletonContext.Scene;
-        var skyrimBiped = plan.OriginalSkyrimBiped;
+        if (plan.Appearance.Game == BethesdaGame.Skyrim)
+        {
+            SkyrimPersonAssembler.Add(skeletonContext, plan, meshArchives);
+            if (scene.MeshParts.Count == 0 && scene.SourceNotes.Count > 0)
+            {
+                throw new NotSupportedException(string.Join(" ", scene.SourceNotes));
+            }
+            return scene.MeshParts.Count > 0 ? scene : null;
+        }
+
         foreach (var bodyPart in plan.BodyParts)
         {
-            if (plan.Appearance.Game == BethesdaGame.Skyrim)
-            {
-                NpcExportSceneBuilder.AddOriginalSkyrimSkinnedNif(scene, bodyPart.MeshPath, meshArchives,
-                    skeletonContext.NodeIndicesByBoneName, bodyPart.SkyrimSource, skyrimBiped, plan.Appearance.BodyTint, skeletonContext.SourceProfile);
-                continue;
-            }
-
             NpcExportSceneBuilder.AddSkinnedNif(
                 scene,
                 bodyPart.MeshPath,
@@ -183,34 +175,8 @@ internal static class NpcCompositionExportAdapter
                 });
         }
 
-        if (plan.Appearance.Game == BethesdaGame.Skyrim)
-        {
-            foreach (var equipment in plan.BodyEquipment)
-            {
-                NpcExportSceneBuilder.AddOriginalSkyrimSkinnedNif(scene, equipment.MeshPath, meshArchives,
-                    skeletonContext.NodeIndicesByBoneName, equipment, skyrimBiped, plan.Appearance.BodyTint, skeletonContext.SourceProfile);
-            }
-
-            if (plan.Options.IncludeWeapon && plan.Appearance.WeaponVisual is { IsVisible: true })
-            {
-                OriginalSkyrimWeaponAttachment.Add(scene,
-                    plan.Weapon ?? throw new InvalidDataException("Original Skyrim actor has no weapon composition plan."),
-                    meshArchives, skeletonContext.NodeIndicesByBoneName, skeletonContext.SourceProfile);
-                if (plan.Appearance.Ammunition is { } ammunition)
-                {
-                    if (skeletonContext.SourceProfile == SkyrimActorSourceProfile.SkyrimSpecialEdition)
-                    {
-                        throw new NotSupportedException("SSE ammunition attachment is not yet qualified.");
-                    }
-                    OriginalSkyrimAmmunitionAttachment.Add(scene, ammunition, meshArchives, skeletonContext.NodeIndicesByBoneName);
-                }
-            }
-        }
-        else
-        {
-            NpcExportBodyAssembler.AddBodyEquipment(scene, plan, meshArchives, textureResolver, skeletonContext);
-            NpcExportBodyAssembler.AddWeapon(scene, plan, meshArchives, textureResolver, skeletonContext);
-        }
+        NpcExportBodyAssembler.AddBodyEquipment(scene, plan, meshArchives, textureResolver, skeletonContext);
+        NpcExportBodyAssembler.AddWeapon(scene, plan, meshArchives, textureResolver, skeletonContext);
         NpcExportHeadAssembler.AddHeadContent(
             scene,
             plan,
@@ -218,8 +184,7 @@ internal static class NpcCompositionExportAdapter
             textureResolver,
             compositionCaches,
             skeletonContext.NodeIndicesByBoneName,
-            speechCapture,
-            skeletonContext.SourceProfile);
+            speechCapture);
         return scene.MeshParts.Count > 0 ? scene : null;
     }
 

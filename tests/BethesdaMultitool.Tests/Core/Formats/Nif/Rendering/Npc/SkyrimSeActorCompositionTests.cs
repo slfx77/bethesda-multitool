@@ -72,15 +72,17 @@ public sealed class SkyrimSeActorCompositionTests
         Assert.Empty(caches.EgtFiles);
     }
 
-    /// <summary>A missing companion, head or profile match cannot publish an incomplete SSE actor.</summary>
-    /// <param name="failure">The selected required source defect.</param>
+    /// <summary>A piece that cannot be prepared is left out with a note and the rest is drawn; without any piece there is no person.</summary>
+    /// <param name="failure">What is wrong with the files.</param>
+    /// <param name="named">The file that the note names.</param>
+    /// <param name="drawn">The files that are drawn.</param>
     [Theory]
-    [InlineData("companion")]
-    [InlineData("head")]
-    [InlineData("profile")]
-    [InlineData("joint")]
-    [InlineData("raw-weight")]
-    public void RequiredSourceFailureCannotReturnAPartialActor(string failure)
+    [InlineData("companion", "body_1.nif", "clothing.nif baked.nif")]
+    [InlineData("head", "baked.nif", "body_1.nif clothing.nif")]
+    [InlineData("profile", "baked.nif", "body_1.nif clothing.nif")]
+    [InlineData("joint", "baked.nif", "")]
+    [InlineData("raw-weight", "body_1.nif", "clothing.nif baked.nif")]
+    public void APieceThatFailsIsLeftOutWithANote(string failure, string named, string drawn)
     {
         using var files = new ActorFiles();
         if (failure == "companion")
@@ -104,15 +106,35 @@ public sealed class SkyrimSeActorCompositionTests
         var caches = new NpcCompositionCaches();
         var plan = NpcCompositionPlanner.CreatePlan(Appearance(failure == "raw-weight" ? .5f : null),
             meshes, textures, caches, new NpcCompositionOptions { IncludeWeapon = false });
-        var error = Record.Exception(() => NpcCompositionExportAdapter.BuildNpc(plan, meshes, textures, caches));
-        if (failure is "companion" or "head")
+        if (drawn.Length == 0)
         {
-            Assert.IsType<InvalidDataException>(error);
+            var error = Assert.Throws<NotSupportedException>(() =>
+                NpcCompositionExportAdapter.BuildNpc(plan, meshes, textures, caches));
+            Assert.Contains(named, error.Message, StringComparison.Ordinal);
+            return;
         }
-        else
+        var scene = Assert.IsType<GlbScene>(NpcCompositionExportAdapter.BuildNpc(plan, meshes, textures, caches));
+        Assert.Equal(drawn.Split(' '), scene.MeshParts.Select(part => Path.GetFileName(part.Submesh.SourceNifPath)));
+        Assert.Contains(scene.SourceNotes, note => note.Contains(named, StringComparison.Ordinal));
+    }
+
+    /// <summary>A piece that breaks off halfway leaves no node, no name and no mesh part behind.</summary>
+    [Fact]
+    public void AFailedPieceLeavesNothingInTheScene()
+    {
+        var scene = new GlbScene();
+        var kept = scene.AddNode("kept", 0, Matrix4x4.Identity, Matrix4x4.Identity, GlbNodeKind.Skeleton, lookupName: "kept");
+        Assert.False(scene.TryAdd("broken", () =>
         {
-            Assert.IsType<NotSupportedException>(error);
-        }
+            scene.AddNode("half", kept, Matrix4x4.Identity, Matrix4x4.Identity, GlbNodeKind.Attachment, lookupName: "half");
+            throw new InvalidDataException("the second half is missing");
+        }));
+        Assert.Equal(2, scene.Nodes.Count);
+        Assert.Contains("broken", Assert.Single(scene.SourceNotes), StringComparison.Ordinal);
+        Assert.True(scene.TryAdd("whole", () =>
+            scene.AddNode("half", kept, Matrix4x4.Identity, Matrix4x4.Identity, GlbNodeKind.Attachment, lookupName: "half")));
+        Assert.Equal(3, scene.Nodes.Count);
+        Assert.Throws<ArgumentException>(() => scene.TryAdd("mistake", () => throw new ArgumentException("ours")));
     }
 
     /// <summary>Partition-local indices must be mapped once before selecting a nonidentity second partition.</summary>

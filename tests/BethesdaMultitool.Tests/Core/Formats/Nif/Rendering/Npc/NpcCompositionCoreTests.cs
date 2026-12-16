@@ -18,13 +18,13 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Npc;
 [Collection(SequentialIntegrationGroup.Name)]
 public sealed class NpcCompositionCoreTests(SampleFileFixture samples)
 {
-    /// <summary>Ammunition preparation issues block the full equipped view, while head-only and no-weapon views retain normal behavior.</summary>
+    /// <summary>Arrows that cannot be prepared never refuse the person, whatever part of them is drawn.</summary>
     [Theory]
-    [InlineData(false, true, true)]
-    [InlineData(false, false, false)]
-    [InlineData(true, true, false)]
-    [InlineData(true, false, false)]
-    public void SkyrimAmmunitionIssuesRespectCompositionScope(bool headOnly, bool includeWeapon, bool mustRefuse)
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    public void SkyrimArrowsThatCannotBePreparedRefuseNobody(bool headOnly, bool includeWeapon)
     {
         using var meshes = MeshArchiveSet.Open(new AssetSourcePlan([]));
         using var textures = new NifTextureResolver(_ => throw new InvalidOperationException("This scope test must not read textures."));
@@ -40,16 +40,7 @@ public sealed class NpcCompositionCoreTests(SampleFileFixture samples)
             Head = new NpcHeadCompositionPlan()
         };
         Assert.Null(NpcCompositionExportAdapter.BuildNpc(Plan(false), meshes, textures, caches));
-        if (mustRefuse)
-        {
-            var exception = Assert.Throws<NotSupportedException>(() =>
-                NpcCompositionExportAdapter.BuildNpc(Plan(true), meshes, textures, caches));
-            Assert.Equal("Selected ammunition is unavailable.", exception.Message);
-        }
-        else
-        {
-            Assert.Null(NpcCompositionExportAdapter.BuildNpc(Plan(true), meshes, textures, caches));
-        }
+        Assert.Null(NpcCompositionExportAdapter.BuildNpc(Plan(true), meshes, textures, caches));
     }
 
     [Fact]

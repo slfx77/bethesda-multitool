@@ -105,10 +105,11 @@ internal static class OriginalSkyrimQuiverVisibility
     private static List<SourceObject> ReadHierarchy(byte[] data, NifInfo info)
     {
         if (info.IsBigEndian || info.BinaryVersion != 0x14020007 || info.UserVersion != 12 ||
-            info.BsVersion != 83 || info.HasInlineStrings)
+            info.BsVersion is not (83 or 100) || info.HasInlineStrings)
         {
-            throw new NotSupportedException("Skyrim quiver visibility requires original LE BS83 NIF sources.");
+            throw new NotSupportedException("Skyrim quiver visibility requires a Skyrim NIF for the PC.");
         }
+        var special = info.BsVersion == 100;
         var end = 0;
         for (var index = 0; index < info.Blocks.Count; index++)
         {
@@ -137,13 +138,15 @@ internal static class OriginalSkyrimQuiverVisibility
                 throw new InvalidDataException("Skyrim quiver hierarchy has an invalid, repeated or cyclic reference.");
             }
             var block = info.Blocks[entry.Index];
+            var triShape = schema.Objects.ContainsKey(block.TypeName) && schema.Inherits(block.TypeName, "BSTriShape");
             if (!schema.Objects.ContainsKey(block.TypeName) || !schema.Inherits(block.TypeName, "NiAVObject") ||
-                schema.Inherits(block.TypeName, "BSTriShape") || schema.Inherits(block.TypeName, "BSGeometry"))
+                triShape && !special || schema.Inherits(block.TypeName, "BSGeometry"))
             {
                 throw new NotSupportedException($"Skyrim quiver hierarchy class {block.TypeName} is unqualified.");
             }
             var (name, culled) = ReadObjectHeader(data, info, block);
-            hierarchy.Add(new(entry.Index, entry.Parent, name, culled, schema.Inherits(block.TypeName, "NiGeometry")));
+            hierarchy.Add(new(entry.Index, entry.Parent, name, culled,
+                triShape || schema.Inherits(block.TypeName, "NiGeometry")));
             if (!schema.Inherits(block.TypeName, "NiNode"))
             {
                 continue;

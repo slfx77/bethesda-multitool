@@ -101,19 +101,31 @@ public sealed class OriginalSkyrimFacegenTests
         AssertClose(new Vector3(.063232421875f, .498046875f, .948486328125f), actual);
     }
 
-    /// <summary>Rejects absent authored head maps before publishing a material or modifying generic paths.</summary>
+    /// <summary>A head without its own tint or detail texture is a plain head part and takes the body's color.</summary>
     [Theory]
-    [InlineData(2, "subsurface")]
-    [InlineData(3, "detail")]
-    [InlineData(6, "tint")]
-    public void MissingHeadTextureDoesNotPublishPartialMaterial(int missingSlot, string role)
+    [InlineData(3)]
+    [InlineData(6)]
+    public void HeadWithoutItsOwnMapsIsColoredLikeTheBody(int missingSlot)
     {
-        var source = Head(missingSlot: missingSlot, softLighting: missingSlot != 2);
-        var error = Assert.Throws<NotSupportedException>(() => OriginalSkyrimSkinMaterialPolicy.Apply(source, null, null));
-        Assert.Contains(role, error.Message, StringComparison.Ordinal);
-        Assert.Null(source.OriginalSkyrimSkin);
-        Assert.Equal("original", source.DiffuseTexturePath);
-        Assert.Equal("original-normal", source.NormalMapTexturePath);
+        var source = Head(missingSlot: missingSlot);
+        OriginalSkyrimSkinMaterialPolicy.Apply(source, null, new Vector3(.5f));
+        var material = Assert.IsType<OriginalSkyrimSkinMaterial>(source.OriginalSkyrimSkin);
+        Assert.False(material.IsFacegenHead);
+        Assert.Equal(new Vector3(.49803924560546875f), material.TintColor);
+        Assert.Null(material.DetailTexturePath);
+        Assert.Null(material.TintTexturePath);
+    }
+
+    /// <summary>A head without the texture for the light below the surface keeps its own maps and gets no such light.</summary>
+    [Fact]
+    public void HeadWithoutSubsurfaceTextureHasNoLightBelowTheSurface()
+    {
+        var source = Head(missingSlot: 2);
+        OriginalSkyrimSkinMaterialPolicy.Apply(source, null, null);
+        var material = Assert.IsType<OriginalSkyrimSkinMaterial>(source.OriginalSkyrimSkin);
+        Assert.True(material.IsFacegenHead);
+        Assert.False(material.SoftLightingEnabled);
+        Assert.Null(material.SubsurfaceTexturePath);
     }
 
     /// <summary>Original Calder/Felldir scar flags retain tangent-space specular input without unused texture lanes.</summary>
@@ -145,22 +157,19 @@ public sealed class OriginalSkyrimFacegenTests
         Assert.Equal(material.Specular, constants.Specular);
     }
 
-    /// <summary>Enabling a sampled lane requires its authored map and never publishes a partial material.</summary>
-    /// <param name="additionalFlags">The source normal-space flag added to the scar.</param>
-    /// <param name="additionalFlags2">The source soft-lighting flag added to the scar.</param>
-    /// <param name="role">The independently expected missing texture role.</param>
+    /// <summary>A light whose texture is missing is switched off: light below the surface, or the shine of children's skin.</summary>
     [Theory]
-    [InlineData(0u, 1u << 25, "subsurface")]
-    [InlineData(1u << 12, 0u, "specular")]
-    public void ActiveScarTextureLanesStillRequireTheirAuthoredMaps(uint additionalFlags, uint additionalFlags2, string role)
+    [InlineData(0u, 1u << 25)]
+    [InlineData(1u << 12, 0u)]
+    public void ALightWithoutItsTextureIsSwitchedOff(uint additionalFlags, uint additionalFlags2)
     {
         var source = Scar(additionalFlags, additionalFlags2);
-        var error = Assert.Throws<NotSupportedException>(() =>
-            OriginalSkyrimSkinMaterialPolicy.Apply(source, null, Vector3.One));
-        Assert.Contains(role, error.Message, StringComparison.Ordinal);
-        Assert.Null(source.OriginalSkyrimSkin);
-        Assert.Equal("original", source.DiffuseTexturePath);
-        Assert.Equal("original-normal", source.NormalMapTexturePath);
+        OriginalSkyrimSkinMaterialPolicy.Apply(source, null, Vector3.One);
+        var material = Assert.IsType<OriginalSkyrimSkinMaterial>(source.OriginalSkyrimSkin);
+        Assert.False(material.SoftLightingEnabled);
+        Assert.Null(material.SubsurfaceTexturePath);
+        Assert.Null(material.SpecularTexturePath);
+        Assert.Equal(additionalFlags == 0u ? 33f : 0f, material.Specular.W);
     }
 
     /// <summary>Preserves refusal for programs that override or extend the supported Facegen lighting family.</summary>

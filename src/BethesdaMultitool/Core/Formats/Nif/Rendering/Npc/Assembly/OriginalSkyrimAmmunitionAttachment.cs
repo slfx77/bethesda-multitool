@@ -171,9 +171,13 @@ internal static class OriginalSkyrimAmmunitionAttachment
         foreach (var index in geometry)
         {
             var block = info.Blocks[index];
-            if (block.TypeName is not ("NiTriShape" or "NiTriStrips" or "BSLODTriShape"))
+            var special = info.BsVersion == 100 && block.TypeName == "BSTriShape";
+            if (!special && block.TypeName is not ("NiTriShape" or "NiTriStrips" or "BSLODTriShape"))
                 throw new NotSupportedException("Original Skyrim ammunition requires ordinary rigid geometry.");
-            if (NifSceneGraphBlockReader.ParseShapeSkinInstanceRef(data, block, info.BsVersion, info.BinaryVersion, false) != -1)
+            var skin = special
+                ? NifSceneGraphBlockReader.ParseBsTriShapeHeader(data, block, info.BsVersion, info.BinaryVersion, false)?.SkinRef
+                : NifSceneGraphBlockReader.ParseShapeSkinInstanceRef(data, block, info.BsVersion, info.BinaryVersion, false);
+            if (skin != -1)
                 throw new NotSupportedException("Original Skyrim ammunition skin ownership is not prepared.");
         }
     }

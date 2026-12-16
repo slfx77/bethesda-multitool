@@ -14,6 +14,11 @@ internal static class OriginalSkyrimSkinMaterialPolicy
     private const uint ModelSpaceNormal = 1u << 12;
 
     /// <summary>Retains authored head textures or applies selected biped textures and quantized QNAM tint.</summary>
+    /// <remarks>
+    ///     Only the color and the normal texture are required. Children's skin has no shine texture and gets no shine; skin
+    ///     without a texture for the light below the surface gets no such light. A head without its own tint and detail
+    ///     textures is a plain head part and is colored like the body.
+    /// </remarks>
     /// <exception cref="NotSupportedException">A required texture or supported shader parameter is unavailable.</exception>
     internal static void Apply(RenderableSubmesh mesh, TextureSetRecord? textureSet, Vector3? bodyTint,
         SkyrimActorSourceProfile sourceProfile = SkyrimActorSourceProfile.OriginalSkyrim)
@@ -26,7 +31,8 @@ internal static class OriginalSkyrimSkinMaterialPolicy
         }
         // AdjustSkinComplexion converts Facegen to RGB-tint only for an admitted biped material.
         // A baked Facegen head instead retains its tint/detail maps and never consumes QNAM.
-        var facegenHead = textureSet is null && (shader.ShaderFlags.GetValueOrDefault() & FacegenRgbTint) == 0;
+        var facegenHead = textureSet is null && (shader.ShaderFlags.GetValueOrDefault() & FacegenRgbTint) == 0 &&
+            !string.IsNullOrWhiteSpace(shader.GetTextureSlot(3)) && !string.IsNullOrWhiteSpace(shader.GetTextureSlot(6));
         // This bounded native profile implements ordinary directional skin plus optional SSS.
         // Preserve an explicit refusal for additional authored lighting/UV programs.
         if ((shader.ShaderFlags.GetValueOrDefault() & (1u << 23)) != 0 ||
@@ -48,14 +54,10 @@ internal static class OriginalSkyrimSkinMaterialPolicy
         var normal = textureSet is null ? shader.GetTextureSlot(1) : textureSet.NormalTexture;
         var subsurface = textureSet is null ? shader.GetTextureSlot(2) : textureSet.GlowTexture;
         var specular = textureSet is null ? shader.GetTextureSlot(7) : textureSet.Texture07;
-        static string Require(string? value, string role)
-        {
-            if (string.IsNullOrWhiteSpace(value))
-            {
-                throw new NotSupportedException($"Original Skyrim skin requires an authored {role} texture.");
-            }
-            return NifTexturePathUtility.Normalize(value);
-        }
+        static string? Optional(string? value) =>
+            string.IsNullOrWhiteSpace(value) ? null : NifTexturePathUtility.Normalize(value);
+        static string Require(string? value, string role) => Optional(value) ??
+            throw new NotSupportedException($"Original Skyrim skin requires an authored {role} texture.");
         var modelSpace = textureSet is null
             ? (shader.ShaderFlags.GetValueOrDefault() & ModelSpaceNormal) != 0
             : (textureSet.Flags & 4) != 0;
@@ -81,23 +83,23 @@ internal static class OriginalSkyrimSkinMaterialPolicy
             throw new NotSupportedException("Original Skyrim skin lighting is not finite.");
         }
         var flags2 = shader.ShaderFlags2.GetValueOrDefault();
-        var softLightingEnabled = (flags2 & (1u << 25)) != 0;
-        var specularEnabled = (shader.ShaderFlags.GetValueOrDefault() & 1) != 0 || (flags2 & (1u << 9)) != 0;
+        var softLightingEnabled = (flags2 & (1u << 25)) != 0 && !string.IsNullOrWhiteSpace(subsurface);
+        var specularEnabled = ((shader.ShaderFlags.GetValueOrDefault() & 1) != 0 || (flags2 & (1u << 9)) != 0) &&
+            (!modelSpace || !string.IsNullOrWhiteSpace(specular));
         var glossiness = lighting.Glossiness;
         if ((shader.ShaderFlags.GetValueOrDefault() & 1) != 0 && glossiness <= 0f)
         {
             glossiness = 1f;
         }
         // Tangent-space scars use normal alpha for specular and omit unused skin maps.
-        // Baked Facegen retains its distinct slot-2 requirement even without soft lighting.
         mesh.OriginalSkyrimSkin = new OriginalSkyrimSkinMaterial(Require(diffuse, "diffuse"), Require(normal, "normal"),
-            facegenHead || softLightingEnabled ? Require(subsurface, "subsurface") : null,
-            modelSpace ? Require(specular, "specular") : null, tint, modelSpace)
+            facegenHead || softLightingEnabled ? Optional(subsurface) : null,
+            modelSpace ? Optional(specular) : null, tint, modelSpace)
         {
             SourceProfile = sourceProfile,
             IsFacegenHead = facegenHead,
-            DetailTexturePath = facegenHead ? Require(shader.GetTextureSlot(3), "Facegen detail") : null,
-            TintTexturePath = facegenHead ? Require(shader.GetTextureSlot(6), "Facegen tint") : null,
+            DetailTexturePath = facegenHead ? Optional(shader.GetTextureSlot(3)) : null,
+            TintTexturePath = facegenHead ? Optional(shader.GetTextureSlot(6)) : null,
             SoftLightingEnabled = softLightingEnabled,
             SoftLightingRolloff = lighting.LightingEffect1,
             Specular = new Vector4(lighting.SpecularColor * lighting.SpecularStrength,

@@ -79,8 +79,10 @@ internal static class OriginalSkyrimAlternateTexturePolicy
     /// <remarks>Iterative traversal uses linear time and storage in blocks and child references, with no recursive stack growth.</remarks>
     internal static List<int> GeometryOrder(byte[] data, NifInfo info)
     {
-        if (info.IsBigEndian || info.BinaryVersion != 0x14020007 || info.UserVersion != 12 || info.BsVersion != 83)
-            throw new NotSupportedException("Skyrim alternate textures require original LE NIF sources.");
+        if (info.IsBigEndian || info.BinaryVersion != 0x14020007 || info.UserVersion != 12 || info.BsVersion is not (83 or 100))
+            throw new NotSupportedException("Skyrim alternate textures require a Skyrim NIF for the PC.");
+        // Special Edition's shapes are BSTriShape blocks; they take the place of the NiGeometry ones and are counted alike.
+        var special = info.BsVersion == 100;
         var end = 0;
         foreach (var block in info.Blocks)
         {
@@ -100,8 +102,8 @@ internal static class OriginalSkyrimAlternateTexturePolicy
             if ((uint)index >= (uint)info.Blocks.Count || !visited.Add(index))
                 throw new InvalidDataException("Skyrim alternate texture hierarchy has an invalid, repeated or cyclic reference.");
             var block = info.Blocks[index];
-            if (!schema.Objects.ContainsKey(block.TypeName) || schema.Inherits(block.TypeName, "BSTriShape") ||
-                schema.Inherits(block.TypeName, "BSGeometry"))
+            var triShape = schema.Objects.ContainsKey(block.TypeName) && schema.Inherits(block.TypeName, "BSTriShape");
+            if (!schema.Objects.ContainsKey(block.TypeName) || triShape && !special || schema.Inherits(block.TypeName, "BSGeometry"))
                 throw new NotSupportedException($"Skyrim alternate texture hierarchy class {block.TypeName} is unqualified.");
             if (schema.Inherits(block.TypeName, "NiNode"))
             {
@@ -115,7 +117,7 @@ internal static class OriginalSkyrimAlternateTexturePolicy
                     if (children[child] != -1) pending.Push(children[child]);
                 }
             }
-            else if (schema.Inherits(block.TypeName, "NiGeometry")) geometry.Add(index);
+            else if (triShape || schema.Inherits(block.TypeName, "NiGeometry")) geometry.Add(index);
             else if (!schema.Inherits(block.TypeName, "NiAVObject"))
                 throw new NotSupportedException("Skyrim alternate texture hierarchy child is not an authored scene object.");
         }

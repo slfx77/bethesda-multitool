@@ -1,6 +1,7 @@
 using BethesdaMultitool.Core.Assets;
 using BethesdaMultitool.Core.Formats.Esm.Plugin.AssetPacking;
 using BethesdaMultitool.Core.Formats.Nif.Rendering;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Export;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Composition;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
 using BethesdaMultitool.Core.Games;
@@ -50,12 +51,15 @@ public sealed class SkyrimActorCompositionTests
             textures, caches, new NpcRenderModelCache()));
     }
 
+    /// <summary>A head that cannot be prepared is left out with a note and the rest is drawn; without any piece there is no person.</summary>
+    /// <param name="scenario">What is wrong with the files.</param>
+    /// <param name="reason">A word of the note's reason.</param>
     [Theory]
-    [InlineData("missing")]
-    [InlineData("rigid")]
-    [InlineData("joint")]
-    [InlineData("profile")]
-    public void MissingOrUnboundOriginalSourceCannotReturnAPartialActor(string scenario)
+    [InlineData("missing", "baked.nif")]
+    [InlineData("rigid", "skin")]
+    [InlineData("joint", "joint")]
+    [InlineData("profile", "profile")]
+    public void AHeadThatFailsIsLeftOutWithANote(string scenario, string reason)
     {
         using var files = new ActorFiles();
         switch (scenario)
@@ -81,18 +85,19 @@ public sealed class SkyrimActorCompositionTests
         var caches = new NpcCompositionCaches();
         var plan = NpcCompositionPlanner.CreatePlan(Appearance(), meshes, textures, caches,
             new NpcCompositionOptions { IncludeWeapon = false });
-        var error = Record.Exception(() => NpcCompositionExportAdapter.BuildNpc(plan, meshes, textures, caches));
-        if (scenario == "missing")
+        if (scenario == "joint")
         {
-            var missing = Assert.IsType<InvalidDataException>(error);
-            Assert.Contains("baked.nif", missing.Message, StringComparison.Ordinal);
+            var error = Assert.Throws<NotSupportedException>(() =>
+                NpcCompositionExportAdapter.BuildNpc(plan, meshes, textures, caches));
+            Assert.Contains(reason, error.Message, StringComparison.OrdinalIgnoreCase);
+            return;
         }
-        else
-        {
-            var unsupported = Assert.IsType<NotSupportedException>(error);
-            var keyword = scenario switch { "joint" => "joint", "rigid" => "skin", _ => "profile" };
-            Assert.Contains(keyword, unsupported.Message, StringComparison.OrdinalIgnoreCase);
-        }
+
+        var scene = Assert.IsType<GlbScene>(NpcCompositionExportAdapter.BuildNpc(plan, meshes, textures, caches));
+        Assert.Equal(["meshes/body.nif", "meshes/clothing.nif"],
+            scene.MeshParts.Select(static part => part.Submesh.SourceNifPath));
+        Assert.Contains(scene.SourceNotes, note => note.Contains("baked.nif", StringComparison.Ordinal) &&
+            note.Contains(reason, StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]

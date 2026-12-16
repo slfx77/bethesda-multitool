@@ -226,7 +226,7 @@ public sealed class OriginalSkyrimQuiverVisibilityTests
             case "big-endian": info.IsBigEndian = true; break;
             case "version": info.BinaryVersion = 0x14000005; break;
             case "user-version": info.UserVersion = 11; break;
-            case "bs-version": info.BsVersion = 100; break;
+            case "bs-version": info.BsVersion = 84; break;
             case "bad-name": BinaryPrimitives.WriteInt32LittleEndian(data.AsSpan(info.Blocks[1].DataOffset), 999); break;
             case "truncated-header": info.Blocks[1].Size = 4; break;
         }

@@ -29,6 +29,9 @@ internal sealed class GlbScene
     internal IReadOnlyList<BethesdaMultitool.Core.Assets.AssetSelectionReceipt> AssetReadReceipts { get; set; } = [];
     internal BethesdaMultitool.Core.Assets.AssetUseGraph AssetUses { get; set; } = BethesdaMultitool.Core.Assets.AssetUseGraph.Empty;
 
+    /// <summary>What the scene lacks or replaces, in words for the viewer's source notes.</summary>
+    internal List<string> SourceNotes { get; } = [];
+
     public static int RootNodeIndex => 0;
 
     /// <summary>
@@ -62,6 +65,32 @@ internal sealed class GlbScene
         }
 
         return nodeIndex;
+    }
+
+    /// <summary>Adds one piece completely or not at all: a piece that cannot be prepared is left out with a note.</summary>
+    /// <param name="piece">The piece, as the note names it.</param>
+    /// <param name="add">Adds nodes and mesh parts to this scene.</param>
+    /// <returns>Whether the piece was added.</returns>
+    internal bool TryAdd(string piece, Action add)
+    {
+        var nodeCount = Nodes.Count;
+        var partCount = MeshParts.Count;
+        try
+        {
+            add();
+            return true;
+        }
+        catch (Exception error) when (error is NotSupportedException or InvalidDataException)
+        {
+            Nodes.RemoveRange(nodeCount, Nodes.Count - nodeCount);
+            MeshParts.RemoveRange(partCount, MeshParts.Count - partCount);
+            foreach (var name in _namedNodes.Where(pair => pair.Value >= nodeCount).Select(static pair => pair.Key).ToArray())
+            {
+                _namedNodes.Remove(name);
+            }
+            SourceNotes.Add($"Left out: {piece}. {error.Message}");
+            return false;
+        }
     }
 
     /// <summary>Looks up a previously registered node by its lookup name.</summary>

@@ -145,7 +145,7 @@ public sealed class OriginalSkyrimAmmunitionAttachmentTests
         if (mutation == "wrong-mount-name") bones["QUIVER"] = 0;
         if (mutation == "zero-count") visual = visual with { Count = 0 };
         if (mutation == "zero-form") visual = visual with { FormId = 0 };
-        if (mutation == "wrong-revision") info.BsVersion = 100;
+        if (mutation == "wrong-revision") info.BsVersion = 84;
         if (mutation == "bad-swap") visual = Visual(12,
             new KeyValuePair<AlternateTextureEntry, TextureSetRecord?>(new("unused", 0x123, 0), null));
         var error = Record.Exception(() => OriginalSkyrimAmmunitionAttachment.Add(scene, visual, data, info, bones));

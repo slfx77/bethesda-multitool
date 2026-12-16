@@ -686,7 +686,8 @@ internal sealed partial class NpcBrowserService : IDisposable
                 textureSourcePaths: _textureSourcePaths);
             if (_game == BethesdaGame.Skyrim && !IsDmpMode && !options.HeadOnly &&
                 (!options.BindPose || explicitHavokSelection is not null))
-                PrepareFixedHavokAttachments(viewerScene, plan, cancellationToken);
+                SkyrimActorPoseFallback.Try(viewerScene, "pose of the bow",
+                    () => PrepareFixedHavokAttachments(viewerScene, plan, cancellationToken));
             if (explicitHavokSelection is { } selected)
             {
                 AttachExplicitHavokAnimation(viewerScene, selected.AnimationPath, selected.SkeletonPath,
@@ -694,7 +695,9 @@ internal sealed partial class NpcBrowserService : IDisposable
             }
             else if (_game == BethesdaGame.Skyrim && !IsDmpMode && !options.BindPose && !options.HeadOnly)
             {
-                AttachAuthoredInitialHavokPose(viewerScene, plan, cancellationToken);
+                if (!SkyrimActorPoseFallback.Try(viewerScene, "start pose",
+                        () => AttachAuthoredInitialHavokPose(viewerScene, plan, cancellationToken)))
+                    SkyrimActorPoseFallback.Attach(viewerScene, appearance, _meshArchives, cancellationToken);
             }
             BindActorSourcesAndPortrait(viewerScene, appearance, options.HeadOnly, meshReads, textureReads);
             if (includeModelFamilyAnimations && BethesdaViewerActorIdleAnimation.AppliesTo(_game) && !options.HeadOnly &&

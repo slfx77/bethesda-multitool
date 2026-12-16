@@ -43,7 +43,7 @@ public sealed class OriginalSkyrimStaffTests
             IsVisible = true, MeshPath = ModelPath, SkyrimWeaponType = OriginalSkyrimWeaponType.Staff,
             AttachmentMode = WeaponAttachmentMode.EquippedHandMounted
         };
-        Assert.Throws<NotSupportedException>(() => OriginalSkyrimWeaponAttachment.CreatePlan(staff, null));
+        Assert.NotNull(OriginalSkyrimWeaponAttachment.CreatePlan(staff, null).AttachmentOmitReason);
     }
 
     /// <summary>Source visibility and a runtime Weapon parent do not override the proven sheathed root cull.</summary>
@@ -179,7 +179,7 @@ public sealed class OriginalSkyrimStaffTests
     /// <returns>Owned synthetic bytes laid out without using production decoders or encoders.</returns>
     private static byte[] Model(string scenario, float vertexX = 2)
     {
-        var builder = new NifTestFileBuilder(false, scenario == "wrong-version" ? 100u : 83u, 12);
+        var builder = new NifTestFileBuilder(false, scenario == "wrong-version" ? 84u : 83u, 12);
         var root = builder.AddString("StaffSource");
         var shape = builder.AddString(scenario switch
             { "scabbard" => "Scb", "round" => "##NifRound", "light" => "##LightOn", _ => "Staff:0" });

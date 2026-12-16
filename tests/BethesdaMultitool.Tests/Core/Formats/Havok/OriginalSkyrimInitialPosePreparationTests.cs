@@ -901,8 +901,8 @@ public sealed class OriginalSkyrimInitialPosePreparationTests
             AnimationBindings = [new(A(200), "Root", animation.Address, [], [], blend)] };
     }
 
-    /// <summary>Structural x64 admission never enables original-TESV startup evaluation, including mixed-layout references.</summary>
-    /// <param name="source">Which source first introduces a validated x64 packfile.</param>
+    /// <summary>The files of one person belong to one edition of the game: a file of the other edition is refused.</summary>
+    /// <param name="source">Which file comes from Special Edition.</param>
     /// <param name="privateCharacter">Whether the private-character entry point is used.</param>
     [Theory]
     [InlineData("project", false)]
@@ -913,7 +913,7 @@ public sealed class OriginalSkyrimInitialPosePreparationTests
     [InlineData("character", true)]
     [InlineData("rig", true)]
     [InlineData("graph", true)]
-    public void RejectsX64SourcesBeforeOriginalStartupEvaluation(string source, bool privateCharacter)
+    public void RefusesFilesOfBothEditionsInOnePerson(string source, bool privateCharacter)
     {
         var wide = Havok2010PackfileReader.Read(Havok2010X64BehaviorFixture.Create().Bytes,
             TestContext.Current.CancellationToken);
@@ -940,7 +940,7 @@ public sealed class OriginalSkyrimInitialPosePreparationTests
                 Prepare(project, sources, reads);
             }
         });
-        Assert.Contains("64-bit Havok packfiles", error.Message, StringComparison.Ordinal);
+        Assert.Contains("other edition of Skyrim", error.Message, StringComparison.Ordinal);
         var expectedReads = source switch { "project" or "character" => 0, "rig" => 1, _ => 2 };
         Assert.Equal(expectedReads, reads.Count);
     }
