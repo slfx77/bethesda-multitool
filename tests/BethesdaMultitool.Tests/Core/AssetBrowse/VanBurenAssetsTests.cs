@@ -4,11 +4,13 @@ using System.Text;
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Formats.Nif.Rendering;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
+using BethesdaMultitool.Core.Formats.Png;
 using BethesdaMultitool.Core.Formats.VanBuren;
 using BethesdaMultitool.Core.Media.Sprite;
 using BethesdaMultitool.Core.Vfs;
 using BethesdaMultitool.Tests.Core.Formats.VanBuren;
 using BethesdaMultitool.Tests.Helpers;
+using SharpGLTF.Schema2;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.AssetBrowse;
@@ -93,8 +95,9 @@ public sealed class VanBurenAssetsTests : IDisposable
     }
 
     /// <summary>
-    ///     A model's two groups, in the viewer's frame: the stored (1, 2, 3) is (1, 3, 2) there and the last two
-    ///     corners trade places, so the face keeps its normal. The picture lies in another archive. The shader doubles
+    ///     A model's two groups, in the viewer's frame: the stored (1, 2, 3) is (10, 30, 20) there, the source
+    ///     form being a tenth as large as the game draws it, and the last two corners trade places, so the face keeps
+    ///     its normal. The picture lies in another archive. The shader doubles
     ///     the product: a group whose colors stay at or under half carries that in them, a brighter one in the picture
     ///     (by twice its brightest channel) with its colors at full range. Both are opaque, so no alpha is kept.
     /// </summary>
@@ -118,7 +121,7 @@ public sealed class VanBurenAssetsTests : IDisposable
         Assert.Equal(["texture CR_Test_LG.tga of Tiles.grp"], scene.SourceNotes);
         Assert.Equal(2, scene.MeshParts.Count);
         var dim = scene.MeshParts[0].Submesh;
-        Assert.Equal([0f, 0f, 0f, 1f, 3f, 2f, 0f, 1f, 0f], dim.Positions);
+        Assert.Equal([0f, 0f, 0f, 10f, 30f, 20f, 0f, 10f, 0f], dim.Positions);
         Assert.Equal([(ushort)0, 2, 1], dim.Triangles);
         Assert.Equal([0f, 0f, 1f], dim.Normals![..3]);
         Assert.Equal([0f, 0f, 0.5f, 0.25f, 1f, 1f], dim.UVs!);
@@ -198,7 +201,7 @@ public sealed class VanBurenAssetsTests : IDisposable
 
         File.Delete(Path.Combine(_folder, "resource.rht"));
         var bare = Open(Model(new Group("A", "BASE_2X", "OPAQUE", "Gone.tga", color)), "Bare");
-        Assert.Equal([VanBurenMeshPreview.NoIndexNote], bare.SourceNotes);
+        Assert.Equal([VanBurenModelPictures.NoIndexNote], bare.SourceNotes);
 
         // Nothing drawn is no scene, and the tile gives the reason.
         var path = Path.Combine(_folder, "data", "Hidden.grp");
@@ -210,6 +213,90 @@ public sealed class VanBurenAssetsTests : IDisposable
             TestContext.Current.CancellationToken);
         Assert.Equal((ClassicMeshTileOutcome.Failed, "00000.B3D: the game draws none of this model's 1 parts."),
             (tile.Outcome, tile.Detail));
+    }
+
+    /// <summary>
+    ///     The models made for a person hold coordinates of the picture that the game joins of everything worn; each
+    ///     group gets its own picture's instead, here the cells of hair and skin. ⚠ Near misses that stay as stored: a
+    ///     name in another case or of another creature, and a person's model with one group in no cell.
+    /// </summary>
+    /// <param name="model">The model's name.</param>
+    /// <param name="right">The right edge of the hair's triangle.</param>
+    /// <param name="own">Whether the coordinates become the picture's own.</param>
+    [Theory]
+    [InlineData("HumMNor_HaiTest", 0.625f, true)]
+    [InlineData("HumFLrg_HaiTest", 0.625f, true)]
+    [InlineData("hummnor_HaiTest", 0.625f, false)]
+    [InlineData("CR_HumMTest", 0.625f, false)]
+    [InlineData("HumMNor_HaiTest", 0.63f, false)]
+    public void APersonsCoordinates_AddressTheJoinedPicture(string model, float right, bool own)
+    {
+        Vector2[] hair = [new(0.5f, 0.25f), new(0.53125f, 0.3125f), new(right, 0.375f)];
+        Vector2[] skin = [new(0, 0), new(0.25f, 0.125f), new(0.5f, 0.5f)];
+        var color = new Vector4(0.5f, 0.5f, 0.5f, 1f);
+        Build([
+            ("Critters", model, 100, Model(new Group("Hair", "BASE_2X", "OPAQUE", "H.tga", color, 0, hair),
+                new Group("Skin", "BASE_2X", "OPAQUE", "S.tga", color, 0, skin))),
+            ("Critters", "H", 200, Tga(2, 1, 1, 24, 0, [10, 20, 30])),
+            ("Critters", "S", 200, Tga(2, 1, 1, 24, 0, [40, 50, 60]))
+        ], "Critters");
+
+        var parts = Open(null, "Critters").MeshParts;
+
+        Assert.Equal(own ? [0f, 0f, 0.25f, 0.5f, 1f, 1f] : [0.5f, 0.25f, 0.53125f, 0.3125f, right, 0.375f],
+            parts[0].Submesh.UVs!);
+        Assert.Equal(own ? [0f, 0f, 0.5f, 0.25f, 1f, 1f] : [0f, 0f, 0.25f, 0.125f, 0.5f, 0.5f],
+            parts[1].Submesh.UVs!);
+    }
+
+    /// <summary>
+    ///     A GLB holds what the preview draws: the picture a group names with the doubling in it, the alpha as a
+    ///     cutoff or as a blend, the vertex colors linear, a person's own coordinates, and no group that the game never
+    ///     shows. Without <c>resource.rht</c> it has no picture and says why.
+    /// </summary>
+    [Fact]
+    public void AGlb_HoldsWhatIsDrawn()
+    {
+        var color = new Vector4(1f, 0.5f, 0f, 0.2f);
+        Vector2[] beard = [new(0.5f, 0.375f), new(0.5625f, 0.375f), new(0.5625f, 0.4375f)];
+        var payload = Model(new Group("Cut", "BASE_IMAGE_ALPHA_2X", "OPAQUE", "T.tga", color, 0, beard),
+            new Group("Fade", "BASE_VERTEX_ALPHA_2X", "ALPHABLEND", "T.tga", color, 0, beard),
+            new Group("Glow", "BASE_IMAGE_ALPHA_2X", "ADD", "T.tga", color, 0, beard),
+            new Group("Solid", "NO_TEXTURE", "OPAQUE", null, color, 0, beard),
+            new Group("Never", "INVISIBLE", "OPAQUE", null, color, 0, beard));
+        var path = Build([
+            ("Critters", "HumMNor_BeaTest", 100, payload),
+            ("Critters", "T", 200, Tga(2, 1, 1, 32, 8, [30, 60, 100, 200]))
+        ], "Critters");
+        var file = VanBurenB3DFile.Parse(payload, "Critters.grp/HumMNor_BeaTest.b3d");
+        var output = Path.Combine(_folder, "out", "beard.glb");
+
+        Assert.Equal(["texture T.tga of Critters.grp"],
+            VanBurenB3DGlbExporter.Write(file, output, VanBurenModelTextures.TryLoadBeside(path)));
+
+        var primitives = Assert.Single(ModelRoot.Load(output).LogicalMeshes).Primitives;
+        Assert.Equal(["T.tga MASK", "T.tga BLEND", "T.tga BLEND", "Solid OPAQUE"],
+            primitives.Select(static primitive => $"{primitive.Material.Name} {primitive.Material.Alpha}"));
+        Assert.Equal(0.5f, primitives[0].Material.AlphaCutoff);
+        Assert.Equal(["OPAQUE", "ALPHABLEND", "ADD", "OPAQUE"],
+            primitives.Select(static primitive => (string?)primitive.Material.Extras!["vanBurenBlend"]));
+
+        // Twice the stored texel, its alpha kept where the shader reads it; the vertex color 0.5 is 0.2140 linear.
+        Assert.Equal(new byte[] { 200, 120, 60, 200 }, Texel(primitives[0]));
+        Assert.Equal(new byte[] { 200, 120, 60, 255 }, Texel(primitives[1]));
+        Assert.Null(primitives[3].Material.FindChannel("BaseColor")!.Value.Texture);
+        Assert.All(primitives, static primitive =>
+            Assert.Equal((Vector2[])[Vector2.Zero, Vector2.One, Vector2.UnitX],
+                primitive.GetVertexAccessor("TEXCOORD_0").AsVector2Array()));
+        float[] alphas = [1f, 0.2f, 1f, 1f];
+        for (var at = 0; at < alphas.Length; at++)
+        {
+            Assert.All(primitives[at].GetVertexAccessor("COLOR_0").AsVector4Array(), stored =>
+                Assert.True(Vector4.Distance(new Vector4(1f, 0.2140f, 0f, alphas[at]), stored) < 0.004f, $"{stored}"));
+        }
+
+        Assert.Equal([VanBurenModelPictures.NoIndexNote], VanBurenB3DGlbExporter.Write(file, output));
+        Assert.Empty(ModelRoot.Load(output).LogicalImages);
     }
 
     /// <summary>
@@ -279,6 +366,13 @@ public sealed class VanBurenAssetsTests : IDisposable
         return texture!.Pixels;
     }
 
+    /// <summary>The first pixel of the picture a material binds.</summary>
+    private static byte[] Texel(MeshPrimitive primitive)
+    {
+        var image = primitive.Material.FindChannel("BaseColor")!.Value.Texture.PrimaryImage.Content;
+        return PngImageDecoder.Decode(image.Content.Span).Pixels[..4];
+    }
+
     /// <summary>A TGA: the 18-byte header, an image ID field and the stored pixels.</summary>
     private static byte[] Tga(byte type, ushort width, ushort height, byte depth, byte descriptor, byte[] pixels,
         byte[]? id = null)
@@ -345,8 +439,10 @@ public sealed class VanBurenAssetsTests : IDisposable
         ];
         foreach (var group in groups)
         {
-            foreach (var (position, uv) in corners)
+            for (var corner = 0; corner < corners.Length; corner++)
             {
+                var position = corners[corner].Position;
+                var uv = group.Coordinates?[corner] ?? corners[corner].Uv;
                 foreach (var value in (float[])
                          [
                              position.X, position.Y, position.Z, 0, 1, 0, group.Color.X, group.Color.Y, group.Color.Z,
@@ -398,5 +494,5 @@ public sealed class VanBurenAssetsTests : IDisposable
 
     /// <summary>One triangle group of <see cref="Model" />.</summary>
     private sealed record Group(string Name, string Shader, string Blend, string? Texture, Vector4 Color,
-        uint SurfaceBits = 0);
+        uint SurfaceBits = 0, Vector2[]? Coordinates = null);
 }

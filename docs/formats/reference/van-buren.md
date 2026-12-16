@@ -78,6 +78,31 @@ code. Opt-in pins: `VanBurenAssetsRetailTests`.
   colors while they stay at or under half, and otherwise into the texture (by twice the group's brightest channel, with
   the colors divided by it). Over the groups brighter than half the mean error is 0.008 of full range, against 0.178
   when the doubled color is clamped alone.
+- ⚑ **A person's coordinates address a JOINED picture**, not the one a group names. For a creature whose model's name
+  opens with `HumM` or `HumF` (case counts; 0x466920) the game stretches the skin and the picture of everything worn
+  over the cells of one texture (0x564F90; the cells at 0x6FB128, four doubles each). As u0 v0 u1 v1: skin 0 0 .5 .5;
+  `Bod` 0 .5 .5 1; `Sho` .5 0 .75 .25; `Hea` .75 0 1 .25; `Bac` .5 .5 .75 .75; `Han` .75 .25 1 .5; `Fee` .75 .5 1 .75;
+  `Hai` .5 .25 .625 .375; `Bea` .5 .375 .5625 .4375; `Mus` .5 .4375 .5625 .5; `Pon` .5625 .4375 .625 .5; `Eye`
+  .625 .375 .75 .5; `Van` .625 .25 .75 .375. Read as coordinates of its own picture, a face shows a black band, the
+  sleeves turn black and the hair one flat color: it looks like broken alpha and is not. `VanBurenJoinedPicture` turns
+  them into each picture's own: 556 groups of 432 models, none of whose coordinates leaves its cell; `HumMSkl` and
+  `HumFSkl` use the whole of their own picture. ⚠ The cell follows the COORDINATES, not the part's name: 16 models use
+  several, such as a suit that holds bare arms. ⚠ The model's name is the one `resource.rht` lists, not its node's. The
+  joined picture keeps each part's alpha (D3DFMT_A8R8G8B8; 512, 256 or 128 square for `_LG`, `_MD`, `_SM`).
+- ⚑ **A source-form model is stored at a tenth of its size** (every prop of `Props.grp` without the `1C` flag, the
+  effects, the main menu's boxcar and all tiles but one). The model cache's callers all pass 10 (0x6FF0D8) and the
+  source-form loader multiplies each point by it (0x527050); the converted form is stored multiplied. The 50 props that
+  the build holds in both forms are exactly ten to one, and a tile named `Int10x10` is stored one unit wide, an `Ext5x5`
+  one half a unit. `VanBurenB3DFile` hands out the multiplied points. Read as stored, the boxcar of the main menu is
+  three feet long, not 31, and so are 15 placed doors and consoles a tenth of their size: every door of the tutorial
+  vault, its elevator, the vault entrance in the mountain.
+- **Checked against the running game** (December 15, 2026, in Windows XP, its character screen and the Junktown
+  tutorial): hair fades into the scalp by its vertex alpha, leaves are cut at the reference, painted ground blends by
+  its vertex alpha, and window glass (`NO_TEXTURE_VERTEX_ALPHA`, vertex color alone) covers what lies behind it by
+  half, all as the rules above say.
+- **A GLB** (`classic mesh export`) holds the same surfaces: the alpha test is `MASK` at one half, both blends are
+  `BLEND` (glTF has none that adds, so the material's extras keep the game's shader and blend words), the pictures are
+  embedded with the doubling in them, and `COLOR_0` is linear.
 - **The frame** is left-handed with Y up: the viewer's is (x, z, y) with two corners of every triangle swapped, which
   turns and never mirrors.
 - 3,912 of 3,915 `B3D` models draw (8,392 groups, 7,356 textured). The three others (Critters.grp 01322 CR_Badger, 01325

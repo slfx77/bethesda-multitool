@@ -204,7 +204,8 @@ public sealed class VanBurenB3dMeshTests
             Assert.Equal(VanBurenB3dMeshForm.Source, mesh.Form);
             Assert.False(mesh.Skinned);
             Assert.Null(mesh.DeclaredBoundsMin);
-            Assert.Equal(new Vector3(0, 0, 1), mesh.Vertices[1].Position);
+            // Stored as (0, 0, 1): the game multiplies the source form by ten when it loads it.
+            Assert.Equal(new Vector3(0, 0, 10), mesh.Vertices[1].Position);
             Assert.Equal(new Vector2(1, 0), mesh.Vertices[2].TexCoord);
             Assert.Equal(new Vector2(0.25f, 0.75f), mesh.Vertices[2].LightmapCoord);
             Assert.Equal(Vector4.One, mesh.Vertices[0].Colour);

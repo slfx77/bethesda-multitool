@@ -158,6 +158,20 @@ internal sealed class VanBurenB3DMesh
 
     public int TriangleCount => Groups.Sum(g => g.TriangleCount);
 
+    /// <summary>A copy with other vertices and groups.</summary>
+    /// <param name="vertices">The vertices, one for each of this mesh's.</param>
+    /// <param name="groups">The groups.</param>
+    public VanBurenB3DMesh With(IReadOnlyList<VanBurenB3DVertex> vertices, IReadOnlyList<VanBurenB3DGroup> groups)
+    {
+        ArgumentNullException.ThrowIfNull(vertices);
+        ArgumentNullException.ThrowIfNull(groups);
+        return vertices.Count == Vertices.Count
+            ? new VanBurenB3DMesh(NodeName, AttributeName, Form, vertices, groups, BoneWeights, DeclaredBoundsMin,
+                DeclaredBoundsMax)
+            : throw new ArgumentException($"{vertices.Count} vertices for a mesh of {Vertices.Count}.",
+                nameof(vertices));
+    }
+
     /// <summary>Axis-aligned bounds computed from the vertices (zero when there are none).</summary>
     public (Vector3 Min, Vector3 Max) ComputeBounds()
     {
@@ -276,8 +290,16 @@ internal sealed class VanBurenB3DMesh
 ///         face +Z (bipeds are stacked and give no reading), and <c>cross(b−a, c−a) · n</c> is &gt; 0
 ///         on 814,750 of 816,372 triangles (1,526 &lt; 0, 96 degenerate; the majority on 3,912/3,912
 ///         meshes) — clockwise from outside in that left-handed frame, Direct3D's default front.
-///         Vertices are exposed exactly as stored; <see cref="VanBurenB3DGlbExporter" /> does the
+///         Vertices are exposed in that frame; <see cref="VanBurenB3DGlbExporter" /> does the
 ///         mirror. Node transforms never occur on retail meshes (0 <c>0D</c> tokens).
+///     </para>
+///     <para>
+///         ⚑ <b>The source form is stored at a tenth of its size.</b> Every caller of the model cache hands it the 10
+///         at <c>0x6FF0D8</c>, and the source-form loader multiplies each point by it (<c>0x527050</c>), where the
+///         converted form is stored multiplied. The build shows it twice: of the 50 props that it holds in both forms
+///         each is ten times as large in the converted one, and a tile named <c>Int10x10</c> is stored one unit wide,
+///         an <c>Ext5x5</c> one half a unit. <see cref="VanBurenB3DVertex.Position" /> is the multiplied one in both
+///         forms. A bone's translation is multiplied too (<c>0x5297C4</c>), and stays as stored here: nothing reads it.
 ///     </para>
 ///     <para>
 ///         ⛔ <b>B3D is not the build's only geometry</b>: 547 payloads are Granny 2 files, decoded
@@ -292,6 +314,9 @@ internal sealed class VanBurenB3DFile
     public const string Signature = "B3D 1.1 ";
 
     private const int MaxNodeDepth = 64;
+
+    /// <summary>What the game multiplies the points of a source-form mesh by when it loads one.</summary>
+    private const float SourceScale = 10f;
 
     /// <summary>The bit of <see cref="VanBurenB3DMaterial.SurfaceBits" /> that turns culling off.</summary>
     private const uint TwoSidedBit = 2;
@@ -833,7 +858,7 @@ internal sealed class VanBurenB3DFile
         var skinned = false;
         for (var i = 0; i < vertexCount; i++)
         {
-            var position = cursor.V3();
+            var position = cursor.V3() * SourceScale;
             var normal = cursor.V3();
             var colour = cursor.V4();
             var uvCount = cursor.Count(8, "uv");

@@ -142,6 +142,42 @@ public sealed class VanBurenB3dMeshRetailTests
         Assert.Equal(["PS_Mines2.tga"], group.Textures);
     }
 
+    /// <summary>
+    ///     The prototype holds 50 props in both forms, <c>PS_Mines1{15}GuanoMachine</c> and
+    ///     <c>DS_Mines1_Props{15}GuanoMachine</c> for one: the source form is stored at a tenth of the size of the
+    ///     converted one, and both are read at one size. The tiles say the size too, by their names in feet.
+    /// </summary>
+    [Fact]
+    public void ASourceFormModel_IsAsLargeAsItsConvertedTwin()
+    {
+        BucketBTestGuard.SkipUnlessEnabled();
+        var root = RealAssetPaths.Classics.VanBuren();
+        Assert.SkipWhen(root is null, "Van Buren prototype fixture missing");
+
+        var props = DecodeAll(root).Where(d => d is { Archive: "Props.grp", File: not null }).Select(d => d.File!)
+            .Where(file => file.MeshName!.Contains('}')).ToList();
+        var converted = props.Where(file => file.Versioned).ToLookup(Part);
+        var twins = props.Where(file => !file.Versioned && converted.Contains(Part(file))).ToList();
+        Assert.Equal(50, twins.Count);
+        Assert.All(twins, file => Assert.Contains(converted[Part(file)], twin => Apart(file, twin) < 0.001f));
+
+        var machine = Assert.Single(twins, file => file.MeshName == "PS_Mines1{15}GuanoMachine").Meshes[0];
+        var (least, most) = machine.ComputeBounds();
+        Assert.Equal(44.9f, most.X - least.X, 2);
+
+        static string Part(VanBurenB3DFile file)
+        {
+            return file.MeshName![(file.MeshName!.IndexOf('}') + 1)..];
+        }
+
+        static float Apart(VanBurenB3DFile left, VanBurenB3DFile right)
+        {
+            var (leftLeast, leftMost) = left.Meshes[0].ComputeBounds();
+            var (rightLeast, rightMost) = right.Meshes[0].ComputeBounds();
+            return MathF.Max(Vector3.Distance(leftLeast, rightLeast), Vector3.Distance(leftMost, rightMost));
+        }
+    }
+
     [Fact]
     public void GeometryIsWellFormedOnEveryMesh()
     {

@@ -18,7 +18,8 @@ namespace BethesdaMultitool.Tests.Core.AssetBrowse;
 ///     through the session the Assets pane opens. The numbers and digests come from a Python reader written apart from
 ///     the app (VB-MODEL-PREVIEW oracle/expect.py, December 15, 2026): the pictures as RGBA with the top row first; the
 ///     models as the corners of their drawn triangles with positions, normals, texture coordinates, bound colors and
-///     surface states, and the pixels of the textures they bind.
+///     surface states, and the pixels of the textures they bind. The people's coordinates are those of their own
+///     pictures, by the cells of the game's joined one (VB-PEOPLE-PICTURES oracle/expect.py, December 16, 2026).
 /// </summary>
 [Collection(SequentialIntegrationGroup.Name)]
 [Trait("Category", TestCategories.BucketB)]
@@ -119,11 +120,11 @@ public sealed class VanBurenAssetsRetailTests
     /// <param name="lost">The models that name a texture the build does not hold.</param>
     /// <param name="digest">The first 8 bytes of the drawn corners' digest.</param>
     [Theory]
-    [InlineData("Critters", 453, 3, 606, 597, 8, "d581c27c64cc44e0")]
-    [InlineData("Effects", 13, 0, 20, 19, 1, "d9b0e69251edb5a1")]
-    [InlineData("Items", 131, 0, 137, 135, 1, "2140b1eac3007403")]
-    [InlineData("Props", 387, 0, 826, 754, 1, "30d247f660870199")]
-    [InlineData("Tiles", 2928, 0, 6803, 5851, 0, "4e83e2c39986078d")]
+    [InlineData("Critters", 453, 3, 606, 597, 8, "aeac12e1f43184df")]
+    [InlineData("Effects", 13, 0, 20, 19, 1, "541432d835bd2ccf")]
+    [InlineData("Items", 131, 0, 137, 135, 1, "21a9061adc18405e")]
+    [InlineData("Props", 387, 0, 826, 754, 1, "0e5ec3b59bdc54a2")]
+    [InlineData("Tiles", 2928, 0, 6803, 5851, 0, "62616238cd49c2e0")]
     public void EveryModelDrawsAsTheGamesRulesSay(string group, int models, int refused, int parts, int textured,
         int lost, string digest)
     {

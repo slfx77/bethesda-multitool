@@ -1529,7 +1529,7 @@ public static class ClassicCommand
         }
 
         AnsiConsole.MarkupLine(
-            "[grey]Texture names are carried as authored; the build's image payloads are nameless, so none resolves.[/]");
+            "[grey]Texture names as the models state them; export finds the pictures through resource.rht.[/]");
         PrintVanBurenGrannyCensus(path);
     }
 
@@ -1581,12 +1581,16 @@ public static class ClassicCommand
         var (found, file) = FindVanBurenMesh(bytes, archive, entry);
         var stem = file.MeshName ?? Path.GetFileNameWithoutExtension(found.Name);
         var outputPath = Path.Combine(outputDir, stem + ".glb");
-        VanBurenB3DGlbExporter.Write(file, outputPath);
+        var notes = VanBurenB3DGlbExporter.Write(file, outputPath, VanBurenModelTextures.TryLoadBeside(path));
 
         PrintVanBurenMesh($"{archive.Name}/{found.Name}", file);
         AnsiConsole.MarkupLine(
-            "[green]Wrote[/] {0} [grey](Y up; the LEFT_HANDED source mirrored to glTF's right-handed frame by negating Z and reversing the winding; rigid bind pose; untextured: the .tga names cannot be resolved against the build's nameless image payloads)[/]",
+            "[green]Wrote[/] {0} [grey](Y up; the LEFT_HANDED source mirrored to glTF's right-handed frame by negating Z and reversing the winding; rigid bind pose)[/]",
             Markup.Escape(outputPath));
+        foreach (var note in notes)
+        {
+            AnsiConsole.MarkupLine("  [grey]{0}[/]", Markup.Escape(note));
+        }
     }
 
     /// <summary>
