@@ -495,10 +495,10 @@ reference 14 (hex). The layout comes from the game's own writer (`PlayerCharacte
 MemDebug executable and its .pdb). On 25 PC saves it ends on the record's last byte. Fallout 3's player has another
 number of values and has not been measured: its record is left whole as `PLAYER_DATA`.
 
-Of all 282,784 actor records in those saves, 279,709 are read to the last byte, and 11,028 of 11,101 in ten Xbox 360
-saves. The others stop at a kind of extra data that the reader does not know or misreads (`ExtraDataList_Remainder`:
-3,030 and 69 records) or at a package made during play (45 and 4). `HIGH_TAIL_BLOCK` is a block of known length, the
-state of the movement controller, which is not read further.
+Of all 282,784 actor records in those saves, 282,742 are read to the last byte, and 13,490 of 13,500 in ten Xbox 360
+saves. The others hold a package made during play (`PROCESS_STATE_TAIL`: 42 and 7 records). Three of the Xbox 360 saves
+lost their list of record IDs with their damaged blocks: the player's record is not recognized there and ends early.
+`HIGH_TAIL_BLOCK` is a block of known length, the state of the movement controller, which is not read further.
 
 - Every value is followed by one pipe byte (7C). A count has the variable size of the other lists.
 - After the initial data come 3 x 77 floats, in the order of `FormFieldWriter.ActorValueName`: the temporary, the
@@ -531,3 +531,23 @@ The same work corrected what other actors share, each of which left the rest of 
 
 Flags 04000000, 08000000, 20000000, 40000000 and 80000000 of an actor add nothing at the end of the record. They used
 to take all bytes that were left, which made a misread record look complete.
+
+## New Vegas saves: projectiles, explored cells and extra data (2026-12-16)
+
+Read from the same writer functions. Of all other changed records, 478,034 of 478,040 in the 25 PC saves and all 16,135
+in the ten Xbox 360 saves end on their last byte.
+
+- Types 3 to 6 and 44 are what flies or lies armed when the game saves: PMIS, PGRE (a placed mine too), PBEA, PFLA and
+  PCBE. `Projectile::SaveGame` writes its fields behind those of everything that moves, the AI process level included.
+  The rotation it follows with is written as the platform keeps it in memory: a quaternion of 16 bytes on PC, 48 bytes
+  on Xbox 360.
+- CELL flag 80000000 is the explored part of the local map, in front of the cell's name: 32 bytes, one bit for each of
+  256 squares. An exterior cell has one such block, an interior a counted list, each behind two signed bytes that place
+  it. An exterior that was never unloaded states no coordinates and is told apart by the length alone.
+- Flag 1 of every record is its own flags (uint32), in front of all other data. The reader used to take it as a mark
+  without data, which moved the rest of the record by five bytes.
+- A faction writes its relations before its flags.
+- A script variable is a number and a double, or a record when the number's highest bit is set.
+- Extra data of another class holds that class's fields: 1A a trespass package, 2B a teleport, 2E an actor from a
+  leveled list (the changed parts of its own base record follow), 33 a magic target with its effects, 45 the times of
+  friendly hits, 70 the progress of a package, 8B the trail of a swimming follower.

@@ -4,7 +4,7 @@ using BethesdaMultitool.Core.Formats.SaveGame.Reading;
 namespace BethesdaMultitool.Core.Formats.SaveGame.Decoding;
 
 /// <summary>
-///     Decodes REFR (placed object), projectile, and initial data for references.
+///     Decodes REFR (placed object) and what projectiles share with it: the initial data and the body.
 /// </summary>
 internal static class RefrDecoder
 {
@@ -15,8 +15,12 @@ internal static class RefrDecoder
         // are NOT handled by TESObjectREFR::SaveGame_v2 — they're prepended as
         // "initial data" by the save infrastructure (confirmed via Ghidra decompilation).
         DecodeRefrInitialData(ref r, flags, result, initialDataType);
+        DecodeBody(ref r, flags, result);
+    }
 
-        // Phase 2: Body data (written by TESObjectREFR::SaveGame_v2 call chain).
+    /// <summary>Decodes what TESObjectREFR::SaveGame_v2 writes for everything that is not an actor.</summary>
+    internal static void DecodeBody(ref FormDataReader r, uint flags, DecodedFormData result)
+    {
         // Order from Ghidra decompilation: FORM_FLAGS → SCALE → ExtraDataList → Inventory → Animation
 
         if (FormFieldWriter.HasFlag(flags, 0x00000001)) // FORM_FLAGS (TESForm::SaveGame)
@@ -75,12 +79,6 @@ internal static class RefrDecoder
         {
             result.Fields.Add(new DecodedField
                 { Name = "OBJECT_OPEN_STATE", DisplayValue = "Open state", DataOffset = r.Position, DataLength = 0 });
-        }
-
-        // CREATED_ONLY (bit 30) — separate ExtraDataList v2 block, NOT in the main mask
-        if (FormFieldWriter.HasFlag(flags, 0x40000000))
-        {
-            ExtraDataDecoder.DecodeExtraDataList(ref r, result, "REFR_EXTRA_CREATED_ONLY");
         }
     }
 
@@ -167,23 +165,6 @@ internal static class RefrDecoder
                 DataLength = r.Position - startPos
             });
         }
-
-        // ── CELL_CHANGED standalone ──
-        // For Type 6, the newCell + grid are already embedded in the flat struct above.
-        // For other types (Type 4/5), CELL_CHANGED may appear separately.
-        if (hasCellChanged && initialDataType != 6 && r.HasData(3))
-        {
-            var startPos = r.Position;
-            var cellRefId = r.ReadRefId();
-            r.TrySkipPipe();
-            result.Fields.Add(new DecodedField
-            {
-                Name = "REFR_CELL_CHANGED",
-                DisplayValue = $"NewCell={cellRefId}",
-                DataOffset = startPos,
-                DataLength = r.Position - startPos
-            });
-        }
     }
 
     /// <summary>
@@ -220,36 +201,6 @@ internal static class RefrDecoder
                 DataOffset = startPos,
                 DataLength = r.Position - startPos
             });
-        }
-    }
-
-    internal static void DecodeProjectile(ref FormDataReader r, uint flags, DecodedFormData result)
-    {
-        // Phase 1: Initial data (MOVE, HAVOK_MOVE, CELL_CHANGED)
-        DecodeRefrInitialData(ref r, flags, result);
-
-        // Phase 2: Body data — projectiles don't write FORM_FLAGS body data.
-        if (FormFieldWriter.HasFlag(flags, 0x00000010)) // REFR_SCALE
-        {
-            FormFieldWriter.AddFloatField(ref r, result, "REFR_SCALE");
-        }
-
-        // Bit 29: Projectile state — full MobileObject::SaveGame_v2 chain + Projectile::SaveGame data.
-        // Chain: process_level → func_0x823ae3d0(REFR v2) → 14 MobileObject fields → process →
-        //        9 floats → 3 RefIDs → 12B vector → 1 float → 1 byte → 1 uint32 →
-        //        48B matrix → 12B vector → 1 float → 3 floats → conditional FormID →
-        //        linked list → vsval list → 1 byte → [subtype tail: Missile=1 float, Flame=2 floats]
-        // func_0x823ae3d0 is NOT YET DECOMPILED — raw blob until we can fully parse.
-        if (FormFieldWriter.HasFlag(flags, 0x20000000))
-        {
-            FormFieldWriter.AddRawBlobField(ref r, result, "PROJECTILE_STATE",
-                "Projectile save state (MobileObject + Projectile chain)");
-        }
-
-        // Projectiles have REFR_EXTRA_GAME_ONLY directly (no object/actor overlay)
-        if (FormFieldWriter.HasFlag(flags, 0x80000000)) // REFR_EXTRA_GAME_ONLY
-        {
-            FormFieldWriter.AddRawBlobField(ref r, result, "REFR_EXTRA_GAME_ONLY", "Game-only extra data");
         }
     }
 }

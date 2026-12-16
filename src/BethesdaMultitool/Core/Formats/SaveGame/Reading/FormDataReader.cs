@@ -48,6 +48,12 @@ internal ref struct FormDataReader
         }
     }
 
+    /// <summary>Whether the byte so far ahead is the pipe that ends a value.</summary>
+    public readonly bool IsPipeAt(int ahead)
+    {
+        return Position + ahead < _data.Length && _data[Position + ahead] == 0x7C;
+    }
+
     public byte PeekByte()
     {
         return _data[Position];

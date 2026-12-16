@@ -133,11 +133,6 @@ public static class ChangeFlagRegistry
         ExtraCreatedOnly, ExtraGameOnly
     ];
 
-    private static readonly ChangeFlagDef[] ProjectileFlags =
-    [
-        FormFlags, RefrMove, HavokMove, CellChanged, Scale, ExtraGameOnly
-    ];
-
     private static readonly ChangeFlagDef[] CellFlagsArr =
     [
         FormFlags, CellFlags, CellFullname, CellOwnership,
@@ -192,7 +187,7 @@ public static class ChangeFlagRegistry
         {
             0 => RefrObjectFlags, // REFR
             1 or 2 => ActorFlags, // ACHR, ACRE
-            >= 3 and <= 6 => ProjectileFlags, // PMIS, PGRE, PBEA, PFLA
+            >= 3 and <= 6 => RefrObjectFlags, // PMIS, PGRE, PBEA, PFLA
             7 => CellFlagsArr, // CELL
             8 => [TopicSaidOnce], // INFO
             9 => QuestFlagsArr, // QUST
@@ -216,7 +211,7 @@ public static class ChangeFlagRegistry
             41 => [WaterRemapped], // WATR
             42 => BaseObjectArr, // IMOD
             43 => [ReputationValues], // REPU
-            44 => ProjectileFlags, // PCBE (player combat beam)
+            44 => RefrObjectFlags, // PCBE (player combat beam)
             45 or 46 => BaseObjectArr, // RCPE, RCCT
             47 or 48 or 49 => BaseObjectArr, // CHIP, CSNO, LSCT
             50 => [ChallengeValue], // CHAL

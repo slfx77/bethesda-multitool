@@ -8,6 +8,9 @@ namespace BethesdaMultitool.Core.Formats.SaveGame.Decoding;
 /// </summary>
 internal static class ActorDecoder
 {
+    /// <summary>The process level of an actor or projectile that has no AI process.</summary>
+    internal const byte NoProcess = 0xFF;
+
     internal static void DecodeActor(ref FormDataReader r, uint flags, DecodedFormData result, bool isCharacter,
         int initialDataType, bool isPlayer = false)
     {
@@ -23,31 +26,7 @@ internal static class ActorDecoder
         }
 
         // ── Layer 1: process_level (MobileObject::SaveGame_v2) ─────────
-        // First byte after initial data is ALWAYS process_level for actors.
-        // 0xFF = no process, 0x00 = HighProcess, 0x01 = MiddleHigh, etc.
-        byte processLevel = 0xFF;
-        if (r.HasData(1))
-        {
-            var startPos = r.Position;
-            processLevel = r.ReadByte();
-            r.TrySkipPipe();
-            result.Fields.Add(new DecodedField
-            {
-                Name = "PROCESS_LEVEL",
-                DisplayValue = processLevel switch
-                {
-                    0x00 => "HighProcess (0x00)",
-                    0x01 => "MiddleHighProcess (0x01)",
-                    0x02 => "MiddleLowProcess (0x02)",
-                    0x03 => "LowProcess (0x03)",
-                    0x04 => "BaseProcess (0x04)",
-                    0xFF => "None (0xFF)",
-                    _ => $"Unknown (0x{processLevel:X2})"
-                },
-                DataOffset = startPos,
-                DataLength = r.Position - startPos
-            });
-        }
+        var processLevel = DecodeProcessLevel(ref r, result);
 
         // ── Layer 2: TESObjectREFR::SaveGame_v2 ───────────────────────
         // TESObjectREFR::SaveGame_v2 calls TESForm::SaveGame first (decompiled line 12278).
@@ -71,7 +50,7 @@ internal static class ActorDecoder
         // For actors: saved when flags & 0xa4061840 != 0 (bits 6,11,12,17,18,26,29,31)
         if ((flags & 0xa4061840) != 0)
         {
-            ExtraDataDecoder.DecodeExtraDataList(ref r, result, "ACTOR_EXTRA_DATA");
+            ExtraDataDecoder.DecodeExtraDataList(ref r, result, "ACTOR_EXTRA_DATA", isCharacter);
         }
 
         // INVENTORY (bits 5 or 27) — from TESObjectREFR::SaveGame_v2: flags & 0x08000020
@@ -88,7 +67,7 @@ internal static class ActorDecoder
         // Process::SaveGame_v2 vtable dispatch based on process_level.
         // For 0xFF (no process), nothing is written.
         // For active processes, the full inheritance chain is written.
-        if (processLevel != 0xFF && !ProcessDecoder.DecodeProcessState(ref r, result, processLevel, flags))
+        if (processLevel != NoProcess && !ProcessDecoder.DecodeProcessState(ref r, result, processLevel, flags))
         {
             return; // Process state hit unknown vtable dispatch — remaining bytes consumed as blob
         }
@@ -287,6 +266,38 @@ internal static class ActorDecoder
         FormFieldWriter.AddRefIdField(ref r, result, "ACTOR_REF_D0"); // RefID 3B
         FormFieldWriter.AddRefIdField(ref r, result, "ACTOR_COMBAT_TARGET"); // RefID 3B (LoadFormID)
         FormFieldWriter.AddRefIdField(ref r, result, "ACTOR_REF_80"); // RefID 3B
+    }
+
+    /// <summary>
+    ///     Reads the first byte behind the initial data of everything that moves: which AI process it has, FF for none.
+    /// </summary>
+    internal static byte DecodeProcessLevel(ref FormDataReader r, DecodedFormData result)
+    {
+        if (!r.HasData(1))
+        {
+            return NoProcess;
+        }
+
+        var startPos = r.Position;
+        var processLevel = r.ReadByte();
+        r.TrySkipPipe();
+        result.Fields.Add(new DecodedField
+        {
+            Name = "PROCESS_LEVEL",
+            DisplayValue = processLevel switch
+            {
+                0x00 => "HighProcess (0x00)",
+                0x01 => "MiddleHighProcess (0x01)",
+                0x02 => "MiddleLowProcess (0x02)",
+                0x03 => "LowProcess (0x03)",
+                0x04 => "BaseProcess (0x04)",
+                NoProcess => "None (0xFF)",
+                _ => $"Unknown (0x{processLevel:X2})"
+            },
+            DataOffset = startPos,
+            DataLength = r.Position - startPos
+        });
+        return processLevel;
     }
 
     /// <summary>

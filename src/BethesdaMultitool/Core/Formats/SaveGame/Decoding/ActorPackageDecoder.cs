@@ -65,6 +65,14 @@ internal static class ActorPackageDecoder
             return false;
         }
 
+        ReadProgress(ref r, parts);
+        Common.Read(ref r, parts);
+        return true;
+    }
+
+    /// <summary>Reads how far an actor is with a package: the kind of package (FF for none), then its own data.</summary>
+    internal static void ReadProgress(ref FormDataReader r, DecodedFormData parts)
+    {
         // The numbers of ActorPackageData::CreateActorPackageData. 16 (use weapon) is the last one; it writes nothing.
         switch (ReadType(ref r, parts, DataType))
         {
@@ -84,9 +92,6 @@ internal static class ActorPackageDecoder
                 Guard.Read(ref r, parts);
                 break;
         }
-
-        Common.Read(ref r, parts);
-        return true;
     }
 
     private static byte ReadType(ref FormDataReader r, DecodedFormData parts, FieldLayout layout)

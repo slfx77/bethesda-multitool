@@ -6,7 +6,6 @@ namespace BethesdaMultitool.Core.Formats.SaveGame.Decoding;
 /// <summary>
 ///     Handlers for complex ExtraDataList type codes. Each method returns a display
 ///     string on success, or null to signal abort (insufficient data).
-///     Methods ending in "Partial" always signal abort after reading a known prefix.
 /// </summary>
 internal static class ExtraDataTypeHandlers
 {
@@ -366,56 +365,6 @@ internal static class ExtraDataTypeHandlers
         }
 
         return $"Script: {refId}, {slVarCount} script var(s)";
-    }
-
-    /// <summary>
-    ///     Decodes LeveledCreature extra: 2 RefIDs + nested flags.
-    ///     Returns (displayValue, shouldAbort). Non-zero nested flags trigger virtual dispatch.
-    /// </summary>
-    internal static (string display, bool abort) DecodeLeveledCreature(ref FormDataReader r)
-    {
-        if (!r.HasData(3)) return ("", true);
-
-        var ref1 = r.ReadRefId();
-        r.TrySkipPipe();
-        var ref2 = r.HasData(3) ? r.ReadRefId() : default;
-        r.TrySkipPipe();
-        var nestedFlags = r.HasData(4) ? r.ReadUInt32() : 0;
-        r.TrySkipPipe();
-        if (nestedFlags != 0)
-        {
-            return (
-                $"LeveledCreature: {ref1}, {ref2}, nestedFlags=0x{nestedFlags:X8} (virtual dispatch follows)",
-                true);
-        }
-
-        return ($"LeveledCreature: {ref1}, {ref2}, nestedFlags=0 (no nested data)", false);
-    }
-
-    // ── Partial-decode types (always abort after reading known prefix) ──
-
-    internal static string? DecodeMagicTargetPartial(ref FormDataReader r)
-    {
-        if (!r.HasData(3)) return null;
-        var refId = r.ReadRefId();
-        r.TrySkipPipe();
-        return $"MagicTarget: {refId} (partial — sub-function data follows)";
-    }
-
-    internal static string? DecodeTrespassPackagePartial(ref FormDataReader r)
-    {
-        if (!r.HasData(3)) return null;
-        var refId = r.ReadRefId();
-        r.TrySkipPipe();
-        return $"TrespassPackage: {refId} (partial — virtual dispatch follows)";
-    }
-
-    internal static string? DecodePackageDataPartial(ref FormDataReader r)
-    {
-        if (!r.HasData(1)) return null;
-        var val = r.ReadByte();
-        r.TrySkipPipe();
-        return $"PackageData: {val} (partial — virtual dispatch follows)";
     }
 
     // ── Type name lookup ──────────────────────────────────────────────

@@ -9,7 +9,6 @@ internal static class QuestNpcDecoder
 {
     internal static void DecodeQuest(ref FormDataReader r, uint flags, DecodedFormData result)
     {
-        // FORM_FLAGS (0x01) — no body data for quests
         // Serialization order from TESQuest::SaveGame_v2 decompilation:
         //   FLAGS (bit 1) → DELAY (bit 2) → STAGES (bit 31) → SCRIPT (bit 30) → OBJECTIVES (bit 29)
 

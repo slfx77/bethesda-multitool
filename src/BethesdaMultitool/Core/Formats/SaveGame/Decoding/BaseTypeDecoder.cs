@@ -102,11 +102,21 @@ internal static class BaseTypeDecoder
         }
 
         // ── CELL body fields ──
-        // FORM_FLAGS (0x01) — no body data
+        // The order of TESObjectCELL::SaveGame: the explored part of the map comes before the name.
+
+        if (FormFieldWriter.HasFlag(flags, 0x00000001)) // FORM_FLAGS
+        {
+            FormFieldWriter.AddUInt32Field(ref r, result, "FORM_FLAGS");
+        }
 
         if (FormFieldWriter.HasFlag(flags, 0x00000002)) // CELL_FLAGS
         {
             FormFieldWriter.AddByteField(ref r, result, "CELL_FLAGS");
+        }
+
+        if (FormFieldWriter.HasFlag(flags, 0x80000000)) // CELL_SEENDATA
+        {
+            CellExplorationDecoder.Decode(ref r, flags, result);
         }
 
         if (FormFieldWriter.HasFlag(flags, 0x00000004)) // CELL_FULLNAME
@@ -117,12 +127,6 @@ internal static class BaseTypeDecoder
         if (FormFieldWriter.HasFlag(flags, 0x00000008)) // CELL_OWNERSHIP
         {
             FormFieldWriter.AddRefIdField(ref r, result, "CELL_OWNERSHIP");
-        }
-
-        if (FormFieldWriter.HasFlag(flags, 0x80000000)) // CELL_SEENDATA
-        {
-            // Seen data: exploration map bits. Variable length.
-            FormFieldWriter.AddRawBlobField(ref r, result, "CELL_SEENDATA", "Cell exploration seen data");
         }
     }
 
@@ -142,8 +146,6 @@ internal static class BaseTypeDecoder
 
     internal static void DecodeBaseObject(ref FormDataReader r, uint flags, DecodedFormData result)
     {
-        // FORM_FLAGS (0x01) — no body data
-
         if (FormFieldWriter.HasFlag(flags, 0x00000002)) // BASE_OBJECT_VALUE
         {
             FormFieldWriter.AddUInt32Field(ref r, result, "BASE_OBJECT_VALUE");
@@ -170,8 +172,6 @@ internal static class BaseTypeDecoder
 
     internal static void DecodeNoteForm(ref FormDataReader r, uint flags, DecodedFormData result)
     {
-        // FORM_FLAGS (0x01) — no body data
-
         if (FormFieldWriter.HasFlag(flags, 0x80000000)) // NOTE_READ
         {
             result.Fields.Add(new DecodedField
@@ -251,13 +251,7 @@ internal static class BaseTypeDecoder
 
     internal static void DecodeFaction(ref FormDataReader r, uint flags, DecodedFormData result)
     {
-        // FORM_FLAGS (0x01) — no body data
-
-        if (FormFieldWriter.HasFlag(flags, 0x00000002)) // FACTION_FLAGS
-        {
-            FormFieldWriter.AddUInt32Field(ref r, result, "FACTION_FLAGS");
-        }
-
+        // TESFaction::SaveGame writes the relations before the flags.
         if (FormFieldWriter.HasFlag(flags, 0x00000004)) // FACTION_REACTIONS
         {
             var startPos = r.Position;
@@ -293,6 +287,11 @@ internal static class BaseTypeDecoder
                     Children = reactions
                 });
             }
+        }
+
+        if (FormFieldWriter.HasFlag(flags, 0x00000002)) // FACTION_FLAGS
+        {
+            FormFieldWriter.AddUInt32Field(ref r, result, "FACTION_FLAGS");
         }
 
         if (FormFieldWriter.HasFlag(flags, 0x80000000)) // FACTION_CRIME_COUNTS

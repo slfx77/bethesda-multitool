@@ -4,16 +4,21 @@ using BethesdaMultitool.Core.Formats.SaveGame.Reading;
 namespace BethesdaMultitool.Core.Formats.SaveGame.Decoding;
 
 /// <summary>
-///     Decodes ExtraDataList_v2 entries (~40 type codes).
-///     Simple types are decoded inline; complex/list types delegate to ExtraDataTypeHandlers.
+///     Decodes ExtraDataList_v2 entries (~40 type codes). Simple types are decoded inline, structures and lists by
+///     ExtraDataTypeHandlers, and those that hold the data of another class by ExtraDataPartsDecoder.
 /// </summary>
 internal static class ExtraDataDecoder
 {
+    /// <summary>EXTRA_SPECIALRENDERFLAGS, the highest type of New Vegas.</summary>
+    private const byte LastType = 0x92;
+
     /// <summary>
     ///     Decodes an ExtraDataList_v2 block: vsval count + (type byte + type-specific payload) per entry.
-    ///     Type categories from Ghidra decompilation of ExtraDataList::SaveGame_v2.
+    ///     Type categories from Ghidra decompilation of ExtraDataList::SaveGame_v2. <paramref name="ofCharacter" /> says
+    ///     whether a base record made during play is an NPC_ or a CREA.
     /// </summary>
-    internal static void DecodeExtraDataList(ref FormDataReader r, DecodedFormData result, string name)
+    internal static void DecodeExtraDataList(ref FormDataReader r, DecodedFormData result, string name,
+        bool ofCharacter = false)
     {
         var startPos = r.Position;
         if (!r.HasData(1))
@@ -33,6 +38,7 @@ internal static class ExtraDataDecoder
             r.TrySkipPipe();
             var displayValue = "";
             object? value = null;
+            var parts = new DecodedFormData();
 
             switch (type)
             {
@@ -281,35 +287,16 @@ internal static class ExtraDataDecoder
                     aborted = displayValue == "";
                     break;
 
-                case 0x2E:
-                {
-                    var (display, shouldAbort) = ExtraDataTypeHandlers.DecodeLeveledCreature(ref r);
-                    displayValue = display;
-                    aborted = shouldAbort;
-                    break;
-                }
+                // ── Types that hold the data of another class ──
 
-                // ── Partial-decode types (always abort after prefix) ──
-
-                case 0x33:
-                    displayValue = ExtraDataTypeHandlers.DecodeMagicTargetPartial(ref r) ?? "";
-                    aborted = true;
+                case 0x1A or 0x2B or 0x2E or 0x33 or 0x45 or 0x70 or 0x8B:
+                    displayValue = ExtraDataTypeHandlers.ExtraTypeName(type);
+                    aborted = !ExtraDataPartsDecoder.Read(ref r, parts, type, ofCharacter);
                     break;
 
-                case 0x1A:
-                    displayValue = ExtraDataTypeHandlers.DecodeTrespassPackagePartial(ref r) ?? "";
-                    aborted = true;
-                    break;
-
-                case 0x70:
-                    displayValue = ExtraDataTypeHandlers.DecodePackageDataPartial(ref r) ?? "";
-                    aborted = true;
-                    break;
-
-                // Known-complex types: start with opaque sub-function calls, no decodable prefix
-                case 0x2B or 0x45 or 0x8B:
-                    displayValue = $"Known complex type: {ExtraDataTypeHandlers.ExtraTypeName(type)} — aborting";
-                    aborted = true;
+                // The game writes every other type it knows as the type byte alone.
+                case <= LastType:
+                    displayValue = ExtraDataTypeHandlers.ExtraTypeName(type);
                     break;
 
                 default:
@@ -332,7 +319,8 @@ internal static class ExtraDataDecoder
                 Value = new SaveExtra(type, value),
                 DisplayValue = displayValue,
                 DataOffset = entryStart,
-                DataLength = r.Position - entryStart
+                DataLength = r.Position - entryStart,
+                Children = parts.Fields.Count > 0 ? parts.Fields : null
             });
         }
 

@@ -1,4 +1,3 @@
-using System.Buffers.Binary;
 using BethesdaMultitool.Core.Formats.SaveGame.Decoding;
 using BethesdaMultitool.Core.Formats.SaveGame.Export;
 using BethesdaMultitool.Core.Formats.SaveGame.Models;
@@ -83,7 +82,7 @@ public class SavedPlayerTests
     [Fact]
     public void AnActorNearThePlayerIsReadToItsLastByte()
     {
-        var record = new Record().Put(HighProcess).Zeros(Mobile)
+        var record = new SaveRecord().Put(HighProcess).Zeros(Mobile)
             .Zeros("nnnr") // BaseProcess, no package
             .Zeros("bnrnnnbhffrrrrr").List() // LowProcess
             .Zeros("n") // MiddleLowProcess
@@ -117,7 +116,7 @@ public class SavedPlayerTests
     [InlineData(16, "", false)]
     public void AnActorsPackageIsReadWithItsProgress(int type, string progress, bool hasList)
     {
-        var record = new Record().Put(LowProcess).Zeros(Mobile).Zeros("nnn").Put(Id(0x9F0D3), (byte)type).Zeros(progress);
+        var record = new SaveRecord().Put(LowProcess).Zeros(Mobile).Zeros("nnn").Put(Id(0x9F0D3), (byte)type).Zeros(progress);
         if (hasList)
         {
             record.List([type == 12 ? [1, 2, 3, Id(0x14)] : [Id(0x14)]]);
@@ -137,7 +136,7 @@ public class SavedPlayerTests
     public void AnActorsValueChangesAreRead()
     {
         object[][] damage = [[(byte)16, -30f], [(byte)25, -100f]];
-        var record = new Record().Put(LowProcess).Zeros(Mobile).Zeros("nnnr").Zeros("bnrnnnbhffrrrrr").List()
+        var record = new SaveRecord().Put(LowProcess).Zeros(Mobile).Zeros("nnnr").Zeros("bnrnnnbhffrrrrr").List()
             .List(damage).Zeros(Actor).List([[Id(0x14), -20]]).List([[(byte)7, 2f]]).List()
             .Zeros(Mover).Put((byte)0).Zeros("bb");
 
@@ -156,7 +155,7 @@ public class SavedPlayerTests
     [Fact]
     public void APackageMadeDuringPlayStopsTheRecord()
     {
-        var record = new Record().Put(LowProcess).Zeros(Mobile).Zeros("nnn")
+        var record = new SaveRecord().Put(LowProcess).Zeros(Mobile).Zeros("nnn")
             .Put(new SaveRefId(0x800123), (byte)28).Zeros("nnnnnnnnnnnnnnnn");
 
         var decoded = Decode(Save(Id(0x104C0C), 0, record.Data));
@@ -175,7 +174,7 @@ public class SavedPlayerTests
     {
         object[][] distantNodes = [[1, Id(5), .. Place]];
         object[][] nodes = [[1, Vector, Id(5), .. Place], [2, Vector, Id(0), .. Place]];
-        var record = new Record().Put(NoProcess).Zeros(Mobile).Zeros(Actor).Zeros(Mover)
+        var record = new SaveRecord().Put(NoProcess).Zeros(Mobile).Zeros(Actor).Zeros(Mover)
             .Put((byte)7, (byte)request).Zeros(Location + Location).Zeros("fffffffbbbbbbbfbbvbbbnbb")
             .List([[(byte)0, 1f, 2f, Vector], [(byte)1, 1f, 2f, Vector, Vector]]).Zeros(ownFields)
             .Zeros("bnn").List(distantNodes).List(nodes).List().List([[Id(9)]]) // the path that was found
@@ -192,7 +191,7 @@ public class SavedPlayerTests
     [Fact]
     public void BytesThatNoFieldExplainsAreCounted()
     {
-        var record = new Record().Put(NoProcess).Zeros(Mobile).Zeros(Actor).Zeros(Mover).Put((byte)0).Zeros("bb");
+        var record = new SaveRecord().Put(NoProcess).Zeros(Mobile).Zeros(Actor).Zeros(Mover).Put((byte)0).Zeros("bb");
         byte[] data = [.. record.Data, 9, 9, 9];
 
         // The extra data that the flag announces is empty.
@@ -213,7 +212,7 @@ public class SavedPlayerTests
         temporary[37] = 5; // Medicine
         permanent[37] = 12;
         permanent[24] = 1500; // experience
-        var record = new Record();
+        var record = new SaveRecord();
         foreach (var number in (float[])[.. temporary, .. permanent, .. new float[77], -25])
         {
             record.Put(number);
@@ -238,7 +237,7 @@ public class SavedPlayerTests
     /// <summary>An effect with five bytes more than the fields that every effect has.</summary>
     private static object[] Effect(uint item, byte index)
     {
-        var fields = new Record().Put(60f).Zeros("bbbbb").Put(2.5f, 240f).Zeros("nrrrr").Zeros("n");
+        var fields = new SaveRecord().Put(60f).Zeros("bbbbb").Put(2.5f, 240f).Zeros("nrrrr").Zeros("n");
         return [Id(item), index, new Counted(34), new Counted(fields.Data.Length), fields.Data];
     }
 
@@ -261,90 +260,4 @@ public class SavedPlayerTests
         LocationTable = new FileLocationTable(),
         ChangedForms = [new ChangedForm { RefId = record, ChangeType = 1, ChangeFlags = flags, Data = data }]
     };
-
-    /// <summary>A number in the save's own variable length, or so many zeros in one piece.</summary>
-    private sealed record Counted(int Value, int Zeros = 0);
-
-    /// <summary>Writes values as the game does: each followed by a pipe byte.</summary>
-    private sealed class Record
-    {
-        private readonly List<byte> _data = [];
-
-        internal byte[] Data => [.. _data];
-
-        internal Record Put(params object[] values)
-        {
-            foreach (var value in values)
-            {
-                _data.AddRange(value switch
-                {
-                    byte small => [small],
-                    ushort medium => BitConverter.GetBytes(medium),
-                    int number => BitConverter.GetBytes(number),
-                    float number => BitConverter.GetBytes(number),
-                    float[] numbers => [.. numbers.SelectMany(BitConverter.GetBytes)],
-                    SaveRefId record => [(byte)(record.Raw >> 16), (byte)(record.Raw >> 8), (byte)record.Raw],
-                    Counted { Zeros: > 0 } zeros => new byte[zeros.Zeros],
-                    Counted count => Count(count.Value),
-                    string text => [.. Text(text)],
-                    byte[] raw => raw,
-                    _ => throw new ArgumentException(value.GetType().Name, nameof(values))
-                });
-                if (value is not byte[])
-                {
-                    _data.Add(0x7C);
-                }
-            }
-
-            return this;
-        }
-
-        internal Record Zeros(string kinds)
-        {
-            foreach (var kind in kinds)
-            {
-                Put(kind switch
-                {
-                    'b' => (byte)0,
-                    'h' => (ushort)0,
-                    'n' => 0,
-                    'f' => 0f,
-                    'v' => new float[3],
-                    'r' => Id(0),
-                    's' => new Counted(0, 6),
-                    _ => throw new ArgumentException(kinds, nameof(kinds))
-                });
-            }
-
-            return this;
-        }
-
-        internal Record List(params object[][] entries)
-        {
-            Put(new Counted(entries.Length));
-            foreach (var entry in entries)
-            {
-                Put(entry);
-            }
-
-            return this;
-        }
-
-        internal Record Block(byte[] data) => Put(new Counted(data.Length), data);
-
-        private static byte[] Count(int value)
-        {
-            if (value < 64)
-            {
-                return [(byte)(value << 2)];
-            }
-
-            var bytes = new byte[2];
-            BinaryPrimitives.WriteUInt16LittleEndian(bytes, (ushort)((value << 2) | 1));
-            return bytes;
-        }
-
-        private static IEnumerable<byte> Text(string text) =>
-            [.. BitConverter.GetBytes((ushort)text.Length), 0x7C, .. System.Text.Encoding.ASCII.GetBytes(text)];
-    }
 }

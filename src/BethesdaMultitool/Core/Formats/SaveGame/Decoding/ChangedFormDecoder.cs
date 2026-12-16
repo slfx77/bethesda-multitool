@@ -9,6 +9,8 @@ namespace BethesdaMultitool.Core.Formats.SaveGame.Decoding;
 /// </summary>
 public static class ChangedFormDecoder
 {
+    private const uint FormFlags = 0x00000001;
+
     /// <summary>
     ///     Attempts to decode a changed form's raw data bytes.
     ///     Returns null if the change type is not supported for decoding.
@@ -25,6 +27,13 @@ public static class ChangedFormDecoder
 
         try
         {
+            // TESForm::SaveGame writes the flags of every record first. References, cells, characters and creatures
+            // have other data in front of them or share their own reader.
+            if (form.ChangeType is >= 8 and not (10 or 11 or 44) && FormFieldWriter.HasFlag(form.ChangeFlags, FormFlags))
+            {
+                FormFieldWriter.AddUInt32Field(ref reader, result, "FORM_FLAGS");
+            }
+
             switch (form.ChangeType)
             {
                 case 0: // REFR
@@ -37,8 +46,9 @@ public static class ChangedFormDecoder
                 case 2: // ACRE (Creature)
                     ActorDecoder.DecodeActor(ref reader, form.ChangeFlags, result, false, form.Initial?.DataType ?? 0);
                     break;
-                case >= 3 and <= 6: // PMIS, PGRE, PBEA, PFLA
-                    RefrDecoder.DecodeProjectile(ref reader, form.ChangeFlags, result);
+                case >= 3 and <= 6 or 44: // PMIS, PGRE, PBEA, PFLA, PCBE (a beam that stays on)
+                    ProjectileDecoder.Decode(ref reader, form.ChangeType, form.ChangeFlags, result,
+                        form.Initial?.DataType ?? 0);
                     break;
                 case 7: // CELL
                     BaseTypeDecoder.DecodeCell(ref reader, form.ChangeFlags, result);
@@ -95,7 +105,7 @@ public static class ChangedFormDecoder
                     {
                         BaseTypeDecoder.DecodeBaseObject(ref reader, form.ChangeFlags, result);
                     }
-                    else
+                    else if (form.ChangeFlags != FormFlags)
                     {
                         return null;
                     }

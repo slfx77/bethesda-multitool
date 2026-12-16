@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Globalization;
 using BethesdaMultitool.Core.Formats.SaveGame.Models;
 using BethesdaMultitool.Core.Formats.SaveGame.Reading;
 
@@ -108,46 +109,7 @@ internal static class SharedFieldDecoder
         var items = new List<DecodedField>();
         for (var i = 0; i < itemCount && r.HasData(3); i++)
         {
-            var itemStart = r.Position;
-            var itemRef = r.ReadRefId();
-            r.TrySkipPipe();
-
-            var count = 0;
-            if (r.HasData(4))
-            {
-                count = r.ReadInt32();
-                r.TrySkipPipe();
-            }
-
-            // Extra data list count (vsval)
-            uint extraCount = 0;
-            var children = new List<DecodedField>();
-            if (r.HasData(1))
-            {
-                extraCount = r.ReadVsval();
-                r.TrySkipPipe();
-
-                for (var j = 0; j < extraCount && r.HasData(1); j++)
-                {
-                    // Each extra is a full ExtraDataList_v2 block
-                    var extraResult = new DecodedFormData();
-                    ExtraDataDecoder.DecodeExtraDataList(ref r, extraResult, $"ExtraDataList[{j}]");
-                    if (extraResult.Fields.Count > 0)
-                    {
-                        children.Add(extraResult.Fields[0]);
-                    }
-                }
-            }
-
-            items.Add(new DecodedField
-            {
-                Name = $"Item[{i}]",
-                Value = SaveCarriedItem.Create(itemRef, count, children),
-                DisplayValue = $"Form={itemRef}, Count={count}, Extras={extraCount}",
-                DataOffset = itemStart,
-                DataLength = r.Position - itemStart,
-                Children = children.Count > 0 ? children : null
-            });
+            items.Add(DecodeItem(ref r, $"Item[{i}]"));
         }
 
         result.Fields.Add(new DecodedField
@@ -160,13 +122,51 @@ internal static class SharedFieldDecoder
         });
     }
 
+    /// <summary>Decodes one item (ItemChange::SaveGame): its record, its count and a list of extra data per stack.</summary>
+    internal static DecodedField DecodeItem(ref FormDataReader r, string name)
+    {
+        var itemStart = r.Position;
+        var itemRef = r.ReadRefId();
+        r.TrySkipPipe();
+        var count = 0;
+        if (r.HasData(4))
+        {
+            count = r.ReadInt32();
+            r.TrySkipPipe();
+        }
+
+        uint extraCount = 0;
+        var children = new List<DecodedField>();
+        if (r.HasData(1))
+        {
+            extraCount = r.ReadVsval();
+            r.TrySkipPipe();
+            for (var j = 0; j < extraCount && r.HasData(1); j++)
+            {
+                var extraResult = new DecodedFormData();
+                ExtraDataDecoder.DecodeExtraDataList(ref r, extraResult, $"ExtraDataList[{j}]");
+                children.AddRange(extraResult.Fields);
+            }
+        }
+
+        return new DecodedField
+        {
+            Name = name,
+            Value = SaveCarriedItem.Create(itemRef, count, children),
+            DisplayValue = $"Form={itemRef}, Count={count}, Extras={extraCount}",
+            DataOffset = itemStart,
+            DataLength = r.Position - itemStart,
+            Children = children.Count > 0 ? children : null
+        };
+    }
+
     internal static void DecodeScriptLocals(ref FormDataReader r, DecodedFormData result, string name)
     {
         // ScriptLocals::SaveGame format (from decompilation at line 17538):
         //   vsval variable_count + pipe
         //   per variable:
-        //     uint32 LE (formID, bit 31 = ref flag) + pipe
-        //     if ref: vsval(refIndex) + pipe
+        //     uint32 LE (the variable's number in the script, bit 31 = it holds a record) + pipe
+        //     if a record: 3B RefID + pipe
         //     if value: double(8B LE) + pipe
         //   byte hasEventList + pipe
         //   if hasEventList: 8 raw bytes + pipe
@@ -184,34 +184,33 @@ internal static class SharedFieldDecoder
         for (var i = 0; i < (int)varCount && r.HasData(4); i++)
         {
             var varStart = r.Position;
-            var formId = r.ReadUInt32();
+            var number = r.ReadUInt32();
             r.TrySkipPipe();
-            string varValue;
-
-            if ((formId & 0x80000000) != 0)
+            object? value = null;
+            if ((number & 0x80000000) != 0)
             {
-                // Reference-type variable: formID has bit 31 set, followed by vsval index
-                var actualFormId = formId & 0x7FFFFFFF;
-                var refIndex = r.HasData(1) ? r.ReadVsval() : 0;
-                r.TrySkipPipe();
-                varValue = $"ref FormID=0x{actualFormId:X8}, index={refIndex}";
+                if (r.HasData(3))
+                {
+                    value = r.ReadRefId();
+                    r.TrySkipPipe();
+                }
             }
             else if (r.HasData(8))
             {
-                // Value-type variable: formID without bit 31, followed by 8-byte double
-                var dblVal = BinaryPrimitives.ReadDoubleLittleEndian(r.ReadBytes(8));
+                value = BinaryPrimitives.ReadDoubleLittleEndian(r.ReadBytes(8));
                 r.TrySkipPipe();
-                varValue = $"FormID=0x{formId:X8}, value={dblVal:F6}";
-            }
-            else
-            {
-                varValue = $"FormID=0x{formId:X8} (insufficient data for value)";
             }
 
             vars.Add(new DecodedField
             {
-                Name = $"Var[{i}]",
-                DisplayValue = varValue,
+                Name = $"Var[{number & 0x7FFFFFFF}]",
+                Value = value,
+                DisplayValue = value switch
+                {
+                    double decimals => decimals.ToString("0.######", CultureInfo.InvariantCulture),
+                    SaveRefId record => record.ToString(),
+                    _ => "(cut off)"
+                },
                 DataOffset = varStart,
                 DataLength = r.Position - varStart
             });
