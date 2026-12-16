@@ -131,8 +131,8 @@ internal static class VanBurenWorldTopView
         private readonly List<TopDownMaterial> _materials = [];
 
         private readonly TopDownProjection _projection =
-            TopDownProjection.FromCoordinates(VanBurenWorldFrame.Coordinates(level.EntryId),
-                VanBurenWorldFrame.WorldUp);
+            TopDownProjection.FromCoordinates(VanBurenWorldFrame.StoredCoordinates(level.EntryId),
+                VanBurenWorldFrame.StoredUp);
 
         private readonly VanBurenShader[] _shaders =
             [.. scene.Materials.Select(static material => VanBurenShader.Of(material.Shader))];
@@ -148,11 +148,7 @@ internal static class VanBurenWorldTopView
                 return;
             }
 
-            var page = shader.LightMapped && run.LightMap > 0 ? scene.TextureCount + run.LightMap - 1 : -1;
-            page = page >= 0 && pictures[page] is not null ? page : -1;
-            var picture = shader.Textured && run.Texture > 0 && pictures[run.Texture - 1] is not null
-                ? run.Texture - 1
-                : -1;
+            var (picture, page) = VanBurenWorldLevel.PicturesOf(scene, shader, run, pictures);
             var vertices = scene.Buffers[leaf.Buffer];
             for (var at = run.Start; at < run.Start + run.Count; at += 3)
             {

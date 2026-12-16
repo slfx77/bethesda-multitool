@@ -3,8 +3,8 @@ using Slfx77.Multitool.Core.Worlds;
 namespace BethesdaMultitool.Core.Worlds.VanBuren;
 
 /// <summary>
-///     Van Buren's world adapter: an install's levels as 2D maps. The build is a 3D game and its scenes are read, but
-///     no 3D view is offered yet.
+///     Van Buren's world adapter: an install's levels as 2D maps, and as 3D scenes where the build holds the level's
+///     geometry.
 /// </summary>
 internal sealed class VanBurenWorldDocumentSource : IClassicWorldDocumentSource
 {
@@ -12,6 +12,11 @@ internal sealed class VanBurenWorldDocumentSource : IClassicWorldDocumentSource
     {
         Source = source;
     }
+
+    /// <summary>
+    ///     What a scene opens with turned off: the surfaces the game shows only when it has hidden the roof over them.
+    /// </summary>
+    public static IReadOnlyList<string> HiddenLayerSets { get; } = [VanBurenWorldSceneModel.CutawaySet];
 
     /// <summary>The levels.</summary>
     internal VanBurenWorldSource Source { get; }
@@ -56,12 +61,11 @@ internal sealed class VanBurenWorldDocumentSource : IClassicWorldDocumentSource
     }
 
     /// <inheritdoc />
-    public ValueTask<WorldScenePresentation?> LoadSceneAsync(WorldEntry entry,
+    public async ValueTask<WorldScenePresentation?> LoadSceneAsync(WorldEntry entry,
         CancellationToken cancellationToken = default)
     {
-        cancellationToken.ThrowIfCancellationRequested();
-        Source.Validate(entry);
-        return ValueTask.FromResult<WorldScenePresentation?>(null);
+        var scene = await Source.LoadSceneAsync(entry, cancellationToken).ConfigureAwait(false);
+        return scene is null ? null : VanBurenWorldInspection.ScenePresentation(entry, scene);
     }
 
     /// <inheritdoc />

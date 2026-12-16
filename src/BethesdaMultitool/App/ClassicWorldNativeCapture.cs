@@ -45,11 +45,10 @@ namespace BethesdaMultitool;
 ///         its loop is restated here line for line. The composed document is acquired through
 ///         <see cref="NativeSceneInput.CreateInSourceCoordinates(ModelDocument, Func{INativeSceneDrawRoute}, int, NativeSceneColorDomain, IAsyncDisposable, NativeSceneDrawSchedule, NativeSceneDepthFormat, NativeSceneTextureDeclarations, NativeSceneDisplayBlends)" />
 ///         as the presenter options acquire it (linear light, no schedule, the default depth, no application textures, the
-///         declaration of <see cref="ClassicWorldDisplayBlends.Create" />) with Shared's palette light route over the
-///         source's registry
-///         (<see
-///             cref="ScenePaletteLightRouteFactory.ForDocument(ModelDocument, Func{string, ScenePaletteLightEnvironment}, IScenePaletteLightLensControl)" />,
-///         <see cref="ClassicWorldSource.PaletteLights" />), as Explore &gt; Maps' presenter draws every source through its
+///         declaration of <see cref="ClassicWorldDisplayBlends.Create" />) with the route of
+///         <see cref="ClassicWorldDrawRoutes.ForDocument" />: a Van Buren level's own, else Shared's palette light
+///         route over the source's registry (<see cref="ClassicWorldSource.PaletteLights" />), as Explore &gt; Maps'
+///         presenter draws every source through its
 ///         route factory (a document without programs gets an empty route), with the scene's palette light lens control
 ///         (<c>WorldSceneDocument.PaletteLightLens</c>) as the presenter's scene factory binds it, so a Game lens capture
 ///         eases at any pose as the live view does; the camera comes from
@@ -235,10 +234,11 @@ internal static class ClassicWorldNativeCapture
             blends?.Digest);
         phase.Restart();
         // The presenter's exact acquisition: the composed document's default scene in its own coordinates, no lease, drawn
-        // through the palette light route over the registry the source's models registered their environments in, as the
+        // through a Van Buren level's route or the palette light route over the registry the source's models registered
+        // their environments in, as the
         // presenter draws every source through its route factory, with the same display-blend declaration, and with
         // the scene's own lens control as the presenter's scene factory binds it (design d20 3.7).
-        var routes = ScenePaletteLightRouteFactory.ForDocument(composed, source.PaletteLights.Resolve,
+        var routes = ClassicWorldDrawRoutes.ForDocument(composed, source.PaletteLights.Resolve,
             presentation.Document.PaletteLightLens);
         var image = await NativeOffscreenCapture.CaptureAsync(
             _ => NativeOffscreenCapture.AdoptInSourceCoordinatesAsync(composed, null, routes, blends), request, token)

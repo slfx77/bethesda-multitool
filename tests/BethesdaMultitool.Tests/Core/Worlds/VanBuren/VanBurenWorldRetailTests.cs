@@ -100,7 +100,6 @@ public sealed class VanBurenWorldRetailTests
         await using var _ = source;
 
         Assert.Equal(42, catalog.Entries.Count);
-        Assert.All(catalog.Entries, static entry => Assert.Equal(WorldCapabilities.Map2D, entry.Capabilities));
         var files = catalog.Entries.Select(entry =>
         {
             Assert.True(source.TryGetLevel(entry.Id, out var file));
@@ -108,6 +107,9 @@ public sealed class VanBurenWorldRetailTests
         }).ToList();
         Assert.Equal(38, files.Count(static file => file.Map is not null));
         Assert.Equal(39, files.Count(static file => file.Scene is not null));
+        Assert.All(catalog.Entries.Zip(files), static item => Assert.Equal(item.Second.Scene is null
+            ? WorldCapabilities.Map2D
+            : WorldCapabilities.Map2D | WorldCapabilities.Scene3D, item.First.Capabilities));
         Assert.Equal(["Test_Building", "Test_Junktown_fences_metas", "Weapon_Ammo_Item_Test1"],
             files.Where(static file => file.Scene is null).Select(static file => file.Stem)
                 .Order(StringComparer.Ordinal));

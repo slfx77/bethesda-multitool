@@ -6,6 +6,9 @@ internal static class VanBurenWorldIds
     /// <summary>What every level's id opens with.</summary>
     public const string LevelPrefix = "van-buren/level/";
 
+    /// <summary>What every placed object's model key opens with.</summary>
+    public const string ObjectPrefix = "van-buren/object/";
+
     /// <summary>The levels of the demo's own journey.</summary>
     public const string LevelGroup = "van-buren/levels";
 
@@ -22,5 +25,42 @@ internal static class VanBurenWorldIds
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(stem);
         return LevelPrefix + stem.ToLowerInvariant();
+    }
+
+    /// <summary>The key of an object's model in one level; the light of the level is in its colors.</summary>
+    /// <param name="stem">The level's name.</param>
+    /// <param name="model">The model's name, for example <c>HumMNor</c>.</param>
+    /// <returns>The key, in lower case.</returns>
+    public static string Object(string stem, string model)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(stem);
+        ArgumentException.ThrowIfNullOrWhiteSpace(model);
+        return ObjectPrefix + stem.ToLowerInvariant() + "/" + model.ToLowerInvariant();
+    }
+
+    /// <summary>Takes a model key apart.</summary>
+    /// <param name="key">The key: a level's id, or one of <see cref="Object" />'s.</param>
+    /// <param name="level">The level's id.</param>
+    /// <param name="model">The object's model, or null for the level's own geometry.</param>
+    /// <returns>Whether the key has one of the two forms.</returns>
+    public static bool TryModelKey(string key, out string level, out string? model)
+    {
+        ArgumentNullException.ThrowIfNull(key);
+        level = key;
+        model = null;
+        if (key.StartsWith(LevelPrefix, StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        var split = key.IndexOf('/', Math.Min(ObjectPrefix.Length, key.Length));
+        if (!key.StartsWith(ObjectPrefix, StringComparison.Ordinal) || split < 0)
+        {
+            return false;
+        }
+
+        level = LevelPrefix + key[ObjectPrefix.Length..split];
+        model = key[(split + 1)..];
+        return model.Length > 0;
     }
 }

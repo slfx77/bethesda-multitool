@@ -26,14 +26,13 @@ namespace BethesdaMultitool.Core.Worlds;
 ///         (<see cref="DaggerfallWorldDocumentSource" />), Battlespire (<see cref="BattlespireWorldDocumentSource" />),
 ///         Redguard (<see cref="RedguardWorldDocumentSource" />), Shadowkey (<see cref="ShadowkeyWorldDocumentSource" />),
 ///         Fallout: Brotherhood of Steel (<see cref="BosLevelWorldDocumentSource" />, either disc, its levels in 3D only),
-///         Oblivion PSP (<see cref="OblivionPspWorldDocumentSource" />, every prototype build's zones, with a 2D map each)
-///         and Stormhold and Dawnstar (one adapter, <see cref="TravelsWorldDocumentSource" />: the layout of their 37 maps
-///         in 2D, each map in 3D) in 3D; Fallout 1 and Fallout 2 (one adapter, <see cref="FalloutWorldDocumentSource" />),
-///         Fallout Tactics (<see cref="TacticsWorldDocumentSource" />), Oblivion mobile
-///         (<see cref="OblivionMobileWorldDocumentSource" />) and Van Buren
-///         (<see cref="VanBurenWorldDocumentSource" />, a 3D game whose levels are drawn from above until a 3D view of
-///         them exists) in 2D. Every classic game has an adapter. The plugin-era games keep the World tab until slice
-///         S7.
+///         Oblivion PSP (<see cref="OblivionPspWorldDocumentSource" />, every prototype build's zones, with a 2D map
+///         each), Stormhold and Dawnstar (one adapter, <see cref="TravelsWorldDocumentSource" />: the layout of their
+///         37 maps in 2D, each map in 3D) and Van Buren (<see cref="VanBurenWorldDocumentSource" />: a 2D map of every
+///         level, and a 3D view of each whose scene the build holds) in 3D; Fallout 1 and Fallout 2 (one adapter,
+///         <see cref="FalloutWorldDocumentSource" />), Fallout Tactics (<see cref="TacticsWorldDocumentSource" />) and
+///         Oblivion mobile (<see cref="OblivionMobileWorldDocumentSource" />) in 2D. Every classic game has an adapter.
+///         The plugin-era games keep the World tab until slice S7.
 ///     </para>
 ///     <para>
 ///         An adapter may name layer sets its scenes open with turned off (<see cref="ClassicWorldAdapter.HiddenLayerSets" />):
@@ -41,7 +40,9 @@ namespace BethesdaMultitool.Core.Worlds;
 ///         draw over every floor, Daggerfall its dungeons' editor layer (<c>scene.editor</c>), the models FALL.EXE never
 ///         loads or deletes off the grid origin (owner ruling 2026-10-14), Oblivion PSP its zones' editor layer
 ///         (<c>scene.editor</c>), the placed objects the game hides at load (system command 4, CSceneObject command 0),
-///         and Stormhold and Dawnstar the plain copy of every picture (<c>travels.fog.plain</c>), so the fog shows (D9).
+///         Stormhold and Dawnstar the plain copy of every picture (<c>travels.fog.plain</c>), so the fog shows (D9),
+///         and Van Buren the surfaces that stand in for a roof (<c>van-buren.cutaways</c>), which the game hides at
+///         load.
 ///     </para>
 ///     <para>
 ///         The key is <see cref="GameProfile.Game" />: profiles are one immutable instance per game, and a game is what an
@@ -87,7 +88,8 @@ internal static class ClassicWorldAdapters
                 entryForLayeredAsset: OblivionPspWorldDocumentSource.EntryForLayeredAsset, assetEntriesAreExact: false),
             new(BethesdaGame.FalloutBrotherhoodOfSteel, BosLevelWorldDocumentSource.Open,
                 BosLevelWorldDocumentSource.EntryForAsset, BosLevelWorldDocumentSource.HiddenLayerSets),
-            new(BethesdaGame.VanBuren, VanBurenWorldDocumentSource.Open, VanBurenWorldDocumentSource.EntryForAsset)
+            new(BethesdaGame.VanBuren, VanBurenWorldDocumentSource.Open, VanBurenWorldDocumentSource.EntryForAsset,
+                VanBurenWorldDocumentSource.HiddenLayerSets)
         }.ToFrozenDictionary(static adapter => adapter.Game);
 
     /// <summary>The games with a registered adapter.</summary>

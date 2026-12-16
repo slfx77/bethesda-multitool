@@ -52,9 +52,10 @@ internal sealed class VanBurenWorldTestData : IDisposable
     /// <param name="group">Its group, for example <c>_CRT</c>.</param>
     /// <param name="name">Its name.</param>
     /// <param name="nameId">The string id, or 0 for none.</param>
-    public void AddTemplate(string group, string name, uint nameId)
+    /// <param name="model">The model it names; no install holds the one it names by default.</param>
+    public void AddTemplate(string group, string name, uint nameId, string model = "model.b3d")
     {
-        _templates.Add((group, name, VanBurenSyntheticInstall.Template("model.b3d", "", "", [nameId, 0, 0, 0, 0, 0])));
+        _templates.Add((group, name, VanBurenSyntheticInstall.Template(model, "", "", [nameId, 0, 0, 0, 0, 0])));
     }
 
     /// <summary>Writes the install and opens its levels.</summary>
@@ -142,6 +143,17 @@ internal sealed class VanBurenWorldTestData : IDisposable
             new byte[24]));
     }
 
+    /// <summary>The rectangle that the camera's target stays in.</summary>
+    /// <param name="left">The low X.</param>
+    /// <param name="top">The high Z.</param>
+    /// <param name="right">The high X.</param>
+    /// <param name="bottom">The low Z.</param>
+    /// <returns>The chunk.</returns>
+    public static byte[] Camera(float left, float top, float right, float bottom)
+    {
+        return Chunk("ECAM", 0, Floats(left, top, right, bottom));
+    }
+
     /// <summary>A path of way points.</summary>
     /// <param name="name">Its name.</param>
     /// <param name="points">Its points.</param>
@@ -214,6 +226,9 @@ internal sealed class VanBurenWorldTestData : IDisposable
     /// <summary>The type ids the fixture uses, by their names in the index reader.</summary>
     internal static class Types
     {
+        /// <summary>A model.</summary>
+        public const uint Mesh = VanBurenResourceIndex.MeshType;
+
         /// <summary>A picture.</summary>
         public const uint Texture = VanBurenResourceIndex.TextureType;
 

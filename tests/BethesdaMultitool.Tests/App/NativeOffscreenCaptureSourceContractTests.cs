@@ -90,7 +90,7 @@ public sealed class NativeOffscreenCaptureSourceContractTests
         Assert.DoesNotContain("models[model] = source.Document", source, StringComparison.Ordinal);
         SourceContract.AssertOrderIgnoringWhitespace(source,
             "var blends = ClassicWorldDisplayBlends.Create(composed);",
-            "ScenePaletteLightRouteFactory.ForDocument(composed, source.PaletteLights.Resolve, " +
+            "ClassicWorldDrawRoutes.ForDocument(composed, source.PaletteLights.Resolve, " +
             "presentation.Document.PaletteLightLens)",
             "NativeOffscreenCapture.AdoptInSourceCoordinatesAsync(composed, null, routes, blends)");
         SourceContract.AssertContainsIgnoringWhitespace("IgnoreOutputAlpha = true", source);
@@ -241,7 +241,12 @@ public sealed class NativeOffscreenCaptureSourceContractTests
         var pane = CodeLines(SourceContract.ReadAppSource("ClassicWorldMapPane.cs"));
         // Design d20 3.7: one scene-aware factory serves every source, each scene bringing its own lens control.
         SourceContract.AssertContainsIgnoringWhitespace(
-            "SceneDrawRouteFactory = ScenePaletteLightRouteFactory.CreateForScenes(paletteLights.Resolve)", pane);
+            "SceneDrawRouteFactory = ClassicWorldDrawRoutes.ForScenes(paletteLights.Resolve)", pane);
+        var routes = CodeLines(SourceContract.ReadAppSource("ClassicWorldDrawRoutes.cs"));
+        SourceContract.AssertContainsIgnoringWhitespace(
+            "ScenePaletteLightRouteFactory.CreateForScenes(resolve)", routes);
+        SourceContract.AssertContainsIgnoringWhitespace(
+            "ScenePaletteLightRouteFactory.ForDocument(document, resolve, lens)", routes);
         SourceContract.AssertContainsIgnoringWhitespace(
             "ClassicWorldAdapters.TryOpen(session.Profile, session.SourcePath, ++_generation, _paletteLights)", pane);
         Assert.Equal(1, SourceContract.CountOccurrences(pane, "ClassicPaletteLightRegistry _paletteLights = new()"));

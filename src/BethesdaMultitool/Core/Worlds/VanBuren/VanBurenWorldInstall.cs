@@ -1,6 +1,7 @@
 using BethesdaMultitool.Core.Formats.Classic;
 using BethesdaMultitool.Core.Formats.VanBuren;
 using BethesdaMultitool.Core.Imaging;
+using BethesdaMultitool.Core.Rendering.TopDown;
 using BethesdaMultitool.Core.Utils;
 using Slfx77.Multitool.Core.Media;
 
@@ -44,9 +45,10 @@ internal sealed class VanBurenWorldInstall
 
     private readonly Dictionary<(uint Type, string Name), VanBurenResourceEntry> _byName = [];
     private readonly VanBurenResourceIndex _index;
-    private readonly Dictionary<string, string?> _objectNames = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, VanBurenB3DFile?> _models = new(StringComparer.OrdinalIgnoreCase);
     private readonly string _root;
     private readonly Lazy<VanBurenStringTable?> _strings;
+    private readonly Dictionary<string, VanBurenEntityTemplate?> _templates = new(StringComparer.OrdinalIgnoreCase);
 
     private VanBurenWorldInstall(string root, VanBurenResourceIndex index)
     {
@@ -120,14 +122,49 @@ internal sealed class VanBurenWorldInstall
     /// <returns>The name, or null.</returns>
     public string? ObjectName(string template)
     {
-        ArgumentNullException.ThrowIfNull(template);
-        if (!_objectNames.TryGetValue(template, out var name))
+        return Template(template) is { } read &&
+               VanBurenRecordSource.Resolve(_strings.Value, read.NameId) is { Length: > 0 } text
+            ? text
+            : null;
+    }
+
+    /// <summary>The model of a placed object: the mesh its template names.</summary>
+    /// <param name="template">The template as a map cites it.</param>
+    /// <returns>The model's name, or null when the build lacks the template, its mesh or a triangle in it.</returns>
+    public string? ObjectModel(string template)
+    {
+        return Template(template) is { Model.Length: > 0 } read && ReadModel(read.Model) is { } model &&
+               model.Meshes.Any(static mesh => mesh.TriangleCount > 0)
+            ? read.Model
+            : null;
+    }
+
+    /// <summary>Decodes a texture as the top view and the 3D documents take it.</summary>
+    /// <param name="reference">The name as the scene or the model lists it; its extension is not read.</param>
+    /// <returns>The picture, or null when the build holds none of that name or it does not decode.</returns>
+    public TopDownImage? ReadTexture(string reference)
+    {
+        return ReadPicture(reference) is { } picture
+            ? new TopDownImage(picture.Width, picture.Height, picture.Pixels.ToArray())
+            : null;
+    }
+
+    /// <summary>Reads a model, once.</summary>
+    /// <param name="name">The model's name.</param>
+    /// <returns>The model, or null when the build holds none of that name or it does not read.</returns>
+    public VanBurenB3DFile? ReadModel(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        if (!_models.TryGetValue(name, out var model))
         {
-            name = ReadObjectName(template);
-            _objectNames.Add(template, name);
+            model = Find(VanBurenResourceIndex.MeshType, name) is { } entry &&
+                    TryRead(entry) is { } bytes && VanBurenB3DFile.TryParse(bytes, entry.Name, out var read, out _)
+                ? read
+                : null;
+            _models.Add(name, model);
         }
 
-        return name;
+        return model;
     }
 
     /// <summary>Decodes the picture a scene's texture name means.</summary>
@@ -163,29 +200,39 @@ internal sealed class VanBurenWorldInstall
         }
     }
 
-    private string? ReadObjectName(string template)
+    /// <summary>The template a map cites, read once, or null when the build lacks it or it does not read.</summary>
+    private VanBurenEntityTemplate? Template(string template)
     {
-        var name = Path.GetFileNameWithoutExtension(template);
-        var group = "_" + Path.GetExtension(template).TrimStart('.');
-        foreach (var entry in _index.Entries.Where(entry =>
-                     entry.Group.Equals(group, StringComparison.OrdinalIgnoreCase) &&
-                     entry.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
+        ArgumentNullException.ThrowIfNull(template);
+        if (!_templates.TryGetValue(template, out var read))
         {
-            try
-            {
-                return VanBurenEntityTemplate.TryParse(ReadMember(entry), template, out var read, out _) &&
-                       VanBurenRecordSource.Resolve(_strings.Value, read.NameId) is { Length: > 0 } text
-                    ? text
-                    : null;
-            }
-            catch (Exception failure) when (failure is IOException or InvalidDataException
-                                                or UnauthorizedAccessException)
-            {
-                return null;
-            }
+            var name = Path.GetFileNameWithoutExtension(template);
+            var group = "_" + Path.GetExtension(template).TrimStart('.');
+            var entry = _index.Entries.Where(entry =>
+                    entry.Group.Equals(group, StringComparison.OrdinalIgnoreCase) &&
+                    entry.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
+                .Select(static entry => (VanBurenResourceEntry?)entry).FirstOrDefault();
+            read = entry is { } found && TryRead(found) is { } bytes &&
+                   VanBurenEntityTemplate.TryParse(bytes, template, out var parsed, out _)
+                ? parsed
+                : null;
+            _templates.Add(template, read);
         }
 
-        return null;
+        return read;
+    }
+
+    /// <summary>A member's bytes, or null when they cannot be read.</summary>
+    private byte[]? TryRead(VanBurenResourceEntry entry)
+    {
+        try
+        {
+            return ReadMember(entry);
+        }
+        catch (Exception failure) when (failure is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            return null;
+        }
     }
 
     private VanBurenWorldLevelFile Read(VanBurenResourceEntry entry)

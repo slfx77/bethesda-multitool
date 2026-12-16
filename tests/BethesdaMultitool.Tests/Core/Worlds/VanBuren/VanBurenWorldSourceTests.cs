@@ -55,7 +55,10 @@ public sealed class VanBurenWorldSourceTests
         Assert.Null(broken.Coordinates);
         Assert.All(catalog.Entries.Where(entry => entry != broken), entry =>
         {
-            Assert.Equal((WorldEntryKind.Level, WorldCapabilities.Map2D), (entry.Kind, entry.Capabilities));
+            // Only a level whose scene the build holds has a 3D view.
+            Assert.Equal((WorldEntryKind.Level, entry.Id == "van-buren/level/test_room"
+                ? WorldCapabilities.Map2D
+                : WorldCapabilities.Map2D | WorldCapabilities.Scene3D), (entry.Kind, entry.Capabilities));
             Assert.NotNull(entry.Coordinates);
             Assert.Null(entry.UnavailableReason);
         });

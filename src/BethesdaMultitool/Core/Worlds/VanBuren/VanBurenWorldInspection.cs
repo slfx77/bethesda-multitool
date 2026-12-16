@@ -6,7 +6,7 @@ using Slfx77.Multitool.Core.Worlds;
 
 namespace BethesdaMultitool.Core.Worlds.VanBuren;
 
-/// <summary>Says what a marker of a Van Buren map stands for.</summary>
+/// <summary>Says what a marker of a Van Buren map or an element of its 3D view stands for.</summary>
 internal static class VanBurenWorldInspection
 {
     /// <summary>The map as the viewer takes it.</summary>
@@ -47,6 +47,70 @@ internal static class VanBurenWorldInspection
         Add(properties, "Map position", Number(marker.Position.X) + ", " + Number(marker.Position.Y));
         Add(properties, "Element ID", "0x" + marker.Id.ToString("X16", CultureInfo.InvariantCulture));
         return new MapInspectionDetails(marker.Label, properties);
+    }
+
+    /// <summary>The 3D scene as the viewer takes it.</summary>
+    /// <param name="entry">The level's entry.</param>
+    /// <param name="scene">The scene.</param>
+    /// <returns>The presentation.</returns>
+    public static WorldScenePresentation ScenePresentation(WorldEntry entry, VanBurenWorldSceneResult scene)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        ArgumentNullException.ThrowIfNull(scene);
+        return new WorldScenePresentation(entry, scene.Document)
+        {
+            DescribeElement = element => DescribeElement(entry, scene, element)
+        };
+    }
+
+    /// <summary>The card of an element of the 3D view.</summary>
+    /// <param name="entry">The level's entry.</param>
+    /// <param name="scene">The scene.</param>
+    /// <param name="element">The element's id.</param>
+    /// <returns>The card, or null for an id the scene does not place.</returns>
+    public static MapInspectionDetails? DescribeElement(WorldEntry entry, VanBurenWorldSceneResult scene, ulong element)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        ArgumentNullException.ThrowIfNull(scene);
+        if (element == VanBurenWorldLegend.SceneElement)
+        {
+            return DescribeGeometry(entry, scene);
+        }
+
+        if (!VanBurenWorldLegend.TryDecode(element, out var family, out var index) ||
+            family != VanBurenWorldLegend.EntityFamily || scene.Level.Map is not { } file ||
+            scene.Objects.FirstOrDefault(placed => placed.Entity == index).Model is not { } model)
+        {
+            return null;
+        }
+
+        var entity = file.Entities[index];
+        var properties = new List<KeyValuePair<string, string>>(10);
+        Add(properties, "Category",
+            VanBurenWorldLegend.Legend.Categories[VanBurenWorldLegend.Category(entity.Template)].Label);
+        AddPlacement(properties, scene.Level, file, family, index);
+        Add(properties, "Model", model);
+        Add(properties, "Element ID", "0x" + element.ToString("X16", CultureInfo.InvariantCulture));
+        return new MapInspectionDetails(VanBurenWorldMarkers.EntityLabel(entity, scene.Level.EntityNames[index]),
+            properties);
+    }
+
+    private static MapInspectionDetails DescribeGeometry(WorldEntry entry, VanBurenWorldSceneResult scene)
+    {
+        var geometry = scene.Level.Scene!;
+        var properties = new List<KeyValuePair<string, string>>(8);
+        Add(properties, "Category", "Level geometry");
+        Add(properties, "Scene", scene.Level.File.Scene is { } member ? member.Group + ".grp, " + member.Name : null);
+        Add(properties, "Map", scene.Level.File.MapName);
+        Add(properties, "Triangles", geometry.TriangleCount.ToString("N0", CultureInfo.InvariantCulture));
+        Add(properties, "Light map pages", (geometry.TextureNames.Count - geometry.TextureCount)
+            .ToString("N0", CultureInfo.InvariantCulture));
+        Add(properties, "Ambient light", scene.Level.AmbientAssumed
+            ? "white, because the map states none"
+            : Vector(new VanBurenVector3(scene.Level.Ambient.X, scene.Level.Ambient.Y, scene.Level.Ambient.Z)));
+        Add(properties, "Placed objects drawn", string.Create(CultureInfo.InvariantCulture,
+            $"{scene.Objects.Count:N0} of {scene.Level.Map?.Entities.Count ?? 0:N0}"));
+        return new MapInspectionDetails(entry.Label, properties);
     }
 
     private static void AddPlacement(List<KeyValuePair<string, string>> properties, VanBurenWorldLevel level,

@@ -62,17 +62,19 @@ public sealed class ClassicWorldAdaptersTests
     }
 
     /// <summary>
-    ///     Only Brotherhood of Steel's, Daggerfall's, Oblivion PSP's, Stormhold's and Dawnstar's adapters name a layer
-    ///     set their scenes open with turned off: the BoS scene reader's collision terraces, <c>scene.collision</c>,
+    ///     Only Brotherhood of Steel's, Daggerfall's, Oblivion PSP's, Stormhold's, Dawnstar's and Van Buren's adapters
+    ///     name a layer set their scenes open with turned off: the BoS scene reader's collision terraces,
+    ///     <c>scene.collision</c>,
     ///     which the world view would otherwise draw over every floor; the Daggerfall dungeon reader's editor layer,
     ///     <c>scene.editor</c>, the models FALL.EXE never loads or deletes off the grid origin (owner ruling
     ///     2026-10-14); the Oblivion PSP zones' editor layer, <c>scene.editor</c>, the placed objects the game hides at
-    ///     load; and Stormhold's and Dawnstar's, <c>travels.fog.plain</c>, the unshaded copy of every picture, so the
-    ///     fog shows (D9). Every other adapter names none, so nothing changes for its scenes or its captures. Control
+    ///     load; Stormhold's and Dawnstar's, <c>travels.fog.plain</c>, the unshaded copy of every picture, so the fog
+    ///     shows (D9); and Van Buren's cutaways, which the game shows only while a roof is off. Every other adapter
+    ///     names none, so nothing changes for its scenes or its captures. Control
     ///     that must fail: a Travels adapter that forgets its set, which would draw both copies in one place.
     /// </summary>
     [Fact]
-    public void OnlyBrotherhoodOfSteelDaggerfallOblivionPspStormholdAndDawnstar_OpenTheirScenesWithALayerSetTurnedOff()
+    public void OnlyTheseAdapters_OpenTheirScenesWithALayerSetTurnedOff()
     {
         foreach (var game in ClassicWorldAdapters.Games)
         {
@@ -89,6 +91,10 @@ public sealed class ClassicWorldAdaptersTests
             else if (game is BethesdaGame.Stormhold or BethesdaGame.Dawnstar)
             {
                 Assert.Equal("travels.fog.plain", Assert.Single(adapter.HiddenLayerSets));
+            }
+            else if (game == BethesdaGame.VanBuren)
+            {
+                Assert.Equal("van-buren.cutaways", Assert.Single(adapter.HiddenLayerSets));
             }
             else
             {

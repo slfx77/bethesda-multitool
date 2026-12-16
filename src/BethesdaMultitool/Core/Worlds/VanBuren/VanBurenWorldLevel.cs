@@ -154,11 +154,47 @@ internal sealed class VanBurenWorldLevel
 
             cancellationToken.ThrowIfCancellationRequested();
             seen[index] = true;
-            if (install.ReadPicture(Scene!.TextureNames[index]) is { } picture)
+            pictures[index] = install.ReadTexture(Scene!.TextureNames[index]);
+        }
+    }
+
+    /// <summary>The pictures a run of triangles is drawn with, those that do not read left out.</summary>
+    /// <param name="scene">The scene.</param>
+    /// <param name="shader">The run's shader.</param>
+    /// <param name="run">The run.</param>
+    /// <param name="pictures">The scene's pictures (<see cref="Pictures" />).</param>
+    /// <returns>The places of the texture and of the light map page in the list, -1 for none.</returns>
+    public static (int Picture, int Page) PicturesOf(VanBurenSceneGeometry scene, VanBurenShader shader,
+        VanBurenSceneRun run, IReadOnlyList<TopDownImage?> pictures)
+    {
+        ArgumentNullException.ThrowIfNull(scene);
+        ArgumentNullException.ThrowIfNull(pictures);
+        var picture = shader.Textured ? run.Texture - 1 : -1;
+        var page = shader.LightMapped && run.LightMap > 0 ? scene.TextureCount + run.LightMap - 1 : -1;
+        return (picture >= 0 && pictures[picture] is not null ? picture : -1,
+            page >= 0 && pictures[page] is not null ? page : -1);
+    }
+
+    /// <summary>The placed objects that the 3D view draws: those whose template has a model in this build.</summary>
+    /// <param name="install">The install.</param>
+    /// <param name="cancellationToken">Cancels the reading.</param>
+    /// <returns>The objects, in the map's order.</returns>
+    public IReadOnlyList<VanBurenWorldObject> Objects(VanBurenWorldInstall install,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(install);
+        var objects = new List<VanBurenWorldObject>();
+        for (var index = 0; index < (Map?.Entities.Count ?? 0); index++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (install.ObjectModel(Map!.Entities[index].Template) is { } model)
             {
-                pictures[index] = new TopDownImage(picture.Width, picture.Height, picture.Pixels.ToArray());
+                objects.Add(new VanBurenWorldObject(index, model,
+                    VanBurenWorldSceneBuilder.Bounds(install.ReadModel(model)!)));
             }
         }
+
+        return objects;
     }
 
     /// <summary>Every position a map states, entry point slots left at zero excepted.</summary>

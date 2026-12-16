@@ -54,7 +54,8 @@ namespace BethesdaMultitool;
 ///         the source opens. Either way the viewer's Layers settings can turn them on again.
 ///     </para>
 ///     <para>
-///         <b>Palette lights.</b> The presenter's draw route factory is Shared's palette light route factory over the
+///         <b>Palette lights.</b> The presenter's draw route factory (<see cref="ClassicWorldDrawRoutes" />) gives a
+///         Van Buren level its own route and every other document that of Shared's palette light route factory over the
 ///         pane's one <see cref="ClassicPaletteLightRegistry" />, for EVERY source, lit or not: the presenter is built once,
 ///         from the first source that opens a scene, and its options are fixed then, so a factory set only for lit sources
 ///         would depend on the order the sources are opened (a lit source shown after an unlit one would fail pose
@@ -643,7 +644,7 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
             HiddenLayerSets = source.HiddenLayerSets,
             FilterDistantTextures = FiltersDistantTextures(source),
             UsePreferredAspectRatio = framed,
-            SceneDrawRouteFactory = ScenePaletteLightRouteFactory.CreateForScenes(paletteLights.Resolve),
+            SceneDrawRouteFactory = ClassicWorldDrawRoutes.ForScenes(paletteLights.Resolve),
             DisplayBlendsFactory = ClassicWorldDisplayBlends.Create,
             BackgroundFactory = ShadowkeyDisplayBlends.FrameClear
         };

@@ -70,6 +70,9 @@ internal static class VanBurenWorldLegend
     /// <summary>The element family of navigation points.</summary>
     public const int NavPointFamily = 8;
 
+    /// <summary>A level's own geometry in the 3D view; <see cref="TryDecode" /> does not take it.</summary>
+    public const ulong SceneElement = 9UL << 56;
+
     private const ulong OrdinalMask = 0x00FF_FFFF_FFFF_FFFFUL;
 
     /// <summary>The categories, by the constants above.</summary>

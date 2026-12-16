@@ -172,8 +172,47 @@ Measured over the build's 39 scenes with a Python decoder of our own
   (`LVLD`). `LVLD` also holds `LVL0`, which is not read.
 - Explore > Maps on the install lists the levels with five pictures (roofs off, roofs on, heights, the area map, the
   walk grid) and the map's placements as markers; `classic map export` writes the pictures. All 3,864 triangles of the
-  test scene aarontemp2 carry flag 4, so its view with the roofs on is empty, as in the game. No 3D view yet, and no
-  placed model is drawn.
+  test scene aarontemp2 carry flag 4, so its view with the roofs on is empty, as in the game. The pictures from above
+  draw no placed model; the 3D view does (below).
+
+## Levels in 3D, and where the placed objects stand (VB-LEVELS-3D, 2026-12-15)
+
+Read in F3.exe's code; the counts are a Python decoder's of our own (`TestOutput/matrix-plan-20261116/VB-LEVELS-3D`).
+Opt-in pins: `VanBurenWorldSceneRetailTests`; the shaders' pixels: `VanBurenLevelDrawWarpTests` (`RUN_GPU_TESTS=1`).
+
+- **Placement**: an `EME2` entity holds three position floats, then three rotation floats in radians: yaw about Y, pitch
+  about X, roll about Z, in that order (`D3DXMatrixRotationYawPitchRoll`, called at 0x47272B), then the position. The
+  same numbers as .NET's `Matrix4x4.CreateFromYawPitchRoll`; no scale. 175 entities: 18 name a template the build does
+  not hold, 157 have a model (56 models, 87,574 triangles), 89 are turned and none is tilted. 111 of the 157 stand in
+  levels that have a scene.
+- **The document's frame** is right-handed with Z up: (stored X, stored Z, stored Y), each triangle's last two corners
+  exchanged. ⚠ Without the exchange every floor is a back face and the level shows from below only.
+- **One unit is one foot**: the human model HumMNor.b3d stands from 0.041 to 6.088 units. An inference from that size,
+  not read in the code; only the viewer's walking speed and eye height use it.
+- **The opening view** is the game's own (0x586830, 0x4C6430): it looks along +Z, 38.5 degrees down, from 350 units with
+  a 10.5 degree lens. The app keeps that direction and target but uses the viewer's 60 degree lens, from where as much
+  of the level is visible (55.7 units away). The target is the map's first entry point that is not (0, 0, 0), else the
+  middle of the level, held inside `ECAM`: four floats, the rectangle the target may move in, as (low X, high Z, high X,
+  low Z). 31 of the 37 maps of Maps.grp state 0, 1000, 1000, 0.
+- The game clears to 0xFF000100 and no map switches its fog on (EMAP `FlagC` is 0 on all 37).
+- **Light per pixel**: the route (`VanBurenLevelDrawRoute`, `level_vanburen.*.hlsl`) multiplies the stored bytes of
+  picture, light map and vertex color and clamps once at the end, as the texture stages do. ⚠ Near misses: the product
+  in linear light, or a clamp before the light map, gives other bytes (the WARP test's values separate them).
+- **Draw order** (0x494CA0): first what is opaque or cut out (alpha reference 127, depth written), then five blended
+  passes without depth writing (reference 0): source alpha over, multiply, two subtracting ones, add. Each pass draws
+  the models (0x4913E0), then the level's own surfaces (0x4911B0), by vertex buffer and then in list order; the passes
+  hold no sort by distance. ⚠ The app's viewer draws one part per material, the farthest center first, and has no
+  setting for this order. From a camera at 38.5 degrees that shows (more than 8 of 255) on 2,874 of 1,129,472 blended
+  pixels, in two of the 13 levels that show any: 03_Tutorial_Junktown and Canyon_Random_02 (`oracle/order.py`; the
+  list order is taken as the octree's).
+- Shaders over the 39 scenes, in triangles: `SK_BASE_LM_2X` 1,307,874, `BASE_2X` 331,358, `NO_TEXTURE` 116,934,
+  `SK_BASE_LM_VERTEX_ALPHA_2X` 105,814, `BASE_VERTEX_ALPHA_2X` 55,545, the others under 10,000 each; 23,634 triangles
+  blend and no level adds (`ADD` occurs on models only).
+- **Layers**: the roofs (98,597 triangles, shown) and the surfaces the game shows only when a roof is off (37,629,
+  hidden as at load) switch for the whole level. ⚠ A cutaway that is also a roof never shows. The walls do not fade.
+- The largest level, 0202_Spelunking, is 295,250 triangles in 171 draws.
+- Open: a creature stands in its model's rest pose, not its idle animation; what `EEOV` overrides beyond the
+  conversation and the script; the 18 placements without a template; lights, effects and sounds are markers only.
 
 ## EEN2 entity templates (`VanBurenEntityTemplate`)
 

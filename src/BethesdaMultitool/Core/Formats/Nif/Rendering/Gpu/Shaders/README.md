@@ -25,7 +25,7 @@ bare file name in `GpuShaderCompiler12`. Consequences:
   `ShaderPermutations`, tests, and 12 call sites, and renaming them buys nothing.
 - **Game tokens name games, not engine families** (the per-game-shaders directive; `BethesdaGame`
   is the only game axis): `morrowind`, `oblivion`, `fo3`, `fnv`, `skyrim`, `fo4`, `fo76`,
-  `starfield`. Do NOT use `tes4` — in this repo `Tes4` means "Oblivion **and later**"
+  `starfield`, `vanburen`. Do NOT use `tes4` — in this repo `Tes4` means "Oblivion **and later**"
   (`EngineFamily.Tes4`), a different set. No game token = shared across games.
 - **Recovered-program ids** (e.g. `001` from retail `WATER001`) are the per-variant axis where a
   disassembled retail shader is the source of truth.
@@ -42,6 +42,7 @@ bare file name in `GpuShaderCompiler12`. Consequences:
 |---|---|
 | `Include/` | Shared `.hlsli` headers (atmosphere cbuffer, fog, shadow sampling, scene lighting) |
 | `Reference/` | Placed-object shaders (`reference.*`, instanced variant, shadow pass) |
+| `Level/` | A classic game's own level surfaces, drawn by a route of the Shared world view (`level_vanburen.*`) |
 | `Grass/` | Per-game grass pairs (`reference_grass_oblivion.*`) |
 | `Water/` | Per-game water pixel shaders (`water_fnv` also Skyrim/default, `water_oblivion`, `water_fo4` plus its strict FO76 float-optics output ABI, `water_morrowind`, retail-program `water_fnv001`; selected by `WaterProfile.PixelShaderFile` plus the typed FO76 gate, shared plumbing in `Include/water_common.hlsli`) + shared VS + noise/simulation compute |
 | `Terrain/` | Landscape (`terrain_textured.*` live; `terrain.*` legacy, kept compiling) |

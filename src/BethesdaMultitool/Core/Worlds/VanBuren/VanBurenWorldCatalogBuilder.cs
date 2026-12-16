@@ -64,8 +64,7 @@ internal static class VanBurenWorldCatalogBuilder
         ArgumentNullException.ThrowIfNull(level);
         var id = VanBurenWorldIds.Level(level.Stem);
         var kind = level.Refusal is null ? WorldEntryKind.Level : WorldEntryKind.Other;
-        var views = level.Refusal is null ? WorldCapabilities.Map2D : WorldCapabilities.None;
-        return new WorldEntry(id, Label(level.Stem), kind, GroupOf(level), views, generation)
+        return new WorldEntry(id, Label(level.Stem), kind, GroupOf(level), Views(level), generation)
         {
             Detail = Detail(level),
             ContentCount = level.Refusal is null ? level.Placements : null,
@@ -108,6 +107,17 @@ internal static class VanBurenWorldCatalogBuilder
         }
 
         return string.Join("; ", parts);
+    }
+
+    /// <summary>A level has a map, and with a scene a 3D view too; one whose map does not read has neither.</summary>
+    private static WorldCapabilities Views(VanBurenWorldLevelFile level)
+    {
+        if (level.Refusal is not null)
+        {
+            return WorldCapabilities.None;
+        }
+
+        return level.Scene is null ? WorldCapabilities.Map2D : WorldCapabilities.Map2D | WorldCapabilities.Scene3D;
     }
 
     private static string GroupOf(VanBurenWorldLevelFile level)

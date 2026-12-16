@@ -1,12 +1,13 @@
 using System.Diagnostics.CodeAnalysis;
 using BethesdaMultitool.Core.Rendering.TopDown;
+using Slfx77.Multitool.Core.Models;
 using Slfx77.Multitool.Core.Worlds;
 
 namespace BethesdaMultitool.Core.Worlds.VanBuren;
 
 /// <summary>
-///     The levels of one Van Buren install and their top views. Work runs one piece at a time behind a gate; a level
-///     and its pictures are kept for the two levels used last.
+///     The levels of one Van Buren install, their top views and their 3D scenes. Work runs one piece at a time behind a
+///     gate; a level and its pictures are kept for the two levels used last.
 /// </summary>
 internal sealed class VanBurenWorldSource : IWorldCatalogSource, IAsyncDisposable
 {
@@ -123,6 +124,54 @@ internal sealed class VanBurenWorldSource : IWorldCatalogSource, IAsyncDisposabl
 
                 throw;
             }
+        }, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>The 3D scene of one level; its models load later, through the scene's content provider.</summary>
+    /// <param name="entry">The level's entry.</param>
+    /// <param name="cancellationToken">Cancels the load.</param>
+    /// <returns>The scene, or null for a level without one.</returns>
+    public async ValueTask<VanBurenWorldSceneResult?> LoadSceneAsync(WorldEntry entry,
+        CancellationToken cancellationToken = default)
+    {
+        if (Resolve(entry) is not { Scene: not null } file)
+        {
+            return null;
+        }
+
+        return await RunAsync(token =>
+        {
+            var level = Level(file, token);
+            return VanBurenWorldSceneBuilder.Build(level, level.Objects(Install, token),
+                new VanBurenWorldSceneContent(this));
+        }, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>A model of a 3D scene.</summary>
+    /// <param name="key">The key: a level's id for its geometry, or <see cref="VanBurenWorldIds.Object" />'s.</param>
+    /// <param name="cancellationToken">Cancels the load.</param>
+    /// <returns>The model, or null for a key this install does not serve.</returns>
+    public async ValueTask<ModelDocument?> LoadModelAsync(string key, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(key);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (!VanBurenWorldIds.TryModelKey(key, out var id, out var model) ||
+            !TryGetLevel(id, out var file) || file.Scene is null)
+        {
+            return null;
+        }
+
+        return await RunAsync(token =>
+        {
+            var level = Level(file, token);
+            if (model is null)
+            {
+                return VanBurenWorldSceneModel.Level(level, level.Pictures(Install, token), token);
+            }
+
+            return Install.ReadModel(model) is { } mesh
+                ? VanBurenWorldSceneModel.Object(mesh, key, level.Ambient, Install.ReadTexture, token)
+                : null;
         }, cancellationToken).ConfigureAwait(false);
     }
 
