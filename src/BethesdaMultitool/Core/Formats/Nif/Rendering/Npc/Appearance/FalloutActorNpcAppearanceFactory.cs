@@ -110,6 +110,8 @@ internal static class FalloutActorNpcAppearanceFactory
             IsFemale = look.IsFemale, SkeletonNifPath = skeleton, SkinFormId = skinId,
             HeadParts = headParts, Fallout4HairColor = hairColor, Fallout4BodyTint = look.Fallout4BodyTint,
             Fallout4HeadSlots = race?.Fallout4HeadSlots,
+            Fallout4Face = look.Fallout4Face,
+            Fallout4FaceRangePath = Fallout4FaceBones.RangePath(race?.EditorId, look.IsFemale),
             DefaultOutfitFormId = gear.DefaultOutfitFormId, SkinParts = skin.AsReadOnly(), EquippedItems = outfit,
             FaceGenNifPath = NpcAppearancePathDeriver.BuildFaceGenNifPath(origin?.Plugin ?? pluginName,
                 origin?.FileLocalFormId ?? lookId, index.Game),

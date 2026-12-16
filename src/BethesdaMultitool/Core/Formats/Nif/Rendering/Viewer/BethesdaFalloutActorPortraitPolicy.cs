@@ -60,7 +60,8 @@ internal static class BethesdaFalloutActorPortraitPolicy
         {
             for (var index = 0; index < scene.MeshParts.Count; index++)
             {
-                if (!SamePath(scene.MeshParts[index].Submesh.SourceNifPath, item.MeshPath))
+                var source = scene.MeshParts[index].Submesh.SourceNifPath;
+                if (!SamePath(source, item.MeshPath) && !SamePath(source, Fallout4FaceBones.FittedPath(item.MeshPath)))
                 {
                     continue;
                 }

@@ -18,6 +18,8 @@ internal sealed class NpcScanEntry
     public Vector3? BodyTint { get; init; }
     /// <summary>The stored body tint of Fallout 4 and 76 (QNAM), as <see cref="Fallout4ActorSkinTint.FromRecord" /> reads it.</summary>
     public Vector4? Fallout4BodyTint { get; init; }
+    /// <summary>How a Fallout 4 or 76 record changes the bones of the face; null when it changes none.</summary>
+    public Fallout4FaceShape? Fallout4Face { get; init; }
     public bool IsFemale { get; init; }
     /// <summary>
     ///     The raw ACBS flags (offset 0). Fallout 3 and New Vegas read the all-races preset bit 0x00400000 from it to

@@ -196,6 +196,18 @@ public sealed class BethesdaFalloutActorPortraitTests
         Assert.DoesNotContain(3, binding.TorsoParts);
     }
 
+    /// <summary>A cap drawn from its model on face bones still belongs to the head.</summary>
+    [Fact]
+    public void AFittedCapBelongsToTheHead()
+    {
+        var (scene, appearance) = Fixture();
+        var cap = scene.MeshParts.Count;
+        scene.MeshParts.Add(Part(@"clothes\piper\PiperHat_faceBones.nif", [-8, 0, 125, 8, 0, 125, 0, 0, 130]));
+        appearance.EquippedItems!.Add(Item(@"clothes\piper\PiperHat.nif", 1));
+        var binding = Assert.IsType<BethesdaActorPortraitBinding>(BethesdaActorPortraitPolicy.Bind(scene, appearance));
+        Assert.Contains(cap, binding.HeadParts);
+    }
+
     /// <summary>A suit with its own cap is a body part; only what sits above the head joint widens the frame.</summary>
     /// <param name="flags">The slots of a squire's uniform, or of a body with a hood.</param>
     [Theory]

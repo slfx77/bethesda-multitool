@@ -42,6 +42,7 @@ internal static class NpcRecordScanner
         float? weight = null;
         Vector3? bodyTint = null;
         Vector4? fallout4BodyTint = null;
+        var fallout4Face = new Fallout4FaceShapeReader();
         uint? hairFormId = null;
         uint? eyesFormId = null;
         uint? hairColor = null;
@@ -66,6 +67,9 @@ internal static class NpcRecordScanner
         {
             switch (subrecord.Signature)
             {
+                case "FMRI" or "FMRS" or "FMIN" when game is BethesdaGame.Fallout4 or BethesdaGame.Fallout76:
+                    fallout4Face.Add(subrecord.Signature, subrecord.Data, bigEndian);
+                    break;
                 case "EDID":
                     editorId = EsmRecordParser.GetSubrecordString(subrecord);
                     break;
@@ -243,6 +247,7 @@ internal static class NpcRecordScanner
             Weight = weight,
             BodyTint = bodyTint,
             Fallout4BodyTint = fallout4BodyTint,
+            Fallout4Face = fallout4Face.Shape,
             HairFormId = hairFormId,
             EyesFormId = eyesFormId,
             IsFemale = isFemale,

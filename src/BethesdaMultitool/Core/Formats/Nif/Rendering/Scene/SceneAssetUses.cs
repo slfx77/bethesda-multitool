@@ -129,6 +129,23 @@ internal static class SceneAssetUses
         }
     }
 
+    /// <summary>Names the models that a person wears in place of those that the records name.</summary>
+    /// <param name="graph">The uses that the records give.</param>
+    /// <param name="models">The named model and the one that took its place.</param>
+    internal static AssetUseGraph WithFittedModels(AssetUseGraph graph, IReadOnlyDictionary<string, string> models)
+    {
+        var nodes = graph.Nodes.ToBuilder();
+        foreach (var (named, fitted) in models)
+        {
+            foreach (var node in graph.Nodes.Where(node => node.RequestedPath is not null && string.Equals(
+                         AssetUseGraph.Normalize(node.RequestedPath), AssetUseGraph.Normalize(named), StringComparison.OrdinalIgnoreCase)))
+            {
+                nodes.Add(new AssetUseNode($"use-{nodes.Count + 1}", null, node.Component, "_faceBones", fitted, "fitted-model", [node.Id]));
+            }
+        }
+        return graph with { Nodes = nodes.ToImmutable() };
+    }
+
     internal static AssetUseGraph WithMeshes(AssetUseGraph graph, IEnumerable<RenderableSubmesh> meshes)
     {
         var nodes = graph.Nodes.ToBuilder();

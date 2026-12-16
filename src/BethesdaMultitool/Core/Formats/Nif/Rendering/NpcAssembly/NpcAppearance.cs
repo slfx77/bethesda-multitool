@@ -107,6 +107,12 @@ internal sealed class NpcAppearance
     /// </summary>
     public Vector4? Fallout4BodyTint { get; init; }
 
+    /// <summary>How the record of a Fallout 4 or 76 person changes the bones of the face; null when it changes none.</summary>
+    public Fallout4FaceShape? Fallout4Face { get; init; }
+
+    /// <summary>The file that says how far the race and sex of a Fallout 4 or 76 person let those bones go.</summary>
+    public string? Fallout4FaceRangePath { get; init; }
+
     /// <summary>Where the race of a Fallout 4 or 76 actor wears headwear; null for another game.</summary>
     public Fallout4HeadSlots? Fallout4HeadSlots { get; init; }
 
@@ -204,6 +210,8 @@ internal sealed class NpcAppearance
             Weight = Weight,
             BodyTint = BodyTint,
             Fallout4BodyTint = Fallout4BodyTint,
+            Fallout4Face = Fallout4Face,
+            Fallout4FaceRangePath = Fallout4FaceRangePath,
             Fallout4HeadSlots = Fallout4HeadSlots,
             SkinParts = SkinParts,
             HairColor = HairColor,

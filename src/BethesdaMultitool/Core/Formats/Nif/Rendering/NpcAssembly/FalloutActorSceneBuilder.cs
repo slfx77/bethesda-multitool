@@ -67,19 +67,22 @@ internal static class FalloutActorSceneBuilder
                 Fallout4ActorHair.Apply(part.Submesh, appearance);
             }
         }
+        var face = options.HeadOnly ? null : Fallout4FaceBones.Create(appearance, meshArchives);
         if (!options.HeadOnly)
         {
             foreach (var part in FalloutActorParts.Select(appearance, options.IncludeEquipment))
             {
                 token.ThrowIfCancellationRequested();
-                AddAsset(scene, part.MeshPath, part, byName, meshArchives, textures, null, appearance.Game, token);
+                AddAsset(scene, part.MeshPath, part, byName, meshArchives, textures, null, appearance.Game, token,
+                    face: face);
             }
         }
         foreach (var part in scene.MeshParts)
         {
             Fallout4ActorSkinTint.Apply(part.Submesh, appearance);
         }
-        scene.AssetUses = SceneAssetUses.WithMeshes(appearance.AssetUses, scene.MeshParts.Select(static part => part.Submesh));
+        var uses = face is null ? appearance.AssetUses : SceneAssetUses.WithFittedModels(appearance.AssetUses, face.Fitted);
+        scene.AssetUses = SceneAssetUses.WithMeshes(uses, scene.MeshParts.Select(static part => part.Submesh));
         scene.AssetUses = SceneAssetUses.WithGeneratedInputs(scene.AssetUses, textures);
         return scene.MeshParts.Count == 0 ? null : BethesdaViewerSceneGlbAdapter.FromGlbScene(
             scene, appearance.EditorId ?? $"NPC_{appearance.NpcFormId:X8}",
@@ -90,13 +93,15 @@ internal static class FalloutActorSceneBuilder
     private static void AddAsset(GlbScene scene, string path, EquippedItem? source,
         IReadOnlyDictionary<string, int> canonical, MeshArchiveSet meshes,
         NifTextureResolver textures, HashSet<string>? excludedShapes, BethesdaGame game, CancellationToken token,
-        Fallout4ActorHeadwear? headwear = null)
+        Fallout4ActorHeadwear? headwear = null, Fallout4FaceBones? face = null)
     {
         token.ThrowIfCancellationRequested();
+        path = face?.ModelFor(path) ?? path;
         var raw = Load(path, game, meshes);
         var extracted = NifExportExtractor.Extract(raw.Data, raw.Info,
             storedActorBindPose: game == BethesdaGame.Fallout76);
-        var worlds = FalloutActorSkeleton.AddSourceNodes(scene, extracted.Nodes, canonical, path, token);
+        var worlds = FalloutActorSkeleton.AddSourceNodes(scene, face?.Place(extracted.Nodes) ?? extracted.Nodes,
+            canonical, path, token);
         if (excludedShapes is not null && excludedShapes.Any(name =>
                 !extracted.MeshParts.Any(part => string.Equals(part.Name, name, StringComparison.Ordinal))))
         {

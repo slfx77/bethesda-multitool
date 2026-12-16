@@ -215,6 +215,7 @@ internal static class NpcAppearanceSelection
         Weight = value.Weight,
         BodyTint = value.BodyTint,
         Fallout4BodyTint = value.Fallout4BodyTint,
+        Fallout4Face = value.Fallout4Face,
         IsFemale = value.IsFemale,
         AcbsFlags = value.AcbsFlags,
         UsesOppositeGenderAnimations = value.UsesOppositeGenderAnimations,
