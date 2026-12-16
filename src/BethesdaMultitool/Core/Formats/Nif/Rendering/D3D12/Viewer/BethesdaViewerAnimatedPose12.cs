@@ -53,12 +53,12 @@ internal sealed class BethesdaViewerAnimatedPose12
         var affectedNodes = BethesdaViewerAnimatedParts12.ResolveAffectedNodes(scene, clip, effectiveHavok);
         if (effectiveHavok is { } havok)
         {
-            var mapped = havok.BoundNodeIndices.ToHashSet();
+            var posed = BethesdaViewerAnimatedParts12.ResolvePosedNodes(scene.Nodes, havok);
             foreach (var part in scene.MeshParts)
             {
-                if (part.Skin is { } skin && skin.JointNodeIndices.Any(joint => !mapped.Contains(joint)))
+                if (part.Skin is { } skin && skin.JointNodeIndices.Any(joint => !posed[joint]))
                 {
-                    throw new NotSupportedException("Explicit HKX playback requires every native skin joint to have an exact skeleton binding.");
+                    throw new NotSupportedException("Explicit HKX playback requires every native skin joint on or below a bone of the skeleton.");
                 }
             }
         }

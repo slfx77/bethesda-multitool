@@ -114,6 +114,24 @@ public sealed class BethesdaViewerInitialHavokPoseTests
         Assert.Throws<InvalidDataException>(() => BethesdaViewerSceneDecoder12.Decode(scene));
     }
 
+    /// <summary>
+    ///     A joint that the animation skeleton does not have keeps its own place below a bone that it has, as the tail bones
+    ///     of Skyrim's Argonians and Khajiit do; a joint above every posed bone is still refused (the next test).
+    /// </summary>
+    [Fact]
+    public void AJointOutsideTheAnimationSkeletonFollowsItsParent()
+    {
+        var (scene, original) = Fixture();
+        Assert.DoesNotContain(3, original.BoundNodeIndices);
+        scene.MeshParts[0].Skin!.JointNodeIndices[0] = 3;
+        var decoded = BethesdaViewerSceneDecoder12.Decode(scene);
+        var posed = BethesdaViewerScenePoseMaterializer12.Materialize(decoded);
+        var bind = scene.MeshParts[0].Skin!.InverseBindMatrices[0];
+        var expected = Vector3.Transform(Vector3.Transform(Vector3.Zero, bind), posed.InitialNodeWorlds![3]);
+        Assert.Equal(expected, posed.Mesh.Submeshes[0].Vertices[0].Position);
+        Assert.Equal(new Vector3(19, 0, 0), posed.InitialNodeWorlds[3].Translation);
+    }
+
     /// <summary>Partial geometry must fail instead of displaying an apparently valid bind-pose actor.</summary>
     [Theory]
     [InlineData("joint")]

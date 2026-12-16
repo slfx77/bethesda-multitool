@@ -321,7 +321,7 @@ internal static class BethesdaViewerScenePoseMaterializer12
     /// <summary>Refuses a partial actor instead of mixing prepared and unbound geometry.</summary>
     private static void ValidateInitialBindings(DecodedBethesdaViewerScene12 scene, BethesdaViewerHavokAnimation initial)
     {
-        var mapped = initial.BoundNodeIndices.ToHashSet();
+        var posed = BethesdaViewerAnimatedParts12.ResolvePosedNodes(scene.Nodes, initial);
         var affected = new bool[scene.Nodes.Count];
         foreach (var node in initial.BoundNodeIndices) affected[node] = true;
         foreach (var node in initial.VisibilityNodeIndices) affected[node] = true;
@@ -335,7 +335,7 @@ internal static class BethesdaViewerScenePoseMaterializer12
             var owner = part.NodeIndex ?? BethesdaViewerScene.RootNodeIndex;
             if ((uint)owner >= (uint)scene.Nodes.Count ||
                 (part.Skin is { } skin
-                    ? skin.JointNodeIndices.Length == 0 || skin.JointNodeIndices.Any(joint => !mapped.Contains(joint))
+                    ? skin.JointNodeIndices.Length == 0 || skin.JointNodeIndices.Any(joint => !posed[joint])
                     : !affected[owner]))
                 throw new InvalidDataException($"Initial HKX actor part '{part.Name}' has no complete native skeleton binding.");
         }
