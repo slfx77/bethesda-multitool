@@ -183,6 +183,7 @@ internal static class ShaderPermutations
         new("tonemap.vert.hlsl", "main", "vs_5_1", None, "post-process fullscreen triangle"),
         new("tonemap.frag.hlsl", "main", "ps_5_1", None, "tonemap composite"),
         new("tonemap.frag.hlsl", "mainStraightAlpha", "ps_5_1", None, "straight-alpha actor capture composite"),
+        new("tonemap.frag.hlsl", "mainAddedLight", "ps_5_1", None, "actor capture composite with added light"),
         new("tonemap.frag.hlsl", "mainAvg", "ps_5_1", None, "log-average luminance reduction"),
         new("tonemap.frag.hlsl", "mainAdapt", "ps_5_1", None, "eye adaptation"),
         new("bloom.frag.hlsl", "mainDownsample16", "ps_5_1", None, "bloom downsample"),

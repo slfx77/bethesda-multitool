@@ -15,7 +15,8 @@ public sealed class ModelTileCaptureSourceContractTests
     /// <summary>
     ///     The stated-backdrop reason keeps sky, the eye overlay, the alpha-to-coverage fallback and the active ADT
     ///     material refused and never looks at blend factors; the transparent reason adds the blend check. Near miss:
-    ///     sky admitted to the backdrop mode, or a non-over blend admitted to the transparent tile.
+    ///     sky admitted to the backdrop mode, or a blend that neither covers nor adds light admitted to the transparent
+    ///     tile.
     /// </summary>
     [Fact]
     public void StaticRendererRefusesEverythingButBlendsForTheBackdrop()
@@ -33,13 +34,13 @@ public sealed class ModelTileCaptureSourceContractTests
         {
             Assert.Contains(refused, backdrop, StringComparison.Ordinal);
         }
-        Assert.DoesNotContain("IsNormalOverBlend", backdrop, StringComparison.Ordinal);
+        Assert.DoesNotContain("IsCaptureBlend", backdrop, StringComparison.Ordinal);
         Assert.Contains("StatedBackdropCaptureUnsupportedReason ?? UnsupportedCaptureBlendReason", renderer,
             StringComparison.Ordinal);
         var blends = SourceContract.Extract(renderer, "private string? UnsupportedCaptureBlendReason",
-            "private static bool IsNormalOverBlend(");
-        Assert.Contains("!IsNormalOverBlend(entry.Draw.Submesh)", blends, StringComparison.Ordinal);
-        Assert.Contains("!IsNormalOverBlend(draw.Submesh)", blends, StringComparison.Ordinal);
+            "private static bool IsCaptureBlend(");
+        Assert.Contains("!IsCaptureBlend(entry.Draw.Submesh)", blends, StringComparison.Ordinal);
+        Assert.Contains("!IsCaptureBlend(draw.Submesh)", blends, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -116,8 +117,8 @@ public sealed class ModelTileCaptureSourceContractTests
         Assert.Contains("target.Bind(commandList, _statedBackdropCapture ? StatedBackdropClear : null);", settle,
             StringComparison.Ordinal);
         Assert.Contains("_straightAlphaCapture ? target : null)", settle, StringComparison.Ordinal);
-        Assert.Contains("target.RecordReadback(graphics.Recorder, straightAlpha: _straightAlphaCapture);", settle,
-            StringComparison.Ordinal);
+        Assert.Contains("target.RecordReadback(graphics.Recorder, straightAlpha: _straightAlphaCapture, session.CaptureAddsLight);",
+            settle, StringComparison.Ordinal);
         Assert.Contains("if (_statedBackdropCapture) pixels[offset + 3] = 255;", settle, StringComparison.Ordinal);
 
         var core = SourceContract.Extract(capture, "CapturePreparedCore(BethesdaViewerScene scene",

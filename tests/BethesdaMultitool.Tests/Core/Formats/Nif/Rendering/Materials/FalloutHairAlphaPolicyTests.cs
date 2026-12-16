@@ -321,13 +321,14 @@ public sealed class FalloutHairAlphaPolicyTests
             "if (nativeAlphaToCoverage && submesh.AlphaTest)",
             "alphaState.Y = submesh.AlphaTestFunction;",
             "if (submesh.MaterialAlphaController is { } alphaController)");
-        // The straight-alpha capture admits only SRC_ALPHA / INV_SRC_ALPHA among the depth-writing and sorted blends.
+        // The straight-alpha capture admits only SRC_ALPHA / INV_SRC_ALPHA and added light among the depth-writing and
+        // sorted blends.
         SourceContract.AssertOrderIgnoringWhitespace(renderer,
-            "if (entry.Kind == DepthDrawKind.DepthWritingBlend && !IsNormalOverBlend(entry.Draw.Submesh))",
+            "if (entry.Kind == DepthDrawKind.DepthWritingBlend && !IsCaptureBlend(entry.Draw.Submesh))",
             "foreach (var draw in _transparent)",
-            "if (!IsNormalOverBlend(draw.Submesh))",
-            "private static bool IsNormalOverBlend(CachedSubmesh12 submesh) =>",
-            "submesh.SrcBlendMode == 6 && submesh.DstBlendMode == 7;");
+            "if (!IsCaptureBlend(draw.Submesh))",
+            "private static bool IsCaptureBlend(CachedSubmesh12 submesh) =>",
+            "(submesh.SrcBlendMode == 6 && submesh.DstBlendMode == 7) || AddsLight(submesh);");
 
         var factory = SourceContract.ReadSource(
             "src", "BethesdaMultitool", "Core", "Formats", "Nif", "Rendering", "D3D12", "ReferencePipelineFactory12.cs");

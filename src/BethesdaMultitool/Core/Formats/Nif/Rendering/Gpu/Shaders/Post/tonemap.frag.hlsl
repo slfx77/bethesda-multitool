@@ -259,6 +259,17 @@ float4 mainStraightAlpha(PSInput input) : SV_Target
     return MapDisplayColor(hdr, input);
 }
 
+// The same for a picture with surfaces that add light (a ghost, a flame). They leave the opacity alone, so
+// light can be brighter than the opacity under it. A picture file cannot add light to its background; it gets
+// as much opacity as the light is bright, which is exact over black.
+float4 mainAddedLight(PSInput input) : SV_Target
+{
+    float4 hdr = uHdr.Sample(uSampler, input.vUv);
+    float3 shown = MapDisplayColor(float4(max(hdr.rgb, 0.0), 1.0), input).rgb;
+    float light = max(shown.r, max(shown.g, shown.b));
+    return light > hdr.a ? float4(shown / light, light) : mainStraightAlpha(input);
+}
+
 // ADAPT temporally blends against the PREVIOUS adapted average (t1, the other ping-pong 1x1 target),
 // then applies the recovered vector-length upper clamp. uParams3.y is this frame's CURRENT weight;
 // a value greater than one marks a reset frame whose previous texture must not be sampled.

@@ -84,7 +84,14 @@ public sealed class ReferencePipelineGpuTests
             AssertPixel(result, 16, 16, 153, 102, 0, 159);
             AssertPixel(result, 21, 21, 153, 102, 0, 159);
             AssertPixel(result, 0, 0, 0, 0, 0, 0);
-            Assert.Throws<ArgumentException>(() => ReferencePipelineRecipe12.CreateCaptureBlendAttachment(0, 0));
+            Assert.Throws<ArgumentException>(() => ReferencePipelineRecipe12.CreateCaptureBlendAttachment(4, 1));
+
+            // Added light alone: (.5,.25,0) over no opacity becomes as opaque as it is bright. Over half-opacity red it adds
+            // its color and leaves the opacity alone, where the old rule took the greater of both.
+            var light = fixture.CreateCaptureBlendPipeline(0);
+            AssertPixel(fixture.CaptureOverlappingLayers(light, true, true, light), 16, 16, 255, 128, 0, 128);
+            AssertPixel(fixture.CaptureOverlappingLayers(capture, true, true, light), 16, 16, 255, 128, 0, 128);
+            AssertPixel(fixture.CaptureOverlappingLayers(light, true, true, light), 0, 0, 0, 0, 0, 0);
         }
         catch (Exception failure)
         {

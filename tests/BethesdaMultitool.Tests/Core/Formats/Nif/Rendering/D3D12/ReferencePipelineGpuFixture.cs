@@ -290,14 +290,15 @@ internal sealed class ReferencePipelineGpuFixture : IDisposable
         return FinishRaster(straightAlpha);
     }
 
-    /// <summary>Creates the admitted source-over capture recipe with the constant-color oracle.</summary>
-    /// <returns>A fixture-owned pipeline retaining the authored normal-over RGB equation.</returns>
-    internal ID3D12PipelineState CreateCaptureBlendPipeline()
+    /// <summary>Creates an admitted capture recipe with the constant-color oracle.</summary>
+    /// <param name="destination">Destination factor after SRC_ALPHA: 7 for source-over, 0 for added light.</param>
+    /// <returns>A fixture-owned pipeline retaining the authored RGB equation.</returns>
+    internal ID3D12PipelineState CreateCaptureBlendPipeline(byte destination = 7)
     {
         var description = ReferencePipelineRecipe12.CreateGraphicsDescription(
             Root, SampleCount, _vertexShader, _pixelShader,
             new ReferencePipelineRenderState12(true,
-                ReferencePipelineRecipe12.CreateCaptureBlendAttachment(6, 7), false));
+                ReferencePipelineRecipe12.CreateCaptureBlendAttachment(6, destination), false));
         return Own(_gpu.Device.CreateGraphicsPipelineState(description), 3);
     }
 
@@ -305,14 +306,16 @@ internal sealed class ReferencePipelineGpuFixture : IDisposable
     /// <param name="pipeline">Capture or live normal-over pipeline to compare.</param>
     /// <param name="transparent">Whether the scene starts at transparent black.</param>
     /// <param name="straightAlpha">Whether to recover straight display color before readback.</param>
+    /// <param name="addedLight">The pipeline of a second layer that adds its light, or null for the same pipeline.</param>
     /// <returns>The actual fenced display pixels.</returns>
-    internal byte[] CaptureOverlappingLayers(ID3D12PipelineState pipeline, bool transparent, bool straightAlpha)
+    internal byte[] CaptureOverlappingLayers(ID3D12PipelineState pipeline, bool transparent, bool straightAlpha,
+        ID3D12PipelineState? addedLight = null)
     {
         _target.TonemapSettings = GpuTonemapSettings.GammaAcesDefaults with { Mode = GpuTonemapMode.LegacyClamp };
         BeginRaster(0.25f, transparent ? 0f : 1f, transparent ? new Color4(0, 0, 0, 0) : null);
         Draw(pipeline, 2, 1);
-        Draw(pipeline, 0, 2);
-        return FinishRaster(straightAlpha);
+        Draw(addedLight ?? pipeline, 0, 2);
+        return FinishRaster(straightAlpha, addedLight is not null);
     }
 
     /// <summary>Draws one constant tint through the caller's production recipe and returns fenced display bytes.</summary>
@@ -433,9 +436,9 @@ internal sealed class ReferencePipelineGpuFixture : IDisposable
     /// <summary>Resolves, reads back and fences the actual scene output before any resource can be reused.</summary>
     /// <param name="straightAlpha">Whether to normalize associated scene color before display mapping.</param>
     /// <returns>The retired BGRA display readback.</returns>
-    private byte[] FinishRaster(bool straightAlpha = false)
+    private byte[] FinishRaster(bool straightAlpha = false, bool addedLight = false)
     {
-        _target.RecordReadback(_recorder, straightAlpha);
+        _target.RecordReadback(_recorder, straightAlpha, addedLight);
         _recorder.EndFrame();
         _recorder.WaitForGpuIdle();
         VerifyDevice("completed reference pipeline frame");

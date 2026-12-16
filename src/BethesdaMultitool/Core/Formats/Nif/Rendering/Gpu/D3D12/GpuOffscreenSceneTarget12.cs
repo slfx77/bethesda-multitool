@@ -637,7 +637,8 @@ internal sealed unsafe class GpuOffscreenSceneTarget12 : IDisposable
     /// </summary>
     /// <param name="recorder">Recorder owning the current scene commands.</param>
     /// <param name="straightAlpha">Unassociates resolved capture color before a supported static tonemap operator.</param>
-    public void RecordReadback(GpuCommandRecorder12 recorder, bool straightAlpha = false)
+    /// <param name="addedLight">Whether a straight-alpha capture holds surfaces that add light.</param>
+    public void RecordReadback(GpuCommandRecorder12 recorder, bool straightAlpha = false, bool addedLight = false)
     {
         EnsureInitialized();
         ArgumentNullException.ThrowIfNull(recorder);
@@ -668,7 +669,7 @@ internal sealed unsafe class GpuOffscreenSceneTarget12 : IDisposable
 
         // 2. Tonemap HDR → LDR output.
         _tonemap.Record(recorder, hdrSource, ColorFormat, _ldrRtvHandle, Width, Height,
-            TonemapSettings, _tonemapEnabled, straightAlpha);
+            TonemapSettings, _tonemapEnabled, straightAlpha, addedLight);
 
         // 3. Copy LDR output → readback, restoring every state.
         cmd.ResourceBarrierTransition(_ldrOutputTex, ResourceStates.RenderTarget, ResourceStates.CopySource);

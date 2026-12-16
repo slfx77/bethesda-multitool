@@ -121,15 +121,30 @@ internal static class ReferencePipelineRecipe12
         return description;
     }
 
-    /// <summary>Preserves authored normal-over color while accumulating associated capture opacity.</summary>
-    /// <param name="srcBlendMode">Authored source factor, which must be SRC_ALPHA (6).</param>
-    /// <param name="dstBlendMode">Authored destination factor, which must be INV_SRC_ALPHA (7).</param>
-    /// <returns>A capture-only ONE/INV_SRC_ALPHA alpha equation; the live attachment remains unchanged.</returns>
+    /// <summary>Whether a surface only adds its light to what is behind it: SRC_ALPHA (6) or ONE (0) over ONE (0).</summary>
+    /// <param name="srcBlendMode">Authored source factor.</param>
+    /// <param name="dstBlendMode">Authored destination factor.</param>
+    /// <returns>True for the glow of ghosts, flames and lamps.</returns>
+    internal static bool AddsLight(byte srcBlendMode, byte dstBlendMode) =>
+        dstBlendMode == 0 && (srcBlendMode is 0 or 6);
+
+    /// <summary>Preserves authored normal-over or added color while accumulating associated capture opacity.</summary>
+    /// <param name="srcBlendMode">Authored source factor.</param>
+    /// <param name="dstBlendMode">Authored destination factor, INV_SRC_ALPHA (7) after SRC_ALPHA (6), or see <see cref="AddsLight" />.</param>
+    /// <returns>A capture-only ONE/INV_SRC_ALPHA alpha equation, or one that leaves the opacity alone; the live attachment remains unchanged.</returns>
     internal static D12.RenderTargetBlendDescription CreateCaptureBlendAttachment(byte srcBlendMode, byte dstBlendMode)
     {
+        if (AddsLight(srcBlendMode, dstBlendMode))
+        {
+            var added = CreateBlendAttachment(srcBlendMode, dstBlendMode);
+            added.SourceBlendAlpha = D12.Blend.Zero;
+            added.BlendOperationAlpha = D12.BlendOperation.Add;
+            return added;
+        }
+
         if (srcBlendMode != 6 || dstBlendMode != 7)
         {
-            throw new ArgumentException("Straight-alpha capture requires authored SRC_ALPHA/INV_SRC_ALPHA blending.");
+            throw new ArgumentException("Straight-alpha capture requires authored SRC_ALPHA/INV_SRC_ALPHA or added-light blending.");
         }
         var attachment = CreateBlendAttachment(srcBlendMode, dstBlendMode);
         attachment.DestinationBlendAlpha = D12.Blend.InverseSourceAlpha;

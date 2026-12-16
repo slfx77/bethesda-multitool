@@ -636,7 +636,9 @@ internal sealed class NpcNativeCapture12 : IDisposable
         token.ThrowIfCancellationRequested();
         RequireReady(session);
         var tonemapAdmitted = target.TonemapSettings.Mode is GpuTonemapMode.LegacyClamp or GpuTonemapMode.GammaAces;
-        _straightAlphaCapture = session.SupportsStraightAlphaCapture && tonemapAdmitted;
+        // A model tile with added light keeps its stated backdrop; an actor's picture stays transparent.
+        _straightAlphaCapture = session.SupportsStraightAlphaCapture && tonemapAdmitted &&
+            !(_modelThumbnail && session.CaptureAddsLight);
         // MODEL-PREVIEWS: a model tile whose only obstacle is a blend other than SRC_ALPHA/INV_SRC_ALPHA is drawn
         // opaque over the stated backdrop with the live blend pipelines; every other obstacle still refuses it. Only
         // the scene's canonical transform with the HDR tonemap pass shows the gray as stated: under a tonemap override
@@ -742,7 +744,7 @@ internal sealed class NpcNativeCapture12 : IDisposable
                 captured = session.TexturesSettled;
                 if (captured)
                 {
-                    target.RecordReadback(graphics.Recorder, straightAlpha: _straightAlphaCapture);
+                    target.RecordReadback(graphics.Recorder, straightAlpha: _straightAlphaCapture, session.CaptureAddsLight);
                 }
                 else
                 {

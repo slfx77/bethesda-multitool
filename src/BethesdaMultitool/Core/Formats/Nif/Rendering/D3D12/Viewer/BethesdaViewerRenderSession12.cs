@@ -137,6 +137,9 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
     /// <summary>Whether every active draw has admitted opacity semantics for straight-alpha actor capture.</summary>
     internal bool SupportsStraightAlphaCapture => StraightAlphaCaptureUnsupportedReason is null;
 
+    /// <summary>Whether an active draw adds light; its capture then takes the display step for added light.</summary>
+    internal bool CaptureAddsLight => _staticRenderer?.CaptureAddsLight == true;
+
     /// <summary>Explicit reason the caller must retain the existing capture path and report its alpha limitation.</summary>
     internal string? StraightAlphaCaptureUnsupportedReason
     {

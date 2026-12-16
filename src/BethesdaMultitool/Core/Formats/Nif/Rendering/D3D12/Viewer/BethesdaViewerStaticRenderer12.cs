@@ -305,21 +305,26 @@ internal sealed class BethesdaViewerStaticRenderer12
     internal string? StraightAlphaCaptureUnsupportedReason =>
         StatedBackdropCaptureUnsupportedReason ?? UnsupportedCaptureBlendReason;
 
-    /// <summary>The first draw whose factors are not SRC_ALPHA/INV_SRC_ALPHA, or null.</summary>
+    /// <summary>Whether a surface adds light, so that a capture has to give it opacity where nothing is behind it.</summary>
+    internal bool CaptureAddsLight =>
+        _transparent.Any(static draw => AddsLight(draw.Submesh)) ||
+        _depthOrdered.Any(static entry => entry.Kind == DepthDrawKind.DepthWritingBlend && AddsLight(entry.Draw.Submesh));
+
+    /// <summary>The first draw whose factors are neither SRC_ALPHA/INV_SRC_ALPHA nor added light, or null.</summary>
     private string? UnsupportedCaptureBlendReason
     {
         get
         {
             foreach (var entry in _depthOrdered)
             {
-                if (entry.Kind == DepthDrawKind.DepthWritingBlend && !IsNormalOverBlend(entry.Draw.Submesh))
+                if (entry.Kind == DepthDrawKind.DepthWritingBlend && !IsCaptureBlend(entry.Draw.Submesh))
                 {
                     return DescribeUnsupportedCaptureBlend(entry.Draw.Submesh);
                 }
             }
             foreach (var draw in _transparent)
             {
-                if (!IsNormalOverBlend(draw.Submesh))
+                if (!IsCaptureBlend(draw.Submesh))
                 {
                     return DescribeUnsupportedCaptureBlend(draw.Submesh);
                 }
@@ -328,12 +333,15 @@ internal sealed class BethesdaViewerStaticRenderer12
         }
     }
 
-    private static bool IsNormalOverBlend(CachedSubmesh12 submesh) =>
-        submesh.SrcBlendMode == 6 && submesh.DstBlendMode == 7;
+    private static bool IsCaptureBlend(CachedSubmesh12 submesh) =>
+        (submesh.SrcBlendMode == 6 && submesh.DstBlendMode == 7) || AddsLight(submesh);
+
+    private static bool AddsLight(CachedSubmesh12 submesh) =>
+        ReferencePipelineRecipe12.AddsLight(submesh.SrcBlendMode, submesh.DstBlendMode);
 
     private static string DescribeUnsupportedCaptureBlend(CachedSubmesh12 submesh) =>
         $"Actor part {submesh.MaterializationSourceIndex} uses unsupported capture blend factors " +
-        $"{submesh.SrcBlendMode}/{submesh.DstBlendMode}; only SRC_ALPHA/INV_SRC_ALPHA is admitted.";
+        $"{submesh.SrcBlendMode}/{submesh.DstBlendMode}; only SRC_ALPHA/INV_SRC_ALPHA and added light are admitted.";
 
     /// <summary>
     ///     One-time scene census for the narrow direct classic-skin/FO76/Starfield opaque families.

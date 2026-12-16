@@ -85,6 +85,7 @@ internal sealed class GpuTonemapPass12 : IDisposable, IGpuCommandSubmissionParti
     private readonly ShaderPipelineResources _pipelineResources;
     private readonly ID3D12PipelineState _pso;
     private readonly ID3D12PipelineState _straightAlphaPso;
+    private readonly ID3D12PipelineState _addedLightPso;
 
     private readonly ID3D12RootSignature _rootSignature;
     private readonly ID3D12PipelineState _skyrimDownsamplePso;
@@ -152,7 +153,7 @@ internal sealed class GpuTonemapPass12 : IDisposable, IGpuCommandSubmissionParti
         {
             // Retain the shared owner before native initialization so partial pipeline creation is
             // included in constructor rollback. Its handles are borrowed below, never separately owned.
-            _pipelineResources = TrackConstructionResource(new ShaderPipelineResources(device, 12));
+            _pipelineResources = TrackConstructionResource(new ShaderPipelineResources(device, 13));
             // Root: [0] SRV table (t0 = HDR scene, t1 = 1×1 adapted average color, t2 = bloom); [1]
             // 24×32-bit root constants (b0, six float4s — tonemap/cinematic + modern semantic params
             // draws, repacked as bloom params for the bloom draws); linear-clamp s0 plus point-clamp s1
@@ -247,6 +248,9 @@ internal sealed class GpuTonemapPass12 : IDisposable, IGpuCommandSubmissionParti
             straightAlphaDescription.PixelShader = CompileEmbeddedShader(
                 "tonemap.frag.hlsl", "mainStraightAlpha", "ps_5_1");
             _straightAlphaPso = _pipelineResources.CreateGraphics(10, straightAlphaDescription);
+            var addedLightDescription = psoDesc;
+            addedLightDescription.PixelShader = CompileEmbeddedShader("tonemap.frag.hlsl", "mainAddedLight", "ps_5_1");
+            _addedLightPso = _pipelineResources.CreateGraphics(12, addedLightDescription);
 
             // The modern stand-in still computes a sparse average in mainAvg. Engine modes instead run
             // their recursive reductions below; Skyrim's mainAdapt also fuses the final retail step.
@@ -448,6 +452,7 @@ internal sealed class GpuTonemapPass12 : IDisposable, IGpuCommandSubmissionParti
     ///     the static 8-bit scene-target kill-switch; a float MSAA target clamps after resolve.
     /// </param>
     /// <param name="straightAlpha">Unassociates a source-over transparent capture before a nonadaptive display curve.</param>
+    /// <param name="addedLight">Whether that capture holds surfaces that add light.</param>
     public unsafe void Record(
         GpuCommandRecorder12 recorder,
         ID3D12Resource hdrTexture,
@@ -457,7 +462,8 @@ internal sealed class GpuTonemapPass12 : IDisposable, IGpuCommandSubmissionParti
         int height,
         in GpuTonemapSettings settings,
         bool enabled,
-        bool straightAlpha = false)
+        bool straightAlpha = false,
+        bool addedLight = false)
     {
         if (_disposed)
         {
@@ -879,7 +885,12 @@ internal sealed class GpuTonemapPass12 : IDisposable, IGpuCommandSubmissionParti
         cmd.OMSetRenderTargets(ldrRtv);
         cmd.RSSetViewport(new Viewport(0, 0, width, height, 0f, 1f));
         cmd.RSSetScissorRect(width, height);
-        cmd.SetPipelineState(straightAlpha ? _straightAlphaPso : _pso);
+        cmd.SetPipelineState((straightAlpha, addedLight) switch
+        {
+            (true, true) => _addedLightPso,
+            (true, false) => _straightAlphaPso,
+            _ => _pso
+        });
         cmd.DrawInstanced(3, 1, 0, 0);
     }
 
