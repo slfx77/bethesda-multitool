@@ -2,6 +2,7 @@
 // or other third-party Bink implementation was consulted.
 
 using BethesdaMultitool.Core.AssetBrowse;
+using BethesdaMultitool.Core.Formats.Audio;
 using BethesdaMultitool.Core.Formats.Bink;
 using BethesdaMultitool.Tests.Helpers;
 using Slfx77.Multitool.Core.Media;
@@ -18,9 +19,8 @@ namespace BethesdaMultitool.Tests.Core.Formats.Bink;
 /// <remarks>
 ///     The container's frame count and floating-point frame time are the reference for the timeline (agreement within
 ///     one tick on every boundary checked); a separate <see cref="BinkVideoDecoder" />'s pixels are the reference for
-///     the first frames and for frame 0 after a backward seek, which replays from the keyframe. Audio tracks are
-///     described, never decoded: BMT has no Bink audio decoder, and the adapter must say so for every track rather than
-///     drop the track.
+///     the first frames and for frame 0 after a backward seek, which replays from the keyframe. Every sound track is
+///     supported, and the movie plays with its first (<see cref="BinkSoundtrackRetailTests" /> checks the samples).
 /// </remarks>
 [Collection(SequentialIntegrationGroup.Name)]
 [Trait("Category", TestCategories.BucketB)]
@@ -83,7 +83,7 @@ public sealed class BinkDecodedMediaDecoderRetailTests
         Assert.Equal(frames, file.FrameCount);
         Assert.Equal(ExpectedEnd(file.FrameCount, file.FrameRateDividend, file.FrameRateDivisor), decoder.Description.Duration);
         var audio = Assert.Single(decoder.Description.Tracks, track => track.Kind == DecodedMediaKind.Audio);
-        Assert.False(audio.IsSupported);
+        Assert.True(audio.IsSupported, audio.UnsupportedReason);
         await CompareWithDecoderAsync(path, movie);
     }
 
@@ -107,12 +107,14 @@ public sealed class BinkDecodedMediaDecoderRetailTests
             (video.StoredWidth, video.StoredHeight, video.DisplayWidth, video.DisplayHeight));
         Assert.Equal(Reduced(file.FrameRateDividend, file.FrameRateDivisor), video.NominalFrameRate);
         Assert.Equal(file.AudioTracks.Count + 1, description.Tracks.Count);
-        Assert.All(description.Tracks.Skip(1), track => Assert.False(track.IsSupported, $"{name}: a Bink audio track claims support."));
-        Assert.Null(decoder.Selection.AudioTrackId);
+        Assert.All(description.Tracks.Skip(1),
+            track => Assert.True(track.IsSupported, $"{name}: {track.UnsupportedReason}"));
+        Assert.Equal(description.Tracks.Skip(1).FirstOrDefault()?.Id, decoder.Selection.AudioTrackId);
         var duration = Assert.NotNull(description.Duration);
-        Assert.Equal(ExpectedEnd(file.FrameCount, file.FrameRateDividend, file.FrameRateDivisor), duration);
+        var pictures = ExpectedEnd(file.FrameCount, file.FrameRateDividend, file.FrameRateDivisor);
         var floatEnd = file.FrameCount * file.SecondsPerFrame * TimeSpan.TicksPerSecond;
-        Assert.InRange((double)duration.Ticks, floatEnd - 1, floatEnd + 1);
+        Assert.InRange((double)pictures.Ticks, floatEnd - 1, floatEnd + 1);
+        Assert.Equal(pictures > SoundEnd(file, token) ? pictures : SoundEnd(file, token), duration);
         Assert.Equal(file.FrameCount, decoder.FrameCount);
 
         var compared = Math.Min(ComparedFrames, file.FrameCount);
@@ -142,6 +144,19 @@ public sealed class BinkDecodedMediaDecoderRetailTests
         }
 
         return ((int)(dividend / a), (int)(divisor / a));
+    }
+
+    /// <summary>The end of the first sound track, which can lie past the last picture; zero without sound.</summary>
+    private static TimeSpan SoundEnd(BinkFile movie, CancellationToken token)
+    {
+        if (movie.AudioTracks.Count == 0)
+        {
+            return TimeSpan.Zero;
+        }
+
+        var track = movie.AudioTracks[0];
+        var frames = BinkSoundtrack.Inspect(movie, 0, token).PcmBytes / (2 * track.Channels);
+        return TimeSpan.FromTicks(frames * TimeSpan.TicksPerSecond / track.SampleRate);
     }
 
     /// <summary>floor(frames x divisor x 10^7 / dividend) ticks: the exact end of the header's rational clock.</summary>

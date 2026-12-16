@@ -27,8 +27,9 @@ namespace BethesdaMultitool.Tests.Core.Formats.Bink;
 ///     or installer set and opened by <see cref="ClassicDecodedMediaDecoders" />, which must choose the Bink
 ///     adapter; the adapter's first frame equals a separately driven <see cref="BinkVideoDecoder" />'s, and that
 ///     decoder's first <see cref="CheckedFrames" /> frames each end their chroma planes exactly on the frame end,
-///     the check a single mis-read bit fails (<see cref="BinkRetailCorpusTests" />). Audio is described, never
-///     decoded: the adapter must describe one track per audio stream ffprobe counts, each saying it is unsupported.
+///     the check a single mis-read bit fails (<see cref="BinkRetailCorpusTests" />). The adapter must describe one
+///     supported track per audio stream ffprobe counts and play the first (<see cref="BinkSoundtrackRetailTests" />
+///     checks the samples).
 /// </remarks>
 [Collection(SequentialIntegrationGroup.Name)]
 [Trait("Category", TestCategories.BucketB)]
@@ -188,8 +189,9 @@ public sealed class PluginGameBinkMoviesRetailTests
         Assert.All(audio, track =>
         {
             Assert.Equal(DecodedMediaKind.Audio, track.Kind);
-            Assert.False(track.IsSupported, $"{build}: an audio track of {name} claims support.");
+            Assert.True(track.IsSupported, $"{build}: {name}: {track.UnsupportedReason}");
         });
+        Assert.Equal(audio.FirstOrDefault()?.Id, decoder.Selection.AudioTrackId);
         census.Movies++;
         census.Frames += decoder.FrameCount;
         census.AudioTracks += audio.Count;

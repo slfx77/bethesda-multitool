@@ -297,8 +297,8 @@ internal sealed class BinkFile
 }
 
 /// <summary>
-///     One audio track's header triple. Audio DECODING is out of scope for this pass — the video
-///     decoder needs these only to skip packets correctly and to describe the file.
+///     One audio track's header triple. The video decoder needs these only to skip packets; the sound itself goes
+///     through FFmpeg (<see cref="Audio.BinkSoundtrack" />).
 ///     <para>
 ///         ⚑ WHAT THE DLL READS OUT OF THE DESCRIPTOR — measured 2026-09-08 by enumerating every
 ///         read of the descriptor array (<c>piVar1[0x7d]</c> in <c>_BinkOpen@8</c>, <c>+500</c> in

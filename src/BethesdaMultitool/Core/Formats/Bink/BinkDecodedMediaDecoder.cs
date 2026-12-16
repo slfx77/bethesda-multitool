@@ -1,18 +1,18 @@
 // Adapts the ORIGINAL CLEAN-ROOM Bink decoder in this directory (BinkFile, BinkVideoDecoder) to Shared's decoded-media
-// contract. It decodes nothing itself, and NO FFmpeg- or libav-derived code or other third-party Bink implementation was
-// consulted, read, copied or paraphrased for it.
+// contract. It decodes nothing itself (the sound goes to the FFmpeg program), and NO FFmpeg- or libav-derived code or
+// other third-party Bink implementation was consulted, read, copied or paraphrased for it.
 
 using System.Buffers.Binary;
 using System.Globalization;
+using BethesdaMultitool.Core.Formats.Audio;
 using BethesdaMultitool.Core.Media.Video;
 using Slfx77.Multitool.Core.Media;
 
 namespace BethesdaMultitool.Core.Formats.Bink;
 
 /// <summary>
-///     Plays a <c>BIKi</c> movie through the clean-room <see cref="BinkVideoDecoder" />: one supported video track at
-///     the header's exact rational rate, and every audio track described but unsupported, because BMT decodes Bink
-///     video only.
+///     Plays a <c>BIKi</c> movie: the pictures through the clean-room <see cref="BinkVideoDecoder" /> at the header's
+///     exact rational rate, and the first sound track through <see cref="BinkSoundtrack" />.
 /// </summary>
 /// <remarks>
 ///     <para>
@@ -21,6 +21,10 @@ namespace BethesdaMultitool.Core.Formats.Bink;
 ///         limits, and on every frame the container arithmetic the decoder later relies on (the audio packets and the
 ///         Y-plane length land inside the frame). A bitstream error inside a plane can still only surface while that
 ///         frame decodes, as a read failure.
+///     </para>
+///     <para>
+///         A track this build does not decode keeps its place in the list with the reason, and the pictures play. The
+///         sound is decoded whole when its first sample is wanted, so a poster costs none.
 ///     </para>
 ///     <para>
 ///         Seeking is Replay: Bink frames are coded against their predecessor, so a seek replays from the keyframe at or
@@ -184,23 +188,35 @@ internal sealed class BinkDecodedMediaDecoder : ClassicDecodedMediaDecoder
             true, NativeIndex: 0, Label: name, Revision: file.Magic,
             Video: new DecodedVideoFormat(file.Width, file.Height, file.Width, file.Height,
                 NominalFrameRate: timeline.NominalFrameRate));
+        DeferredPcmTrack? sound = null;
         var audio = new DecodedMediaTrack[file.AudioTracks.Count];
         for (var index = 0; index < audio.Length; index++)
         {
-            var track = file.AudioTracks[index];
-            var layout = string.Create(CultureInfo.InvariantCulture,
-                $"{track.SampleRate} Hz, {track.Channels}-channel, {track.BitsPerSample}-bit track (descriptor 0x{track.Descriptor:X8})");
-            audio[index] = new DecodedMediaTrack(ClassicVideoTrackIds.Audio(occurrenceId, index), DecodedMediaKind.Audio,
-                "RAD.BinkAudio", false,
-                UnsupportedReason: "BMT decodes Bink video only; this " + layout + " has no decoder.",
-                NativeIndex: index, NativeId: track.Id.ToString(CultureInfo.InvariantCulture));
+            var header = file.AudioTracks[index];
+            var inspected = BinkSoundtrack.Inspect(file, index, cancellationToken);
+            var reason = inspected.UnsupportedReason
+                         ?? (inspected.PcmBytes > limits.MaximumAudioBytes
+                             ? $"The sound of '{name}' exceeds the movie audio limit."
+                             : null);
+            if (index == BinkSoundtrack.PlayedTrack && reason is null)
+            {
+                sound = new DeferredPcmTrack(header.SampleRate, header.Channels, inspected.PcmBytes,
+                    () => BinkSoundtrack.DecodePcmAsync(file, inspected, CancellationToken.None));
+            }
+
+            var id = header.Id.ToString(CultureInfo.InvariantCulture);
+            audio[index] = new DecodedMediaTrack(ClassicVideoTrackIds.Audio(occurrenceId, index),
+                DecodedMediaKind.Audio, "RAD.BinkAudio", reason is null, UnsupportedReason: reason,
+                NativeIndex: index, NativeId: id, Label: "Track " + id,
+                Audio: reason is null ? new DecodedAudioFormat(header.SampleRate, header.Channels) : null);
         }
 
         cancellationToken.ThrowIfCancellationRequested();
         var decoder = new BinkVideoDecoder(file);
         cancellationToken.ThrowIfCancellationRequested();
-        return new Prepared(new ClassicVideoLayout(video, audio, null, null, timeline, DecodedMediaSeekKind.Replay),
-            decoder);
+        var selected = sound is null ? null : audio[BinkSoundtrack.PlayedTrack].Id;
+        return new Prepared(
+            new ClassicVideoLayout(video, audio, selected, sound, timeline, DecodedMediaSeekKind.Replay), decoder);
     }
 
     /// <summary>The prepared layout and the decoder that renders it.</summary>

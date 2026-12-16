@@ -23,12 +23,15 @@ internal static class BinkMediaFixture
     /// <param name="dividend">The frame-rate dividend.</param>
     /// <param name="divisor">The frame-rate divisor.</param>
     /// <param name="keyFrames">The frames whose offset-table entry carries the keyframe bit; frame 0 alone when null.</param>
-    /// <param name="audioTracks">Audio tracks to declare, each with an empty packet in every frame.</param>
+    /// <param name="audioTracks">Audio tracks to declare.</param>
     /// <param name="magic">The four-character magic.</param>
     /// <param name="flags">The header's video flags.</param>
+    /// <param name="descriptor">The word of every audio track.</param>
+    /// <param name="sounds">Each track's packet for each frame; all empty when null.</param>
     /// <returns>The whole file.</returns>
     internal static byte[] Create(byte[] lumas, uint dividend = 30000, uint divisor = 1001, int[]? keyFrames = null,
-        int audioTracks = 0, string magic = "BIKi", uint flags = 0)
+        int audioTracks = 0, string magic = "BIKi", uint flags = 0, uint descriptor = StereoTrackDescriptor,
+        byte[][][]? sounds = null)
     {
         var keys = keyFrames ?? FirstFrameOnly;
         var chroma = FillPlane(0x80);
@@ -38,7 +41,9 @@ internal static class BinkMediaFixture
             var frame = new List<byte>();
             for (var track = 0; track < audioTracks; track++)
             {
-                frame.AddRange(new byte[4]);
+                var packet = sounds is null ? [] : sounds[track][frames.Count];
+                frame.AddRange(BitConverter.GetBytes(packet.Length));
+                frame.AddRange(packet);
             }
 
             var y = FillPlane(luma);
@@ -69,8 +74,8 @@ internal static class BinkMediaFixture
         BinaryPrimitives.WriteUInt32LittleEndian(span[0x28..], (uint)audioTracks);
         for (var track = 0; track < audioTracks; track++)
         {
-            BinaryPrimitives.WriteUInt32LittleEndian(span[(0x2C + track * 4)..], 4096);
-            BinaryPrimitives.WriteUInt32LittleEndian(span[(0x2C + audioTracks * 4 + track * 4)..], StereoTrackDescriptor);
+            BinaryPrimitives.WriteUInt32LittleEndian(span[(0x2C + track * 4)..], 1 << 16);
+            BinaryPrimitives.WriteUInt32LittleEndian(span[(0x2C + audioTracks * 4 + track * 4)..], descriptor);
             BinaryPrimitives.WriteUInt32LittleEndian(span[(0x2C + audioTracks * 8 + track * 4)..], 0);
         }
 

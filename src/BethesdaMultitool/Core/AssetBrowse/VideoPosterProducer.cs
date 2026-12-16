@@ -69,12 +69,17 @@ internal sealed class VideoPosterProducer
     ///         after the initial seek, through two seconds after the initial position; retain the original frame when
     ///         no useful candidate is found. Only mean luma at most 2 together with range at most 24 is skipped.
     ///     </para>
+    ///     <para>
+    ///         v6 (2026-12-16): the sound of Bink movies is decoded, which their stored descriptions did not say, and
+    ///         Bink 2 movies have posters.
+    ///     </para>
     /// </remarks>
     internal const string Recipe =
-        "bmt-video-poster/v5;VideoPosterPosition(tenth,cap-1s);source-cap-256MiB;" +
+        "bmt-video-poster/v6;VideoPosterPosition(tenth,cap-1s);source-cap-256MiB;" +
         "poster-search(reads-32,lookahead-2s-inclusive,mean-le2-and-range-le24,luma54-183-19,alpha-over-black,original-fallback);" +
         "ClassicDecodedMediaDecoders(FlicDecodedMediaDecoder,DaggerfallVidDecodedMediaDecoder,SmackerDecodedMediaDecoder," +
-        "BinkDecodedMediaDecoder,InterplayMveDecodedMediaDecoder);FlicPlaybackRouting(source-game,root-entry);" +
+        "BinkDecodedMediaDecoder,Bink2DecodedMediaDecoder,InterplayMveDecodedMediaDecoder);" +
+        "FlicPlaybackRouting(source-game,root-entry);" +
         "SmackerPlaybackRouting(source-game,holding-install,disc-contents,same-game-search);" +
         "SmackerPresentation(as-stored,line-doubled,black-line-interlaced);" +
         "seek-then-read;rgba8;whole-nearest-up;alpha-weighted-box-down";

@@ -56,10 +56,14 @@ another reference file (the table in CLAUDE.md lists them).
 #   GUI (P58, P58b, P58c): Explore > Assets plays FLC/CEL, VID, SMK, BIK (and Van Buren's Bink .mve) and
 #   Interplay MVE on Shared's native video surface through ONE strict decoder per format (Core/Media/Video/);
 #   a decline is stated in the preview status, never played another way. Gallery posters come from the same
-#   decoder (recipe bmt-video-poster/v5, which carries the FLIC playback, a Smacker movie's resolved mode, player
+#   decoder (recipe bmt-video-poster/v6, which carries the FLIC playback, a Smacker movie's resolved mode, player
 #   and SYSTEM.INI, as the preview's status line states them, and the bounded near-black search), and each tile's
-#   description is cached beside its poster, so a cache hit opens no movie. Bink plays video only (no Bink audio
-#   decoder). ⚠ A movie over 256 MiB (VideoPosterProducer.MaximumSourceBytes, the owner's ceiling since v5) gets no
+#   description is cached beside its poster, so a cache hit opens no movie. A Bink movie plays with its first sound
+#   track: FFmpeg decodes both codings (binkaudio_rdft: Morrowind's older movies and Tactics; binkaudio_dct: all
+#   later ones) to within one step of the games' own library (bink2w64.dll, measured 2026-12-16), and
+#   Core/Formats/Audio/BinkSoundtrack.cs cuts its whole blocks (1,920 samples a channel, 960 at 22,050 Hz) to the size
+#   the packets declare. Only Skyrim Special Edition's logo has two tracks, byte for byte equal.
+#   ⚠ A movie over 256 MiB (VideoPosterProducer.MaximumSourceBytes, the owner's ceiling since v5) gets no
 #   poster and its tile says why: the Fallout 3 (330,884,112 B) and New Vegas (353,301,852 B) intros, and 12 of the 78
 #   Bink 2 movies (.bk2, the next section).
 ```

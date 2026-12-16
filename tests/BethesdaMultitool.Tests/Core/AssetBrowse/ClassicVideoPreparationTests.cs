@@ -146,7 +146,8 @@ public sealed class ClassicVideoPreparationTests
 
         if (extension.Equals(".bik", StringComparison.OrdinalIgnoreCase) || path.Contains("BISlogo", StringComparison.Ordinal))
         {
-            return BinkMediaFixture.Create(Lumas, audioTracks: 1);
+            // A track word with neither coding's bit: no game has such a sound.
+            return BinkMediaFixture.Create(Lumas, audioTracks: 1, descriptor: 0x6000AC44);
         }
 
         return InterplayMveMediaFixture.Standard();

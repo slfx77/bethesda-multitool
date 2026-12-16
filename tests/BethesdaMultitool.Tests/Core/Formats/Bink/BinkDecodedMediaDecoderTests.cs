@@ -4,6 +4,7 @@
 using System.Buffers.Binary;
 using BethesdaMultitool.Core.Formats.Bink;
 using BethesdaMultitool.Core.Media.Video;
+using BethesdaMultitool.Core.Utils;
 using BethesdaMultitool.Tests.Core.Media.Video;
 using Slfx77.Multitool.Core.Media;
 using Slfx77.Multitool.Media.Playback;
@@ -13,22 +14,28 @@ namespace BethesdaMultitool.Tests.Core.Formats.Bink;
 
 /// <summary>
 ///     Checks the Bink adapter against hand-built flat-color movies: the exact rational clock, the DLL-table grays,
-///     audio tracks described but unsupported, replaying seeks, cancellation, failure recovery and ownership.
+///     the sound track and one this build does not decode, replaying seeks, cancellation, failure recovery and
+///     ownership.
 /// </summary>
 public sealed class BinkDecodedMediaDecoderTests
 {
     private const string Occurrence = "synthetic:bink";
+
+    /// <summary>A track word with neither coding's bit.</summary>
+    private const uint UnusedDescriptor = 0x6000AC44;
+
     private static readonly byte[] Lumas = [0x50, 128, 16];
     private static readonly byte[] Grays = [74, 130, 0];
     private static readonly int[] KeyFrames = [0, 2];
     private static readonly long[] Starts = [0, 333_666, 667_333];
     private static readonly long[] Lengths = [333_666, 333_667, 333_667];
 
-    /// <summary>One supported video track at 30000/1001 and one present audio track with a reason; nothing selected for audio.</summary>
+    /// <summary>One video track at 30000/1001, and a sound track of a kind no game uses is not selected.</summary>
     [Fact]
     public async Task DescriptionStatesVideoTimingAndUnsupportedAudio()
     {
-        await using var decoder = Open(BinkMediaFixture.Create(Lumas, keyFrames: KeyFrames, audioTracks: 1));
+        await using var decoder = Open(BinkMediaFixture.Create(Lumas, keyFrames: KeyFrames, audioTracks: 1,
+            descriptor: UnusedDescriptor));
 
         var description = decoder.Description;
         Assert.Equal(2, description.Tracks.Count);
@@ -45,11 +52,55 @@ public sealed class BinkDecodedMediaDecoderTests
         Assert.False(audio.IsSupported);
         Assert.Null(audio.Audio);
         Assert.Contains("44100 Hz", audio.UnsupportedReason, StringComparison.Ordinal);
-        Assert.Contains("0xE000AC44", audio.UnsupportedReason, StringComparison.Ordinal);
+        Assert.Contains("0x6000AC44", audio.UnsupportedReason, StringComparison.Ordinal);
         Assert.Equal(new DecodedMediaTrackSelection(video.Id, null), decoder.Selection);
         Assert.Equal(TimeSpan.Zero, description.TimelineOrigin);
         Assert.Equal(TimeSpan.FromTicks(1_001_000), description.Duration);
         Assert.Equal(DecodedMediaSeekKind.Replay, description.SeekKind);
+    }
+
+    /// <summary>
+    ///     The sound plays with the pictures: of two tracks the first, its samples from the start and after a jump, and
+    ///     then its end. Its packets hold zero bytes, which decode to silence.
+    /// </summary>
+    [Fact]
+    public async Task SoundPlaysWithThePictures()
+    {
+        Assert.SkipWhen(FfmpegLocator.FfmpegPath is null, "FFmpeg is not installed.");
+        var token = TestContext.Current.CancellationToken;
+        var packet = new byte[4 + 356];
+        BitConverter.GetBytes(7680).CopyTo(packet, 0);
+        await using var decoder = Open(BinkMediaFixture.Create(Lumas, keyFrames: KeyFrames, audioTracks: 2,
+            sounds: [[packet, packet, []], [[], [], []]]));
+
+        var audio = decoder.Description.Tracks[1];
+        Assert.True(audio.IsSupported, audio.UnsupportedReason);
+        Assert.Equal(new DecodedAudioFormat(44100, 2), audio.Audio);
+        Assert.Equal(new DecodedMediaTrackSelection(decoder.Description.Tracks[0].Id, audio.Id), decoder.Selection);
+        Assert.Equal(3840, await SilentFramesAsync());
+        // 80 ms lands on the third picture, at 66.73 ms, and the sound goes on from there: 2,943 sample frames in.
+        await decoder.SeekAsync(new DecodedMediaSeekRequest(TimeSpan.FromMilliseconds(80), decoder.Selection), token);
+        Assert.Equal(3840 - 2943, await SilentFramesAsync());
+        await decoder.SeekAsync(Request(decoder, 0), token);
+        Assert.Equal(Flat(74), await PixelsAsync(decoder));
+
+        async Task<int> SilentFramesAsync()
+        {
+            var total = 0;
+            var buffer = new float[2000];
+            while (true)
+            {
+                Array.Fill(buffer, 1f);
+                var read = await decoder.ReadAudioAsync(buffer, token);
+                if (read.FrameCount == 0)
+                {
+                    return total;
+                }
+
+                Assert.All(buffer[..(read.FrameCount * 2)], value => Assert.Equal(0f, value));
+                total += read.FrameCount;
+            }
+        }
     }
 
     /// <summary>Each frame is its flat gray with opaque alpha at floor(k x 10,010,000,000 / 30,000) ticks; then the end.</summary>
@@ -101,7 +152,8 @@ public sealed class BinkDecodedMediaDecoderTests
     [Fact]
     public async Task SessionPlaysTheVideoAndRefusesTheUnsupportedAudio()
     {
-        await using var session = new DecodedMediaSession(Open(BinkMediaFixture.Create(Lumas, audioTracks: 1)));
+        await using var session = new DecodedMediaSession(
+            Open(BinkMediaFixture.Create(Lumas, audioTracks: 1, descriptor: UnusedDescriptor)));
 
         await using (var sample = Assert.IsType<DecodedVideoSample>(
             await session.ReadVideoAsync(TestContext.Current.CancellationToken)))

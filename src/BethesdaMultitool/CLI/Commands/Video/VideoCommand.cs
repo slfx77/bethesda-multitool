@@ -419,11 +419,9 @@ public static class VideoCommand
         }
         else
         {
-            var audioStatus = BinkSoundtrack.SupportsLayout(bink)
-                ? "audio decode exports WAV; video playback is silent"
-                : "not decoded";
             for (var t = 0; t < bink.AudioTracks.Count; t++)
             {
+                var audioStatus = BinkSoundtrack.IsSupported(bink, t) ? "decoded" : "not decoded";
                 var track = bink.AudioTracks[t];
                 table.AddRow($"Audio track {t}",
                     $"{track.SampleRate} Hz, {(track.Channels == 2 ? "stereo" : "mono")}, " +
