@@ -1,6 +1,7 @@
 using System.Numerics;
 using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.Fallout4.Precombined;
+using BethesdaMultitool.Core.Formats.Nif.Decoding;
 using BethesdaMultitool.Core.Formats.Nif.GeometryAnalysis;
 using BethesdaMultitool.Core.Formats.Nif.Materials;
 using BethesdaMultitool.Core.Formats.Nif.Parser;
@@ -48,7 +49,8 @@ internal static class NifSubmeshExtractor
         Action<string>? onExternalMeshDecodeFailure = null,
         StarfieldMaterialColorPolicy starfieldColorPolicy = default,
         StarfieldMaterialAlphaPolicy starfieldAlphaPolicy = default,
-        PrecombinedModelGeometry? precombinedGeometry = null)
+        PrecombinedModelGeometry? precombinedGeometry = null,
+        SkyrimSePartitionMeshReader? partitionMeshes = null)
     {
         var dataBlock = nif.Blocks[dataIndex];
         worldTransforms.TryGetValue(shapeIndex, out var transform);
@@ -109,8 +111,9 @@ internal static class NifSubmeshExtractor
                        NifSceneGraphBlockReader.IsPackedCombinedShape(data, nif, shapeIndex, out _)
                         ? ExtractPrecombinedShape(data, dataBlock, nif, shapeIndex, transform, shapeName,
                             precombinedGeometry)
-                        : ExtractBsTriShape(data, dataBlock, nif.IsBigEndian, nif.BsVersion, nif.BinaryVersion,
-                            transform, shapeName),
+                        : ExtractPartitionShape(partitionMeshes, shapeIndex, worldTransforms, shapeName) ??
+                          ExtractBsTriShape(data, dataBlock, nif.IsBigEndian, nif.BsVersion, nif.BinaryVersion,
+                              transform, shapeName),
                 // Starfield. The block holds NO vertex data — it names an external geometries\ blob,
                 // so this arm is inert without a loader (standalone callers that have no archive
                 // simply get no geometry rather than a wrong mesh).
@@ -1194,6 +1197,51 @@ internal static class NifSubmeshExtractor
             Bitangents = transformed.Bitangents,
             BindPosePositions = null
         };
+    }
+
+    /// <summary>
+    ///     A skinned shape of Skyrim Special Edition: the block holds no vertices, they are in the skin partition. The
+    ///     bones are nodes of the same file, so the shape is drawn where those stand.
+    /// </summary>
+    /// <param name="partitionMeshes">The reader of the file; null for another game or when no pose is wanted.</param>
+    /// <param name="shapeIndex">The shape.</param>
+    /// <param name="worldTransforms">Where every node of the file stands.</param>
+    /// <param name="shapeName">The name for messages.</param>
+    /// <returns>The posed shape; null for a shape with vertices of its own or with a skin that cannot be read.</returns>
+    private static RenderableSubmesh? ExtractPartitionShape(
+        SkyrimSePartitionMeshReader? partitionMeshes,
+        int shapeIndex,
+        Dictionary<int, Matrix4x4> worldTransforms,
+        string? shapeName)
+    {
+        try
+        {
+            if (partitionMeshes?.Read(shapeIndex, worldTransforms) is not { } shape)
+            {
+                return null;
+            }
+
+            var bones = shape.Skin.InverseBindMatrices
+                .Select((bind, bone) => bind * worldTransforms[shape.Skin.BoneBlockIndices[bone]]).ToArray();
+            var posed = ApplySkinningOrTransform(shape.Geometry.Positions, shape.Geometry.Normals, shape.Geometry.Tangents,
+                shape.Geometry.Bitangents, Matrix4x4.Identity, (shape.Skin.PerVertexInfluences, bones), false, shapeName);
+            return new RenderableSubmesh
+            {
+                Positions = posed.Positions,
+                Triangles = shape.Geometry.Triangles,
+                Normals = posed.Normals ??
+                          NifGeometryTransformUtils.RecomputeSmoothNormals(posed.Positions, shape.Geometry.Triangles),
+                UVs = shape.Geometry.UVs,
+                VertexColors = shape.Geometry.VertexColors,
+                Tangents = posed.Tangents,
+                Bitangents = posed.Bitangents
+            };
+        }
+        catch (Exception error) when (error is InvalidDataException or NotSupportedException or NifDecodeException)
+        {
+            Log.Warn("Shape {0} '{1}' has a skin that cannot be read: {2}", shapeIndex, shapeName ?? "(unnamed)", error.Message);
+            return null;
+        }
     }
 
     /// <summary>

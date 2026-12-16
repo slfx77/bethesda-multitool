@@ -46,6 +46,52 @@ public sealed class SkyrimSePartitionMeshReaderTests
         Assert.Equal(original, bytes);
     }
 
+    /// <summary>The way that maps, effect models and pictures read a file: the shape stands where the bones of the file do.</summary>
+    /// <param name="dynamic">Whether the source uses separate dynamic Vector4 positions.</param>
+    /// <param name="lift">How far the bone is moved up in the file.</param>
+    [Theory]
+    [InlineData(false, 0f)]
+    [InlineData(true, 0f)]
+    [InlineData(false, 2.5f)]
+    public void GeometryExtractionPosesPartitionShapesByTheirOwnBones(bool dynamic, float lift)
+    {
+        var bytes = dynamic ? NifK5SkyrimSeFixtures.DynamicScene() : NifK5SkyrimSeFixtures.SkinnedScene();
+        var info = Assert.IsType<NifInfo>(NifParser.Parse(bytes));
+        var bone = info.Blocks[1];
+        var height = bytes.AsSpan(bone.DataOffset, bone.Size);
+        var offset = height.IndexOf(BitConverter.GetBytes(1f));
+        BinaryPrimitives.WriteSingleLittleEndian(height[offset..], 1f + lift);
+
+        var part = Assert.Single(NifGeometryExtractor.Extract(bytes, info)!.Submeshes);
+
+        Assert.Equal(2, part.SourceBlockIndex);
+        Assert.Equal(_expectedTriangles, part.Triangles);
+        Assert.Equal(_expectedUvs, part.UVs);
+        Assert.Equal(_expectedPositions.Select((value, index) => index % 3 == 2 ? value + lift : value), part.Positions);
+    }
+
+    /// <summary>Without a pose there is nothing to place the vertices by: they stay out, as before.</summary>
+    [Fact]
+    public void GeometryExtractionWithoutAPoseLeavesPartitionShapesOut()
+    {
+        var bytes = NifK5SkyrimSeFixtures.SkinnedScene();
+        var info = Assert.IsType<NifInfo>(NifParser.Parse(bytes));
+
+        Assert.False(NifGeometryExtractor.Extract(bytes, info, skipSkinning: true)?.HasGeometry ?? false);
+        Assert.False(NifGeometryExtractor.Extract(bytes, info, bindPoseOnly: true)?.HasGeometry ?? false);
+    }
+
+    /// <summary>A skin that does not fit its file costs that one shape, not the whole model.</summary>
+    [Fact]
+    public void GeometryExtractionLeavesABrokenSkinOut()
+    {
+        var bytes = NifK5SkyrimSeFixtures.SkinnedScene();
+        var info = Assert.IsType<NifInfo>(NifParser.Parse(bytes));
+        BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(info.Blocks[3].DataOffset), 5);
+
+        Assert.False(NifGeometryExtractor.Extract(bytes, info)?.HasGeometry ?? false);
+    }
+
     /// <summary>Partition geometry retains shader, texture and alpha references without requiring inline vertex bytes.</summary>
     /// <param name="dynamic">Whether the source uses separate dynamic Vector4 positions.</param>
     [Theory]

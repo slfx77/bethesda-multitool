@@ -299,10 +299,7 @@ internal static class NifExportExtractor
             }
         }
 
-        var ssePartitions = !nif.IsBigEndian && nif.BinaryVersion == 0x14020007 &&
-                            nif.UserVersion == 12 && nif.BsVersion == 100
-            ? new SkyrimSePartitionMeshReader(data, nif)
-            : null;
+        var ssePartitions = SkyrimSePartitionMeshReader.TryCreate(data, nif);
         var bodySkinSources = NifOblivionBodySkinSourceReader.Create(data, nif);
         var ordinarySources = NifOblivionOrdinarySourceReader.Create(data, nif);
         var glowByMaterial = NifMaterialGlowCollector.Collect(data, nif);

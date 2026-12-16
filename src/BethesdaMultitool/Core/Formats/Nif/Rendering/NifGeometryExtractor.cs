@@ -10,6 +10,7 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering.Inspection;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Lighting;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Materials;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Particles;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Skinning;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Textures;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Water;
 using Fo76Flags = BethesdaMultitool.Core.Modeling.Nif.NifFallout76ShaderFlags;
@@ -414,6 +415,9 @@ internal static class NifGeometryExtractor
             shapeSkinning = NifSkinningExtractor.BuildShapeSkinningData(data, nif, shapeSkinInstanceMap, shapeDataMap,
                 nodeTransforms, externalBoneTransforms, externalPoseDeltas);
         }
+
+        // Skyrim SE: the vertices of a skinned shape are in its skin partition, posed by the nodes of the file itself.
+        var partitionMeshes = bindPoseOnly || skipSkinning ? null : SkyrimSePartitionMeshReader.TryCreate(data, nif);
 
         // bindPoseOnly: strip ALL transforms (vertices in raw mesh-local space) — used for alignment offset
         // skipSkinning: skip bone skinning but KEEP scene graph transforms — used for eye meshes
@@ -1240,7 +1244,8 @@ internal static class NifGeometryExtractor
                 hasAlphaBlend, hasAlphaTest, alphaTestThreshold, alphaTestFunction,
                 isEyeEnvmap, envMapScale, srcBlendMode, dstBlendMode, materialAlpha, materialGlossiness,
                 specularColor, useDualQuaternionSkinning, shapeMorphDeltas, externalMeshLoader,
-                onExternalMeshDecodeFailure, starfieldColorPolicy, starfieldAlphaPolicy, precombinedGeometry);
+                onExternalMeshDecodeFailure, starfieldColorPolicy, starfieldAlphaPolicy, precombinedGeometry,
+                partitionMeshes);
             if (submesh != null)
             {
                 submesh.SourceBlockIndex = shapeIndex;

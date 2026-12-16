@@ -39,6 +39,14 @@ internal sealed class SkyrimSePartitionMeshReader
         });
     }
 
+    /// <summary>Creates a reader when the file is of the one kind that keeps vertices in skin partitions; null otherwise.</summary>
+    /// <param name="data">The bytes of the file.</param>
+    /// <param name="nif">Its parsed header.</param>
+    internal static SkyrimSePartitionMeshReader? TryCreate(byte[] data, NifInfo nif) =>
+        nif is { IsBigEndian: false, BinaryVersion: 0x14020007, UserVersion: 12, BsVersion: 100 }
+            ? new SkyrimSePartitionMeshReader(data, nif)
+            : null;
+
     /// <summary>Reads a skinned partition-backed shape, or returns null for an unrelated/static shape.</summary>
     /// <exception cref="InvalidDataException">The linked source data is incomplete or inconsistent.</exception>
     /// <exception cref="NotSupportedException">The native carrier cannot represent the selected source.</exception>

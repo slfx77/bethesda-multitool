@@ -3,6 +3,7 @@ using BethesdaMultitool.Core.Formats.Fallout4.Precombined;
 using BethesdaMultitool.Core.Formats.Nif.Materials;
 using BethesdaMultitool.Core.Formats.Nif.Parser;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Geometry;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Skinning;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Textures;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering;
@@ -268,7 +269,8 @@ internal static class NifBlockParsers
         Action<string>? onExternalMeshDecodeFailure = null,
         StarfieldMaterialColorPolicy starfieldColorPolicy = default,
         StarfieldMaterialAlphaPolicy starfieldAlphaPolicy = default,
-        PrecombinedModelGeometry? precombinedGeometry = null)
+        PrecombinedModelGeometry? precombinedGeometry = null,
+        SkyrimSePartitionMeshReader? partitionMeshes = null)
     {
         return NifSubmeshExtractor.ExtractSubmesh(
             data,
@@ -301,7 +303,8 @@ internal static class NifBlockParsers
             onExternalMeshDecodeFailure,
             starfieldColorPolicy,
             starfieldAlphaPolicy,
-            precombinedGeometry);
+            precombinedGeometry,
+            partitionMeshes);
     }
 
     internal static RenderableSubmesh? ExtractTriShapeData(
