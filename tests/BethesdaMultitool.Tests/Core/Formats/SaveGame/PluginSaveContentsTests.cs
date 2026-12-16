@@ -1,4 +1,3 @@
-using System.Buffers.Binary;
 using System.Globalization;
 using System.IO.Compression;
 using System.Numerics;
@@ -44,8 +43,24 @@ public sealed class PluginSaveContentsTests
         Assert.Equal((16500f, -12000f, 250f), (place.PosX, place.PosY, place.PosZ));
 
         // Skyrim's count of the third group leaves its last block out: 1000 is counted, 1001 is not.
-        Assert.Equal([0u, 1u, 3u, 100u, 1000u, 1001u], contents.Blocks.Select(block => block.Type));
+        Assert.Equal([0u, 1u, 3u, 4u, 109u, 1000u, 1001u], contents.Blocks.Select(block => block.Type));
         Assert.Equal(2, contents.Forms.Count);
+    }
+
+    [Fact]
+    public void SkyrimSave_GivesWhatWasMadeAndTheFavorites()
+    {
+        using var file = new TempFile(SkyrimSave(9));
+
+        var contents = Read(file.Path);
+
+        Assert.Equal([(0x803333u, "weapon enchantment", 1u, 2), (0x804444u, "potion", 2u, 1)],
+            contents.MadeItems.Select(item => (item.Record.Raw, item.Kind, item.Uses, item.Effects.Count)));
+        Assert.Equal(new PluginMadeEffect(new SaveRefId(0x400123), 12.5f, 30, 5), contents.MadeItems[0].Effects[0]);
+
+        // Two favorites, the second in the second slot; the third slot holds a spell that is no favorite any more.
+        Assert.Equal([(0x400200u, -1), (0x400201u, 1), (0x400202u, 2)],
+            contents.Favorites.Select(favorite => (favorite.Record.Raw, favorite.Slot)));
     }
 
     [Fact]
@@ -104,7 +119,9 @@ public sealed class PluginSaveContentsTests
         var player = Assert.IsType<PluginSavedPerson>(contents.ReadPlayer());
         var actor = Assert.IsType<PluginSavedReference>(contents.ReadPlayerReference());
 
-        Assert.Equal([0u, 1u, 3u, 100u, 1000u], contents.Blocks.Select(block => block.Type));
+        Assert.Empty(contents.MadeItems);
+        Assert.Empty(contents.Favorites);
+        Assert.Equal([0u, 1u, 3u, 4u, 100u, 1000u], contents.Blocks.Select(block => block.Type));
         Assert.Equal("Testa", player.Name);
         Assert.Equal((0x4A0436u, 0x4A0437u), (player.HairColor?.Raw, player.FacialHairColor?.Raw));
         Assert.Equal(new PluginSavedMorph(0x2C1, 0.25f), Assert.Single(player.FaceMorphs));
@@ -177,8 +194,12 @@ public sealed class PluginSaveContentsTests
         var reports = PluginSaveReport.Generate(contents, new PluginSaveNames(contents));
 
         Assert.Contains("Skin tint,#825A40", Lines(reports["character.csv"]));
-        Assert.Contains("0x00012EB7,Skyrim.esm,,3,1,yes,Needle,1.2,30.5,0xFF003333,,,-1,,", Lines(reports["inventory.csv"]));
-        Assert.Contains("0x0000000F,Skyrim.esm,,-20,,,,,,,,,,,", Lines(reports["inventory.csv"]));
+        const string effects = "0x00000123 12.5 for 30 s within 5 ft; 0x00000124 3";
+        Assert.Contains($"0x00012EB7,Skyrim.esm,,3,1,yes,Needle,1.2,30.5,0xFF003333,,,-1,,,{effects}",
+            Lines(reports["inventory.csv"]));
+        Assert.Contains("0x0000000F,Skyrim.esm,,-20,,,,,,,,,,,,", Lines(reports["inventory.csv"]));
+        Assert.Contains($"0xFF003333,weapon enchantment,1,{effects}", Lines(reports["made_items.csv"]));
+        Assert.Contains("0x00000201,Skyrim.esm,,1", Lines(reports["favorites.csv"]));
         Assert.Contains("2,Chickens Fed,12", Lines(reports["gameplay_stats.csv"]));
         Assert.Contains("0x00000035,Skyrim.esm,,1.5", Lines(reports["global_variables.csv"]));
         Assert.Equal(3, Lines(reports["changed_forms.csv"]).Length);
@@ -277,7 +298,7 @@ public sealed class PluginSaveContentsTests
         ]);
     }
 
-    private static byte[] Save(string magic, uint version,
+    internal static byte[] Save(string magic, uint version,
         (uint Id, uint Flags, byte Type, byte[] Data, bool Compress)[] forms)
     {
         var isSkyrim = magic[0] == 'T';
@@ -307,8 +328,9 @@ public sealed class PluginSaveContentsTests
             (0, new SaveWriter().UInt32(1).Text("Chickens Fed").Byte(2).Int32(12)),
             (1, new SaveWriter().UInt32(1).Record(0x40003C).Int32(4).Int32(-3).Record(0x40003C)
                 .Singles(16500, -12000, 250)),
-            (3, new SaveWriter().Counted(1).Record(0x400035).Single(1.5f)));
-        var two = Blocks((100, new SaveWriter().Byte(1)));
+            (3, new SaveWriter().Counted(1).Record(0x400035).Single(1.5f)),
+            (4, isSkyrim ? MadeItems() : new SaveWriter().Bytes(0, 0, 0, 0)));
+        var two = Blocks(isSkyrim ? (109u, Favorites()) : (100u, new SaveWriter().Byte(1)));
         var three = isSkyrim
             ? Blocks((1000, new SaveWriter()), (1001, new SaveWriter().Byte(2)))
             : Blocks((1000, new SaveWriter()));
@@ -321,7 +343,7 @@ public sealed class PluginSaveContentsTests
         var threeAt = formsAt + changed.Length;
         var idsAt = threeAt + three.Length;
         body.UInts([
-            (uint)idsAt, (uint)(idsAt + ids.Length), (uint)oneAt, (uint)twoAt, (uint)formsAt, (uint)threeAt, 3, 1, 1,
+            (uint)idsAt, (uint)(idsAt + ids.Length), (uint)oneAt, (uint)twoAt, (uint)formsAt, (uint)threeAt, 4, 1, 1,
             (uint)forms.Length, .. new uint[15]
         ]);
         body.Bytes([.. one, .. two, .. changed, .. three, .. ids.ToArray()]).UInt32(4).UInt32(0);
@@ -329,6 +351,20 @@ public sealed class PluginSaveContentsTests
             ? front.Bytes(Lz4(body.ToArray())).ToArray()
             : front.Bytes(body.ToArray()).ToArray();
     }
+
+    /// <summary>The four lists: weapon enchantments, armor enchantments, potions and poisons.</summary>
+    private static SaveWriter MadeItems() => new SaveWriter()
+        .Counted(1).Record(0x803333).UInt32(1).Counted(2)
+        .Record(0x400123).Single(12.5f).UInt32(30).UInt32(5).Single(9)
+        .Record(0x400124).Single(3).UInt32(0).UInt32(0).Single(1)
+        .Counted(0)
+        .Counted(1).Record(0x804444).UInt32(2).Counted(1).Record(0x400125).Single(25).UInt32(0).UInt32(0).Single(4)
+        .Counted(0);
+
+    /// <summary>The favorites, then what the slots hold.</summary>
+    private static SaveWriter Favorites() => new SaveWriter()
+        .Counted(2).Record(0x400200).Record(0x400201)
+        .Counted(3).Record(0).Record(0x400201).Record(0x400202);
 
     private static byte[] Blocks(params (uint Type, SaveWriter Data)[] blocks)
     {
@@ -378,74 +414,6 @@ public sealed class PluginSaveContentsTests
 
         block.Byte((byte)rest).Bytes(body);
         return new SaveWriter().UInt32((uint)body.Length).UInt32((uint)block.Length).Bytes(block.ToArray()).ToArray();
-    }
-
-    private sealed class SaveWriter
-    {
-        private readonly List<byte> _bytes = [];
-
-        public int Length => _bytes.Count;
-
-        public byte[] ToArray() => [.. _bytes];
-
-        public SaveWriter Bytes(params byte[] values)
-        {
-            _bytes.AddRange(values);
-            return this;
-        }
-
-        public SaveWriter Byte(byte value) => Bytes(value);
-
-        public SaveWriter UInt16(ushort value) => Bytes((byte)value, (byte)(value >> 8));
-
-        public SaveWriter UInt32(uint value)
-        {
-            var bytes = new byte[4];
-            BinaryPrimitives.WriteUInt32LittleEndian(bytes, value);
-            return Bytes(bytes);
-        }
-
-        public SaveWriter Int32(int value) => UInt32(unchecked((uint)value));
-
-        public SaveWriter UInts(uint[] values)
-        {
-            foreach (var value in values)
-            {
-                UInt32(value);
-            }
-
-            return this;
-        }
-
-        public SaveWriter Single(float value) => Int32(BitConverter.SingleToInt32Bits(value));
-
-        public SaveWriter Singles(params float[] values)
-        {
-            foreach (var value in values)
-            {
-                Single(value);
-            }
-
-            return this;
-        }
-
-        public SaveWriter Text(string value) => UInt16((ushort)value.Length).Bytes(Encoding.ASCII.GetBytes(value));
-
-        public SaveWriter Texts(string[] values)
-        {
-            foreach (var value in values)
-            {
-                Text(value);
-            }
-
-            return this;
-        }
-
-        /// <summary>A record ID: three bytes, the highest first.</summary>
-        public SaveWriter Record(uint value) => Bytes((byte)(value >> 16), (byte)(value >> 8), (byte)value);
-
-        /// <summary>A count below 64 in its one-byte form.</summary>
-        public SaveWriter Counted(byte value) => Byte((byte)(value << 2));
     }
 
     private sealed class TempFile : IDisposable

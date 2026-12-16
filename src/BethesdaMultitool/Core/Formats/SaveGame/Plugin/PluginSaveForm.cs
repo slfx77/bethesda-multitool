@@ -16,6 +16,7 @@ internal readonly record struct PluginSaveForm(SaveRefId Id, uint Flags, byte Ty
 {
     public const byte Reference = 0;
     public const byte Actor = 1;
+    public const byte Quest = 8;
     public const byte Person = 9;
 
     /// <summary>

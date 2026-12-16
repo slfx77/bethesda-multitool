@@ -39,6 +39,8 @@ internal sealed class PluginSaveContents
     private const uint StatisticsBlock = 0;
     private const uint PlaceBlock = 1;
     private const uint VariablesBlock = 3;
+    private const uint MadeItemsBlock = 4;
+    private const uint FavoritesBlock = 109;
     private const int MaxFormBytes = 64 * 1024 * 1024;
 
     private readonly byte[] _body;
@@ -56,13 +58,15 @@ internal sealed class PluginSaveContents
         Blocks =
         [
             .. ReadBlocks(At(offsets[2]), counts[0]), .. ReadBlocks(At(offsets[3]), counts[1]),
-            .. ReadBlocks(At(offsets[5]), counts[2] + (file.Game == BethesdaGame.Skyrim ? 1u : 0u))
+            .. ReadBlocks(At(offsets[5]), counts[2] + (IsSkyrim ? 1u : 0u))
         ];
         Forms = At(offsets[4]).List(counts[3], PluginSaveForm.Read);
         Statistics = Block(StatisticsBlock)?.LongList(reader =>
             new PluginSaveStatistic(reader.Text(), reader.Byte(), reader.Int32())) ?? [];
         Variables = Block(VariablesBlock)?.List(reader =>
             new GlobalVariable(reader.Record(), reader.Single())) ?? [];
+        MadeItems = IsSkyrim && Block(MadeItemsBlock) is { } made ? PluginMadeItem.ReadAll(made) : [];
+        Favorites = IsSkyrim && Block(FavoritesBlock) is { } favorites ? ReadFavorites(favorites) : [];
         PlayerPlace = Block(PlaceBlock) is { } place ? ReadPlace(place) : null;
     }
 
@@ -84,7 +88,15 @@ internal sealed class PluginSaveContents
     /// <summary>The global variables the save states.</summary>
     public IReadOnlyList<GlobalVariable> Variables { get; }
 
+    /// <summary>The potions, poisons and enchantments made in play; Skyrim only.</summary>
+    public IReadOnlyList<PluginMadeItem> MadeItems { get; }
+
+    /// <summary>The favorite spells, powers and shouts, each with its slot from 0 or -1 for none; Skyrim only.</summary>
+    public IReadOnlyList<(SaveRefId Record, int Slot)> Favorites { get; }
+
     public PlayerLocation? PlayerPlace { get; }
+
+    private bool IsSkyrim => File.Game == BethesdaGame.Skyrim;
 
     /// <summary>Reads what follows the plugin lists, or gives null when the save's body could not be read.</summary>
     /// <exception cref="InvalidDataException">A count or an offset runs past the end.</exception>
@@ -150,6 +162,10 @@ internal sealed class PluginSaveContents
     public PluginSavedReference ReadReference(PluginSaveForm form) =>
         PluginSavedReference.Read(new PluginSaveReader(Data(form)), form, Resolve(form.Id) >> 24 == 0xFF, File.Game);
 
+    /// <summary>What the save states about a quest: its stages, objectives, aliases and runs.</summary>
+    public PluginSavedQuest ReadQuest(PluginSaveForm form) =>
+        PluginSavedQuest.Read(new PluginSaveReader(Data(form)), form.Flags);
+
     /// <summary>The player as a person: name, race, face and body; null when the save does not change them.</summary>
     public PluginSavedPerson? ReadPlayer() =>
         Find(PluginSaveForm.Person, PlayerRecord) is { } form ? ReadPerson(form) : null;
@@ -171,6 +187,18 @@ internal sealed class PluginSaveContents
 
     private static List<PluginSaveBlock> ReadBlocks(PluginSaveReader reader, uint count) =>
         reader.List(count, item => new PluginSaveBlock(item.UInt32(), item.Take(item.UInt32()).ToArray()));
+
+    /// <summary>The favorites, then what each slot holds, which need not be a favorite any more.</summary>
+    private static List<(SaveRefId Record, int Slot)> ReadFavorites(PluginSaveReader reader)
+    {
+        var favorites = reader.List(item => item.Record());
+        var slots = reader.List(item => item.Record());
+        return
+        [
+            .. favorites.Union(slots.Where(record => !record.IsNull))
+                .Select(record => (record, slots.IndexOf(record)))
+        ];
+    }
 
     private static PlayerLocation ReadPlace(PluginSaveReader reader)
     {

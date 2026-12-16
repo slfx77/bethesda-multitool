@@ -5,6 +5,7 @@ using BethesdaMultitool.Core.Analysis;
 using BethesdaMultitool.Core.FileFormat;
 using BethesdaMultitool.Core.Formats.Esm.Analysis.Geometry;
 using BethesdaMultitool.Core.Formats.Esm.Export.Support;
+using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Character;
 using BethesdaMultitool.Core.Formats.Esm.Parsing;
 using BethesdaMultitool.Core.Formats.SaveGame;
@@ -329,10 +330,16 @@ internal static class SaveReportCommand
             return new PluginSaveNames(contents);
         }
 
-        return new PluginSaveNames(contents, LoadMasterFile(path).Resolver, DialoguePluginIdentity.ReadOwners(path));
+        var quests = new Dictionary<uint, PluginQuestTexts>();
+        var resolver = LoadMasterFile(path, records => quests = PluginQuestTexts.ReadAll(records)).Resolver;
+        return new PluginSaveNames(contents, resolver, DialoguePluginIdentity.ReadOwners(path), quests);
     }
 
-    private static (FormIdResolver? Resolver, NpcRecord? Player) LoadMasterFile(string path)
+    /// <summary>Loads a plugin or dump: the names of its records and its player.</summary>
+    /// <param name="path">The plugin or dump.</param>
+    /// <param name="read">Reads more from its records while the file is open.</param>
+    private static (FormIdResolver? Resolver, NpcRecord? Player) LoadMasterFile(string path,
+        Action<RecordCollection>? read = null)
     {
         try
         {
@@ -352,6 +359,7 @@ internal static class SaveReportCommand
 
             AnsiConsole.MarkupLine(
                 $"  [green]Loaded {loaded.Records.TotalRecordsParsed:N0} records for name resolution.[/]");
+            read?.Invoke(loaded.Records);
             return (loaded.Resolver,
                 loaded.Records.Npcs.Find(npc => npc.FormId == SavedCharacter.PlayerRecord));
         }

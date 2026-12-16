@@ -396,9 +396,11 @@ plugin block ends at its declared size.
 
 `PluginSaveContents` (Core/Formats/SaveGame/Plugin) reads what follows the plugin lists. `save report <file> -o
 <folder>` writes character.csv (name, race, skills, the whole face), inventory.csv (one row for each stack, with its
-given name, health, charge, enchantment, owner and mods), gameplay_stats.csv, global_variables.csv,
+given name, health, charge, enchantment, owner, mods and what a potion or enchantment made in play does),
+made_items.csv, favorites.csv, quests.csv, quest_aliases.csv, gameplay_stats.csv, global_variables.csv,
 visited_worldspaces.csv, changed_forms.csv and screenshot.png beside the two header files; `--esm <plugin>` names the
-records of that one plugin, the others keep their IDs. `save decode` adds the player's place and the number of changed
+records of that one plugin, the others keep their IDs, and adds journal.txt: that plugin's quests with their journal
+text and shown objectives, names and numbers filled in. `save decode` adds the player's place and the number of changed
 records of each type. Explore shows the header fields only.
 
 The layouts come from the games' own writers (Skyrim's symbol build TESV.exe with TESV.map, Fallout 4's
@@ -419,10 +421,22 @@ Fallout4Beta.exe with its .pdb) and were checked on saves.
   stacks themselves; an item is worn when its flags hold any of the low three bits.
 - Skyrim's saved skills are the starting values of the NPC_ record, not the levels reached in play: labeled "Base
   skills".
+- Quest (type 8, the same in both games, from `TESQuest::SaveGame`), in this order: flag 1 the form's flags (6 bytes),
+  2 the quest's flags (uint16), 4 the script delay (float), 80000000 the stages (uint16 index, done byte), 20000000 the
+  objectives (uint32 index, uint32 state), 10000000 the aliases (a byte; uint32 count of references: ID, temporary
+  byte, record ID, and four more record IDs when temporary and filled; uint32 count of locations: ID, record ID; then
+  the story event that started the quest, if any), 8000000 the runs (the current one's number; each with the names and
+  global variables its texts show, its journal stage and entry), 4000000 one byte. Stages, objectives and runs stand
+  behind a variable-size count. A quest is running when its flag 1 is set and 80 is not; 2 is completed, 40 failed.
+- The journal entry counts from 0 among the stage's log entries. `<Alias=Name>` in a text is the run's name for that
+  alias, `<Global=Name>` its value; tags with a part behind a dot follow other rules and are left as they stand.
+- Skyrim's global block 4 lists what was made in play: weapon enchantments, armor enchantments, potions, poisons, each
+  a record ID, a uint32 use count and its effects (record ID, float magnitude, uint32 duration, uint32 area, float
+  cost). Block 109 is the favorite magic, then 37 slots, or none while no magic is a favorite. Fallout 4's block 4 holds four empty lists.
 
-Measured on the 218 saves of this machine: the records, faces, items and picture sizes equal those of a separate
+Measured on the 218 saves of this machine: the records, faces, items, quests and picture sizes equal those of a separate
 Python reading in all of them; in one save the player's items are not reached. Not read: the actor state after the
-items (the levels reached, the current health), the quest and script data, and what follows an extra whose layout is
+items (the levels reached, the current health), the script data, and what follows an extra whose layout is
 unknown (Skyrim 1A, 6C, AE; Fallout 4 16, 1A, 6C, AE, BF): the reader stops there; `changed_forms.csv` names the extra
 in UnreadExtra, and `save_fields.csv` says when the player's items were not reached.
 

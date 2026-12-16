@@ -23,6 +23,10 @@ internal static class PluginSaveReport
         var reports = ClassicSaveReport.Generate(Describe(contents, names));
         reports["character.csv"] = Character(contents.ReadPlayer(), names);
         reports["inventory.csv"] = Inventory(contents, names);
+        reports["made_items.csv"] = Table("FormID,Kind,Uses,Effects", contents.MadeItems, item =>
+            [Fmt.FId(contents.Resolve(item.Record)), item.Kind, Text(item.Uses), Effects(item, names)]);
+        reports["favorites.csv"] = Table("FormID,Plugin,Name,FavoriteSlot", contents.Favorites, favorite =>
+            [.. Record(contents, names, contents.Resolve(favorite.Record)), Text(favorite.Slot)]);
         reports["gameplay_stats.csv"] = Table("Category,Stat,Value", contents.Statistics, stat =>
             [Text(stat.Category), stat.Name, Text(stat.Value)]);
         reports["global_variables.csv"] = Table("FormID,Plugin,Name,Value", contents.Variables, variable =>
@@ -30,6 +34,7 @@ internal static class PluginSaveReport
         reports["visited_worldspaces.csv"] = Table("FormID,Plugin,Name", contents.VisitedWorldspaces, world =>
             Record(contents, names, world));
         reports["changed_forms.csv"] = ChangedForms(contents, names);
+        new PluginSaveQuestReport(contents, names).AddTo(reports);
         return reports;
     }
 
@@ -107,16 +112,26 @@ internal static class PluginSaveReport
         var rows = (contents.ReadPlayerReference()?.Items ?? []).SelectMany(item => item.Stacks.Count == 0
             ? [(Item: item, Stack: null)]
             : item.Stacks.Select(stack => (Item: item, Stack: (PluginSavedStack?)stack)));
+        var made = contents.MadeItems.DistinctBy(item => item.Record).ToDictionary(item => item.Record);
         return Table("FormID,Plugin,Name,Count,StackCount,Equipped,GivenName,Health,Charge,Enchantment,Poison,Soul," +
-                     "FavoriteSlot,Owner,Mods", rows, row =>
+                     "FavoriteSlot,Owner,Mods,Effects", rows, row =>
         [
             .. Record(contents, names, contents.Resolve(row.Item.Record)), Text(row.Item.Count),
             Text(row.Stack?.Count), row.Stack?.IsEquipped == true ? "yes" : "", row.Stack?.Name,
             Text(row.Stack?.Health), Text(row.Stack?.Charge), names.Describe(row.Stack?.Enchantment),
             names.Describe(row.Stack?.Poison), Text(row.Stack?.Soul), Text(row.Stack?.FavoriteSlot),
-            names.Describe(row.Stack?.Owner), names.Describe(row.Stack?.Mods ?? [])
+            names.Describe(row.Stack?.Owner), names.Describe(row.Stack?.Mods ?? []),
+            Effects(made.GetValueOrDefault(row.Item.Record) ??
+                    made.GetValueOrDefault(row.Stack?.Enchantment ?? default), names)
         ]);
     }
+
+    /// <summary>What a potion or an enchantment made in play does: "Restore Health 25; Fear 3 for 30 s".</summary>
+    private static string Effects(PluginMadeItem? item, PluginSaveNames names) =>
+        string.Join("; ", (item?.Effects ?? []).Select(effect =>
+            (names.Find(effect.Effect) ?? names.Describe(effect.Effect)) + $" {Text(effect.Magnitude)}" +
+            (effect.Duration == 0 ? "" : $" for {Text(effect.Duration)} s") +
+            (effect.Area == 0 ? "" : $" within {Text(effect.Area)} ft")));
 
     private static string ChangedForms(PluginSaveContents contents, PluginSaveNames names) =>
         Table("FormID,Plugin,Name,Type,Flags,DataSize,CellOrWorldspace,PosX,PosY,PosZ,RotX,RotY,RotZ,Base,Scale," +
@@ -136,7 +151,7 @@ internal static class PluginSaveReport
             ];
         });
 
-    private static string?[] Record(PluginSaveContents contents, PluginSaveNames names, uint formId) =>
+    internal static string?[] Record(PluginSaveContents contents, PluginSaveNames names, uint formId) =>
         [Fmt.FId(formId), contents.Origin(formId)?.Plugin, names.Find(formId)];
 
     private static string[] Place(Vector3? vector) => vector is { } set
@@ -148,9 +163,9 @@ internal static class PluginSaveReport
 
     private static string Numbers(IEnumerable<float> numbers) => string.Join(' ', numbers.Select(number => Text(number)));
 
-    private static string Text(IFormattable? value) => value?.ToString(null, CultureInfo.InvariantCulture) ?? "";
+    internal static string Text(IFormattable? value) => value?.ToString(null, CultureInfo.InvariantCulture) ?? "";
 
-    private static string Table<T>(string header, IEnumerable<T> rows, Func<T, IReadOnlyList<string?>> cells)
+    internal static string Table<T>(string header, IEnumerable<T> rows, Func<T, IReadOnlyList<string?>> cells)
     {
         var table = new StringBuilder(header).AppendLine();
         foreach (var row in rows)
