@@ -99,7 +99,8 @@ internal static class BethesdaActorPortraitPolicy
         }
         for (var i = 0; i < parents.Length; i++)
         {
-            if (parents[i] >= 0 && scene.Nodes[nodes[i]].ParentIndex != nodes[parents[i]])
+            // Modded Skyrim skeletons put an extra bone between neck and head, so any ancestor counts.
+            if (parents[i] >= 0 && !DescendsFrom(scene, nodes[i], nodes[parents[i]]))
             {
                 return null;
             }
@@ -107,6 +108,15 @@ internal static class BethesdaActorPortraitPolicy
 
         var primaryHeadPath = scene.Game == BethesdaGame.Skyrim ? appearance.FaceGenNifPath : appearance.BaseHeadNifPath;
         var headParts = PartsForPath(scene, primaryHeadPath).ToHashSet();
+        if (headParts.Count == 0 && scene.Game == BethesdaGame.Skyrim)
+        {
+            // A person without a finished head file is drawn with the plain models of the head parts.
+            foreach (var path in appearance.HeadPartNifPaths ?? [])
+            {
+                headParts.UnionWith(PartsForPath(scene, path));
+            }
+        }
+
         if (headParts.Count == 0)
         {
             return null;

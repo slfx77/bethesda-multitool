@@ -14,8 +14,7 @@ namespace BethesdaMultitool.Core.Formats.Havok;
 /// Unsupported active inputs fail instead of selecting an arbitrary idle or falling back to the bind pose.
 /// Startup and layer arithmetic are grounded in TESV.exe 311e71737b597ddc02a8d26d83bb5b0b2896c9041a69f580e1b4de875c4bb8bd:
 /// getStartState D92D10, variable linking D96270/D8CF30, actor initialization 7AAB50, and the separately qualified mixers.
-/// The exact-source SSE sword-and-shield and male dagger-without-shield slices use this explicit operation with decoded
-/// x64 fields. This qualifies a static generator pose, not SSE gameplay, external modifiers or timed continuation.
+/// Special Edition's 64-bit files go through the same operation; only the pointer size and the clip clock differ.
 /// </remarks>
 internal sealed class OriginalSkyrimInitialPosePreparation
 {
@@ -66,12 +65,8 @@ internal sealed class OriginalSkyrimInitialPosePreparation
         Func<string, Havok2010Packfile> read, float adjustment, int rightHand, int leftHand, CancellationToken token,
         bool privateCharacter = false)
     {
-        _sseSources = !privateCharacter && SkyrimSeInitialPoseQualification.Is64Bit(project.ProjectFile) &&
-            ((rightHand == 1 && leftHand == 10) ||
-             (rightHand == 2 && leftHand == 0 && string.Equals(project.ProjectPath,
-                 "meshes/actors/character/defaultmale.hkx", StringComparison.OrdinalIgnoreCase)));
-        RequireAcceptedSource(project.ProjectPath, project.ProjectFile);
-        RequireAcceptedSource(project.CharacterPath, project.CharacterFile);
+        _sseSources = project.ProjectFile.Is64Bit;
+        RequireSameLayout(project.CharacterPath, project.CharacterFile);
         _project = project;
         _read = read;
         _token = token;
@@ -223,25 +218,20 @@ internal sealed class OriginalSkyrimInitialPosePreparation
         if (_files.TryGetValue(path, out var found)) { return found; }
         if (_files.Count >= 32) { throw new NotSupportedException("The initial pose exceeds its authored source bound."); }
         var file = _read(path) ?? throw new InvalidDataException("An authored source reader returned no file.");
-        RequireAcceptedSource(path, file);
+        RequireSameLayout(path, file);
         _files.Add(path, file);
         return file;
     }
 
-    /// <summary>Admits the selected exact-source SSE slice or preserves the original x86 source boundary.</summary>
-    /// <param name="path">Resolved authored source path, never a filename-based fallback.</param>
-    /// <param name="file">Owned parsed source about to enter the evaluator.</param>
-    /// <exception cref="NotSupportedException">A source falls outside its selected layout and identity profile.</exception>
-    /// <remarks>Hashing is linear in the bounded source bytes and occurs once before caching each newly read source.</remarks>
-    private void RequireAcceptedSource(string path, Havok2010Packfile file)
+    /// <summary>Refuses a file whose pointer size differs from the project's: one actor cannot mix both editions.</summary>
+    /// <param name="path">The file's path, named in the message.</param>
+    /// <param name="file">The parsed file.</param>
+    /// <exception cref="NotSupportedException">The file belongs to the other edition of the game.</exception>
+    private void RequireSameLayout(string path, Havok2010Packfile file)
     {
-        if (_sseSources)
+        if (file.Is64Bit != _sseSources)
         {
-            SkyrimSeInitialPoseQualification.RequireSource(path, file);
-        }
-        else if (SkyrimSeInitialPoseQualification.Is64Bit(file))
-        {
-            throw new NotSupportedException("Original Skyrim initial-pose evaluation does not support unqualified 64-bit Havok packfiles.");
+            throw new NotSupportedException($"The animation file belongs to the other edition of Skyrim: {path}");
         }
     }
 
@@ -752,7 +742,7 @@ internal sealed class OriginalSkyrimInitialPosePreparation
             {
                 throw new NotSupportedException("The activity modifier layout is not qualified for the initial pose.");
             }
-            // Pinned hkbBindable declares +8 on x86 and +16 on x64; x64 sources have already passed exact identity admission.
+            // Pinned hkbBindable declares +8 on x86 and +16 on x64; every file of one actor has the same layout.
             var slot = new Havok2010Address(address.SectionIndex, checked(address.Offset + (_sseSources ? 16 : 8)));
             var target = One(file.PointerFixups, fixup => fixup.Source == slot, "the activity modifier binding pointer").Target;
             var set = One(file.VariableBindingSets, item => item.Address == target, "activity modifier bindings");

@@ -29,6 +29,9 @@ internal sealed record Havok2010Packfile(
     ImmutableArray<Havok2010AnimationBinding> AnimationBindings,
     ImmutableArray<Havok2010Skeleton> Skeletons)
 {
+    /// <summary>Whether pointers take eight bytes, as in Special Edition's files; the seventeenth byte states the size.</summary>
+    internal bool Is64Bit => SourceBytes.Length > 16 && SourceBytes[16] == 8;
+
     /// <summary>Authored behavior projects, retained independently of animation sampling.</summary>
     public ImmutableArray<Havok2010ProjectData> Projects { get; init; } = [];
 

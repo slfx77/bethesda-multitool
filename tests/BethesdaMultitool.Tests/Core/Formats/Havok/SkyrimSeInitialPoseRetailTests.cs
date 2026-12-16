@@ -209,10 +209,6 @@ public sealed class SkyrimSeInitialPoseRetailTests
                 "a8144195d3d4f01059fcc601ebd18ce257900f7019e9c2e50a6df92c1f0ce298");
             AssertOriginalClip(files[MaleOffsetPath], 7, 0, 101, 544,
                 "2ce32762d4dba81b0eff5bcadff5211653b13c8805692f5adac975d70da8282e");
-            var changedProject = project with { ProjectFile = ChangeIdentity(project.ProjectFile) };
-            Assert.Throws<NotSupportedException>(() => OriginalSkyrimInitialPosePreparation.Prepare(
-                changedProject, _ => throw new InvalidOperationException("Changed source must fail before acquisition."),
-                adjustment, 2, 0, token));
         }
 
         foreach (var buffer in buffers)
@@ -300,59 +296,20 @@ public sealed class SkyrimSeInitialPoseRetailTests
         Assert.Equal(320, playback.Revision);
     }
 
-    /// <summary>The exact female project does not inherit the separately qualified male dagger context.</summary>
-    [Fact]
-    public void OriginalFemaleDaggerContextRemainsUnsupported()
+    /// <summary>The same preparation serves a woman with empty hands, with a dagger and with a greatsword.</summary>
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(2, 0)]
+    [InlineData(5, 0)]
+    public void OriginalFemaleProjectPosesOtherHands(int rightHand, int leftHand)
     {
         var token = TestContext.Current.CancellationToken;
         using var meshes = OpenOriginalArchive();
         var project = Havok2010CharacterProjectResolver.Resolve(meshes.Selection, ProjectPath, token);
-        Assert.Throws<NotSupportedException>(() => OriginalSkyrimInitialPosePreparation.Prepare(
-            project, _ => throw new InvalidOperationException("Unsupported context must fail before acquisition."),
-            .375f, 2, 0, token));
-    }
-
-    /// <summary>A changed character, selected graph or leaf payload fails identity admission before its decoded values are consumed.</summary>
-    /// <param name="selectedProject">The original female or male authored project.</param>
-    /// <param name="changedPath">Exact selected source whose retained original bytes are deliberately altered.</param>
-    [Theory]
-    [InlineData(ProjectPath, CharacterPath)]
-    [InlineData(ProjectPath, RootPath)]
-    [InlineData(ProjectPath, IdlePath)]
-    [InlineData(MaleProjectPath, MaleProjectPath)]
-    [InlineData(MaleProjectPath, MaleCharacterPath)]
-    [InlineData(MaleProjectPath, SkinnyPath)]
-    public void ChangedSelectedSourceCannotInheritQualification(string selectedProject, string changedPath)
-    {
-        var token = TestContext.Current.CancellationToken;
-        using var meshes = OpenOriginalArchive();
-        var project = Havok2010CharacterProjectResolver.Resolve(meshes.Selection, selectedProject, token);
-        var changedSeen = false;
-        if (changedPath == selectedProject)
-        {
-            project = project with { ProjectFile = ChangeIdentity(project.ProjectFile) };
-            changedSeen = true;
-        }
-        else if (string.Equals(changedPath, project.CharacterPath, StringComparison.OrdinalIgnoreCase))
-        {
-            project = project with { CharacterFile = ChangeIdentity(project.CharacterFile) };
-            changedSeen = true;
-        }
-        Havok2010Packfile Read(string path)
-        {
-            Assert.False(changedSeen, "Traversal continued after encountering a changed source.");
-            var file = Havok2010CharacterProjectResolver.Read(meshes.Selection, path, token).File;
-            if (string.Equals(path, changedPath, StringComparison.OrdinalIgnoreCase))
-            {
-                changedSeen = true;
-                return ChangeIdentity(file);
-            }
-            return file;
-        }
-        var error = Assert.Throws<NotSupportedException>(() =>
-            OriginalSkyrimInitialPosePreparation.Prepare(project, Read, .25f, 1, 10, token));
-        Assert.True(changedSeen);
-        Assert.Contains("exact authored sources", error.Message, StringComparison.Ordinal);
+        var pose = OriginalSkyrimInitialPosePreparation.Prepare(project,
+            path => Havok2010CharacterProjectResolver.Read(meshes.Selection, path, token).File, .375f, rightHand, leftHand, token);
+        Assert.Equal(99, pose.Transforms.Length);
+        Assert.All(pose.Transforms, AssertFinite);
     }
 
     /// <summary>Source admission does not bypass the evaluator's active-generator type refusal.</summary>
@@ -442,14 +399,6 @@ public sealed class SkyrimSeInitialPoseRetailTests
             expected.Add(MuscularPath, "a0a8cd8a7a67d2eb3eb527bc173ae376df79f876e6af1c3e4df489e73c24c727");
         }
         return expected;
-    }
-
-    /// <summary>Changes retained identity only so the test isolates admission from parser or graph errors.</summary>
-    private static Havok2010Packfile ChangeIdentity(Havok2010Packfile file)
-    {
-        var bytes = file.SourceBytes.ToArray();
-        bytes[^1] ^= 1;
-        return file with { SourceBytes = bytes.ToImmutableArray() };
     }
 
     /// <summary>Checks the decoded compressed stream and dimensions against independent original byte witnesses.</summary>
