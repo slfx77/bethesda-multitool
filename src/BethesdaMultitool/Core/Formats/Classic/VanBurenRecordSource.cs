@@ -173,7 +173,7 @@ internal static class VanBurenRecordSource
                 var resource = index?.Lookup(group.Stem, entry.Index);
                 var key = TemplateKey(group, entry, resource);
                 var record = BuildTemplate(group, entry, resource, template, strings,
-                    ReadEeovScripts(payload, template));
+                    ReadEeovScripts(payload, template), ReadCreature(payload, template));
                 if (!keys.TryAdd(record.FormId, key))
                 {
                     // The hash folds case, so one name given twice (in any case) lands here too: that is the index's
@@ -229,6 +229,7 @@ internal static class VanBurenRecordSource
     /// <param name="template">The walked template.</param>
     /// <param name="strings">The string table, or null when the install has none that tiles.</param>
     /// <param name="scripts">The two script names its EEOV holds (<see cref="ReadEeovScripts" />), empty: none.</param>
+    /// <param name="creature">What a creature's template says about it, or null.</param>
     /// <returns>The record.</returns>
     public static GenericEsmRecord BuildTemplate(
         VanBurenEntityGroup group,
@@ -236,7 +237,8 @@ internal static class VanBurenRecordSource
         VanBurenResourceEntry? resource,
         VanBurenEntityTemplate template,
         VanBurenStringTable? strings,
-        (string Dialogue, string Entity) scripts)
+        (string Dialogue, string Entity) scripts,
+        VanBurenCreature? creature = null)
     {
         ArgumentNullException.ThrowIfNull(group);
         ArgumentNullException.ThrowIfNull(template);
@@ -267,6 +269,10 @@ internal static class VanBurenRecordSource
         AddString(fields, "SecondDescription", template.SecondDescriptionId, strings);
         AddText(fields, DialogueScriptField, scripts.Dialogue);
         AddText(fields, EntityScriptField, scripts.Entity);
+        if (creature is not null)
+        {
+            AddCreature(fields, creature);
+        }
 
         return new GenericEsmRecord
         {
@@ -276,6 +282,45 @@ internal static class VanBurenRecordSource
             FullName = string.IsNullOrEmpty(fullName) ? null : ClassicRecordNaming.Summarize(fullName),
             Fields = fields
         };
+    }
+
+    /// <summary>Adds a creature's numbers, its portrait and the templates of its items.</summary>
+    private static void AddCreature(Dictionary<string, object?> fields, VanBurenCreature creature)
+    {
+        var numbers = creature.Numbers;
+        fields["Level"] = numbers.Level;
+        fields["Race"] = numbers.RaceText;
+        fields["Gender"] = numbers.GenderText;
+        if (numbers.Age > 0)
+        {
+            fields["Age"] = numbers.Age;
+        }
+
+        AddText(fields, "Portrait", numbers.Portrait);
+        foreach (var (name, value) in VanBurenCreatureNumbers.AttributeNames.Zip(numbers.Attributes))
+        {
+            fields[name] = value;
+        }
+
+        foreach (var (name, value) in numbers.SkillTexts)
+        {
+            fields[name] = value;
+        }
+
+        AddNumbered(fields, "Item", creature.Items);
+    }
+
+    /// <summary>A creature template's chunk, or null for another template and for a chunk that does not read.</summary>
+    private static VanBurenCreature? ReadCreature(ReadOnlySpan<byte> payload, VanBurenEntityTemplate template)
+    {
+        try
+        {
+            return VanBurenCreature.Read(payload, template);
+        }
+        catch (InvalidDataException)
+        {
+            return null;
+        }
     }
 
     /// <summary>The name the archive lists a template or a script by; neither needs its bytes for it.</summary>

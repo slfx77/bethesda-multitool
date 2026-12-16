@@ -1,7 +1,9 @@
+using System.Globalization;
 using BethesdaMultitool.Core.Analysis;
 using BethesdaMultitool.Core.FileFormat;
 using BethesdaMultitool.Core.Formats.Classic;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
+using BethesdaMultitool.Core.Formats.VanBuren;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Tests.Helpers;
 using Xunit;
@@ -113,6 +115,47 @@ public sealed class VanBurenRecordSourceRetailTests
                 : ("Entity script", "0x000004B0");
             ClassicRecordFieldLabelsTests.CheckField(BethesdaGame.VanBuren, record, "Resource Type", meaning, code);
         }
+    }
+
+    /// <summary>
+    ///     The 108 creatures' numbers, added up by a reader of our own in Python (VB-CHARACTERS, oracle/sums.py): the
+    ///     attributes, each skill's count and total, the levels, the races with their genders and the items.
+    /// </summary>
+    [Fact]
+    public async Task TheCreatures_StateTheirNumbers()
+    {
+        var creatures = (await LoadAsync()).Where(static record => record.RecordType == "VCRT").ToArray();
+
+        Assert.Equal([420u, 459u, 428u, 369u, 385u, 449u, 407u], VanBurenCreatureNumbers.AttributeNames.Select(name =>
+            (uint)creatures.Sum(record => (uint)record.Fields[name]!)));
+        Assert.Equal([
+            (26, 1_380, 6), (51, 2_630, 40), (18, 348, 17), (27, 405, 2), (7, 189, 5), (2, 32, 0), (0, 0, 0),
+            (5, 161, 5), (50, 848, 48), (2, 36, 0), (0, 0, 0), (48, 830, 23), (0, 0, 0)
+        ], VanBurenCreatureNumbers.SkillNames.Select(name =>
+        {
+            var texts = creatures.Select(record => record.Fields.GetValueOrDefault(name)).OfType<string>().ToArray();
+            return (texts.Length, texts.Sum(static text => int.Parse(text[..text.IndexOf(' ')],
+                CultureInfo.InvariantCulture)), texts.Count(static text => text.EndsWith("tag skill)",
+                StringComparison.Ordinal)));
+        }));
+        Assert.Equal((127, 1_683, 7, 32), (creatures.Sum(static record => (int)(uint)record.Fields["Level"]!),
+            creatures.Sum(static record => (int)(uint)record.Fields.GetValueOrDefault("Age", 0u)!),
+            creatures.Count(static record => record.Fields.ContainsKey("Portrait")),
+            creatures.Sum(static record => record.Fields.Keys.Count(static key =>
+                key.StartsWith("Item", StringComparison.Ordinal)))));
+        Assert.Equal(["3/5 1", "3/Male 3", "5/2 1", "5/5 22", "Human/Female 25", "Human/Male 56"], creatures
+            .GroupBy(static record => $"{record.Fields["Race"]}/{record.Fields["Gender"]}", StringComparer.Ordinal)
+            .Select(static group => $"{group.Key} {group.Count()}").Order(StringComparer.Ordinal));
+    }
+
+    /// <summary>The attributes and skills are named as the build's own table names them, in its order.</summary>
+    [Fact]
+    public void TheNumbers_AreNamedAsTheBuildNamesThem()
+    {
+        var strings = VanBurenRecordSource.ReadStringTable(RequireRoot())!.Strings;
+
+        Assert.Equal(VanBurenCreatureNumbers.AttributeNames, Enumerable.Range(0, 7).Select(at => strings[50 + 2 * at]));
+        Assert.Equal(VanBurenCreatureNumbers.SkillNames, Enumerable.Range(0, 13).Select(at => strings[82 + at]));
     }
 
     /// <summary>

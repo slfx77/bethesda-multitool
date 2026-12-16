@@ -215,8 +215,7 @@ public sealed class VanBurenWorldSceneRetailTests
 
         // The document's frame is (stored X, stored Z, stored Y).
         var color = Assert.Single(document.Meshes.SelectMany(static mesh => mesh.Primitives)
-            .Where(item => document.Materials[item.MaterialIndex!.Value] is
-                { Texture: null, OcclusionTexture: null, AlphaMode: SceneAlphaMode.Opaque })
+            .Where(item => IsPlain(document.Materials[item.MaterialIndex!.Value]))
             .SelectMany(static item => item.Indices.Chunk(3)
                 .Select(corners => corners.Select(at => item.Vertices[at]).ToArray()))
             .Where(corners => Vector3.Distance(Middle(corners), new Vector3(x, z, height)) < 0.01f)
@@ -224,6 +223,11 @@ public sealed class VanBurenWorldSceneRetailTests
 
         Assert.True(Math.Abs(color.X - red) <= 2 && Math.Abs(color.Y - green) <= 2 && Math.Abs(color.Z - blue) <= 2,
             $"{color} is not ({red}, {green}, {blue})");
+
+        static bool IsPlain(SceneMaterial material)
+        {
+            return material is { Texture: null, OcclusionTexture: null, AlphaMode: SceneAlphaMode.Opaque };
+        }
 
         static Vector3 Middle(SceneVertex[] corners)
         {

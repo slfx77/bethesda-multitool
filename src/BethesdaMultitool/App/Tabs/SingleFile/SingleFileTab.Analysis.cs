@@ -545,9 +545,12 @@ public sealed partial class SingleFileTab
 
                     ((IProgress<string>)progress).Report("Status_BuildingCategoryTree");
                     Core.Diagnostics.Logger.Instance.Debug("[Records] step: buildTree");
-                    var saveRoot = classicInstallRoot ?? (pluginSaveSource is null ? null
-                        : Core.Formats.SaveGame.PluginSaveHeaderFields.FindSaveFolder(merged.Game, pluginSaveSource,
-                            Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)));
+                    var documents = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+                    var saveRoot = merged.Game == Core.Games.BethesdaGame.VanBuren && classicInstallRoot != null
+                        ? Core.Formats.SaveGame.ClassicVanBurenSaveFields.FindSaveFolder(documents)
+                        : classicInstallRoot ?? (pluginSaveSource is null ? null
+                            : Core.Formats.SaveGame.PluginSaveHeaderFields.FindSaveFolder(merged.Game, pluginSaveSource,
+                                documents));
                     var builtTree = EsmBrowserTreeBuilder.BuildTree(merged, resolver, saveRoot);
                     EsmBrowserTreeBuilder.AppendPlacements(builtTree,
                         PlacementBrowserCatalog.Create(placementSources, selectedView), browserSourcePath);

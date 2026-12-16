@@ -322,6 +322,26 @@ in their triangles, pictures, weapon, clip and the middle of their surfaces (118
   +8 to +18 gives a non-empty name that resolves (empty strings read at several, so they are no control); the 13 bytes
   before them are not interpreted.
 
+## A creature's numbers, and the characters the demo writes (VB-CHARACTERS, 2026-12-16)
+
+The demo has no saved games. It writes a new character as `My Documents\F3\Characters\NAME.CRT` (0x429EC7) and loads
+it again by name; `save decode`, `save report` and Explore's Saved games read that file. One made in the demo in a
+Windows XP machine was the check: 1,521 bytes, a template like those of `_CRT` whose `GCRE` is version 5 (one dword more
+after the items) and whose last chunk `GCHR` holds the name.
+
+- `GCRE`'s numbers in order (loader 0x40B6A0; the names are those of the script functions that return the fields):
+  seven attributes (Strength, Perception, Endurance, Charisma, Intelligence, Agility, Luck), level, two dwords, race,
+  age, gender, ethnicity, one dword; then four counted lists: skills as number and points, perks as number and rank,
+  traits, tag skills. Then the portrait. No code of the demo gives the unnamed dwords a meaning (the first holds 3,000
+  on two of the five creatures of level 3), and no string names the 82 perks; neither is shown.
+- ⚠ A template lists only the skills that have points: 57 of 108 list none, a character lists all 13.
+- **The skills' order** is Firearms, Melee, Unarmed, Barter, Persuasion, Deception, Mechanics, Medic, Outdoorsman,
+  Science, Security, Sneak, Steal (`English.stf` 83 to 95). ⚠ Strings 313 to 326 name them in alphabetical order, which
+  is not the stored one: `GetTotalSkill` (0x409830) adds to the points 50, 50, EN + 2 ST, 3 CH, 3 CH, IN + 2 CH,
+  PE + 2 IN, PE + 2 IN, EN + 2 PE, 3 IN, AG + 2 PE, AG + 2 PE, PE + 2 AG. The app shows that total and the points;
+  all 26 numbers are those of the demo's own character screen.
+- Race 0 is Human; 3 is on dogs and 5 on machines, and the build names neither. Gender 0 is male, 1 female.
+
 ## English.stf (`VanBurenStringTable`)
 
 - 3, 1, the count, 16-byte records `(offset, length, file length, 0)`, strings tiling to EOF: 3,281 strings, 35

@@ -386,7 +386,10 @@ internal sealed class VanBurenTestFigures : IVanBurenFigureSource
         return stream.ToArray();
     }
 
-    private static void Text(BinaryWriter writer, string text)
+    /// <summary>Writes a text: a u16 length and its characters.</summary>
+    /// <param name="writer">Where to.</param>
+    /// <param name="text">The text.</param>
+    public static void Text(BinaryWriter writer, string text)
     {
         writer.Write((ushort)text.Length);
         writer.Write(Encoding.ASCII.GetBytes(text));

@@ -47,6 +47,11 @@ internal sealed record ClassicSaveDetails(BethesdaGame Game, string SourcePath, 
                 return MorrowindSave.TryRead(path)?.Describe();
             }
 
+            if (signature.StartsWith("EEN2"u8))
+            {
+                return ClassicVanBurenSaveFields.TryRead(path);
+            }
+
             if (signature.StartsWith("FO3SAVEGAME"u8) || signature.StartsWith("CON "u8) ||
                 signature.StartsWith("LIVE"u8) || signature.StartsWith("PIRS"u8))
             {
@@ -68,6 +73,8 @@ internal sealed record ClassicSaveDetails(BethesdaGame Game, string SourcePath, 
         // A plugin game keeps its saves outside the install: the caller passes the Saves folder itself.
         BethesdaGame.Skyrim or BethesdaGame.Fallout4 => PluginSaveHeaderFields.EnumeratePaths(game, installRoot),
         BethesdaGame.Stormhold or BethesdaGame.Dawnstar => ClassicTravelsSaveFields.EnumeratePaths(game, installRoot),
+        // The Van Buren demo, too, writes outside its install: the caller passes its Characters folder.
+        BethesdaGame.VanBuren => ClassicVanBurenSaveFields.EnumeratePaths(installRoot),
         _ => []
     };
 }

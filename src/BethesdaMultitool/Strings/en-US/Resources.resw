@@ -4640,6 +4640,30 @@ Creature type: {3}</value></data>
   <data name="Cli_RuntimeLiveCommand_AddTo_request_Help" xml:space="preserve"><value>JSON request file; .gek file paths are relative to this file</value></data>
   <data name="Cli_RuntimeLiveCommand_AddTo_wait_Help" xml:space="preserve"><value>Print the initial result and wait for a long job's terminal result</value></data>
   <data name="ClassicSave_Field_Acrobatics" xml:space="preserve"><value>Acrobatics</value></data>
+  <data name="ClassicSave_Field_Appearance" xml:space="preserve"><value>Appearance</value></data>
+  <data name="ClassicSave_Field_Back" xml:space="preserve"><value>Back</value></data>
+  <data name="ClassicSave_Field_Barter" xml:space="preserve"><value>Barter</value></data>
+  <data name="ClassicSave_Field_Beard" xml:space="preserve"><value>Beard</value></data>
+  <data name="ClassicSave_Field_Body" xml:space="preserve"><value>Body</value></data>
+  <data name="ClassicSave_Field_Deception" xml:space="preserve"><value>Deception</value></data>
+  <data name="ClassicSave_Field_Eyes" xml:space="preserve"><value>Eyes</value></data>
+  <data name="ClassicSave_Field_Feet" xml:space="preserve"><value>Feet</value></data>
+  <data name="ClassicSave_Field_Firearms" xml:space="preserve"><value>Firearms</value></data>
+  <data name="ClassicSave_Field_Gender" xml:space="preserve"><value>Gender</value></data>
+  <data name="ClassicSave_Field_Hands" xml:space="preserve"><value>Hands</value></data>
+  <data name="ClassicSave_Field_Mechanics" xml:space="preserve"><value>Mechanics</value></data>
+  <data name="ClassicSave_Field_Medic" xml:space="preserve"><value>Medic</value></data>
+  <data name="ClassicSave_Field_Melee" xml:space="preserve"><value>Melee</value></data>
+  <data name="ClassicSave_Field_Mustache" xml:space="preserve"><value>Mustache</value></data>
+  <data name="ClassicSave_Field_Outdoorsman" xml:space="preserve"><value>Outdoorsman</value></data>
+  <data name="ClassicSave_Field_Persuasion" xml:space="preserve"><value>Persuasion</value></data>
+  <data name="ClassicSave_Field_Ponytail" xml:space="preserve"><value>Ponytail</value></data>
+  <data name="ClassicSave_Field_Portrait" xml:space="preserve"><value>Portrait</value></data>
+  <data name="ClassicSave_Field_Science" xml:space="preserve"><value>Science</value></data>
+  <data name="ClassicSave_Field_Shoulders" xml:space="preserve"><value>Shoulders</value></data>
+  <data name="ClassicSave_Field_Steal" xml:space="preserve"><value>Steal</value></data>
+  <data name="ClassicSave_Field_Unarmed" xml:space="preserve"><value>Unarmed</value></data>
+  <data name="ClassicSave_Field_Vanity" xml:space="preserve"><value>Vanity</value></data>
   <data name="ClassicSave_Field_Age" xml:space="preserve"><value>Age</value></data>
   <data name="ClassicSave_Field_Agility" xml:space="preserve"><value>Agility</value></data>
   <data name="ClassicSave_Field_Ailments" xml:space="preserve"><value>Ailments</value></data>
