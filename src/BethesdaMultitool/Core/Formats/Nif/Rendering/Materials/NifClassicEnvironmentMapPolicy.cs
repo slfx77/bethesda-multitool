@@ -11,6 +11,21 @@ internal static class NifClassicEnvironmentMapPolicy
     private const uint EyeEnvironmentMappingFlag = 1u << 17;
     private const uint WindowEnvironmentMappingFlag = 1u << 21;
 
+    /// <summary>The reflection in a Skyrim eye, or null. It needs <see cref="SkyrimEyes" /> in the vertices.</summary>
+    /// <param name="metadata">The shader block of the surface.</param>
+    internal static NifClassicEnvironmentMapMaterial? ResolveEyes(NifShaderTextureMetadata? metadata)
+    {
+        return metadata is { SkyrimEyes.Reflection: > 0f and var strength } &&
+               !string.IsNullOrWhiteSpace(metadata.EnvironmentMapPath)
+            ? new NifClassicEnvironmentMapMaterial(
+                metadata.EnvironmentMapPath,
+                string.IsNullOrWhiteSpace(metadata.EnvironmentMaskPath) ? null : metadata.EnvironmentMaskPath,
+                strength,
+                false,
+                true)
+            : null;
+    }
+
     internal static NifClassicEnvironmentMapMaterial? Resolve(NifShaderTextureMetadata? metadata)
     {
         if (metadata?.SkyrimEnvironmentMapScale is { } skyrimScale)

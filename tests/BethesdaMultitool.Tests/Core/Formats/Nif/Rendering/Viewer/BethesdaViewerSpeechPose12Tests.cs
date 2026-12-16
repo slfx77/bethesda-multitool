@@ -96,6 +96,22 @@ public sealed class BethesdaViewerSpeechPose12Tests
         Close(Vector3.Zero, source.Vertices[0].Position);
     }
 
+    /// <summary>The third axis of a Skyrim eye is the direction from its eyeball, which speech does not move.</summary>
+    [Fact]
+    public void SpeechLeavesTheDirectionFromTheEyeballAlone()
+    {
+        var fixture = Create();
+        var source = BethesdaViewerSceneDecoder12.Decode(fixture.Scene).MeshParts[0].Submesh;
+        var local = source.Vertices.ToArray();
+        var frame = fixture.Rig.EvaluateForSource(SpeechRigFixture.Sample(("Aah", 1)), 7,
+            TestContext.Current.CancellationToken);
+
+        new BethesdaViewerSpeechPartPose12(source.Vertices, source.Indices, fixture.Binding, true).Apply(frame, local);
+
+        Close(Vector3.Normalize(new Vector3(1, 2, 1)), local[0].Normal);
+        Assert.Equal(source.Vertices[0].Bitangent, local[0].Bitangent);
+    }
+
     [Fact]
     public void NeutralResetRestoresAuthoredBumpVectorsWithoutAccumulatedPose()
     {

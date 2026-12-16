@@ -66,6 +66,7 @@ internal static class NifShaderTexturePropertyReader
                         nif.UserVersion == 12 && nif.BsVersion == 100 &&
                         (lsFlags1.GetValueOrDefault() & (1u << 12)) != 0,
                     SkyrimEnvironmentMapScale = ReadSkyrimEnvironmentMapScale(data, nif, propBlock),
+                    SkyrimEyes = ReadSkyrimEyes(data, nif, propBlock),
                     SkyrimGlow = ReadSkyrimGlow(data, nif, propBlock, slots),
                     SkyrimHighlight = ReadSkyrimHighlight(data, nif, propBlock),
                     SkyrimSideLight = ReadSkyrimSideLight(data, nif, propBlock, slots),
@@ -623,6 +624,26 @@ internal static class NifShaderTexturePropertyReader
                NifBinaryCursor.SkipNiObjectNET(data, ref pos, end, nif.IsBigEndian) && pos <= end - 88
             ? BinaryUtils.ReadFloat(data, pos + 84, nif.IsBigEndian)
             : null;
+    }
+
+    /// <summary>Reads what shader type 16 stores in the same place: the strength of the reflection and both eyeballs.</summary>
+    private static SkyrimEyes? ReadSkyrimEyes(byte[] data, NifInfo nif, BlockInfo propBlock)
+    {
+        var pos = propBlock.DataOffset + 4;
+        var end = propBlock.DataOffset + propBlock.Size;
+        if (nif is not { UserVersion: 12, BsVersion: 83 or 100 } || propBlock.Size < 4 ||
+            BinaryUtils.ReadUInt32(data, propBlock.DataOffset, nif.IsBigEndian) != 16 ||
+            !NifBinaryCursor.SkipNiObjectNET(data, ref pos, end, nif.IsBigEndian) || pos > end - 112)
+        {
+            return null;
+        }
+
+        var eyes = new SkyrimEyes(Number(84), Place(88), Place(100));
+        return float.IsFinite(eyes.Reflection + eyes.Left.LengthSquared() + eyes.Right.LengthSquared()) ? eyes : null;
+
+        float Number(int offset) => BinaryUtils.ReadFloat(data, pos + offset, nif.IsBigEndian);
+
+        System.Numerics.Vector3 Place(int offset) => new(Number(offset), Number(offset + 4), Number(offset + 8));
     }
 
     /// <summary>

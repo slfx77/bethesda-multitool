@@ -2744,6 +2744,7 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
                     OriginalSkyrimSkin = sub.OriginalSkyrimSkin,
                     UsesModelSpaceNormals = sub.UsesModelSpaceNormals,
                     OriginalSkyrimHairTint = sub.OriginalSkyrimHairTint,
+                    ReflectsAroundEyeball = sub.ReflectsAroundEyeball,
                     SkyrimSideLight = sub.SkyrimSideLight,
                     SkyrimLightMask = skyrimLightMask,
                     SkyrimBackLight = skyrimBackLight,

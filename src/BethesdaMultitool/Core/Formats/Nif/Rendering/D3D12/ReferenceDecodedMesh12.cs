@@ -177,6 +177,8 @@ internal sealed record DecodedSubmesh12(
     string? BgsmGlowMapTexturePath = null,
     Vector3 BgsmEmissionColor = default,
     SkyrimSurfaceHighlight? SkyrimHighlight = null,
+    // The vertices of a Skyrim eye hold the direction from the eyeball's middle (BethesdaViewerSkyrimEyes12).
+    bool ReflectsAroundEyeball = false,
     // Skyrim's soft, rim and back light. Skin has the soft light of its own material and leaves this null.
     SkyrimSideLight? SkyrimSideLight = null,
     // Skyrim: the emission is light under the surface's color (RenderableSubmesh.EmissionTakesColor).

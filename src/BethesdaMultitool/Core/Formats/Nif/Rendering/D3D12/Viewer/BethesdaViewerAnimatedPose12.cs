@@ -409,7 +409,9 @@ internal sealed class BethesdaViewerAnimatedPose12
             WorkingVertices = new GpuMeshUploader.GpuVertex[sourceVertices.Length];
             _skin = skin is null ? null : new BethesdaViewerSkinPose12(skin, sourceVertices, nodeCount, game);
             _morph = morph;
-            _speech = speech is null ? null : new BethesdaViewerSpeechPartPose12(sourceVertices, indices, speech);
+            _speech = speech is null
+                ? null
+                : new BethesdaViewerSpeechPartPose12(sourceVertices, indices, speech, cachedSubmesh.ReflectsAroundEyeball);
             _morphWeights = morph is null ? [] : new float[morph.Targets.Length];
             if (morph is not null && (skin is not null ||
                 !BethesdaViewerGeometryMorphPolicy.MatchesBase(morph, sourceVertices)))

@@ -459,8 +459,8 @@ bool HasClassicSphereMapEnvironment(float packedState)
     return (MaterialTextureFlags(packedState) & 16384u) != 0u;
 }
 
-// Skyrim (CachedSubmesh12.SkyrimLane): the two low bits of vEnvMap.z tell how the surface reflects, the rest is the slot
-// + 1 of its back light.
+// Skyrim (CachedSubmesh12.SkyrimLane): the two low bits of vEnvMap.z tell how the surface reflects (1 as usual, 2 around
+// the middle of an eyeball), the rest is the slot + 1 of its back light.
 uint SkyrimReflection(float lane)
 {
     return (uint)max(lane, 0.0) & 3u;
@@ -910,6 +910,15 @@ float4 main(PSInput input) : SV_Target
         vertexRgb = 1.0;
     }
 
+    // The vertices of a Skyrim eye carry the direction from the eyeball's middle as their third axis, and in red which way
+    // that axis ran (BethesdaViewerSkyrimEyes12).
+    bool skyrimEye = HasClassicEnvironmentMap(input.vTextureState.z) &&
+        !HasClassicSphereMapEnvironment(input.vTextureState.z) && SkyrimReflection(input.vEnvMap.z) == 2u;
+    if (skyrimEye)
+    {
+        vertexRgb = 1.0;
+    }
+
     bool originalSkyrimSkin = (MaterialTextureFlags(input.vTextureState.z) & (1u << 20u)) != 0u;
     // Normal space is independent of skin tint/SSS. BS100 scenes carry the K5-assumed TESV RBG rule.
     bool modelSpaceNormal = (MaterialTextureFlags(input.vTextureState.z) & (1u << 21u)) != 0u;
@@ -1187,6 +1196,10 @@ float4 main(PSInput input) : SV_Target
         {
             float3 T = input.vTangent * rsqrt(tLenSq);
             float3 B = input.vBitangent * rsqrt(bLenSq);
+            if (skyrimEye)
+            {
+                B = cross(normal, T) * (input.vVertexColor.r > 0.5 ? 1.0 : -1.0);
+            }
             if (flipTangentBasis && !fallout4Lighting)
             {
                 B = -B;
@@ -1343,6 +1356,11 @@ float4 main(PSInput input) : SV_Target
             {
                 // DFComposite 0032: occlusion takes its share of every light, the sun's and the lamps' too.
                 shade *= LightToEncoded(gFo76Surface.Occlusion.xxx);
+            }
+            if (skyrimEye && uSunColorLighting.w >= 0.5)
+            {
+                // Special Edition's 0x10000601 takes the ambient light of the eyeball, not of the mapped normal.
+                shade += AtmosphereAmbient(normalize(input.vBitangent)) - AtmosphereAmbient(normal);
             }
             if (originalSkyrimSkin && input.vEffectFalloff.y > 0.5 && uSunColorLighting.w >= 0.5)
             {
@@ -1622,6 +1640,10 @@ float4 main(PSInput input) : SV_Target
             float3 reflectDir = UsesClassicEnvironmentWindowReflection(input.vTextureState.z)
                 ? reflect(V, normal)
                 : reflect(-V, normal);
+            if (skyrimEye)
+            {
+                reflectDir = reflect(-V, normalize(input.vBitangent));
+            }
             uint envSlot = (uint)input.vEnvMap.x;
             float3 env;
             if (HasClassicSphereMapEnvironment(input.vTextureState.z))

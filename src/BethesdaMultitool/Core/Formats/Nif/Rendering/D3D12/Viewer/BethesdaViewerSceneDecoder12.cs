@@ -260,17 +260,29 @@ internal static class BethesdaViewerSceneDecoder12
     /// </summary>
     private static DecodedSubmesh12 WithClassicReflection(DecodedSubmesh12 decoded, NifShaderTextureMetadata? metadata)
     {
+        if (metadata?.SkyrimEyes is { } eyes && NifClassicEnvironmentMapPolicy.ResolveEyes(metadata) is { } gleam)
+        {
+            return Reflecting(decoded, gleam) with
+            {
+                Vertices = BethesdaViewerSkyrimEyes12.Aim(decoded.Vertices.AsSpan(), eyes),
+                ReflectsAroundEyeball = true
+            };
+        }
+
         return decoded.ClassicEnvironmentMapTexturePath is null &&
                NifClassicEnvironmentMapPolicy.Resolve(metadata) is { } reflection
-            ? decoded with
+            ? Reflecting(decoded, reflection)
+            : decoded;
+
+        static DecodedSubmesh12 Reflecting(DecodedSubmesh12 decoded, NifClassicEnvironmentMapMaterial reflection) =>
+            decoded with
             {
                 ClassicEnvironmentMapTexturePath = reflection.CubeMapTexturePath,
                 ClassicEnvironmentMaskTexturePath = reflection.MaskTexturePath,
                 ClassicEnvironmentMapScale = reflection.Scale,
                 ClassicEnvironmentMapUsesWindowReflection = reflection.UsesWindowReflection,
                 ClassicEnvironmentMapTakesLight = reflection.TakesSurfaceLight
-            }
-            : decoded;
+            };
     }
 
     /// <summary>

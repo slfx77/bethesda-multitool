@@ -260,12 +260,19 @@ internal sealed class BethesdaViewerSpeechPartPose12
     private readonly GpuMeshUploader.GpuVertex[] _rest;
     private readonly RenderableSubmesh _geometry;
     private readonly GpuMeshUploader.GpuVertex[] _cachedLocal;
+    private readonly bool _isEye;
     private ActorSpeechFrame? _lastFrame;
 
+    /// <summary>Copies the resting mesh that every frame starts from.</summary>
+    /// <param name="rest">The vertices of the silent face.</param>
+    /// <param name="indices">Its triangles.</param>
+    /// <param name="binding">The speech shapes of the mesh.</param>
+    /// <param name="isEye">A Skyrim eye, whose third axis is the direction from the eyeball and stays.</param>
     internal BethesdaViewerSpeechPartPose12(DecodedVertices12 rest, ushort[] indices,
-        ActorSpeechGeometryBinding binding)
+        ActorSpeechGeometryBinding binding, bool isEye = false)
     {
         _binding = binding;
+        _isEye = isEye;
         _rest = rest.ToArray();
         _cachedLocal = new GpuMeshUploader.GpuVertex[rest.Length];
         var positions = new float[checked(rest.Length * 3)];
@@ -323,7 +330,9 @@ internal sealed class BethesdaViewerSpeechPartPose12
             vertices[vertex].Position = positions[vertex];
             vertices[vertex].Normal = normal;
             vertices[vertex].Tangent = tangent;
-            vertices[vertex].Bitangent = -Vector3.Cross(normal, tangent) * value.W; // along V, against glTF's axis
+            vertices[vertex].Bitangent = _isEye
+                ? _rest[vertex].Bitangent
+                : -Vector3.Cross(normal, tangent) * value.W; // along V, against glTF's axis
         }
         Cache(frame, vertices);
     }

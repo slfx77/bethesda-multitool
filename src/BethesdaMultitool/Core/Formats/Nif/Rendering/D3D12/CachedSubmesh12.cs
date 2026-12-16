@@ -228,6 +228,9 @@ internal sealed class CachedSubmesh12
     /// </summary>
     public GpuTextureCache12.Entry? BgsmGlowMap { get; init; }
 
+    /// <summary>A Skyrim eye: the third axis of its vertices is the direction from the eyeball's middle.</summary>
+    public bool ReflectsAroundEyeball { get; init; }
+
     /// <summary>Skyrim's light on the sides that the sun does not face, which TextureState.w carries.</summary>
     public SkyrimSideLight? SkyrimSideLight { get; init; }
 
@@ -381,10 +384,15 @@ internal sealed class CachedSubmesh12
     }
 
     /// <summary>
-    ///     What EnvMapState.z says about a Skyrim surface: 1 for a reflection that takes the surface's light, plus 4 times the
-    ///     slot + 1 of its back light. 0 for the surfaces of other games.
+    ///     What EnvMapState.z says about a Skyrim surface: 1 for a reflection that takes the surface's light, 2 for that of an
+    ///     eye, plus 4 times the slot + 1 of its back light. 0 for the surfaces of other games.
     /// </summary>
-    private float SkyrimLane => (ClassicEnvMap is not null && ClassicEnvMapTakesLight ? 1f : 0f) +
+    private float SkyrimLane => (ReflectsAroundEyeball, ClassicEnvMap is not null && ClassicEnvMapTakesLight) switch
+                                {
+                                    (true, _) => 2f,
+                                    (_, true) => 1f,
+                                    _ => 0f
+                                } +
                                 (SkyrimBackLight is { } back ? 4f * (back.BindlessIndex + 1f) : 0f);
 
     /// <summary>

@@ -38,6 +38,9 @@ internal sealed class NifShaderTextureMetadata
     /// <summary>Environment Map Scale of a Skyrim (BS 83 and 100) block of shader type 1, or null.</summary>
     public float? SkyrimEnvironmentMapScale { get; init; }
 
+    /// <summary>The eyeballs of a Skyrim (BS 83 and 100) block of shader type 16, or null.</summary>
+    public SkyrimEyes? SkyrimEyes { get; init; }
+
     /// <summary>The soft, rim and back light of a Skyrim (BS 83 and 100) surface, or null for one without any.</summary>
     public SkyrimSideLight? SkyrimSideLight { get; init; }
 
