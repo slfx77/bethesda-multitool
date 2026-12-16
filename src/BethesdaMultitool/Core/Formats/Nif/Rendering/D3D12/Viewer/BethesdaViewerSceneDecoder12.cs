@@ -181,6 +181,7 @@ internal static class BethesdaViewerSceneDecoder12
                 // Explicit actor-only K5/TESV shader-math reuse; the source descriptor remains BS100.
                 decoded = decoded with { OriginalSkyrimHairTint = sseHairTint };
             }
+            decoded = WithClassicReflection(decoded, native.ShaderMetadata);
             decodedSubmeshes[index] = decoded;
             containsParticleSource |= native.ParticleRuntime is not null;
             parts[index] = new DecodedBethesdaViewerMeshPart12(
@@ -232,6 +233,25 @@ internal static class BethesdaViewerSceneDecoder12
             animationClips,
             stitchGroups,
             mesh, scene.TexturePlan, scene.InitialHavokPose, scene.RestMeshPartCount);
+    }
+
+    /// <summary>
+    ///     Adds the Fallout 3, New Vegas and Skyrim environment pass of a material. The viewer's scenes share their
+    ///     extractor with the exports, which state no reflection, so only the native scene binds it.
+    /// </summary>
+    private static DecodedSubmesh12 WithClassicReflection(DecodedSubmesh12 decoded, NifShaderTextureMetadata? metadata)
+    {
+        return decoded.ClassicEnvironmentMapTexturePath is null &&
+               NifClassicEnvironmentMapPolicy.Resolve(metadata) is { } reflection
+            ? decoded with
+            {
+                ClassicEnvironmentMapTexturePath = reflection.CubeMapTexturePath,
+                ClassicEnvironmentMaskTexturePath = reflection.MaskTexturePath,
+                ClassicEnvironmentMapScale = reflection.Scale,
+                ClassicEnvironmentMapUsesWindowReflection = reflection.UsesWindowReflection,
+                ClassicEnvironmentMapTakesLight = reflection.TakesSurfaceLight
+            }
+            : decoded;
     }
 
     private static BethesdaViewerAnimationClip[] SnapshotValidAnimationClips(

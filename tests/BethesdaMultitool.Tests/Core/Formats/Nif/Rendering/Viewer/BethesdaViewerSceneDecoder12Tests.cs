@@ -378,6 +378,50 @@ public sealed class BethesdaViewerSceneDecoder12Tests
         Assert.Equal(3, Assert.Single(posed.Mesh.Submeshes).Vertices.Length);
     }
 
+    /// <summary>A scene part states its reflection only in its shader block, as the export extractor leaves it.</summary>
+    [Theory]
+    [InlineData("BSShaderPPLightingProperty", 0x80u, 0.5f, null, true, false, false)]
+    [InlineData("BSShaderPPLightingProperty", 0x200080u, 0.5f, null, true, true, false)]
+    [InlineData("BSShaderPPLightingProperty", 0u, 0.5f, null, false, false, false)]
+    [InlineData("BSShaderPPLightingProperty", 0x20080u, 0.5f, null, false, false, false)]
+    [InlineData("BSLightingShaderProperty", 0x80u, null, 0.5f, true, false, true)]
+    [InlineData("BSLightingShaderProperty", 0x80u, null, null, false, false, false)]
+    public void DecodeBindsTheClassicReflectionOfThePartsMaterial(
+        string property, uint flags, float? falloutScale, float? skyrimScale, bool reflects, bool window, bool takesLight)
+    {
+        const string cube = @"textures\cubemaps\steel_e.dds";
+        const string mask = @"textures\armor\steel_m.dds";
+        var source = new RenderableSubmesh
+        {
+            Positions = [0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f, 0f],
+            Triangles = [0, 1, 2],
+            ShaderMetadata = new NifShaderTextureMetadata
+            {
+                PropertyType = property,
+                ShaderFlags = flags,
+                EnvMapScale = falloutScale,
+                SkyrimEnvironmentMapScale = skyrimScale,
+                TextureSlots = [@"textures\armor\steel.dds", null, null, null, cube, mask]
+            }
+        };
+        var scene = new BethesdaViewerScene("reflection", BethesdaViewerScenePurpose.RawNif);
+        scene.MeshParts.Add(new BethesdaViewerMeshPart
+        {
+            Name = "plate",
+            NodeIndex = BethesdaViewerScene.RootNodeIndex,
+            Submesh = source
+        });
+
+        var part = Assert.Single(BethesdaViewerSceneDecoder12.Decode(scene).MeshParts).Submesh;
+
+        Assert.Equal(reflects ? cube : null, part.ClassicEnvironmentMapTexturePath);
+        Assert.Equal(reflects ? mask : null, part.ClassicEnvironmentMaskTexturePath);
+        Assert.Equal(reflects ? 0.5f : 0f, part.ClassicEnvironmentMapScale);
+        Assert.Equal(window, part.ClassicEnvironmentMapUsesWindowReflection);
+        Assert.Equal(takesLight, part.ClassicEnvironmentMapTakesLight);
+        Assert.Null(source.ClassicEnvironmentMapTexturePath);
+    }
+
     // vertexColors flows through the initializer because UseVertexColors / VertexColors are
     // init-only on RenderableSubmesh — a submesh's colour state is fixed at construction.
     private static RenderableSubmesh Triangle(
