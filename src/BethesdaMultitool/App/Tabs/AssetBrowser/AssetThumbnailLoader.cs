@@ -11,7 +11,7 @@ namespace BethesdaMultitool;
 /// source replacement never changes the decoder captured by an in-flight request. DDS/DDX thumbnails and movie
 /// posters persist through the application's one owner, <see cref="ApplicationThumbnailStorage" /> (shared with the
 /// Actors tab's tiles), under distinct recipes, and each poster's description is stored beside it, so a stored poster
-/// shows its tile without opening the movie. A movie above the poster ceiling or with no decoder (Bink 2) is declined,
+/// shows its tile without opening the movie. A movie above the poster ceiling is declined,
 /// not failed: its tile keeps the movie glyph and shows the reason; so is a texture this build has no exact reader for,
 /// under the declined picture glyph. NIF model tiles use the same source adapter as the selected preview and
 /// persist self-contained geometry, its first embedded clip at display time zero included, with verified texture

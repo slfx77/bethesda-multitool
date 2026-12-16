@@ -556,8 +556,6 @@ public sealed class AssetTextureDecodingTests
     [InlineData(AssetTextureDecoding.DdxFormatUnmappedKey, 1)]
     [InlineData(AssetTextureDecoding.OblivionXboxRefusedKey, 1)]
     [InlineData(AssetTextureDecoding.OblivionXboxUndecodedKey, 0)]
-    [InlineData(AssetThumbnailSource.Bink2DeclinedKey, 0)]
-    [InlineData(AssetThumbnailSource.Bink2PreviewKey, 1)]
     [InlineData("AssetPreview_ImageFormatApproximate", 3)]
     public void WaveStrings_ExistAndTakeTheirArguments(string key, int arguments)
     {

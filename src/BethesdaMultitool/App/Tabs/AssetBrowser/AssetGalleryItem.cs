@@ -11,8 +11,7 @@ namespace BethesdaMultitool;
 /// <summary>
 ///     Adapts an original Bethesda leaf node of any kind to the shared tile without owning checks,
 ///     artwork or source lifetime. Picture kinds request a decoded thumbnail, playable movies a
-///     poster frame, classic meshes (Daggerfall, Battlespire, Redguard) a native capture, and a movie this
-///     build lists but cannot decode (Bink 2) its stated decline; every
+///     poster frame, and classic meshes (Daggerfall, Battlespire, Redguard) a native capture; every
 ///     other kind shows its kind glyph and never asks the worker for artwork.
 ///     <para>
 ///         The Details view's row template binds one cell per <see cref="AssetGalleryColumn" /> to the <c>*Text</c>

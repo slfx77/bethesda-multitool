@@ -1,4 +1,5 @@
 using BethesdaMultitool.Core.Formats.Bink;
+using BethesdaMultitool.Core.Formats.Bink2;
 using BethesdaMultitool.Core.Formats.Daggerfall;
 using BethesdaMultitool.Core.Formats.Interplay;
 using BethesdaMultitool.Core.Formats.Mpeg2;
@@ -23,6 +24,7 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 ///             the install its source leads to (<see cref="Formats.Classic.SmackerPlaybackRouting" />).
 ///         </item>
 ///         <item><c>.bik</c>: Bink.</item>
+///         <item><c>.bk2</c>: Bink 2 (Fallout 4, Fallout 76, Starfield, Oblivion Remastered).</item>
 ///         <item>
 ///             <c>.mve</c>: Bink when the Bink probe accepts the bytes (Van Buren's two movies are Bink under that name),
 ///             else Interplay MVE.
@@ -44,15 +46,15 @@ internal static class ClassicDecodedMediaDecoders
     /// <summary>True for a name whose extension one of these adapters claims, compared without case.</summary>
     /// <param name="name">A leaf name; only its extension is read.</param>
     /// <returns>
-    ///     True for <c>.flc</c>, <c>.cel</c>, <c>.vid</c>, <c>.smk</c>, <c>.bik</c>, <c>.mve</c>, <c>.m2v</c> and
-    ///     <c>.smg</c>.
+    ///     True for <c>.flc</c>, <c>.cel</c>, <c>.vid</c>, <c>.smk</c>, <c>.bik</c>, <c>.bk2</c>, <c>.mve</c>,
+    ///     <c>.m2v</c> and <c>.smg</c>.
     /// </returns>
     internal static bool IsMovieName(string name)
     {
         ArgumentNullException.ThrowIfNull(name);
         var extension = Path.GetExtension(name);
         return Is(extension, ".flc") || Is(extension, ".cel") || Is(extension, ".vid") || Is(extension, ".smk") ||
-               Is(extension, ".bik") || Is(extension, ".mve") || IsMpeg2Extension(extension);
+               Is(extension, ".bik") || Is(extension, ".bk2") || Is(extension, ".mve") || IsMpeg2Extension(extension);
     }
 
     /// <summary>
@@ -194,6 +196,12 @@ internal static class ClassicDecodedMediaDecoders
         if (Is(extension, ".bik") || (Is(extension, ".mve") && BinkFile.IsBink(encoded)))
         {
             return new BinkDecodedMediaDecoder(encoded, name, occurrenceId, retainedInput: retainedInput,
+                cancellationToken: cancellationToken);
+        }
+
+        if (Is(extension, ".bk2"))
+        {
+            return new Bink2DecodedMediaDecoder(encoded, name, occurrenceId, retainedInput: retainedInput,
                 cancellationToken: cancellationToken);
         }
 

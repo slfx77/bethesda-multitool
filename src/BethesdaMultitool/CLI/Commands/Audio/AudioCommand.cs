@@ -6,6 +6,7 @@ using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Formats.Audio;
 using BethesdaMultitool.Core.Formats.Audio.Wwise;
 using BethesdaMultitool.Core.Formats.Bink;
+using BethesdaMultitool.Core.Formats.Bink2;
 using BethesdaMultitool.Core.Formats.Travels.OblivionPsp;
 using BethesdaMultitool.Core.Formats.Xma;
 using BethesdaMultitool.Core.Formats.BrotherhoodOfSteel;
@@ -28,7 +29,8 @@ namespace BethesdaMultitool.CLI.Commands.Audio;
 ///     Xbox IMA ADPCM (the Morrowind Xbox discs' effects and voices) decodes to 16-bit PCM through Shared's decoder
 ///     (<see cref="XboxAdpcmWave" />); Oblivion PSP ATRAC3, Shadowkey Ogg Vorbis music and the New Vegas PS3 sounds
 ///     (IMA ADPCM, <see cref="ImaAdpcmWave" />) decode to PCM WAV with FFmpeg. An AIFF sound
-///     (<see cref="AiffFile" />) converts to WAV. A Starfield Wwise sound (<see cref="WwiseAudio" />) decodes to PCM
+///     (<see cref="AiffFile" />) converts to WAV. A Bink 2 movie (<see cref="Bink2AudioDecoder" />) writes one PCM WAV
+///     for each sound track. A Starfield Wwise sound (<see cref="WwiseAudio" />) decodes to PCM
 ///     WAV, a Vorbis one with FFmpeg and the codebooks of the Starfield.exe found above the input. A Brotherhood of
 ///     Steel clump sound with no RIFF header, a PS2
 ///     <c>VAGp</c> file or a headerless PS2 or Xbox stream (<see cref="BosClumpSound" />), decodes to 16-bit PCM. A
@@ -401,6 +403,15 @@ public static class AudioCommand
         if (wave is null && IsRedguardRtx(input))
         {
             DecodeRedguardRtx(input, entryName, all, outputDir);
+            return;
+        }
+
+        using var bink2 = !all && entryName is null && wave is null ? Bink2Input.TryOpen(input) : null;
+        if (bink2 is not null)
+        {
+            await WriteBink2SoundAsync(bink2.Movie, input,
+                Path.Combine(outputDir, AssetExportService.OutputStem(bink2.Movie.Name) + ".wav"), false,
+                cancellationToken);
             return;
         }
 
@@ -857,13 +868,37 @@ public static class AudioCommand
 
     private static bool IsWaveOutput(byte[] bytes) =>
         RiffWaveFile.IsRiffWave(bytes) || XwmaFile.HasSignature(bytes) || OggVorbisAudio.HasOggHeader(bytes) ||
-        BinkFile.IsBink(bytes);
+        BinkFile.IsBink(bytes) || Bink2Input.HasSignature(bytes);
+
+    /// <summary>Writes a Bink 2 movie's sound: one WAV, or one for each track.</summary>
+    private static async Task WriteBink2SoundAsync(Bink2File movie, string input, string path, bool quiet,
+        CancellationToken cancellationToken)
+    {
+        foreach (var written in await Bink2MovieOutput.ExportSoundAsync(movie, input, path, cancellationToken))
+        {
+            if (!quiet)
+            {
+                AnsiConsole.MarkupLine("[green]Wrote[/] {0} [grey](Bink audio to 16-bit PCM)[/]",
+                    Markup.Escape(written));
+            }
+        }
+    }
 
     /// <summary>Writes supported RIFF, XWMA and Vorbis streams to WAV, decoding compressed audio to PCM.</summary>
     private static async Task WriteWaveAsync(byte[] bytes, string input, string name, string outputDir,
         Func<byte[], CancellationToken, Task<byte[]>> decodeAtrac3, CancellationToken cancellationToken,
         bool quiet = false, string? archiveMember = null)
     {
+        if (Bink2Input.HasSignature(bytes))
+        {
+            var target = archiveMember is null
+                ? Path.Combine(outputDir, AssetExportService.OutputStem(name) + ".wav")
+                : AssetExportService.ResolveDestination(Path.GetFullPath(outputDir),
+                    Path.ChangeExtension(archiveMember.Replace('\\', '/'), ".wav"));
+            await WriteBink2SoundAsync(Bink2File.Parse(bytes, name), input, target, quiet, cancellationToken);
+            return;
+        }
+
         var isXma = XmaWaveInput.TryRead(bytes, out _);
         var isOgg = OggVorbisAudio.HasOggHeader(bytes);
         var isBink = BinkFile.IsBink(bytes);
@@ -1891,6 +1926,13 @@ public static class AudioCommand
             return;
         }
 
+        using var bink2 = entryName is null ? Bink2Input.TryOpen(input) : null;
+        if (bink2 is not null)
+        {
+            Bink2MovieOutput.ShowSound(bink2.Movie);
+            return;
+        }
+
         byte[] bytes;
         string name;
         if (entryName is null)
@@ -1915,6 +1957,12 @@ public static class AudioCommand
                     Markup.Escape(sound.Name), sound.Rate, sound.Frames);
             }
 
+            return;
+        }
+
+        if (Bink2Input.HasSignature(bytes))
+        {
+            Bink2MovieOutput.ShowSound(Bink2File.Parse(bytes, name));
             return;
         }
 

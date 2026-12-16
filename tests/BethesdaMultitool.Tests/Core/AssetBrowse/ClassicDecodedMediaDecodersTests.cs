@@ -62,7 +62,7 @@ public sealed class ClassicDecodedMediaDecodersTests
         Assert.True(frames > 0);
     }
 
-    /// <summary>The eight movie extensions, in any case, are the names the browser routes; nothing else is.</summary>
+    /// <summary>The nine movie extensions, in any case, are the names the browser routes; nothing else is.</summary>
     /// <param name="name">A leaf name.</param>
     /// <param name="expected">Whether an adapter claims it.</param>
     [Theory]
@@ -74,11 +74,12 @@ public sealed class ClassicDecodedMediaDecodersTests
     [InlineData("IPLOGO.mve", true)]
     [InlineData("ip.M2V", true)]
     [InlineData("ip.smg", true)]
-    [InlineData("intro.bk2", false)]
+    [InlineData("INTRO.bk2", true)]
+    [InlineData("intro.bk", false)]
     [InlineData("song.wav", false)]
     [InlineData("movie.flc.txt", false)]
     [InlineData("FLC", false)]
-    public void MovieNamesAreTheEightExtensions(string name, bool expected)
+    public void MovieNamesAreTheNineExtensions(string name, bool expected)
     {
         Assert.Equal(expected, ClassicDecodedMediaDecoders.IsMovieName(name));
     }
@@ -106,7 +107,7 @@ public sealed class ClassicDecodedMediaDecodersTests
     {
         Assert.True(ClassicDecodedMediaDecoders.IsMovie(Leaf("#4A0E867B", AssetNodeKind.Video)));
         Assert.False(ClassicDecodedMediaDecoders.IsMovie(Leaf("#4A0E867B", AssetNodeKind.Raw)));
-        Assert.False(ClassicDecodedMediaDecoders.IsMovie(Leaf("intro.bk2", AssetNodeKind.Video)));
+        Assert.False(ClassicDecodedMediaDecoders.IsMovie(Leaf("intro.avi", AssetNodeKind.Video)));
         Assert.False(ClassicDecodedMediaDecoders.IsMovieName("#4A0E867B"));
         Assert.False(ClassicDecodedMediaDecoders.IsNamelessMovie("#4A0E867B", Bytes("bink")));
         Assert.Throws<NotSupportedException>(() => ClassicDecodedMediaDecoders.Open(Bytes("bink"), "#4A0E867B", "a",

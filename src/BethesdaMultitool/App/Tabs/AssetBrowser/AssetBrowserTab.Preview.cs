@@ -997,16 +997,8 @@ public sealed partial class AssetBrowserTab
     private void ShowNoPreviewPlaceholder(AssetNode node)
     {
         AssetPreviewPlaceholder.Visibility = Visibility.Visible;
-        if (AssetThumbnailSource.IsUndecodableMovie(node))
-        {
-            // A Bink 2 movie: the pane names the missing decoder, as the tile does, not a bare "no preview".
-            RuntimeLocalization.SetText(AssetPreviewPlaceholder, AssetThumbnailSource.Bink2PreviewKey, node.Name);
-        }
-        else
-        {
-            RuntimeLocalization.SetText(AssetPreviewPlaceholder, "AssetPreview_NoPreview", node.Name,
-                new ResourceArgument(AssetKindLabels.CaptionKey(node.Kind)));
-        }
+        RuntimeLocalization.SetText(AssetPreviewPlaceholder, "AssetPreview_NoPreview", node.Name,
+            new ResourceArgument(AssetKindLabels.CaptionKey(node.Kind)));
     }
 
     /// <summary>

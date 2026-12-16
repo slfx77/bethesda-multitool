@@ -593,7 +593,7 @@ public static class AssetTreeBuilder
             // extension in no other build. WEM is Wwise's: every sound and voice line of Starfield (WwiseSound).
             "wav" or "mp3" or "ogg" or "xma" or "voc" or "acm" or "snd" or "hmi" or "xmi" or "mid" or "wma"
                 or "xwm" or "fuz" or "adp" or "wem" => AssetNodeKind.Audio,
-            // BK2 is Bink 2, which this build lists but cannot decode: its tile states so (AssetThumbnailSource).
+            // BK2 is Bink 2: Fallout 4, Fallout 76, Starfield and Oblivion Remastered.
             // M2V and SMG are MPEG-2 video streams: Brotherhood of Steel's PlayStation 2 movies.
             "bik" or "mve" or "flc" or "vid" or "smk" or "cel" or "bk2" or "m2v" or "smg" => AssetNodeKind.Video,
             // IMG/MNU/SET are Arena's image families; BSI is Battlespire's; GXA is Redguard's. FRM and its

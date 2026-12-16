@@ -483,13 +483,13 @@ public sealed class BinkDecoderTests
     [Fact]
     public void EveryMovieExtensionIsAMovieNameAndNothingElseIs()
     {
-        foreach (var name in new[] { "a.flc", "b.cel", "c.vid", "d.bik", "e.mve", "f.smk" })
+        foreach (var name in new[] { "a.flc", "b.cel", "c.vid", "d.bik", "e.mve", "f.smk", "g.bk2" })
         {
             Assert.True(ClassicDecodedMediaDecoders.IsMovieName(name), name);
             Assert.True(AssetVideoPosterSource.CanRender(new AssetNode(name, name, AssetNodeKind.Video, 0)), name);
         }
 
-        foreach (var name in new[] { "notes.txt", "intro.bk2", "a.flc.bak" })
+        foreach (var name in new[] { "notes.txt", "intro.bk", "a.flc.bak" })
         {
             Assert.False(ClassicDecodedMediaDecoders.IsMovieName(name), name);
         }

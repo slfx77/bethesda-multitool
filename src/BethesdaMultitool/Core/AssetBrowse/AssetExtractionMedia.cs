@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using BethesdaMultitool.Core.Formats.Audio;
+using BethesdaMultitool.Core.Formats.Bink2;
 using BethesdaMultitool.Core.Formats.Esm.Analysis.Geometry;
 using BethesdaMultitool.Core.Formats.Mpeg2;
 using BethesdaMultitool.Core.Formats.Xma;
@@ -131,6 +132,16 @@ internal static class AssetExtractionMedia
         var start = trim ? options.Start : 0;
         var end = trim ? options.End : null;
         if (start < 0 || end <= start) throw new InvalidDataException("The clip end must follow its start.");
+        if (ext == ".bk2")
+        {
+            // FFmpeg has no Bink 2 decoder, and can turn such a movie's sound into noise: it never gets the file.
+            using Stream file = physical is null
+                ? new MemoryStream(AssetSelectionExtraction.ReadSelected(session.FileSystem, node), writable: false)
+                : File.OpenRead(physical);
+            await Bink2MovieExport.WriteMp4Async(Bink2File.Parse(file, node.Name), start, end, temp,
+                Path.Combine(output, stem + ".mp4"), token);
+            return;
+        }
 
         string input;
         var finalDelay = 0;

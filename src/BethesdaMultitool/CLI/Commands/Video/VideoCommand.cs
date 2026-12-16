@@ -1,9 +1,11 @@
 using System.CommandLine;
 using System.Globalization;
+using BethesdaMultitool.CLI.Shared;
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.FileFormat;
 using BethesdaMultitool.Core.Formats.Audio;
 using BethesdaMultitool.Core.Formats.Bink;
+using BethesdaMultitool.Core.Formats.Bink2;
 using BethesdaMultitool.Core.Formats.Bsa.Index;
 using BethesdaMultitool.Core.Formats.Classic;
 using BethesdaMultitool.Core.Formats.Daggerfall;
@@ -295,7 +297,20 @@ public static class VideoCommand
 
     private static void RunInfo(string input, string? entryName, string player)
     {
+        using var loose = entryName is null ? Bink2Input.TryOpen(input) : null;
+        if (loose is not null)
+        {
+            Bink2MovieOutput.Show(loose.Movie);
+            return;
+        }
+
         var (bytes, name) = Load(input, entryName);
+        if (Bink2Input.HasSignature(bytes))
+        {
+            Bink2MovieOutput.Show(Bink2File.Parse(bytes, name));
+            return;
+        }
+
         if (BinkFile.IsBink(bytes))
         {
             ShowBink(BinkFile.Parse(bytes, name));
@@ -819,7 +834,20 @@ public static class VideoCommand
             throw new ArgumentOutOfRangeException(nameof(layout), layout, "Expected display or stored.");
         }
 
+        using var loose = entryName is null ? Bink2Input.TryOpen(input) : null;
+        if (loose is not null)
+        {
+            Bink2MovieOutput.ExportPictures(loose.Movie, outputDir, every, start, end);
+            return;
+        }
+
         var (bytes, name) = Load(input, entryName);
+        if (Bink2Input.HasSignature(bytes))
+        {
+            Bink2MovieOutput.ExportPictures(Bink2File.Parse(bytes, name), outputDir, every, start, end);
+            return;
+        }
+
         if (BinkFile.IsBink(bytes))
         {
             ExportBink(BinkFile.Parse(bytes, name), outputDir, every, start, end);

@@ -58,6 +58,10 @@ internal static class FfmpegRunner
     /// <param name="completionGrace">
     ///     How long to allow after the process exits for its pipes to drain. Defaults to 30s.
     /// </param>
+    /// <param name="writeInput">
+    ///     Writes ffmpeg's standard input (<c>pipe:0</c>), for a source made while it is encoded; null for none. An I/O
+    ///     failure, such as ffmpeg closing the pipe, is returned as a failed run; anything else it throws ends the run.
+    /// </param>
     /// <param name="cancellationToken">Cancels the encode and kills the process tree.</param>
     public static async Task<FfmpegRunResult> RunToFileAsync(
         string arguments,
@@ -65,6 +69,7 @@ internal static class FfmpegRunner
         double totalSeconds = 0,
         IProgress<double>? progress = null,
         TimeSpan? completionGrace = null,
+        Func<Stream, CancellationToken, Task>? writeInput = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(arguments);
@@ -115,6 +120,7 @@ internal static class FfmpegRunner
                 FileName = ffmpeg,
                 Arguments = arguments.Replace(OutputToken, Quote(staged), StringComparison.Ordinal),
                 UseShellExecute = false,
+                RedirectStandardInput = writeInput is not null,
                 RedirectStandardError = true,
                 CreateNoWindow = true
             };
@@ -129,6 +135,12 @@ internal static class FfmpegRunner
                 process.StandardError, totalSeconds, progress, ioCancellation.Token);
             var exit = process.WaitForExitAsync(ioCancellation.Token);
             drain = Task.WhenAll(stderr, exit);
+            if (writeInput is not null)
+            {
+                // stderr is already being read, so ffmpeg cannot stall on it while its input arrives.
+                await writeInput(process.StandardInput.BaseStream, ioCancellation.Token).ConfigureAwait(false);
+                process.StandardInput.Close();
+            }
 
             // Observe whichever finishes first so a stalled reader is not hidden by a live
             // process, and vice versa, then allow the grace period for the rest to settle.

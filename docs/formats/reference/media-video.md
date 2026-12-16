@@ -60,10 +60,38 @@ another reference file (the table in CLAUDE.md lists them).
 #   and SYSTEM.INI, as the preview's status line states them, and the bounded near-black search), and each tile's
 #   description is cached beside its poster, so a cache hit opens no movie. Bink plays video only (no Bink audio
 #   decoder). ⚠ A movie over 256 MiB (VideoPosterProducer.MaximumSourceBytes, the owner's ceiling since v5) gets no
-#   poster and its tile says why: the Fallout 3 (330,884,112 B) and New Vegas (353,301,852 B) intros. A Bink 2 movie
-#   (.bk2: Fallout 4 14, Starfield 36) is declined unread, "no Bink 2 decoder", on the tile and in the pane
-#   (thumbnails wave 1, 2026-10-21).
+#   poster and its tile says why: the Fallout 3 (330,884,112 B) and New Vegas (353,301,852 B) intros, and 12 of the 78
+#   Bink 2 movies (.bk2, the next section).
 ```
+
+## Bink 2 movies (Fallout 4, Fallout 76, Starfield, Oblivion Remastered)
+
+Measured 2026-12-16 on the installed games' 78 loose `.bk2` files. The format itself: `docs/formats/bink2.md`, our own
+reading of the games' `bink2w64.dll`. ⛔ CLEAN ROOM: never open FFmpeg's, NihAV's or another tool's Bink 2 source.
+
+| Game | Movies | Version | Pictures |
+| --- | --- | --- | --- |
+| Fallout 4 | 14 | `KB2g` | 1920 x 1080 |
+| Fallout 76 | 4 | `KB2g` 1 (BGSLogo4k), `KB2j` 3 | 1920 x 1080, one 3840 x 2160 |
+| Starfield | 36 | `KB2j` | 1920 x 1080, 2560 x 1440, one 3840 x 2160 |
+| Oblivion Remastered | 24 | `KB2n` | 1280 x 720, 2560 x 1440, 3360 x 1440, 3440 x 1440 |
+
+- `Core/Formats/Bink2` decodes every one of the 90,552 pictures to the bytes the library gives (Y, Cr and Cb, compared
+  by SHA-256). `Bink2MoviesRetailTests` repeats 24 to 65 pictures of each movie.
+- Most movies have ONE key frame, the first (Starfield's visions 38 to 73), so a seek replays from there.
+- ⚠ Sound: 48,000 Hz stereo, in 21 of the 78. FFmpeg decodes it from an audio-only movie that `Bink2AudioDecoder`
+  writes: at most one step of 65,536 from the library's on the tracks of Fallout 4, Fallout 76 and Starfield. ⛔ NEVER
+  hand FFmpeg the sound of a movie whose header flag `0x40000` is set (all 24 `KB2n`): the library reads it with another
+  decoder, and FFmpeg makes loud noise of it. Its four tracks repeat one silent block, so they are silence here.
+- Track ids: Fallout 4 has 1 to 5 (GameIntro_V3_B also 0), Fallout 76's Intro and Starfield's EndingVision 1 to 5 and 8,
+  a lone track 0. Fallout 4 starts its first movie with id 1. BMT plays id 1, else the first track, and names the rest
+  by number: which language each is was not read.
+- `video info|export` and `audio info|decode` read a loose `.bk2` from disk as they need it (the largest has
+  812,881,948 bytes). `audio decode` writes `<movie>.wav`, or one `<movie>.track<id>.wav` a track.
+- `Bink2MovieExport` makes the MP4 of Explore > Assets: the pictures go to FFmpeg's standard input as they are decoded
+  (as files, Fallout 76's MainMenuLoop would fill 208 GB). FFmpeg never gets the movie itself.
+- Speed, measured with `video export` on the owner's PC: about 170 pictures a second at 2560 x 1440 and 100 at
+  3840 x 2160, above every movie's own rate (at most 60). The player holds the whole file in memory.
 
 ## MPEG-2 video streams (Brotherhood of Steel, PlayStation 2)
 

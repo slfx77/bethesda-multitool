@@ -15,18 +15,11 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 ///     </para>
 ///     <para>
 ///         A movie thumbnails as its poster: the frame its player shows at Shared's default poster
-///         position, through <see cref="VideoPosterProducer" /> and the player's own decoders. A movie
-///         this build has no decoder for (Bink 2) is declined with its reason, without a read.
+///         position, through <see cref="VideoPosterProducer" /> and the player's own decoders.
 ///     </para>
 /// </summary>
 internal static class AssetThumbnailSource
 {
-    /// <summary>The localization key of the reason a Bink 2 movie has no poster.</summary>
-    internal const string Bink2DeclinedKey = "AssetGallery_Bink2NoDecoder";
-
-    /// <summary>The localization key of the preview pane's reason a Bink 2 movie has no preview; its argument is the name.</summary>
-    internal const string Bink2PreviewKey = "AssetPreview_Bink2NoDecoder";
-
     /// <summary>
     ///     Kinds whose stored pixels are a picture: textures and sprites. The image decoders and the image
     ///     preview surface take exactly these; a movie's poster is a thumbnail, not an image preview.
@@ -39,25 +32,12 @@ internal static class AssetThumbnailSource
 
     /// <summary>
     ///     Kinds this class can produce a thumbnail for: every picture, and every movie this build plays (its
-    ///     poster frame). A movie it lists but cannot decode (<see cref="IsUndecodableMovie" />) is admitted too, so its
-    ///     tile states the reason. Anything else gets an icon, not a thumbnail.
+    ///     poster frame). Anything else gets an icon, not a thumbnail.
     /// </summary>
     public static bool CanRender(AssetNode node)
     {
         ArgumentNullException.ThrowIfNull(node);
-        return IsPicture(node) || AssetVideoPosterSource.CanRender(node) || IsUndecodableMovie(node);
-    }
-
-    /// <summary>
-    ///     True for a movie this build lists but has no decoder for, judged by kind and name without reading a byte: a
-    ///     Bink 2 movie (<c>.bk2</c>; 14 in Fallout 4 and 36 in Starfield, every one opening with <c>KB2</c>). Its tile is
-    ///     declined with the reason (<see cref="Bink2DeclinedKey" />) where it showed a bare glyph.
-    /// </summary>
-    internal static bool IsUndecodableMovie(AssetNode node)
-    {
-        ArgumentNullException.ThrowIfNull(node);
-        return node.Kind == AssetNodeKind.Video &&
-               Path.GetExtension(node.Name).Equals(".bk2", StringComparison.OrdinalIgnoreCase);
+        return IsPicture(node) || AssetVideoPosterSource.CanRender(node);
     }
 
     /// <summary>
@@ -117,14 +97,6 @@ internal static class AssetThumbnailSource
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-
-        if (IsUndecodableMovie(node))
-        {
-            return new AssetThumbnailResult(null, null, null, DocumentText.Resource(Bink2DeclinedKey), false)
-            {
-                Declined = true
-            };
-        }
 
         if (!IsPicture(node))
         {

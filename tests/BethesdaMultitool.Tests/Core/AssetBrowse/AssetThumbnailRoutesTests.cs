@@ -14,7 +14,7 @@ namespace BethesdaMultitool.Tests.Core.AssetBrowse;
 /// <summary>
 ///     The extension rows and the routes the 2026-10-21 thumbnail investigation found wrong: Fallout's .FR0-.FR5
 ///     direction files and .RIX plates as sprites, the published still-image formats as textures (TGA no longer to
-///     Arena's codec), .BK2 as a movie declined with its reason, Shadowkey's global.spr through its own pack reader,
+///     Arena's codec), .BK2 as a movie, Shadowkey's global.spr through its own pack reader,
 ///     Arena's chasm-surface RCIs as raw frames, and a model's own glyph. Each test names the near miss it rules out.
 /// </summary>
 public sealed class AssetThumbnailRoutesTests : IDisposable
@@ -124,29 +124,26 @@ public sealed class AssetThumbnailRoutesTests : IDisposable
     }
 
     /// <summary>
-    ///     A Bink 2 tile is declined with its reason and its file is never read; a TGA beside it is read once, which shows
-    ///     that the counter sees reads. Near miss: the bare glyph it showed, with no word on why there is no poster.
+    ///     A Bink 2 tile asks the player's decoder: a movie of a version it does not know is declined in the decoder's
+    ///     own words, after one read. Near miss: the fixed "no decoder" line every .bk2 got, without a read.
     /// </summary>
     [Fact]
-    public void Bink2Tile_IsDeclinedWithItsReasonWithoutARead()
+    public void Bink2Tile_StatesTheDecodersOwnReason()
     {
-        Write("intro.bk2", [0x4B, 0x42, 0x32, 0x6A, 0, 0, 0, 0]);
-        Write("SPLASH.TGA", BottomLeftTga());
+        var bytes = new byte[64];
+        "KB2k"u8.CopyTo(bytes);
+        Write("intro.bk2", bytes);
         using var session = Open(null, out var reads);
         var movie = Node(session, "intro.bk2");
 
         var tile = AssetThumbnailSource.Render(session, movie, 16, null, null, 1, TestContext.Current.CancellationToken);
-        var picture = AssetThumbnailSource.Render(session, Node(session, "SPLASH.TGA"), 16, null, null, 1,
-            TestContext.Current.CancellationToken);
 
         Assert.True(AssetThumbnailSource.CanRender(movie));
         Assert.True(tile.Declined);
         Assert.Null(tile.Thumbnail);
         Assert.NotNull(tile.Diagnostic);
-        Assert.Equal(AssetThumbnailSource.Bink2DeclinedKey, tile.Diagnostic.Resolve(new KeyCatalog()));
-        Assert.Equal(0, reads.ReadsOf("intro.bk2"));
-        Assert.NotNull(picture.Thumbnail);
-        Assert.Equal(1, reads.ReadsOf("SPLASH.TGA"));
+        Assert.Contains("KB2k", tile.Diagnostic.Resolve(new KeyCatalog()), StringComparison.Ordinal);
+        Assert.Equal(1, reads.ReadsOf("intro.bk2"));
     }
 
     /// <summary>
