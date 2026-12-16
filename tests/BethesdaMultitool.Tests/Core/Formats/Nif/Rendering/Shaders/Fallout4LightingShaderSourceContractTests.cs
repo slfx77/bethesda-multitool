@@ -38,7 +38,9 @@ public sealed class Fallout4LightingShaderSourceContractTests
             "normal, input.vWorldPos, input.Position.xy, fallout4Lit ? 0.0 : sunShadow,",
             "Fo4DirectionalLight(normal, uSunDirIntensity.xyz, fallout4View, uSunColorLighting.rgb * sunShadow,",
             "lit = fallout4Albedo * (shade + fallout4Acc) + fallout4Spec;",
-            "if (!fallout4Lighting && uSunColorLighting.w >= 0.5 && input.vRenderState.y > 0.5 && input.vSpecular.w > 0.0",
+            "bool skyrimHighlight = originalSkyrimSkin || input.vSpecular.w < -3.0;",
+            "if (!fallout4Lighting && uSunColorLighting.w >= 0.5 && input.vRenderState.y > 0.5 &&",
+            "(input.vSpecular.w > 0.0 || skyrimHighlight) && input.vRenderState.w <= 0.5 && specMask > 0.0)",
             "if (!fallout4Lighting && uSunColorLighting.w >= 0.5 && input.vRenderState.y > 0.5 &&",
             "Fo4EnvironmentWeight(fallout4Mask, fallout4S, input.vEnvMap.y)",
             "Fo4EnvironmentDirection(fallout4View, normal)",
@@ -100,7 +102,7 @@ public sealed class Fallout4LightingShaderSourceContractTests
     public void UberShaderLightsFallout76SurfacesByTheirReflectance()
     {
         var reference = SourceContract.ReadShaderSource("reference.frag.hlsl");
-        Assert.Contains("return specular.w < -1.5;", reference, StringComparison.Ordinal);
+        Assert.Contains("return specular.w < -1.5 && specular.w > -3.0;", reference, StringComparison.Ordinal);
         var uber = SourceContract.Extract(reference, "float4 main(PSInput input) : SV_Target",
             "ReferenceCaptureOutput main(PSInput input)");
 

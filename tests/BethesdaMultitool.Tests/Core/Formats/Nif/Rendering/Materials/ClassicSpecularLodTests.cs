@@ -243,8 +243,10 @@ public sealed class ClassicSpecularLodTests
         Assert.Contains("specMask * specTerm * input.vSpecularLodFade", directSunSpecular,
             StringComparison.Ordinal);
         Assert.Contains("uSunColorLighting.rgb", directSunSpecular, StringComparison.Ordinal);
-        // Skyrim skin shares this block but retains its authored tint; FNV stays untinted.
-        Assert.Contains("(originalSkyrimSkin ? input.vSpecular.rgb : 1.0.xxx)", directSunSpecular,
+        // Skyrim's surfaces share this block but keep their authored tint; FNV stays untinted.
+        Assert.Contains("bool skyrimHighlight = originalSkyrimSkin || input.vSpecular.w < -3.0;", directSunSpecular,
+            StringComparison.Ordinal);
+        Assert.Contains("(skyrimHighlight ? input.vSpecular.rgb : 1.0.xxx)", directSunSpecular,
             StringComparison.Ordinal);
         Assert.Equal(1, CountOccurrences(directSunSpecular, "input.vSpecular.rgb"));
     }

@@ -238,6 +238,7 @@ internal static class ReferenceSubmeshDecoder12
             StarfieldMaterialAlpha: submesh.StarfieldMaterialAlpha,
             BgsmGlowMapTexturePath: submesh.BgsmGlowMapTexturePath,
             BgsmEmissionColor: submesh.BgsmEmissionColor,
+            SkyrimHighlight: submesh.IsEmissive ? null : submesh.ShaderMetadata?.SkyrimHighlight,
             EmissionTakesColor: submesh.EmissionTakesColor,
             UsesExternalEmittance: submesh.UsesExternalEmittance,
             ExternalEmittanceInfluence: submesh.ExternalEmittanceInfluence,

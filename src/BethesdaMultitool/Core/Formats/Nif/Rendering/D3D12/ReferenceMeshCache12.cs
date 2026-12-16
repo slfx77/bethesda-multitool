@@ -3085,6 +3085,11 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
             return fallout4Lighting;
         }
 
+        if (sub.SkyrimHighlight is { } highlight)
+        {
+            return highlight.Lane;
+        }
+
         if (sub.SpecularEnabled)
         {
             return new Vector4(sub.SpecularColor, MathF.Max(sub.Glossiness, 1f));

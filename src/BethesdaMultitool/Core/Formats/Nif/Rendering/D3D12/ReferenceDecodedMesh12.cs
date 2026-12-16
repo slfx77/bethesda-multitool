@@ -176,6 +176,7 @@ internal sealed record DecodedSubmesh12(
     // (EmissiveColor × EmissiveScale). Zero/null means inactive; it never changes IsEmissive.
     string? BgsmGlowMapTexturePath = null,
     Vector3 BgsmEmissionColor = default,
+    SkyrimSurfaceHighlight? SkyrimHighlight = null,
     // Skyrim: the emission is light under the surface's color (RenderableSubmesh.EmissionTakesColor).
     bool EmissionTakesColor = false,
     // Provenance for decoded/native-viewer payloads: default(Vector3) alone cannot tell "effect tint

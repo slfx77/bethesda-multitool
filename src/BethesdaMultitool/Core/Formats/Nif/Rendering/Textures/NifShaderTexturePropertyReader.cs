@@ -66,6 +66,7 @@ internal static class NifShaderTexturePropertyReader
                         (lsFlags1.GetValueOrDefault() & (1u << 12)) != 0,
                     SkyrimEnvironmentMapScale = ReadSkyrimEnvironmentMapScale(data, nif, propBlock),
                     SkyrimGlow = ReadSkyrimGlow(data, nif, propBlock, slots),
+                    SkyrimHighlight = ReadSkyrimHighlight(data, nif, propBlock),
                     OriginalSkyrimLighting = ReadOriginalSkyrimLighting(data, nif, propBlock),
                     OriginalSkyrimHairTint = ReadOriginalSkyrimHairTint(data, nif, propBlock),
                     Fallout4Lighting = fallout4Lighting,
@@ -654,6 +655,34 @@ internal static class NifShaderTexturePropertyReader
         var isMapped = BinaryUtils.ReadUInt32(data, propBlock.DataOffset, nif.IsBigEndian) == 2 &&
                        (BinaryUtils.ReadUInt32(data, pos + 4, nif.IsBigEndian) & glowMap) != 0;
         return new SkyrimSurfaceGlow(color, isMapped && slots.Count > 2 && !string.IsNullOrWhiteSpace(slots[2]) ? slots[2] : null);
+    }
+
+    /// <summary>
+    ///     Reads the highlight that SLSF1_Specular asks for in both Skyrim editions. With model-space normals the mask is a
+    ///     texture of its own, which only skin binds.
+    /// </summary>
+    private static SkyrimSurfaceHighlight? ReadSkyrimHighlight(byte[] data, NifInfo nif, BlockInfo propBlock)
+    {
+        const uint specular = 1u;
+        const uint modelSpaceNormals = 1u << 12;
+        var pos = propBlock.DataOffset + 4;
+        var end = propBlock.DataOffset + propBlock.Size;
+        if (nif is not { UserVersion: 12, BsVersion: 83 or 100 } ||
+            !NifBinaryCursor.SkipNiObjectNET(data, ref pos, end, nif.IsBigEndian) || pos > end - 76 ||
+            (BinaryUtils.ReadUInt32(data, pos, nif.IsBigEndian) & (specular | modelSpaceNormals)) != specular)
+        {
+            return null;
+        }
+
+        var power = BinaryUtils.ReadFloat(data, pos + 56, nif.IsBigEndian);
+        var color = new System.Numerics.Vector3(
+            BinaryUtils.ReadFloat(data, pos + 60, nif.IsBigEndian),
+            BinaryUtils.ReadFloat(data, pos + 64, nif.IsBigEndian),
+            BinaryUtils.ReadFloat(data, pos + 68, nif.IsBigEndian)) * BinaryUtils.ReadFloat(data, pos + 72, nif.IsBigEndian);
+        return float.IsFinite(power) && power > 0f && float.IsFinite(color.X + color.Y + color.Z) &&
+               color.X >= 0f && color.Y >= 0f && color.Z >= 0f && color != System.Numerics.Vector3.Zero
+            ? new SkyrimSurfaceHighlight(color, power)
+            : null;
     }
 
     private static Materials.OriginalSkyrimLightingParameters? ReadOriginalSkyrimLighting(

@@ -479,7 +479,7 @@ bool HasHairLight(float4 effectTint)
 // Specular.y says how _r is stored (0 = as it is, 1 = sRGB, 2 = one channel).
 bool HasFallout76Surface(float4 specular)
 {
-    return specular.w < -1.5;
+    return specular.w < -1.5 && specular.w > -3.0;
 }
 
 float4 SampleMaterialTexture(uint slot, float2 uv, float packedState)
@@ -1527,26 +1527,30 @@ float4 main(PSInput input) : SV_Target
     // exponent is the authored material glossiness: FNV PC UpdateTogglesConstant reads material+0x38
     // into Toggles.z / c27.z (30 when absent), matching the named Xbox function. LightColors/c3 uses
     // light diffuse/dimmers, not material specular RGB. See fnv-skinned-draw-20261008.md section 10.
-    if (!fallout4Lighting && uSunColorLighting.w >= 0.5 && input.vRenderState.y > 0.5 && input.vSpecular.w > 0.0 &&
-        input.vRenderState.w <= 0.5 && specMask > 0.0)
+    // Skyrim's BSLightingShader has its own highlight, marked by w = -4 - exponent and the same as its skin's: the color
+    // and the strength of the material count, nothing fades it toward the dark side and nothing cuts it off.
+    bool skyrimHighlight = originalSkyrimSkin || input.vSpecular.w < -3.0;
+    if (!fallout4Lighting && uSunColorLighting.w >= 0.5 && input.vRenderState.y > 0.5 &&
+        (input.vSpecular.w > 0.0 || skyrimHighlight) && input.vRenderState.w <= 0.5 && specMask > 0.0)
     {
         float3 V = normalize(uCameraPosFogPower.xyz - input.vWorldPos);
         float3 H = normalize(uSunDirIntensity.xyz + V);
-        float exponent = originalSkyrimSkin ? input.vSpecular.w : max(input.vSpecular.w, 1.0);
+        float exponent = originalSkyrimSkin ? input.vSpecular.w
+            : skyrimHighlight ? -4.0 - input.vSpecular.w : max(input.vSpecular.w, 1.0);
         float specTerm = pow(saturate(dot(normal, H)), exponent);
         float spec = specMask * specTerm * input.vSpecularLodFade;
         // SLS2047 soft ramp: below N·L 0.2, scale by (N·L + 0.5) (→ 0 by N·L −0.5); full above.
         float ndotl = dot(normal, uSunDirIntensity.xyz);
-        if (!originalSkyrimSkin && ndotl <= 0.2) spec *= max(ndotl + 0.5, 0.0);
+        if (!skyrimHighlight && ndotl <= 0.2) spec *= max(ndotl + 0.5, 0.0);
         // Specular is pure sun light, so the sun shadow gates it too (×1.0 when shadows are off).
         lit += uSunColorLighting.rgb * (spec * uSunDirIntensity.w * sunShadow) *
-            (originalSkyrimSkin ? input.vSpecular.rgb : 1.0.xxx);
+            (skyrimHighlight ? input.vSpecular.rgb : 1.0.xxx);
         // Firefly bound: pre-HDR the 8-bit target clamped every MSAA SAMPLE to 1 before the resolve
         // averaged it; the float target lost that, so sub-pixel spec glints on distant silhouettes
         // rode through at full magnitude (the "hot pixels at a distance" regression). Restore the
         // per-sample ceiling exactly where the aliasing lives — this block is gated non-emissive
         // (vRenderState.w <= 0.5), so authored HDR glow (neon/goo) is untouched.
-        if (!originalSkyrimSkin) lit = min(lit, 1.0);
+        if (!skyrimHighlight) lit = min(lit, 1.0);
     }
 
     // FO3/FNV classic PP-lighting environment pass — recovered retail SLS2057 equation:
