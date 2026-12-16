@@ -73,6 +73,9 @@ public sealed record SceneAction : IReflectedEsmModel
     /// <summary>Starfield variable-length ESCE/ESCS choices in stored order, with optional subtype and scene links.</summary>
     public List<StarfieldSceneChoice> StarfieldChoices { get; init; } = [];
 
+    /// <summary>Fallout 76 variable-length ESCE/ESCS choices of a Player Dialogue action, in stored order.</summary>
+    public List<Fallout76SceneChoice> Fallout76Choices { get; init; } = [];
+
     /// <summary>DTGT, the alias the player's lines are said to; null when not stored.</summary>
     public int? DialogueTargetAliasId { get; init; }
 

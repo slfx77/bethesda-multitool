@@ -182,7 +182,8 @@ internal sealed class SchemaDrivenRecordParser(RecordParserContext context, IRea
         var eagerDefinition = _treeSource is null ? _byType.GetValueOrDefault(record.RecordType) : null;
         var needsDialogueFields = _context.Game switch
         {
-            BethesdaGame.Starfield or BethesdaGame.Fallout4 when record.RecordType is "SCEN" or "QUST" => true,
+            BethesdaGame.Starfield or BethesdaGame.Fallout4 or BethesdaGame.Fallout76
+                when record.RecordType is "SCEN" or "QUST" => true,
             _ => record.RecordType is "DIAL" or "INFO"
         };
         // The summary below reads spans directly. Only eager trees and typed dialogue readers
@@ -304,11 +305,13 @@ internal sealed class SchemaDrivenRecordParser(RecordParserContext context, IRea
                 _questAliases[record.FormId] = Fallout4SceneReader.ReadQuestAliases(subrecords, record.IsBigEndian,
                     BethesdaGame.Starfield);
                 break;
-            case "SCEN" when _context.Game == BethesdaGame.Fallout4:
-                _scenes.Add(Fallout4SceneReader.Read(record.FormId, editorId, subrecords, record.IsBigEndian));
+            case "SCEN" when _context.Game is BethesdaGame.Fallout4 or BethesdaGame.Fallout76:
+                _scenes.Add(Fallout4SceneReader.Read(record.FormId, editorId, subrecords, record.IsBigEndian,
+                    _context.Game));
                 break;
-            case "QUST" when _context.Game == BethesdaGame.Fallout4:
-                _questAliases[record.FormId] = Fallout4SceneReader.ReadQuestAliases(subrecords, record.IsBigEndian);
+            case "QUST" when _context.Game is BethesdaGame.Fallout4 or BethesdaGame.Fallout76:
+                _questAliases[record.FormId] = Fallout4SceneReader.ReadQuestAliases(subrecords, record.IsBigEndian,
+                    _context.Game);
                 break;
         }
     }

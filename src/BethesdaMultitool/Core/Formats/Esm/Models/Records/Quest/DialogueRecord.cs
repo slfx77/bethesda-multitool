@@ -271,6 +271,12 @@ public record DialogueRecord : IReflectedEsmModel
     public Fallout4InfoData? Fallout4 { get; init; }
 
     /// <summary>
+    ///     The Fallout 76 INFO as stored beyond the shared fields (the ENAM flags, the form flags, GNAM, TSCE and the
+    ///     phase that scene starts at); null for every other game.
+    /// </summary>
+    public Fallout76InfoData? Fallout76 { get; init; }
+
+    /// <summary>
     ///     The classic install's conversation row this record stands for in the Dialogue tab (a view row, never a stored
     ///     record: it is in no record collection): a Fallout or Fallout 2 row of FalloutDialogueView or a Battlespire row
     ///     of BattlespireDialogueView; null for every other game. Every Dialogue pane reads a view row through it

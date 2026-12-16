@@ -8,7 +8,9 @@ using BethesdaMultitool.Core.Utils;
 namespace BethesdaMultitool.Core.Formats.Esm.Parsing.Dialogue;
 
 /// <summary>
-///     Reads a Fallout 4 SCEN record's raw subrecords into a <see cref="SceneRecord" />, with Starfield-specific handling for its actor rows, action types and repeated choices. The layout is xEdit's (wbDefinitionsFO4 SCEN): the scene FNAM,
+///     Reads a Fallout 4 SCEN record's raw subrecords into a <see cref="SceneRecord" />, with Fallout 76's repeated
+///     choices and Starfield-specific handling for its actor rows, action types and repeated choices. The layout is
+///     xEdit's (wbDefinitionsFO4 SCEN), and Fallout 76's is the same but for those choices: the scene FNAM,
 ///     then the phases, each between an HNAM pair (NAM0, start conditions, NEXT, completion conditions, NEXT, WNAM,
 ///     FNAM, SCQS), then the actor list, then the actions, each between an ANAM pair (the opening ANAM holds the type,
 ///     the closing one ends the action), then PNAM (the quest) and the rest.
@@ -295,10 +297,17 @@ internal static class Fallout4SceneReader
         private readonly Dictionary<string, byte[]> _fields = new(StringComparer.Ordinal);
         private readonly List<uint> _startScenes = [];
         private readonly List<StarfieldSceneChoice> _choices = [];
+        private readonly List<Fallout76SceneChoice> _fallout76Choices = [];
         private bool _choiceOpen;
 
         internal void Add(RawSubrecord sub)
         {
+            if (game == BethesdaGame.Fallout76 && sub.Signature is "ESCE" or "ESCS")
+            {
+                AddFallout76Choice(sub);
+                return;
+            }
+
             if (game == BethesdaGame.Starfield && type == 3)
             {
                 if (sub.Signature == "ESCE")
@@ -337,6 +346,25 @@ internal static class Fallout4SceneReader
             }
 
             _fields.TryAdd(sub.Signature, sub.Data);
+        }
+
+        /// <summary>An ESCE opens a choice and the ESCS after it closes it (12,541 pairs, no other order).</summary>
+        private void AddFallout76Choice(RawSubrecord sub)
+        {
+            if (sub.Signature == "ESCE")
+            {
+                _fallout76Choices.Add(new Fallout76SceneChoice { ExitTopicFormId = ChoiceFormId(sub.Data) });
+                _choiceOpen = true;
+                return;
+            }
+
+            if (!_choiceOpen)
+            {
+                _fallout76Choices.Add(new Fallout76SceneChoice());
+            }
+
+            _fallout76Choices[^1] = _fallout76Choices[^1] with { ChoiceTopicFormId = ChoiceFormId(sub.Data) };
+            _choiceOpen = false;
         }
 
         private uint? ChoiceFormId(byte[] data)
@@ -378,6 +406,7 @@ internal static class Fallout4SceneReader
                     ? []
                     : [.. NpcSlots.Select(slot => ReadUInt(_fields, slot, isBigEndian) ?? 0)],
                 StarfieldChoices = _choices,
+                Fallout76Choices = _fallout76Choices,
                 DialogueTargetAliasId = ReadInt(_fields, "DTGT", isBigEndian),
                 LoopMin = ReadFloat(_fields, "DMIN", isBigEndian),
                 LoopMax = ReadFloat(_fields, "DMAX", isBigEndian),

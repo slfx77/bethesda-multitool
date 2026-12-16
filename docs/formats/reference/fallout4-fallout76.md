@@ -775,8 +775,9 @@ another reference file (the table in CLAUDE.md lists them).
   conversation is a scene (rules 1 to 7). For Fallout 4 ALONE (`BethesdaGame.Fallout4`, never a family)
   SchemaDrivenRecordParser reads every SCEN into `RecordCollection.Scenes` (`SceneRecord`: FNAM, PNAM quest, phases,
   actions) through `Fallout4SceneReader`, and each action's alias name from its quest (QUST ALST, ALLS or ALCS, then
-  ALID). Fallout 76 runs the same INFO extractor, but its program and its SCEN are not read; what it shares is under
-  "Fallout 76 dialogue" below (Fallout4SceneGateTests: the same bytes under both games). The layout read: the
+  ALID). Fallout 76 runs the same INFO extractor and the same scene reader, but its program is not read; what it shares
+  is under "Fallout 76 dialogue" and "Fallout 76 scenes as data" below (Fallout4SceneGateTests: the same bytes under
+  both games). The layout read: the
   scene FNAM; the phases, each between an HNAM pair (NAM0, the start conditions, NEXT, the completion conditions, NEXT,
   WNAM, FNAM); the actor list; the actions, each between an ANAM pair (the opening ANAM holds the type, the closing
   ANAM ends the action); PNAM. Inside an action each field is its first occurrence: a Timer's second SNAM is its
@@ -865,6 +866,20 @@ another reference file (the table in CLAUDE.md lists them).
   4, 149 Skyrim and 49 Fallout 76 INFOs somebody else as their speaker. Tests: Fallout76DialogueSpeakerTests,
   DialogTopicCategoriesTests (default suite); the opt-in Fallout76MasterRetailTests compares every record's type,
   EditorID and name and every topic, INFO and line.
+- **Fallout 76 scenes as data** (2026-12-15; the layout is xEdit's wbDefinitionsFO76, the counts from the same outside
+  reader, scen.py, leads.py and scene76.py beside it; no program was read). SeventySix.esm holds 4,812 SCEN with 15,947
+  phases and 18,254 actions, in Fallout 4's layout: HNAM pairs, ANAM pairs, the phase FNAM in two bytes, PNAM the quest
+  (phases and actions also store SPPI, SPPT, SDCT and ALSO, not read). Actions: Dialogue 11,056, Package 2,047, Timer
+  492, Player Dialogue 3,453, Start Scene 311, Radio 895, no NPC Response. ⛔ A Player Dialogue action has NO four slots
+  (PTOP to NQUT are nowhere in the master): it stores 0 to 17 choices as ESCE and ESCS pairs (12,541, always in that
+  order; `SceneAction.Fallout76Choices`). ESCS is the choice: its topic's INFO holds the player's words (RNAM), the
+  NPC's line and the scene that starts, so there is no INFO of the player's own line. ESCE is the exit topic, with no
+  INFO in 12,385 of them. An INFO's link is TSCE (13,168) with the PHASE'S NAME in NAM0: 11,486 name a phase of that
+  scene, 143 name none of it; INTV is stored with 5,659 of them and always is that phase's index (5 links have INTV and
+  no name).
+  `DialogueRecord.Fallout76` keeps ENAM's flags (u32), the form flags, GNAM, TSCE, NAM0 and INTV as stored; nothing
+  simulates them, and what flag 0x40 does is not read. `dialogue scene` prints a scene's choices with their words and
+  links; no view of the app shows scenes. Tests: Fallout76SceneTests (default suite), Fallout76MasterRetailTests.
 - **Fallout 4 texture detail by distance** (2026-12-15; Read in Fallout4.exe 1.10.163 with its PDB, not verified
   independently). TextureUpdateStage gives every shape a level, the number of {800, 1500} its distance exceeds, where the
   distance is |shape center - viewer| less the shape's radius (GetDesiredDegradeLevel 0x140D6A5A0). Level L leaves out

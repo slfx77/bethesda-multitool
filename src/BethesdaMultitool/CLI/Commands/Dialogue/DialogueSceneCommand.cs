@@ -2,6 +2,7 @@ using System.CommandLine;
 using System.Globalization;
 using BethesdaMultitool.Core.EsmView.Dialogue;
 using BethesdaMultitool.Core.Formats.Esm.Models;
+using BethesdaMultitool.Core.Formats.Esm.Models.Dialogue;
 using BethesdaMultitool.Core.Formats.Esm.Models.Dialogue.Scenes;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
 using BethesdaMultitool.Core.Formats.Esm.Parsing.Handlers;
@@ -21,7 +22,9 @@ namespace BethesdaMultitool.CLI.Commands.Dialogue;
 ///     no condition (every condition is Unknown until TESCondition::IsTrue is read for Fallout 4).
 ///     <para>
 ///         Plain lines, not a bordered table, so a line is the same at every console width and a test can pin it.
-///         Starfield lists its stored aliases, phase ranges, topics and variable player choices.
+///         Starfield lists its stored aliases, phase ranges, topics and variable player choices. Fallout 76 lists its
+///         choices with the player's words, the NPC's line and the scene each starts, as stored: its program is not
+///         read, so none of Fallout 4's rules is applied to it.
 ///     </para>
 ///     <para>
 ///         Not read, and printed as such: the order of actions that start in one phase ("At the same time; order not
@@ -110,14 +113,14 @@ internal static class DialogueSceneCommand
     /// </summary>
     /// <param name="records">The loaded plugin.</param>
     /// <param name="sceneArgument">The scene's FormID or editor ID.</param>
-    /// <param name="found">Whether a Fallout 4 scene was found and printed.</param>
+    /// <param name="found">Whether a scene was found and printed.</param>
     /// <returns>The lines, in order.</returns>
     internal static IReadOnlyList<string> Lines(RecordCollection records, string sceneArgument, out bool found)
     {
         ArgumentNullException.ThrowIfNull(records);
         ArgumentNullException.ThrowIfNull(sceneArgument);
         found = false;
-        if (records.Game is not (BethesdaGame.Fallout4 or BethesdaGame.Starfield))
+        if (records.Game is not (BethesdaGame.Fallout4 or BethesdaGame.Fallout76 or BethesdaGame.Starfield))
         {
             return
             [
@@ -370,6 +373,11 @@ internal static class DialogueSceneCommand
                 return StarfieldActionLines(action);
             }
 
+            if (_records.Game == BethesdaGame.Fallout76 && Fallout76ActionLines(scene, action) is { } spoken)
+            {
+                return spoken;
+            }
+
             var end = action.EndPhase ?? action.StartPhase ?? 0;
             var next = NextPhaseText(scene, end);
             switch (action.Type)
@@ -427,6 +435,90 @@ internal static class DialogueSceneCommand
                 default:
                     return [$"  Action type {(ushort)action.Type}"];
             }
+        }
+
+        /// <summary>
+        ///     A Fallout 76 action that speaks, as stored: a Dialogue or Radio action's lines, or a Player Dialogue or
+        ///     NPC Response action's choices, each with what the player picks, what the NPC says to it and the scene
+        ///     that starts. Null for an action of another kind.
+        /// </summary>
+        private List<string>? Fallout76ActionLines(SceneRecord scene, SceneAction action)
+        {
+            var head = $"  {(action.Type == SceneActionType.PlayerDialogue ? "Player Dialogue" : action.Type)}, " +
+                       Speaker(action) + Span(action);
+            if (action.Type is SceneActionType.Dialogue or SceneActionType.Radio)
+            {
+                if (action.TopicFormId is not { } topic)
+                {
+                    return [head + ": (no topic)"];
+                }
+
+                var body = TopicInfos(topic).SelectMany(info => Fallout76InfoLines("    ", scene, info, null)).ToList();
+                return body.Count switch
+                {
+                    0 => [head + ": (no line)"],
+                    1 => [head + ": " + body[0].Trim()],
+                    _ => [head, .. body]
+                };
+            }
+
+            if (action.Type is not (SceneActionType.PlayerDialogue or SceneActionType.NpcResponse))
+            {
+                return null;
+            }
+
+            var lines = new List<string> { head };
+            for (var index = 0; index < action.Fallout76Choices.Count; index++)
+            {
+                var choice = action.Fallout76Choices[index];
+                var infos = TopicInfos(choice.ChoiceTopicFormId ?? 0);
+                var prompts = infos.Select(info => info.PromptText).Distinct(StringComparer.Ordinal).ToList();
+                var one = prompts.Count == 1 ? prompts[0] : null;
+                lines.Add($"    Choice {index + 1}" + (one is null ? "" : $"  \"{one}\"") +
+                          (infos.Count == 0 ? ": (no line)" : ""));
+                lines.AddRange(infos.SelectMany(info => Fallout76InfoLines("      ", scene, info, one)));
+                lines.AddRange(TopicInfos(choice.ExitTopicFormId ?? 0)
+                    .SelectMany(info => Fallout76InfoLines("      Exit: ", scene, info, null)));
+            }
+
+            return lines;
+        }
+
+        /// <summary>
+        ///     One Fallout 76 INFO: its prompt unless the heading already says it, its conditions as stored, its words,
+        ///     then the scene it starts and the stored flag 0x40.
+        /// </summary>
+        private IEnumerable<string> Fallout76InfoLines(string indent, SceneRecord scene, DialogueRecord info,
+            string? headingPrompt)
+        {
+            var (words, note) = info.Fallout76?.IsGroup == true ? ("(an INFO group)", "") : Words(info, 0);
+            var prompt = info.PromptText is { Length: > 0 } text && text != headingPrompt ? $"\"{text}\": " : "";
+            var condition = info.Conditions.Count > 0 ? "if " + ConditionsText(info.Conditions) + ": " : "";
+            yield return indent + prompt + condition + words + note;
+            var under = new string(' ', indent.Length - indent.TrimStart().Length + 2);
+            if (info.Fallout76 is { StartSceneFormId: { } started } data)
+            {
+                var target = started == scene.FormId ? "this scene again" : SceneName(started);
+                yield return under + "starts " + target + Fallout76PhaseText(started, data);
+            }
+
+            if (((info.Fallout76?.Flags ?? 0) & Fallout4InfoFlags.EndRunningScene) != 0)
+            {
+                yield return under + "flag 0x40 is set (End Running Scene in Fallout 4; not read in Fallout 76)";
+            }
+        }
+
+        /// <summary>The phase a Fallout 76 scene link names, with its index in that scene; empty without one.</summary>
+        private string Fallout76PhaseText(uint started, Fallout76InfoData data)
+        {
+            if (data.StartScenePhaseName is not { } name)
+            {
+                return data.StartScenePhase is { } index ? $" at phase {index}" : "";
+            }
+
+            var phase = _scenes.GetValueOrDefault(started)?.Phases
+                .FirstOrDefault(candidate => string.Equals(candidate.Name, name, StringComparison.Ordinal));
+            return phase is null ? $" at phase \"{name}\" (not in that scene)" : $" at phase {phase.Index}, \"{name}\"";
         }
 
         private List<string> PlayerDialogueLines(SceneRecord scene, SceneAction action, string next)

@@ -4031,12 +4031,12 @@ Creature type: {3}</value></data>
   <data name="Cli_DialogueViewsCommand_Create_command_Help" xml:space="preserve"><value>Inspect Creation Kit DialogueViews XML sidecars</value></data>
   <data name="Cli_DialogueViewsCommand_Create_input_Help" xml:space="preserve"><value>XML file, DialogueViews folder, or Scripts.zip</value></data>
   <data name="Cli_DialogueViewsCommand_Create_json_Help" xml:space="preserve"><value>Write invariant JSON including authored layout and unresolved references</value></data>
-  <data name="Cli_DialogueSceneCommand_Create_command_Help" xml:space="preserve"><value>Print a Fallout 4 or Starfield scene with its phases, actors, actions and dialogue choices</value></data>
-  <data name="Cli_DialogueSceneCommand_Create_input_Help" xml:space="preserve"><value>Path to the Fallout 4 or Starfield plugin (ESM or ESP)</value></data>
+  <data name="Cli_DialogueSceneCommand_Create_command_Help" xml:space="preserve"><value>Print a Fallout 4, Fallout 76 or Starfield scene with its phases, actors, actions and dialogue choices</value></data>
+  <data name="Cli_DialogueSceneCommand_Create_input_Help" xml:space="preserve"><value>Path to the Fallout 4, Fallout 76 or Starfield plugin (ESM or ESP)</value></data>
   <data name="Cli_DialogueSceneCommand_Create_scene_Help" xml:space="preserve"><value>Scene FormID (hex, e.g. 0x000A183C) or editor ID</value></data>
-  <data name="Cli_DialogueSceneCommand_OtherGame" xml:space="preserve"><value>dialogue scene supports Fallout 4 and Starfield. This file is {0}.</value></data>
-  <data name="Cli_DialogueSceneCommand_NotAPlugin" xml:space="preserve"><value>dialogue scene requires a Fallout 4 or Starfield plugin.</value></data>
-  <data name="Cli_DialogueSceneCommand_Dump" xml:space="preserve"><value>dialogue scene requires a Fallout 4 or Starfield plugin. A memory dump holds no scenes here.</value></data>
+  <data name="Cli_DialogueSceneCommand_OtherGame" xml:space="preserve"><value>dialogue scene supports Fallout 4, Fallout 76 and Starfield. This file is {0}.</value></data>
+  <data name="Cli_DialogueSceneCommand_NotAPlugin" xml:space="preserve"><value>dialogue scene requires a Fallout 4, Fallout 76 or Starfield plugin.</value></data>
+  <data name="Cli_DialogueSceneCommand_Dump" xml:space="preserve"><value>dialogue scene requires a Fallout 4, Fallout 76 or Starfield plugin. A memory dump holds no scenes here.</value></data>
   <data name="Cli_DialogueSceneCommand_NotFound" xml:space="preserve"><value>Scene {0} not found.</value></data>
   <data name="Cli_ActorLedgerCommand_Create_command_Help" xml:space="preserve"><value>Read-only DMP vs converted-plugin placed-actor ledger (ACHR/ACRE by base editor ID): which actor bases lost placements in conversion, and where they were captured.</value></data>
   <data name="Cli_ActorLedgerCommand_Create_dmpArg_Help" xml:space="preserve"><value>Path to the Xbox 360 minidump (.dmp)</value></data>

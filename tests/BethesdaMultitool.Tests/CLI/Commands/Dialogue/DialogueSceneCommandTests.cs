@@ -63,7 +63,7 @@ public sealed class DialogueSceneCommandTests
 
     /// <summary>
     ///     The scene is found by its editor ID too; another game is refused with one line and found is false. Near
-    ///     miss: a Fallout 76 file printed through the Fallout 4 rules.
+    ///     miss: a Skyrim file printed through the Fallout 4 rules.
     /// </summary>
     [Fact]
     public void EditorId_FindsTheScene_AndAnotherGameIsRefused()
@@ -72,7 +72,8 @@ public sealed class DialogueSceneCommandTests
             "testscene", out var foundByName);
         var missing = DialogueSceneCommand.Lines(Fallout4ScenePluginBytes.SamplePlugin(BethesdaGame.Fallout4),
             "0x01000801", out var foundMissing);
-        var refused = DialogueSceneCommand.Lines(Fallout4ScenePluginBytes.SamplePlugin(BethesdaGame.Fallout76),
+        var refused = DialogueSceneCommand.Lines(
+            Fallout4ScenePluginBytes.SamplePlugin(BethesdaGame.Fallout4) with { Game = BethesdaGame.Skyrim },
             "01000800", out var foundRefused);
 
         Assert.True(foundByName);
@@ -80,7 +81,10 @@ public sealed class DialogueSceneCommandTests
         Assert.False(foundMissing);
         Assert.Equal(["Scene 0x01000801 not found."], missing);
         Assert.False(foundRefused);
-        Assert.Equal(["dialogue scene supports Fallout 4 and Starfield. This file is Fallout 76."], refused);
+        Assert.Equal(
+            [
+                "dialogue scene supports Fallout 4, Fallout 76 and Starfield. This file is The Elder Scrolls V: Skyrim."
+            ], refused);
     }
 
     /// <summary>
@@ -95,8 +99,9 @@ public sealed class DialogueSceneCommandTests
             "01000800", out var found);
 
         Assert.False(found);
-        Assert.Equal(["dialogue scene requires a Fallout 4 or Starfield plugin."], noGame);
-        Assert.Equal("dialogue scene requires a Fallout 4 or Starfield plugin. A memory dump holds no scenes here.",
+        Assert.Equal(["dialogue scene requires a Fallout 4, Fallout 76 or Starfield plugin."], noGame);
+        Assert.Equal(
+            "dialogue scene requires a Fallout 4, Fallout 76 or Starfield plugin. A memory dump holds no scenes here.",
             DialogueSceneCommand.DumpRefusal("C:/dumps/Fallout4.DMP"));
         Assert.Null(DialogueSceneCommand.DumpRefusal("C:/Data/Fallout4.esm"));
     }

@@ -4,7 +4,8 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Dialogue.Scenes;
 
 /// <summary>
 ///     A typed SCEN record. In Fallout 4, a conversation is a scene (Fallout 4 rules 1 to 7), its phases in index order
-///     and its actions in stored order. The Starfield reader shares the phase and action markers and retains its own flag bits and topic lists.
+///     and its actions in stored order. Fallout 76 stores the same with choice lists in place of the four options. The
+///     Starfield reader shares the phase and action markers and retains its own flag bits and topic lists.
 ///     <para>
 ///         What the game does with it, by rule: per quest update the scene's phase index moves through
 ///         <see cref="Phases" /> (rules 1 to 6); every action whose phase range holds the index is started in the same
@@ -48,9 +49,10 @@ public sealed record SceneRecord : IReflectedEsmModel
     /// <summary>
     ///     Starfield FNAM bit 4 (0x10). Fallout 4 uses bit 5 (0x20), what rules 2, 13 and 16 call a player dialogue scene. Not the same fact as holding a
     ///     Player Dialogue action: in Fallout4.esm 18 scenes with such an action lack the bit and 245 with the bit hold
-    ///     none (design measurement M[1]).
+    ///     none (design measurement M[1]). False for Fallout 76, whose bits are not read.
     /// </summary>
-    public bool IsPlayerDialogueScene => (Flags & (Game == BethesdaGame.Starfield ? 0x10u : 0x20u)) != 0;
+    public bool IsPlayerDialogueScene => Game != BethesdaGame.Fallout76 &&
+                                         (Flags & (Game == BethesdaGame.Starfield ? 0x10u : 0x20u)) != 0;
 
     /// <summary>
     ///     Starfield FNAM bit 5 (0x20). Fallout 4 uses bit 6 (0x40), xEdit "Prevent Player Exit Dialogue", which rules 13 and 17 test. Not read: a templated

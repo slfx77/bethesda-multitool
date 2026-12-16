@@ -52,8 +52,8 @@ public record RecordCollection : IReflectedEsmModel
     public DialogueTreeResult? DialogueTree { get; init; }
 
     /// <summary>
-    ///     Fallout 4 SCEN records as scenes (a conversation is a scene: phases, actions, the four player options), in
-    ///     file order; empty for every other game, Fallout 76 included. A read-only list rather than a
+    ///     Fallout 4, Fallout 76 and Starfield SCEN records as scenes (a conversation is a scene: phases, actions, the
+    ///     player's choices), in file order; empty for every other game. A read-only list rather than a
     ///     <c>List&lt;T&gt;</c> record list: SCEN stays a generic record of the Records tab, and the scenes are not a
     ///     typed parse of their own record type.
     /// </summary>

@@ -37,8 +37,9 @@ namespace BethesdaMultitool.Core.Formats.Esm.Parsing.Dialogue;
 ///     <para>
 ///         <b>Read for Fallout 4 alone</b> (<c>context.Game == BethesdaGame.Fallout4</c>):
 ///         <see cref="DialogueRecord.Fallout4" />, the whole ENAM word, its reset word, the form flags, GNAM, TSCE,
-///         INTV and INCC (rules 13, 19, 26, 36 and the program's flag names, scout-verify item 6). Fallout 76 stores
-///         them too, but its program is not read and its flags have other names from bit 8 on.
+///         INTV and INCC (rules 13, 19, 26, 36 and the program's flag names, scout-verify item 6). Fallout 76 keeps
+///         its own as stored (<see cref="DialogueRecord.Fallout76" />): its program is not read, its flags have other
+///         names from bit 8 on, and its scene links name the phase in NAM0.
 ///     </para>
 /// </summary>
 internal sealed class Fallout4DialogueExtractor : IDialogueExtractor
@@ -117,7 +118,8 @@ internal sealed class Fallout4DialogueExtractor : IDialogueExtractor
 
     /// <summary>
     ///     Builds one INFO. <paramref name="recordFlags" /> is the record header's form flags, kept in
-    ///     <see cref="Fallout4InfoData.RecordFlags" /> for Fallout 4 only (0x40 an INFO group, Fallout 4 rule 19).
+    ///     <see cref="Fallout4InfoData.RecordFlags" /> for Fallout 4 (0x40 an INFO group, Fallout 4 rule 19) and in
+    ///     <see cref="Fallout76InfoData.RecordFlags" /> for Fallout 76.
     /// </summary>
     internal static DialogueRecord BuildInfo(
         uint formId, string? editorId, uint? topicFormId, ushort infoIndex,
@@ -126,7 +128,10 @@ internal sealed class Fallout4DialogueExtractor : IDialogueExtractor
         ArgumentNullException.ThrowIfNull(subs);
         ArgumentNullException.ThrowIfNull(context);
         var fallout4 = context.Game == BethesdaGame.Fallout4;
+        var fallout76 = context.Game == BethesdaGame.Fallout76;
         ushort enamWord = 0;
+        uint fallout76Flags = 0;
+        string? startPhaseName = null;
         ushort? resetWord = null;
         string? prompt = null;
         uint? sharedInfo = null;
@@ -167,6 +172,8 @@ internal sealed class Fallout4DialogueExtractor : IDialogueExtractor
                     enamWord = BinaryUtils.ReadUInt16(sub.Data, 0, isBigEndian);
                     infoFlags = RemapInfoFlags((byte)enamWord);
                     resetWord = sub.Data.Length >= 4 ? BinaryUtils.ReadUInt16(sub.Data, 2, isBigEndian) : null;
+                    // Fallout 76 from form version 153 on: flags (u32), reset word (u16), two bytes.
+                    fallout76Flags = sub.Data.Length >= 8 ? BinaryUtils.ReadUInt32(sub.Data, 0, isBigEndian) : enamWord;
                     break;
                 case "RNAM" when prompt is null:
                     prompt = context.ReadPromptText(sub.Data);
@@ -174,15 +181,18 @@ internal sealed class Fallout4DialogueExtractor : IDialogueExtractor
                 case "DNAM" when sub.Data.Length >= 4 && sharedInfo is null:
                     sharedInfo = BinaryUtils.ReadUInt32(sub.Data, 0, isBigEndian);
                     break;
-                // Read for Fallout 4 alone (rules 13, 19, 36): they go into its own data.
-                case "GNAM" when fallout4 && sub.Data.Length >= 4 && group is null:
+                // These go into the game's own data (Fallout 4 rules 13, 19, 36; Fallout 76 as stored).
+                case "GNAM" when sub.Data.Length >= 4 && group is null:
                     group = BinaryUtils.ReadUInt32(sub.Data, 0, isBigEndian);
                     break;
-                case "TSCE" when fallout4 && sub.Data.Length >= 4 && startScene is null:
+                case "TSCE" when sub.Data.Length >= 4 && startScene is null:
                     startScene = BinaryUtils.ReadUInt32(sub.Data, 0, isBigEndian);
                     break;
-                case "INTV" when fallout4 && sub.Data.Length >= 4 && startPhase is null:
+                case "INTV" when sub.Data.Length >= 4 && startPhase is null:
                     startPhase = BinaryUtils.ReadUInt32(sub.Data, 0, isBigEndian);
+                    break;
+                case "NAM0" when fallout76 && startPhaseName is null:
+                    startPhaseName = EsmStringUtils.ReadNullTermString(sub.Data);
                     break;
                 case "INCC" when fallout4 && sub.Data.Length >= 4 && challenge is null:
                     challenge = BinaryUtils.ReadUInt32(sub.Data, 0, isBigEndian);
@@ -271,6 +281,17 @@ internal sealed class Fallout4DialogueExtractor : IDialogueExtractor
                     StartSceneFormId = startScene is > 0 ? startScene : null,
                     StartScenePhase = startPhase,
                     ChallengeLevel = challenge
+                }
+                : null,
+            Fallout76 = fallout76
+                ? new Fallout76InfoData
+                {
+                    Flags = fallout76Flags,
+                    RecordFlags = recordFlags,
+                    GroupFormId = group is > 0 ? group : null,
+                    StartSceneFormId = startScene is > 0 ? startScene : null,
+                    StartScenePhaseName = string.IsNullOrEmpty(startPhaseName) ? null : startPhaseName,
+                    StartScenePhase = startPhase
                 }
                 : null,
             IsBigEndian = isBigEndian
