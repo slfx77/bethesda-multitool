@@ -5022,7 +5022,6 @@ Creature type: {3}</value></data>
   <data name="Cli_HavokOriginalSkyrimRequired" xml:space="preserve"><value>Explicit HKX capture currently requires a complete original Skyrim NPC.</value></data>
   <data name="Cli_HavokExportUnsupported" xml:space="preserve"><value>Explicit HKX sampling is supported only by native actor capture, not GLB export.</value></data>
   <data name="Cli_HavokSample" xml:space="preserve"><value>Explicit HKX sample: source={0}, seconds={1:R}</value></data>
-  <data name="Cli_HavokPortraitUnavailable" xml:space="preserve"><value>The selected HKX sample has no qualified visible portrait bounds; the requested portrait was not replaced with a full-body capture.</value></data>
   <data name="Cli_RenderNpcCommand_Create_idleTimeOption_Help" xml:space="preserve"><value>Oblivion, Fallout 3 and New Vegas, with --gpu: draw each actor at this many seconds into the idle its standing pose comes from, framed as at time 0 (not with --portrait, --head-only, --bind-pose, --anim or the HKX options)</value></data>
   <data name="Cli_IdleTimeInvalid" xml:space="preserve"><value>--idle-time must be finite and nonnegative.</value></data>
   <data name="Cli_IdleTimeOptionsUnsupported" xml:space="preserve"><value>--idle-time requires --gpu and a full actor without --cpu, --portrait, --head-only, --bind-pose, --anim, --havok-animation, --havok-skeleton, --animation-time, --animation-step or --animation-frames.</value></data>

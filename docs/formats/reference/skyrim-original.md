@@ -108,21 +108,32 @@ another reference file (the table in CLAUDE.md lists them).
   `66046e482`: Oblivion's sheathed weapons; every game's stored actor tile is drawn again once, only
   Oblivion's pictures change). Hair, brows and hairlines that BLEND with no alpha test draw ordinary blending, not
   alpha-to-coverage, and keep BLEND in a GLB (BSBatchRenderer turns coverage off for untested batches;
-  NifAlphaClassifier, `19fbf2cba`). BMT limits, reported as issues: leveled outfits and templates, overlapping outfit
-  slots, other template flags (generated equipment withheld), LVLN templates; WEAP MODS swaps are not read.
+  NifAlphaClassifier, `19fbf2cba`). WEAP MODS swaps are not read.
+- **Skyrim people from their records** (2026-12-16; TESV.exe with TESV.map, checked on Special Edition's files). The
+  template flags stand at ACBS offset 18 (Fallout 3: 22); 3,651 of Skyrim.esm's 5,118 people have a template. Race,
+  sex, head, skin, weight and outfit each come from the record that owns them; a leveled list gives one fixed outcome per
+  person; a later piece takes off an earlier one on the same slot; a race wears the clothes of its armor race.
+  Head hiding (TESNPC::FixDisplayedHeadParts 5EC660, BipedAnim::HideShowSkinParts): RACE DATA holds the head slot at
+  offset 68, the hair slot at 72 and the shield slot at 80 (int32, -1 = none). A worn ARMO on the head slot hides the
+  whole face node. One on the hair slot switches off the hair part's partition numbered slot + 30 (a hair without
+  partitions is hidden whole), and every further slot that the same ARMA fills switches off slot + 30 on all head shapes
+  (141 long hair, 143 ears). Partition numbers 130-161 count as number - 100, 230-261 as number - 200.
+  Bones: a skin's bone is looked up by name in the skeleton; one that the skeleton lacks is attached to the actor's root
+  (BipedAnim::AttachSkinnedObject 49E0B0; the horker). A clip may leave bones out; they keep the skeleton's reference
+  pose. Special Edition's skinned shapes keep their vertices in NiSkinPartition, and a partition may hold collapsed
+  triangles that the shape's own list lacks (DragonTundra.nif).
+  Not read: crossbows on the back, MWGT bone scales, inventory armor of people without an outfit, the tail's own motion.
 - **Original Skyrim actor pose** (2026-10-25/27; the same TESV.exe; docs/formats/nif-animation-engine-behavior-20260925.md
   "Explicit original-Skyrim HKX clip binding"). Havok2010PackfileReader reads ONLY packfile v8 "hk_2010.2.0-r1", in
   the little-endian layouts 04 01 00 01 (32-bit, the original release's on the PC; its big-endian twin 04 00 00 01 is
   under "Skyrim on Xbox 360" below) and 08 01 00 01 (64-bit, Special Edition's: the animation and
   skeleton classes since `d21bbaf52`, the 25 behavior, project and character classes it knows since `300edcd5b`, each
-  at its own 64-bit offsets; a class it does not know keeps only its identity). ⚠ Reading a 64-bit file's structure
-  does not make it a pose source: OriginalSkyrimInitialPosePreparation REFUSES a 64-bit project, character file or
-  pose file, with TWO Special Edition exceptions, never for the character's private rig: since `e622d4cfb` the
-  sword-and-shield start (right hand type 1, left hand 10), and since `3b8321270` the dagger without a shield (right
-  hand 2, left hand 0) under the male project meshes/actors/character/defaultmale.hkx only (the female project
-  stays REFUSED). EVERY file they read must be one of 16 named files with its exact SHA-256
-  (SkyrimSeInitialPoseQualification; an edited or other 64-bit file is REFUSED). Until `08a0b86d5` each exception was
-  a static pose only. Since then its neutral playback is admitted from a FRESH start with frozen actor inputs: at
+  at its own 64-bit offsets; a class it does not know keeps only its identity). Since December 16,
+  2026 OriginalSkyrimInitialPosePreparation takes any 64-bit project, character file and pose file, for every sex and
+  weapon type (16 files known by their SHA-256 before); a project whose files belong to different editions is
+  REFUSED. Until `08a0b86d5` a 64-bit
+  start was a static pose only. Since then the neutral playback of two starts (sword and shield; the male project's
+  dagger) is admitted from a FRESH start with frozen actor inputs: at
   first only before the first idle event (the idle leaf fires PickNewIdle 2 s before its 9.133333 s end, at
   7.133333206176758 s), and since `446af3f7b` past it, for that EXACT request only (MatchesFrozenIdleRequest: the idle
   graph e431ca25..., its clip and trigger addresses and one of the two idle animations). The proof is Special
