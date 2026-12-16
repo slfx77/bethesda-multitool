@@ -161,8 +161,9 @@ internal sealed class SkyrimSePartitionMeshReader
             Positions = streams.Positions,
             Triangles = indices,
             Normals = streams.Normals,
-            Tangents = streams.Tangents,
-            Bitangents = streams.Bitangents,
+            // The vector stored in three pieces runs along U, the whole one along V.
+            Tangents = streams.Bitangents,
+            Bitangents = streams.Tangents,
             UVs = streams.Uvs,
             VertexColors = streams.Colors,
             SourceBlockIndex = shapeIndex

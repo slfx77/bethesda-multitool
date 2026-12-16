@@ -102,7 +102,7 @@ Landed with cut-2 K4 and K4b (cycle 11): the Skyrim LE key (20.2.0.7, user 12, B
 
 ## 7. Open
 
-The vertex-shader map of FindLoadedTechniqueID (the 220 lighting vertex-shader ids in `shaders001.fxp`); MakeValidForRendering's Vertex_Colors-against-data comparison; the NIF tangent/bitangent mapping to the vertex declaration (`CreateVertexDecls` 0x00E58B00); the Blood formula in full; the effect DetermineTechniqueID (the 8 spriggan drawables); whether the retail build's code matches the symbol build's; every rule at the SE key (SkyrimSE.exe). Shared carriers that would make the approximated and uncarried rows exact: a view-angle opacity curve (smoothstep), emission in the light sum, normal-map space, a vertex-channel-weighted tint, an overlay tint, an environment term with its lighting rule, LOD index ranges.
+The vertex-shader map of FindLoadedTechniqueID (the 220 lighting vertex-shader ids in `shaders001.fxp`); MakeValidForRendering's Vertex_Colors-against-data comparison; the NIF tangent/bitangent mapping to the vertex declaration (`CreateVertexDecls` 0x00E58B00; the files settle the order: the array along U goes with a normal map's red, fallout4-bslighting-materials-20261029.md R21); the Blood formula in full; the effect DetermineTechniqueID (the 8 spriggan drawables); whether the retail build's code matches the symbol build's; every rule at the SE key (SkyrimSE.exe). Shared carriers that would make the approximated and uncarried rows exact: a view-angle opacity curve (smoothstep), emission in the light sum, normal-map space, a vertex-channel-weighted tint, an overlay tint, an environment term with its lighting rule, LOD index ranges.
 
 ## 8. Original NPC composition and the native skin route (2026-10-24)
 

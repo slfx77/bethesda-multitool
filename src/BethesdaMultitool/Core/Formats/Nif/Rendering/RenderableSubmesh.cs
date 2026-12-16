@@ -122,10 +122,18 @@ internal sealed class RenderableSubmesh
     /// </summary>
     public StarfieldLayerStackSource? StarfieldLayers { get; set; }
 
-    /// <summary>Tangent X, Y, Z per vertex (optional, for bump mapping). Same length as Positions.</summary>
+    /// <summary>
+    ///     Three floats a vertex: the direction in which the texture's U grows, which the red of a normal map tilts the
+    ///     surface along. Optional, and as long as Positions. A NIF stores it second: nif.xml calls it the bitangent,
+    ///     in the arrays of NiGeometryData and in BSVertexData.
+    /// </summary>
     public float[]? Tangents { get; set; }
 
-    /// <summary>Bitangent X, Y, Z per vertex (optional, for bump mapping). Same length as Positions.</summary>
+    /// <summary>
+    ///     Three floats a vertex: the direction in which the texture's V grows (down the picture), which the green of a
+    ///     normal map tilts the surface along. Optional, and as long as Positions. A NIF stores it first, as nif.xml's
+    ///     tangent.
+    /// </summary>
     public float[]? Bitangents { get; set; }
 
     /// <summary>Diffuse texture path resolved from shader properties (e.g., "textures\architecture\foo.dds").</summary>

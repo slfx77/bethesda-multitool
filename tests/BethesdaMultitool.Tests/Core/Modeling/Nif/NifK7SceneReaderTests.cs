@@ -135,8 +135,8 @@ public sealed class NifK7SceneReaderTests
             Assert.Equal(new Vector3(submesh.Normals![v * 3], submesh.Normals[v * 3 + 1], submesh.Normals[v * 3 + 2]),
                 vertex.Normal);
             Assert.Equal(new Vector2(submesh.UVs![v * 2], submesh.UVs[v * 2 + 1]), vertex.TexCoord);
-            Assert.Equal(new Vector3(submesh.Bitangents![v * 3], submesh.Bitangents[v * 3 + 1],
-                submesh.Bitangents[v * 3 + 2]), new Vector3(tangents.Values[v].X, tangents.Values[v].Y,
+            Assert.Equal(new Vector3(submesh.Tangents![v * 3], submesh.Tangents[v * 3 + 1],
+                submesh.Tangents[v * 3 + 2]), new Vector3(tangents.Values[v].X, tangents.Values[v].Y,
                 tangents.Values[v].Z));
         }
     }

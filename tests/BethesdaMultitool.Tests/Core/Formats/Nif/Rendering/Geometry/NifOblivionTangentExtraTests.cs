@@ -207,6 +207,7 @@ public sealed class NifOblivionTangentExtraTests
         Assert.Equal(bitangent, VectorAt(basis.Bitangents, 0));
     }
 
+    /// <summary>The first inline array holds the directions along V, the second those along U.</summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -216,8 +217,8 @@ public sealed class NifOblivionTangentExtraTests
         var mesh = Extract(fixture, Matrix4x4.Identity);
         for (var i = 0; i < 3; i++)
         {
-            Assert.Equal(Vector3.UnitY, VectorAt(mesh.Tangents!, i));
-            Assert.Equal(-Vector3.UnitX, VectorAt(mesh.Bitangents!, i));
+            Assert.Equal(-Vector3.UnitX, VectorAt(mesh.Tangents!, i));
+            Assert.Equal(Vector3.UnitY, VectorAt(mesh.Bitangents!, i));
         }
     }
 
@@ -227,12 +228,12 @@ public sealed class NifOblivionTangentExtraTests
     public void Extract_MalformedInlineBasisIsNotSilentlyReplaced(bool strips)
     {
         var fixture = new NifOblivionTangentTestData(strips, true);
-        var firstInlineTangent = fixture.Info.Blocks[2].DataOffset + 9 + 36 + 3 + 36;
-        BinaryPrimitives.WriteSingleLittleEndian(fixture.Data.AsSpan(firstInlineTangent), float.NaN);
+        var firstInlineVector = fixture.Info.Blocks[2].DataOffset + 9 + 36 + 3 + 36;
+        BinaryPrimitives.WriteSingleLittleEndian(fixture.Data.AsSpan(firstInlineVector), float.NaN);
         var mesh = Extract(fixture, Matrix4x4.Identity);
-        Assert.NotNull(mesh.Tangents);
-        Assert.True(float.IsNaN(mesh.Tangents[0]));
-        Assert.Equal(-Vector3.UnitX, VectorAt(mesh.Bitangents!, 0));
+        Assert.NotNull(mesh.Bitangents);
+        Assert.True(float.IsNaN(mesh.Bitangents[0]));
+        Assert.Equal(-Vector3.UnitX, VectorAt(mesh.Tangents!, 0));
     }
 
     [Theory]

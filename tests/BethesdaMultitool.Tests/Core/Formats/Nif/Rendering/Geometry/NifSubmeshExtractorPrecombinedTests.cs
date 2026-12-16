@@ -136,8 +136,10 @@ public sealed class NifSubmeshExtractorPrecombinedTests
         Assert.NotNull(submesh);
         Assert.Equal([0f, 0f, 0f, 2f, 0f, 0f, 0f, 3f, 0f], submesh.Positions);
         Assert.Equal([n128, n128, n255, n128, n128, n255, n128, n128, n255], submesh.Normals);
-        Assert.Equal([n128, n255, n128, n128, n255, n128, n128, n255, n128], submesh.Tangents);
-        Assert.Equal([1f, n128, n128, 1f, n128, n128, 1f, n128, n128], submesh.Bitangents);
+
+        // The fixture's U grows along X and its V along Y, as the stored directions do.
+        Assert.Equal([1f, n128, n128, 1f, n128, n128, 1f, n128, n128], submesh.Tangents!);
+        Assert.Equal([n128, n255, n128, n128, n255, n128, n128, n255, n128], submesh.Bitangents!);
         Assert.Equal([0f, 0f, 1f, 0f, 0f, 1f], submesh.UVs);
         Assert.Equal(new byte[] { 255, 0, 0, 128, 0, 255, 0, 128, 0, 0, 255, 128 }, submesh.VertexColors);
         Assert.Equal([0, 1, 2], submesh.Triangles.Select(static i => (int)i));

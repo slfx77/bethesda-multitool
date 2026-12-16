@@ -148,8 +148,8 @@ public sealed class NifK5SceneReaderTests
             Assert.Equal(new Vector2(submesh.UVs![v * 2], submesh.UVs[v * 2 + 1]), vertex.TexCoord);
             Assert.Equal(new Vector4(submesh.VertexColors![v * 4] / 255f, submesh.VertexColors[v * 4 + 1] / 255f,
                 submesh.VertexColors[v * 4 + 2] / 255f, submesh.VertexColors[v * 4 + 3] / 255f), vertex.Color);
-            Assert.Equal(new Vector3(submesh.Bitangents![v * 3], submesh.Bitangents[v * 3 + 1],
-                submesh.Bitangents[v * 3 + 2]), new Vector3(tangents.Values[v].X, tangents.Values[v].Y,
+            Assert.Equal(new Vector3(submesh.Tangents![v * 3], submesh.Tangents[v * 3 + 1],
+                submesh.Tangents[v * 3 + 2]), new Vector3(tangents.Values[v].X, tangents.Values[v].Y,
                 tangents.Values[v].Z));
         }
     }

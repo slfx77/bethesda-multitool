@@ -129,6 +129,17 @@ body textures are as untinted as Fallout 4's, and its skin programs (`shaders012
 same formula step for step (Read). Not covered: the tint-entry route (BMT draws only actors with a baked face), and the
 CPU sprite and GLB routes, which keep the plain texture.
 
+**R21, the directions of a normal map (read December 16, 2026, `Shaders011.fxp`; Read).** Every vertex program hands the
+pixel program three rows: the vector made of POSITION.w, NORMAL.w and BINORMAL.w first, BINORMAL.xyz second, NORMAL.xyz
+third (e.g. DFPrePass VS 0x1A), and the pixel program multiplies them by the decoded map's x, y and z (PS 0x2). So red
+goes with the vector that BSVertexData stores in three pieces and green with the one stored whole, although nif.xml calls
+the first the bitangent and the second the tangent. The files agree (400 random models a game, measured against the
+texture coordinates): the first runs along U for 98.6% of the vertices of Fallout 4 and 97.9% of Fallout 76, the second
+along V for 96.6% of both. The two arrays of NiTriShapeData follow the same order in Fallout 3, New Vegas and Skyrim
+(98.6, 98.4 and 97.8% for the second array along U), and Skyrim Special Edition follows Fallout 4. BMT:
+`RenderableSubmesh.Tangents` is the direction along U and `Bitangents` the one along V, for every game. Until December 16
+the ordinary readers took the names literally, so a bump lit from above looked lit from the side in all of these games.
+
 **R20, hair (read December 15, 2026, 1.10.155 and `Shaders011.fxp`; Read).** Shader flag 18 (Hair, 42 bytes before the
 end of a version-2 file) puts bit 0x20000 on the G-buffer technique (GetRenderPasses 0x1427cd780). Such a surface has no
 smoothness and no mask: its third target holds the direction of the strands instead, from the texture in slot 2 (`_f.dds`;

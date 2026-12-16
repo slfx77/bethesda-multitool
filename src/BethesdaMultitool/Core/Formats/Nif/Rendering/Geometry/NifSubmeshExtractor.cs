@@ -358,8 +358,9 @@ internal static class NifSubmeshExtractor
                 {
                     if (pos + numVerts * 24 <= end)
                     {
-                        tangents = NifGeometryDataReader.ReadVertexPositions(data, pos, numVerts, be);
-                        bitangents = NifGeometryDataReader.ReadVertexPositions(
+                        // The array nif.xml calls "Tangents" runs along V and "Bitangents" along U, in every game.
+                        bitangents = NifGeometryDataReader.ReadVertexPositions(data, pos, numVerts, be);
+                        tangents = NifGeometryDataReader.ReadVertexPositions(
                             data,
                             pos + numVerts * 12,
                             numVerts,
@@ -960,8 +961,9 @@ internal static class NifSubmeshExtractor
                 {
                     if (pos + numVerts * 24 <= end)
                     {
-                        tangents = NifGeometryDataReader.ReadVertexPositions(data, pos, numVerts, be);
-                        bitangents = NifGeometryDataReader.ReadVertexPositions(
+                        // The array nif.xml calls "Tangents" runs along V and "Bitangents" along U, in every game.
+                        bitangents = NifGeometryDataReader.ReadVertexPositions(data, pos, numVerts, be);
+                        tangents = NifGeometryDataReader.ReadVertexPositions(
                             data,
                             pos + numVerts * 12,
                             numVerts,
@@ -1133,8 +1135,11 @@ internal static class NifSubmeshExtractor
             bsVersion < 130, be);
         var positions = buffers.Positions;
         var normals = buffers.Normals;
-        var tangents = buffers.Tangents;
-        var bitangents = buffers.Bitangents;
+
+        // The vector stored in three pieces runs along U and the whole one along V. Fallout4.exe's programs take the
+        // first with a normal map's red and the second with its green.
+        var tangents = buffers.Bitangents;
+        var bitangents = buffers.Tangents;
         var uvs = buffers.Uvs;
         var colors = buffers.Colors;
 
@@ -1266,8 +1271,9 @@ internal static class NifSubmeshExtractor
                       ?? NifGeometryTransformUtils.RecomputeSmoothNormals(positions, triangles),
             UVs = precombined.Uvs,
             VertexColors = precombined.Colors,
-            Tangents = precombined.Tangents,
-            Bitangents = precombined.Bitangents,
+            // As ExtractBsTriShape: the vector stored in three pieces runs along U.
+            Tangents = precombined.Bitangents,
+            Bitangents = precombined.Tangents,
             BindPosePositions = null
         };
     }

@@ -214,10 +214,10 @@ public sealed class SkyrimSePartitionMeshReaderTests
         Assert.Equal(_expectedPositions, part.Submesh.Positions);
         Assert.Equal(_expectedTriangles, part.Submesh.Triangles);
         Assert.Equal(_expectedUvs, part.Submesh.UVs);
-        Assert.NotNull(part.Submesh.Bitangents);
-        Assert.Equal(1f, part.Submesh.Bitangents[0]);
-        Assert.Equal(128f / 127.5f - 1f, part.Submesh.Bitangents[1]);
-        Assert.Equal(128f / 127.5f - 1f, part.Submesh.Bitangents[2]);
+        Assert.NotNull(part.Submesh.Tangents);
+        Assert.Equal(1f, part.Submesh.Tangents[0]);
+        Assert.Equal(128f / 127.5f - 1f, part.Submesh.Tangents[1]);
+        Assert.Equal(128f / 127.5f - 1f, part.Submesh.Tangents[2]);
         var skin = Assert.IsType<NifExportExtractor.ExtractedSkinBinding>(part.Skin);
         Assert.Equal(_expectedBones, skin.BoneBlockIndices);
         Assert.Equal(5, skin.SourcePartitionBlockIndex);
@@ -240,8 +240,8 @@ public sealed class SkyrimSePartitionMeshReaderTests
         {
             Assert.Equal(_expectedPositions[component], part.Submesh.Positions[component]);
         }
-        Assert.NotNull(part.Submesh.Bitangents);
-        Assert.Equal(1f, part.Submesh.Bitangents[0]);
+        Assert.NotNull(part.Submesh.Tangents);
+        Assert.Equal(1f, part.Submesh.Tangents[0]);
         Assert.Equal(_expectedTriangles, part.Submesh.Triangles);
     }
 

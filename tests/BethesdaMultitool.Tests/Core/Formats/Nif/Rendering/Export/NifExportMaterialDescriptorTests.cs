@@ -13,8 +13,9 @@ public sealed class NifExportMaterialDescriptorTests
     private static readonly float[] ExpectedPositions = [0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f, 0f];
     private static readonly ushort[] ExpectedTriangles = [0, 1, 2];
     private static readonly float[] ExpectedNormals = [0f, 0f, 1f, 0f, 0f, 1f, 0f, 0f, 1f];
-    private static readonly float[] ExpectedTangents = [1f, 0f, 0f, 1f, 0f, 0f, 1f, 0f, 0f];
-    private static readonly float[] ExpectedBitangents = [0f, 1f, 0f, 0f, 1f, 0f, 0f, 1f, 0f];
+    // The file's first array is the bitangents (along V), its second the tangents (along U).
+    private static readonly float[] ExpectedTangents = [0f, 1f, 0f, 0f, 1f, 0f, 0f, 1f, 0f];
+    private static readonly float[] ExpectedBitangents = [1f, 0f, 0f, 1f, 0f, 0f, 1f, 0f, 0f];
     private static readonly float[] ExpectedUvs = [0f, 0f, 1f, 0f, 0f, 1f];
 
     [Theory]
@@ -144,8 +145,8 @@ public sealed class NifExportMaterialDescriptorTests
             Assert.All(part.Vertices, static vertex =>
             {
                 Assert.Equal(Vector3.UnitZ, vertex.Normal);
-                Assert.Equal(Vector3.UnitX, vertex.Tangent);
-                Assert.Equal(Vector3.UnitY, vertex.Bitangent);
+                Assert.Equal(Vector3.UnitY, vertex.Tangent);
+                Assert.Equal(Vector3.UnitX, vertex.Bitangent);
             });
         }
     }
