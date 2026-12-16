@@ -88,10 +88,15 @@ internal static class SkyrimBodyGlowScanner
 
     private static byte Blend(uint factor) => factor < BlendFactors.Length ? BlendFactors[(int)factor] : BlendFactors[0];
 
-    private static string? TexturePath(AnalyzerSubrecordInfo field) =>
-        EsmRecordParser.GetSubrecordString(field) is { Length: > 0 } path
-            ? path.StartsWith("textures\\", StringComparison.OrdinalIgnoreCase) ? path : "textures\\" + path
-            : null;
+    private static string? TexturePath(AnalyzerSubrecordInfo field)
+    {
+        if (EsmRecordParser.GetSubrecordString(field) is not { Length: > 0 } path)
+        {
+            return null;
+        }
+
+        return path.StartsWith("textures\\", StringComparison.OrdinalIgnoreCase) ? path : "textures\\" + path;
+    }
 
     private readonly record struct Values(byte[] Data, bool BigEndian)
     {

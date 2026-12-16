@@ -73,6 +73,9 @@ internal sealed class ParticleSystemDefinition
     /// <summary>The colors that the effect shader of a Skyrim system gives its cards; null for another game or shader.</summary>
     public SkyrimEffectLook? EffectLook { get; set; }
 
+    /// <summary>The soft depth of the effect shader of a Skyrim system, as <see cref="RenderableSubmesh.SoftParticleFalloffDepth" />.</summary>
+    public float SoftFalloffDepth { get; set; }
+
     /// <summary>True only for shader families whose retail contract bypasses scene lighting.</summary>
     public bool UsesUnlitShader => ShaderPropertyType is
         "BSShaderNoLightingProperty" or "BSEffectShaderProperty";

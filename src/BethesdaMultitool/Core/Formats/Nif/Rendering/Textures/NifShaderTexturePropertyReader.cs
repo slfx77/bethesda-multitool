@@ -1,6 +1,7 @@
 using System.Numerics;
 using BethesdaMultitool.Core.Formats.Nif.Materials;
 using BethesdaMultitool.Core.Formats.Nif.Parser;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Effects;
 using BethesdaMultitool.Core.Utils;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Textures;
@@ -124,7 +125,7 @@ internal static class NifShaderTexturePropertyReader
                         SoftFalloffDepth: > 0f and var softDepth
                     } && (softFlags & (1u << 30)) != 0
                         ? softDepth
-                        : null,
+                        : HardEdges(inline?.ShaderFlags1, nif.BsVersion),
                     TextureSlots = slots,
                     // BSEffectShaderProperty has no leading "Shader Type" — the Name (a .bgem path on
                     // FO4/FO76) sits at the block data offset.
@@ -823,6 +824,9 @@ internal static class NifShaderTexturePropertyReader
     ///     returns it when it is a material path (<c>.bgsm</c>/<c>.bgem</c> for FO4/FO76, <c>.mat</c>
     ///     for Starfield), else null.
     /// </summary>
+    private static float? HardEdges(uint? flags, uint bsVersion) =>
+        flags is { } stored && bsVersion is > 34 and <= 100 && (stored & (1u << 30)) == 0 ? NifSoftParticlePolicy.NeverSoft : null;
+
     private static string? ReadMaterialName(byte[] data, NifInfo nif, int nameFieldOffset)
     {
         if (nameFieldOffset < 0 || nameFieldOffset + 4 > data.Length)

@@ -808,6 +808,7 @@ internal static class NifParticleSystemParser
         def.EffectLook = shaderMetadata is { PropertyType: "BSEffectShaderProperty" } effect && nif.BsVersion is > 34 and <= 100
             ? SkyrimEffectLook.Of(effect)
             : null;
+        def.SoftFalloffDepth = def.EffectLook is null ? 0f : shaderMetadata?.SoftEffectFalloffDepth ?? 0f;
         def.DiffuseTexturePath = shaderMetadata?.DiffusePath
                                  ?? NifTexturingPropertyReader.ResolveBaseTexturePath(data, nif, propertyRefs);
 

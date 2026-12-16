@@ -35,6 +35,15 @@ public sealed class SkyrimParticleLookTests
         Assert.Equal(plain.GradientMapV, part.GradientMapV);
     }
 
+    [Fact]
+    public void Cards_fade_near_surfaces_only_as_far_as_the_shader_says()
+    {
+        var part = NifParticleSystemExtractor.BuildSubmesh([new BakedParticle(Vector3.Zero, 1f, Vector4.One)], Matrix4x4.Identity,
+            new ParticleSystemDefinition { SoftFalloffDepth = 25f });
+
+        Assert.Equal(25f, part!.SoftParticleFalloffDepth);
+    }
+
     private static RenderableSubmesh Cards(SkyrimEffectLook? look) => NifParticleSystemExtractor.BuildSubmesh(
         [new BakedParticle(Vector3.Zero, 1f, Vector4.One, new Vector4(0f, 0f, 1f, 1f))], Matrix4x4.Identity,
         new ParticleSystemDefinition { EffectLook = look })!;

@@ -314,7 +314,7 @@ internal sealed class RenderableSubmesh
     ///     Authored scene-depth intersection falloff in game units. Currently sourced from the
     ///     inline Skyrim-family BSEffectShaderProperty when SLSF1_Soft_Effect is set; zero means the
     ///     source format supplied no usable soft depth and the narrowly-scoped runtime policy may
-    ///     choose an engine-family fallback for particle/effects geometry.
+    ///     choose an engine-family fallback for particle/effects geometry; a negative one keeps hard edges.
     /// </summary>
     public float SoftParticleFalloffDepth { get; set; }
 

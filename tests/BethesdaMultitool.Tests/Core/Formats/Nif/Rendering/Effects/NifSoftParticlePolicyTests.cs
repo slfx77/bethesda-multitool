@@ -110,6 +110,15 @@ public sealed class NifSoftParticlePolicyTests
         Assert.True(NifSoftParticlePolicy.Resolve(flagged with { HasClassicFalloutNoLightingPixels = false }).Enabled);
     }
 
+    [Fact]
+    public void A_Skyrim_effect_without_the_soft_flag_keeps_hard_edges()
+    {
+        var settings = NifSoftParticlePolicy.Resolve(Candidate(@"effects\ambient\fxmistlow01.nif", isParticleCloud: true,
+            isBillboard: true, hasEffectFalloff: true, authoredFalloffDepth: NifSoftParticlePolicy.NeverSoft));
+
+        Assert.False(settings.Enabled);
+    }
+
     private static NifSoftParticleCandidate Candidate(
         string path,
         bool alphaBlend = true,

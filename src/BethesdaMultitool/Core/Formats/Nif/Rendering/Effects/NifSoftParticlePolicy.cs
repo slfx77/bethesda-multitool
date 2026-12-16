@@ -63,6 +63,12 @@ internal static class NifSoftParticlePolicy
     internal const float MinimumFalloffDepth = 1f;
     internal const float MaximumFalloffDepth = 4096f;
 
+    /// <summary>
+    ///     The depth of a Skyrim effect surface whose shader property does not ask for soft edges (SLSF1 bit 30): it meets
+    ///     other surfaces hard, so no fallback may soften it.
+    /// </summary>
+    internal const float NeverSoft = -1f;
+
     private static readonly HashSet<string> NamedLegacyEffectMeshes = new(StringComparer.OrdinalIgnoreCase)
     {
         // Retail FNV acceptance assets. Some are static effect shells rather than NiParticleSystem
@@ -97,6 +103,11 @@ internal static class NifSoftParticlePolicy
                 NifSoftParticleSource.AuthoredSoftEffect,
                 fadeTarget,
                 Math.Clamp(candidate.AuthoredFalloffDepth, MinimumFalloffDepth, MaximumFalloffDepth));
+        }
+
+        if (candidate.AuthoredFalloffDepth < 0f)
+        {
+            return NifSoftParticleSettings.Disabled;
         }
 
         if (candidate.IsParticleCloud)

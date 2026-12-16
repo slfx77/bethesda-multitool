@@ -104,7 +104,8 @@ internal sealed class NifShaderTextureMetadata
     /// <summary>
     ///     Inline Skyrim-family <c>BSEffectShaderProperty.Soft Falloff Depth</c>. It is consumed only
     ///     when SLSF1_Soft_Effect (flags1 bit 30) is authored; null for legacy FO3/FNV shader
-    ///     properties and layouts whose tail is unavailable.
+    ///     properties and layouts whose tail is unavailable, <see cref="Effects.NifSoftParticlePolicy.NeverSoft" /> for a
+    ///     Skyrim property without the flag.
     /// </summary>
     public float? SoftEffectFalloffDepth { get; init; }
 

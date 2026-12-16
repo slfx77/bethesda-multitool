@@ -463,6 +463,7 @@ internal static class NifParticleSystemExtractor
             MaterialAlpha = look?.Opacity ?? 1f,
             EffectTint = look?.Tint ?? (1f, 1f, 1f),
             EffectFalloff = ribbons ? look?.Falloff : null,
+            SoftParticleFalloffDepth = def.SoftFalloffDepth,
             GradientMapTexturePath = look?.Strip?.Path,
             GradientMapUse = look?.Strip?.Use ?? EffectPaletteUse.Color,
             GradientMapV = look?.StripRow ?? 0f,
