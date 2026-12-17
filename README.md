@@ -147,7 +147,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Mesh (✓): Textured mesh preview; thumbnails seen in app
   - World (◐): Towns, wilderness and dungeons with sky; textured 2D
   - NPC construction (◐): 42 creatures play the game's own animations; all billboards draw (tests)
-  - Saves (◐): Saves show stats, spells, inventory, equipment (tests)
+  - Saves (◐): Saves show place, stats, spells, inventory, equipment (tests)
 - **PC (CD 1.0):** CD 1.0, 1996-9-6 (Build #165).
   - Records (◐): 29,230 records; quest page, labeled views; seen
   - Dialogue (◐): Quest pages with faces and sounds; faces not yet seen
