@@ -143,7 +143,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Records (✓): 29,241 records; quest page, labeled views
   - Dialogue (◐): Quest pages with faces and sounds; talk menu is procedural
   - Audio (◐): Sounds and songs play; not yet listened to
-  - Video (◐): VID and FLC movies play in Assets; seen, not yet accepted
+  - Video (◐): VID and FLC movies play in Assets; seen, not yet accepted; the AVI trailers play (tests)
   - Mesh (✓): Textured mesh preview; thumbnails seen in app
   - World (◐): Towns, wilderness and dungeons with sky; textured 2D
   - NPC construction (◐): 42 creatures listed; all billboards draw (tests)
@@ -152,7 +152,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Records (◐): 29,230 records; quest page, labeled views; seen
   - Dialogue (◐): Quest pages with faces and sounds; faces not yet seen
   - Audio (◐): SOUND19 played from PACKED.DAT; songs not opened
-  - Video (◐): Same 36 movies as Steam; untried on CD
+  - Video (◐): Same 36 movies as Steam; the AVI trailer plays (tests); untried on CD
   - Mesh (✓): Models from PACKED.DAT; animated textures play
   - World (◐): CD's own maps open (tests); unseen
   - NPC construction (◐): 42 creatures listed; all billboards draw (tests)
@@ -293,7 +293,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 - **PC:** Steam Game of the Year Edition with Knights of the Nine and Shivering Isles (2022-6-18 update).
   - Records (✓): 13 Oblivion views; other kinds as field lists
   - Dialogue (◐): Choices step; INFO result scripts read (code)
-  - Audio (◐): Voice lines played; effects and music untried
+  - Audio (◐): Voice lines played; effects and music reach the player (tests)
   - Video (◐): 9 Bink movies decode, 4 with sound (tests)
   - Mesh (✓): Previews, thumbnails, moving flame, KF animation
   - World (✓): Full world; no NPCs, fire particles, LOD trees
@@ -612,7 +612,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 - **Xbox 360:** Xbox 360 2008-8-22.
   - Records (✓): Browsable like PC: quests, scripts, links
   - Dialogue (✓): Every INFO one record, lines seen
-  - Audio (◐): XMA sounds play in Assets; voices untried
+  - Audio (◐): XMA sounds play in Assets; voices decode, box waits
   - Video (◐): 32 Bink movies decode, with sound (tests)
   - Mesh (✓): Previews, thumbnails, animation; two models seen
   - World (◐): Wasteland seen, drawn and lit as PC; sky open
