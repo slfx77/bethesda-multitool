@@ -89,7 +89,7 @@ The biggest gaps are ranked below the tables. In brief: Explore > Assets preview
 
 Most console releases of the plugin games that the app covers are only partly tested in the app: beside New Vegas on Xbox 360, Fallout 3 on Xbox 360 has its Records, Dialogue and Mesh cells accepted, New Vegas on PS3 its Records and Dialogue, the two Morrowind Xbox releases their Records and Dialogue, Skyrim on Xbox 360 its Records and Oblivion on Xbox 360 its World cell. Ten PC installer discs keep their data in installer cabinets; since November 16 the app reads the cabinets of nine of them (the Knights of the Nine disc's self-extracting installers are not read). Since December 3 the Morrowind CDs and the 2006 Oblivion DVD are also read in place as game sources: records and dialogue were seen in the app, and their maps and actors are tested (December 14) but not yet opened in the app.
 
-Of 352 cells over 44 rows: 54 Yes, 240 Partial, 2 CLI only, 15 No, 35 N/A, 6 Unknown. A further 23 releases are marked Unsupported. Where a cell's text in the list under its table starts with "Untested", it gives the expected result for a feature not yet tried on that build in the app, not a tested result; the cell's symbol is a rating when the build's data or a tested sibling release is enough evidence for one, and **?** (Unknown) otherwise.
+Of 352 cells over 44 rows: 54 Yes, 241 Partial, 1 CLI only, 15 No, 35 N/A, 6 Unknown. A further 23 releases are marked Unsupported. Where a cell's text in the list under its table starts with "Untested", it gives the expected result for a feature not yet tried on that build in the app, not a tested result; the cell's symbol is a rating when the build's data or a tested sibling release is enough evidence for one, and **?** (Unknown) otherwise.
 
 Each game or edition has a table with a row per platform. Symbols: **✓** (Yes) works in the app; **◐** (Partial) works, with the gaps listed under the table; **✗** (No) not available; **CLI** the command line has it and the GUI does not yet; **?** (Unknown) not enough evidence yet to rate it, usually because it has not been tried on that build; **n/a** (N/A) the build has no such content; **⊘** (Unsupported) a release that is out of scope: no support is planned.
 
@@ -288,7 +288,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 | PS3                      | ⊘       | ⊘        | ⊘     | ⊘     | ⊘    | ⊘     | ⊘                | ⊘     |
 | J2ME (Travels)           | ◐       | ◐        | n/a   | n/a   | n/a  | ✓     | ◐                | ✗     |
 | J2ME (Travels, China)    | ◐       | ◐        | ◐     | n/a   | n/a  | ✓     | ◐                | ✗     |
-| PSP (Travels prototypes) | ◐       | ◐        | ◐     | ◐     | CLI  | ✓     | ✗                | ✗     |
+| PSP (Travels prototypes) | ◐       | ◐        | ◐     | ◐     | ◐    | ✓     | ✗                | ✗     |
 
 - **PC:** Steam Game of the Year Edition with Knights of the Nine and Shivering Isles (2022-6-18 update).
   - Records (✓): 13 Oblivion views; other kinds as field lists
@@ -341,7 +341,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Dialogue (◐): Post-alpha viewer follows stored choices
   - Audio (◐): Music plays; effects and movie sound via audio decode
   - Video (◐): Four April 2007 Bink movies decode, 3 with sound (tests)
-  - Mesh (CLI): Zones export to GLB and Blender (scene convert)
+  - Mesh (◐): 56 to 510 models a build preview, textured (tests); zones export
   - World (✓): Every zone, 2D and 3D, objects pickable
   - NPC construction (✗): No actor table; NPCs not spawned
   - Saves (✗): Memory Stick saves; no sample, no reader
