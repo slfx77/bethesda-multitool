@@ -2061,9 +2061,12 @@ internal static class CellLinkageHandler
         }
 
         string? modelPath = null;
-        if (context.PlacedObjectModelIndex is { } modelIndex)
+        if (context.PlacedObjectModelIndex is { } modelIndex &&
+            !modelIndex.TryGetValue(r.BaseFormId, out modelPath) &&
+            context.PlacedObjectLeveledModels?.For(r.BaseFormId, r.Header.FormId) is { } shown)
         {
-            modelIndex.TryGetValue(r.BaseFormId, out modelPath);
+            modelPath = shown.Path;
+            bounds = shown.Bounds ?? bounds;
         }
 
         return new PlacedReference

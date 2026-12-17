@@ -276,6 +276,8 @@ internal sealed class LoadOrderSelectionView
         }
         var bounds = ObjectBoundsIndex.Build(Records);
         var models = ObjectBoundsIndex.BuildModelPathIndex(Records);
+        // What a reference to a leveled list shows was settled when its plugin was read.
+        var leveledLists = Records.GenericRecords.Where(ObjectBoundsIndex.IsLeveledList).Select(r => r.FormId).ToHashSet();
         var terrainByCell = _terrain.Where(t => t.ParentCellFormId.HasValue)
             .GroupBy(t => t.ParentCellFormId!.Value).ToDictionary(g => g.Key, g => g.ToArray());
         // Every winning LAND identity, a LAND with DATA alone included (it reaches no terrain component), by cell.
@@ -291,8 +293,12 @@ internal sealed class LoadOrderSelectionView
                 ? children.Values.Select(reference => reference with
                 {
                     BaseEditorId = Records.FormIdToEditorId.GetValueOrDefault(reference.BaseFormId),
-                    ModelPath = models.GetValueOrDefault(reference.BaseFormId),
-                    Bounds = bounds.GetValueOrDefault(reference.BaseFormId)
+                    ModelPath = leveledLists.Contains(reference.BaseFormId)
+                        ? reference.ModelPath
+                        : models.GetValueOrDefault(reference.BaseFormId),
+                    Bounds = leveledLists.Contains(reference.BaseFormId)
+                        ? reference.Bounds
+                        : bounds.GetValueOrDefault(reference.BaseFormId)
                 }).ToList()
                 : [];
             var terrain = terrainByCell.TryGetValue(cell.FormId, out var candidates) && candidates.Length == 1

@@ -815,7 +815,6 @@ internal sealed class WorldRenderCache : ITrackableResource
     private RenderableReference[] BuildPlacementList(CellRecord cell, out Vector3[]? hiddenCenters)
     {
         hiddenCenters = null;
-        var placements = cell.PlacedObjects;
         var categoryIndex = CategoryIndex;
         var alternateTextureIndex = AlternateTextureIndex;
         var materialSwapIndex = MaterialSwapIndex;
@@ -828,7 +827,7 @@ internal sealed class WorldRenderCache : ITrackableResource
         // (and the mesh cache sees one shared VariantKey instance per combination). The MODC remap
         // is a function of the base FormID, so the (base, swap) key stays unique per combination.
         Dictionary<(uint BaseFormId, uint SwapFormId), AlternateTextureSet?>? mergedSwapSets = null;
-        var built = new List<RenderableReference>(placements.Count);
+        var built = new List<RenderableReference>(cell.PlacedObjects.Count + cell.PlacedHazards.Count);
         _ = GetPlacedLights(cell);
         // Fallout 4 precombined art (design FO4-PRECOMBINE R6, R6b, R8): null for every other game, for a cell
         // without XCRI, with the setting off, and where BMT's guards keep the per-reference bake (no art source, no
@@ -838,7 +837,7 @@ internal sealed class WorldRenderCache : ITrackableResource
             ? Fallout4CombinedObjectPolicy.BeginCell(cell, CombinedObjectItemBases, CombinedArt, CombinedArtCounters)
             : null;
         List<Vector3>? combinedHiddenCenters = null;
-        foreach (var p in placements)
+        foreach (var p in cell.AllPlacements())
         {
             var xespDisabled = XespDisabledRefs?.Contains(p.FormId) == true;
             var category = categoryIndex is not null && categoryIndex.TryGetValue(p.BaseFormId, out var c)

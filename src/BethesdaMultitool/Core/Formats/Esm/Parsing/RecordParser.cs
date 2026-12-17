@@ -388,6 +388,9 @@ public sealed class RecordParser
         var bendableSplines = _miscStaticObjects.ParseBendableSplines();
         var trees = _miscStaticObjects.ParseTrees();
         var sounds = _miscEnvironment.ParseSounds();
+        var ingredients = _miscItems.ParseIngredients();
+        var projectiles = _combatEffects.ParseProjectiles();
+        _combatEffects.EnrichProjectilesWithRuntime(projectiles);
         var genericTypes = new[]
         {
             "MSTT", "TACT", "CAMS", "ANIO", "IPDS", "EFSH", "RGDL", "LSCR",
@@ -430,8 +433,9 @@ public sealed class RecordParser
             statics, activators, doors, lights, furniture,
             staticCollections, placeableWaters, bendableSplines, trees,
             weapons, armor, ammo, consumables, miscItems, books,
-            containers, keys, notes, weaponMods, sounds, genericRecords,
+            containers, keys, notes, weaponMods, sounds, terminals, ingredients, projectiles, genericRecords,
             modelIndex);
+        _context.PlacedObjectLeveledModels = PlaceableModelReader.Read(_context, boundsIndex, modelIndex);
         _context.PlacedObjectBoundsIndex = boundsIndex;
         _context.PlacedObjectModelIndex = modelIndex;
         Logger.Instance.Debug(
@@ -577,8 +581,7 @@ public sealed class RecordParser
         var constructibleObjects = _miscItems.ParseConstructibleObjects();
         var challenges = _miscBasicTypes.ParseChallenges();
         var reputations = _miscBasicTypes.ParseReputations();
-        var projectiles = _combatEffects.ParseProjectiles();
-        _combatEffects.EnrichProjectilesWithRuntime(projectiles);
+        // projectiles hoisted above cell parsing (model index source).
         var explosions = _combatEffects.ParseExplosions();
         var messages = _text.ParseMessages(dialogues);
         var classes = _miscBasicTypes.ParseClasses();
@@ -634,7 +637,7 @@ public sealed class RecordParser
         var caravanCards = _miscGameSystems.ParseCaravanCards();
         var caravanMoney = _miscGameSystems.ParseCaravanMoney();
         var debris = _miscWorldObjects.ParseDebris();
-        var ingredients = _miscItems.ParseIngredients();
+        // ingredients hoisted above cell parsing (model index source).
         var navMeshInfoMaps = _miscGameSystems.ParseNavMeshInfoMaps();
         var caravanDecks = _miscGameSystems.ParseCaravanDecks();
         var radiationStages = _miscGameSystems.ParseRadiationStages();

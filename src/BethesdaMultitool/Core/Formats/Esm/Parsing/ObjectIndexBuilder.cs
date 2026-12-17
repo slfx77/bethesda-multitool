@@ -1,5 +1,6 @@
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Item;
+using BethesdaMultitool.Core.Formats.Esm.Models.Records.Magic;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 using BethesdaMultitool.Core.Formats.Esm.Parsing.Handlers;
@@ -38,6 +39,9 @@ internal static class ObjectIndexBuilder
         List<NoteRecord> notes,
         List<WeaponModRecord> weaponMods,
         List<SoundRecord> sounds,
+        List<TerminalRecord> terminals,
+        List<IngredientRecord> ingredients,
+        List<ProjectileRecord> projectiles,
         List<GenericEsmRecord> genericRecords,
         Dictionary<uint, string> modelIndex)
     {
@@ -77,6 +81,10 @@ internal static class ObjectIndexBuilder
         AddToIndexes(notes, n => n.FormId, n => null, n => n.ModelPath, boundsIndex, modelIndex);
         AddToIndexes(weaponMods, w => w.FormId, w => null, w => w.ModelPath, boundsIndex, modelIndex);
         AddToIndexes(sounds, s => s.FormId, s => s.Bounds, s => null, boundsIndex, modelIndex);
+        AddToIndexes(terminals, t => t.FormId, t => t.Bounds, t => t.ModelPath, boundsIndex, modelIndex);
+        AddToIndexes(ingredients, i => i.FormId, _ => null, i => i.ModelPath, boundsIndex, modelIndex);
+        // A placed mine's base is its projectile.
+        AddToIndexes(projectiles, p => p.FormId, _ => null, p => p.ModelPath, boundsIndex, modelIndex);
         AddToIndexes(genericRecords, g => g.FormId, g => g.Bounds, g => g.ModelPath, boundsIndex, modelIndex);
 
         return boundsIndex;

@@ -12,7 +12,7 @@ namespace BethesdaMultitool.Tests.Core.Formats.Esm;
 
 /// <summary>
 ///     The mines, projectiles and hazards a plugin places: each stands in its cell's own list with its record type,
-///     base and place, and never among the objects the maps draw.
+///     base and place, and never among the ordinary references.
 /// </summary>
 public class PlacedHazardTests
 {

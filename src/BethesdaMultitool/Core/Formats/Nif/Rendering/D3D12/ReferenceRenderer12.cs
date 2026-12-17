@@ -1707,7 +1707,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         var seen = new HashSet<(string Path, uint AltBase, uint Swap)>();
         foreach (var cell in cells.Values)
         {
-            foreach (var placed in cell.PlacedObjects)
+            foreach (var placed in cell.AllPlacements())
             {
                 if (placed.BendableSpline is not null &&
                     bendableSplineIndex is not null &&

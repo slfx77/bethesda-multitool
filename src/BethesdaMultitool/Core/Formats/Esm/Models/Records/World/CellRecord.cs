@@ -191,8 +191,8 @@ public record CellRecord : IReflectedEsmModel
 
     /// <summary>
     ///     Mines, projectiles and hazards that a plugin places in this cell, each with its own record type
-    ///     (<see cref="PlacedRecordTypes.IsHazard" />), kept apart from the objects the maps draw. One that the
-    ///     world's persistent cell holds stays there. A memory dump's cells list their mines among
+    ///     (<see cref="PlacedRecordTypes.IsHazard" />), kept apart from the ordinary references. The 3D map draws them
+    ///     with the rest. One that the world's persistent cell holds stays there. A memory dump's cells list their mines among
     ///     <see cref="PlacedObjects" />.
     /// </summary>
     public List<PlacedReference> PlacedHazards { get; init; } = [];

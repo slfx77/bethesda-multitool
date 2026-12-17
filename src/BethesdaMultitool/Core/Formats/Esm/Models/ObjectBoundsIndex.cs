@@ -1,3 +1,5 @@
+using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
+
 namespace BethesdaMultitool.Core.Formats.Esm.Models;
 
 /// <summary>
@@ -42,8 +44,18 @@ internal static class ObjectBoundsIndex
         // rows every placement of one loses its model path.
         AddModels(records.PlaceableWaters, p => p.FormId, p => p.ModelPath, models);
         AddModels(records.Trees, t => t.FormId, t => t.ModelPath, models);
-        AddModels(records.GenericRecords, g => g.FormId, g => g.ModelPath, models);
+        AddModels(records.Terminals, t => t.FormId, t => t.ModelPath, models);
+        AddModels(records.Ingredients, i => i.FormId, i => i.ModelPath, models);
+        AddModels(records.Projectiles, p => p.FormId, p => p.ModelPath, models);
+        // A leveled list's own model is the editor's preview; what its references show was settled when they were read.
+        AddModels(records.GenericRecords, g => g.FormId, g => IsLeveledList(g) ? null : g.ModelPath, models);
         return models;
+    }
+
+    /// <summary>Whether the record is a leveled list that a map can place (Fallout 76 and Starfield).</summary>
+    internal static bool IsLeveledList(GenericEsmRecord record)
+    {
+        return record.RecordType is "LVLI" or "LVLP";
     }
 
     private static void AddModels<T>(
@@ -164,6 +176,17 @@ internal static class ObjectBoundsIndex
             categories.TryAdd(r.FormId, PlacedObjectCategory.Activator);
         }
 
+        foreach (var r in records.Ingredients)
+        {
+            categories.TryAdd(r.FormId, PlacedObjectCategory.Item);
+        }
+
+        // Placed mines stand on their projectile.
+        foreach (var r in records.Projectiles)
+        {
+            categories.TryAdd(r.FormId, PlacedObjectCategory.Traps);
+        }
+
         foreach (var r in records.Sounds)
         {
             if (r.FormId != 0)
@@ -264,6 +287,12 @@ internal static class ObjectBoundsIndex
                 "WEAP" or "ARMO" or "MISC" or "BOOK" or "INGR" or "ALCH" or "APPA"
                     or "CLOT" or "REPA" or "LOCK" or "PROB" or "LEVI" => PlacedObjectCategory.Item,
                 "LEVC" => PlacedObjectCategory.Creature,
+
+                "TERM" => PlacedObjectCategory.Activator,
+                "SLGM" or "SCRL" or "CNCY" => PlacedObjectCategory.Item,
+                "PROJ" or "TRAP" => PlacedObjectCategory.Traps,
+                "HAZD" => PlacedObjectCategory.Effects,
+                "LVLI" or "LVLP" => LeveledListCategory(gr.ModelPath),
                 _ => (PlacedObjectCategory?)null
             };
 
@@ -297,6 +326,18 @@ internal static class ObjectBoundsIndex
         categories.TryAdd(0x00000020, PlacedObjectCategory.Effects);
 
         return (bounds, categories);
+    }
+
+    /// <summary>
+    ///     A placed leveled list is vegetation or landscape when its preview model is (Fallout 76's berry bushes, rocks
+    ///     and ore veins), and otherwise something to pick up.
+    /// </summary>
+    private static PlacedObjectCategory LeveledListCategory(string? previewModel)
+    {
+        var category = previewModel is null ? null : GetStaticCategoryFromModelPath(previewModel);
+        return category is PlacedObjectCategory.Plants or PlacedObjectCategory.Tree or PlacedObjectCategory.Landscape
+            ? category.Value
+            : PlacedObjectCategory.Item;
     }
 
     /// <summary>

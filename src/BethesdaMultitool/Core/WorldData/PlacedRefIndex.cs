@@ -6,7 +6,8 @@ namespace BethesdaMultitool.Core.WorldData;
 
 /// <summary>
 ///     One shared placement index over every cell's <see cref="CellRecord.PlacedObjects" />
-///     (REFR/ACHR/ACRE), keyed by placement FormID with first-wins semantics. This consolidates what
+///     (REFR/ACHR/ACRE) and <see cref="CellRecord.PlacedHazards" /> (mines, traps and hazards),
+///     keyed by placement FormID with first-wins semantics. This consolidates what
 ///     used to be four independently built full-population dictionaries at world-map load — the
 ///     ref→cell and ref→position indexes retained on <see cref="WorldViewData" />, plus the XESP
 ///     enable-state and day/night resolvers' transient byId maps. On Fallout 76 each of those held
@@ -41,21 +42,26 @@ public sealed class PlacedRefIndex
         var total = 0;
         foreach (var cell in cells)
         {
-            total += cell.PlacedObjects.Count;
+            total += cell.PlacedObjects.Count + cell.PlacedHazards.Count;
         }
 
         var byId = new Dictionary<uint, Entry>(total);
         foreach (var cell in cells)
         {
-            var placed = cell.PlacedObjects;
+            Add(cell, cell.PlacedObjects);
+            Add(cell, cell.PlacedHazards);
+        }
+
+        return new PlacedRefIndex(byId);
+
+        void Add(CellRecord cell, List<PlacedReference> placed)
+        {
             for (var i = 0; i < placed.Count; i++)
             {
                 var obj = placed[i];
                 byId.TryAdd(obj.FormId, new Entry(obj, cell));
             }
         }
-
-        return new PlacedRefIndex(byId);
     }
 
     public bool TryGetEntry(uint formId, out Entry entry)
@@ -104,6 +110,6 @@ public sealed class PlacedRefIndex
         return false;
     }
 
-    /// <summary>A placement and the cell whose <c>PlacedObjects</c> list carries it.</summary>
+    /// <summary>A placement and the cell that carries it.</summary>
     public readonly record struct Entry(PlacedReference Ref, CellRecord Cell);
 }

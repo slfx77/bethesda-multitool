@@ -371,7 +371,7 @@ public sealed partial class WorldView3DControl
         _pickSphereFallbackScratch.Clear();
         foreach (var spatialCell in _pickCellScratch)
         {
-            foreach (var placement in spatialCell.Cell.PlacedObjects)
+            foreach (var placement in spatialCell.Cell.AllPlacements())
             {
                 var xespDisabled = _data.XespDisabledRefs.Contains(placement.FormId);
                 var category = _data.CategoryIndex.GetValueOrDefault(

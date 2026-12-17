@@ -185,6 +185,9 @@ public sealed class RecordParserContext
     /// <summary>Base-object model-path index (FormID → MODL); see <see cref="PlacedObjectBoundsIndex" />.</summary>
     internal Dictionary<uint, string>? PlacedObjectModelIndex { get; set; }
 
+    /// <summary>What a reference to a leveled list shows; see <see cref="PlacedObjectBoundsIndex" />.</summary>
+    internal LeveledModelChoices? PlacedObjectLeveledModels { get; set; }
+
     public EsmRecordScanResult ScanResult { get; }
     internal CancellationToken CancellationToken { get; private set; }
 

@@ -175,7 +175,7 @@ public sealed class ObjectIndexBuilderTests
             bendableSplines ?? [],
             trees ?? [],
             [], [], [], [], [], [],
-            [], [], [], [], [], [],
+            [], [], [], [], [], [], [], [], [],
             modelIndex);
     }
 }
