@@ -1,12 +1,19 @@
+using BethesdaMultitool.Core.Formats.Xma;
 using BethesdaMultitool.Core.Media.Audio.Fuz;
 using BethesdaMultitool.Core.Media.Audio.Lip;
 using BethesdaMultitool.Core.Vfs;
 
 namespace BethesdaMultitool.Core.Media.Audio.Dialogue;
 
-/// <summary>Prepares one selected voice payload without decoding its codec or changing its original container.</summary>
+/// <summary>
+///     Prepares one selected voice payload without changing its original container. Only an Xbox 360 <c>.xma</c> voice
+///     is decoded, to PCM, for the speaker box (<see cref="PlayableAsync" />).
+/// </summary>
 internal sealed class DialogueAudioPayload
 {
+    /// <summary>The most PCM bytes an XMA voice may decode to: Explore &gt; Assets' limit for an XMA sound.</summary>
+    private const int XmaDecodedBudget = 256 * 1024 * 1024;
+
     private DialogueAudioPayload(ReadOnlyMemory<byte> audio, FuzDocument? container)
     {
         Audio = audio;
@@ -36,6 +43,38 @@ internal sealed class DialogueAudioPayload
         {
             return (null, exception.Message);
         }
+    }
+
+    /// <summary>
+    ///     The bytes the speaker box plays and whether the application decoded them: an Xbox 360 <c>.xma</c> voice (no
+    ///     native preview plays XMA) is decoded to canonical 16-bit PCM by the decode Explore &gt; Assets uses
+    ///     (<see cref="XmaWavConverter.DecodePcmAsync" />, through FFmpeg), after the same check of its RIFF
+    ///     (<see cref="XmaWaveInput.TryRead" />); every other voice is <see cref="Audio" /> as it is.
+    /// </summary>
+    /// <param name="path">The selected voice file's path, whose extension names its container.</param>
+    /// <param name="cancellationToken">Cancels the decode.</param>
+    /// <returns>The bytes, and whether they are PCM the application decoded.</returns>
+    /// <exception cref="InvalidDataException">
+    ///     The <c>.xma</c> is no XMA RIFF the decode takes, FFmpeg is missing, or the decode failed.
+    /// </exception>
+    internal async Task<(ReadOnlyMemory<byte> Bytes, bool ConvertedPcm)> PlayableAsync(string path,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!Path.GetExtension(path).Equals(".xma", StringComparison.OrdinalIgnoreCase))
+        {
+            return (Audio, false);
+        }
+
+        if (!XmaWaveInput.TryRead(Audio.Span, out _))
+        {
+            throw new InvalidDataException($"'{Path.GetFileName(path)}' is not an XMA sound the decoder takes.");
+        }
+
+        var pcm = await XmaWavConverter.DecodePcmAsync(Audio.ToArray(), cancellationToken, XmaDecodedBudget)
+            .ConfigureAwait(false);
+        return (pcm, true);
     }
 
     /// <summary>Recognizes the container by the selected catalog path, never by a coincidental embedded RIFF.</summary>

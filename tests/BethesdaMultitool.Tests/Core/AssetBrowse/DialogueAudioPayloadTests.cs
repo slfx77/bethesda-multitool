@@ -171,6 +171,34 @@ public sealed class DialogueAudioPayloadTests
         Assert.Equal(FuzFixture.MinimalAudio(), payload.Audio.ToArray());
     }
 
+    /// <summary>
+    ///     Every voice but an Xbox 360 .xma plays as its own bytes, undecoded; an .xma that is no XMA RIFF is refused
+    ///     before any decoder is asked (no FFmpeg is needed for either).
+    /// </summary>
+    [Fact]
+    public async Task OnlyAnXmaVoiceIsDecodedForTheSpeakerBox()
+    {
+        var token = TestContext.Current.CancellationToken;
+        byte[] ogg = [0x4F, 0x67, 0x67, 0x53, 42];
+        var selected = Entry("topic_00001234_1.ogg", "voices.bsa", ogg.Length);
+        var payload = DialogueAudioPayload.Create(selected, new GameFileReadResult(selected, ogg), token);
+        var (bytes, converted) = await payload.PlayableAsync(selected.Path, token);
+        Assert.False(converted);
+        Assert.Equal(ogg, bytes.ToArray());
+
+        var fuz = FuzFixture.Compose(1, 0, [], FuzFixture.MinimalAudio());
+        var voice = Entry("topic_00001234_1.fuz", "voices.bsa", fuz.Length);
+        var container = DialogueAudioPayload.Create(voice, new GameFileReadResult(voice, fuz), token);
+        var played = await container.PlayableAsync(voice.Path, token);
+        Assert.False(played.ConvertedPcm);
+        Assert.Equal(FuzFixture.MinimalAudio(), played.Bytes.ToArray());
+
+        byte[] notXma = [.. "RIFF"u8, 4, 0, 0, 0, .. "WAVE"u8];
+        var xma = Entry("topic_00001234_1.xma", "voices.bsa", notXma.Length);
+        var refused = DialogueAudioPayload.Create(xma, new GameFileReadResult(xma, notXma), token);
+        await Assert.ThrowsAsync<InvalidDataException>(() => refused.PlayableAsync(xma.Path.ToUpperInvariant(), token));
+    }
+
     private static GameFileEntry Entry(string file, string source, long size) =>
         new($"sound/voice/skyrim.esm/Male/{file}", size, source);
 }

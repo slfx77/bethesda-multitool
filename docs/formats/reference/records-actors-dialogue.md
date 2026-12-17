@@ -135,6 +135,16 @@ and 36 more altvoice files, named with an `_alt` suffix or with no INFO (`dremor
 OblivionRemasteredVoiceFoldersRetailTests checks the index against an independent Python read of the BSA directories
 (TestOutput/matrix-plan-20261116/OBR-ALTVOICE/oracle/altvoice.py).
 
+The Xbox 360 voices of Fallout 3, New Vegas and Oblivion are XMA (XMA-VOICES, 2026-12-17), in three layouts: Fallout 3's
+25,815 lines store RIFF chunks data, XMA2, seek; New Vegas's 52,647 fmt (XMA2, tag 0x166), seek, data; Oblivion's
+21,639 fmt (XMA, tag 0x165), data, seek. No native preview plays XMA, so the speaker box's payload
+(`DialogueAudioPayload.PlayableAsync`) decodes an `.xma` line to 16-bit PCM through FFmpeg, as Explore > Assets
+decodes an XMA sound; every other voice stays its own bytes. The box itself still refuses an `.xma` line until the
+reworked Dialogue page adopts the decode (a GUI change, held). Xbox360XmaVoicesRetailTests checks that the index
+lists every line of the three archives and that 27 sampled lines, found by plugin, INFO, response and voice, decode to
+the rate, channels, frames and peak FFmpeg gives outside the app (TestOutput/matrix-plan-20261116/XMA-VOICES/oracle/
+voices.py).
+
 Starfield names a voice file by a media number, not by INFO and response: `--media 0x005F6E59` takes the place of
 `--info` and `--response` and finds `sound/voice/starfield.esm/genericfemale02/005f6e59.wem`. The number is the WEM File
 ID in the response's TRDA. Its low 24 bits are the file's eight hexadecimal digits, and its high byte is a master slot,
