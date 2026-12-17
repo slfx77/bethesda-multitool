@@ -47,7 +47,8 @@ namespace BethesdaMultitool.Core.Formats.Esm.Presentation;
 ///         </item>
 ///         <item>
 ///             A PROTOTYPE: Identity (its stored fields as <c>FalloutRecordSource</c> keeps them, under their own
-///             names; the payload's stats are F12-PRO-STATS's), then Script: the script its word's low 24 bits name
+///             names, the kind and the material by theirs), then an item's or a critter's statistics
+///             (<see cref="FalloutPrototypeStatSections" />), then Script: the script its word's low 24 bits name
 ///             (a 0-based <c>SCRIPTS.LST</c> line) as a link to its record, and the stored word with its type byte and
 ///             line.
 ///         </item>
@@ -132,7 +133,7 @@ internal static class FalloutRecordDetailBuilder
         {
             FalloutScriptRecordSource.RecordType => ScriptSections(record, records, context, resolver, strings),
             FalloutMessageRecordSource.RecordType => MessageSections(record, context, resolver, strings),
-            _ => PrototypeSections(record, context, resolver, strings)
+            _ => PrototypeSections(record, records.Game, context, resolver, strings)
         };
         model = new RecordDetailModel
         {
@@ -630,18 +631,22 @@ internal static class FalloutRecordDetailBuilder
     }
 
     private static List<RecordDetailSection> PrototypeSections(
-        GenericEsmRecord record, FalloutRecordListingContext context, FormIdResolver resolver, IStringCatalog s)
+        GenericEsmRecord record, BethesdaGame game, FalloutRecordListingContext context, FormIdResolver resolver,
+        IStringCatalog s)
     {
         var identity = new List<RecordDetailEntry>();
+        var family = record.Fields.GetValueOrDefault("Family");
         foreach (var (key, value) in record.Fields)
         {
             if (key == "ExtendedFlags")
             {
                 identity.Add(PrototypeExtendedFlags(record, value, s));
             }
-            else if (key != PrototypeScriptField)
+            else if (key is not (PrototypeScriptField or FalloutRecordSource.StatisticsField
+                     or FalloutRecordSource.AiPacketNameField))
             {
-                identity.Add(RecordDetailHelpers.Scalar(key, Convert.ToString(value, CultureInfo.InvariantCulture)));
+                identity.Add(FalloutPrototypeStatSections.KindOrMaterial(key, value, family, context) ??
+                             RecordDetailHelpers.Scalar(key, Convert.ToString(value, CultureInfo.InvariantCulture)));
             }
         }
 
@@ -649,6 +654,7 @@ internal static class FalloutRecordDetailBuilder
         {
             Section(s.GetString("Records_Fallout_Section_Identity"), identity)
         };
+        sections.AddRange(FalloutPrototypeStatSections.Of(record, game, context, s));
         if (!record.Fields.TryGetValue(PrototypeScriptField, out var stored))
         {
             // Tiles and misc carry no script field at all (FalloutRecordSource keeps the absence).

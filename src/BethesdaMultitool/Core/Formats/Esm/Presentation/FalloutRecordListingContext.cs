@@ -18,21 +18,26 @@ namespace BethesdaMultitool.Core.Formats.Esm.Presentation;
 ///     the one <c>export scripts</c> writes with the install's context
 ///     (<see cref="FalloutScriptInstall.ListingContext" />); a conversation read with
 ///     <see cref="ConversationContext" /> has the steps, reach and counts the Dialogue tab's has (only the condition
-///     words' names, read from the game's files there, stay numbers here: counts do not depend on them).
+///     words' names, read from the game's files there, stay numbers here: counts do not depend on them). The
+///     prototypes' statistics take their names from the game's own message files the same way
+///     (<see cref="GameMessage" />), and the ammunition of a weapon its record (<see cref="PrototypeRecord" />).
 /// </summary>
 internal sealed class FalloutRecordListingContext
 {
     private readonly Dictionary<string, GenericEsmRecord> _messageRecords;
+    private readonly Dictionary<string, FalloutMessageFile?> _gameMessages = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<int, FalloutMessageFile?> _messages = [];
+    private readonly Dictionary<uint, GenericEsmRecord> _prototypeRecords;
     private readonly Dictionary<uint, GenericEsmRecord> _scriptRecords;
 
     private FalloutRecordListingContext(
         FalloutScriptList list, Dictionary<string, GenericEsmRecord> messageRecords,
-        Dictionary<uint, GenericEsmRecord> scriptRecords)
+        Dictionary<uint, GenericEsmRecord> scriptRecords, Dictionary<uint, GenericEsmRecord> prototypeRecords)
     {
         List = list;
         _messageRecords = messageRecords;
         _scriptRecords = scriptRecords;
+        _prototypeRecords = prototypeRecords;
     }
 
     /// <summary>The install's <c>SCRIPTS.LST</c>, read back from its script records.</summary>
@@ -49,6 +54,7 @@ internal sealed class FalloutRecordListingContext
         ArgumentNullException.ThrowIfNull(records);
         var messageRecords = new Dictionary<string, GenericEsmRecord>(StringComparer.OrdinalIgnoreCase);
         var scriptRecords = new Dictionary<uint, GenericEsmRecord>();
+        var prototypeRecords = new Dictionary<uint, GenericEsmRecord>();
         foreach (var record in records.GenericRecords)
         {
             if (record.RecordType == FalloutMessageRecordSource.RecordType &&
@@ -60,13 +66,18 @@ internal sealed class FalloutRecordListingContext
             {
                 scriptRecords.TryAdd(record.FormId, record);
             }
+            else if (record.RecordType == FalloutRecordSource.PrototypeRecordType)
+            {
+                prototypeRecords.TryAdd(record.FormId, record);
+            }
         }
 
         // One install's records give each line once; a collection holding two installs' records keeps the first.
         var lines = FalloutScriptRecordSource.ListLinesOf(records)
             .GroupBy(static line => line.Line)
             .Select(static group => group.First());
-        return new FalloutRecordListingContext(FalloutScriptList.FromLines(lines), messageRecords, scriptRecords);
+        return new FalloutRecordListingContext(FalloutScriptList.FromLines(lines), messageRecords, scriptRecords,
+            prototypeRecords);
     }
 
     /// <summary>
@@ -103,6 +114,34 @@ internal sealed class FalloutRecordListingContext
             : null;
         _messages[listNumber] = messages;
         return messages;
+    }
+
+    /// <summary>A message of one of the game's own files, from its record; null when there is none.</summary>
+    /// <param name="file">The file's name under <c>TEXT\ENGLISH\GAME</c>, such as <c>PROTO.MSG</c>.</param>
+    /// <param name="number">The message's number.</param>
+    /// <returns>The text.</returns>
+    public string? GameMessage(string file, int number)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        if (!_gameMessages.TryGetValue(file, out var messages))
+        {
+            messages = _messageRecords.GetValueOrDefault(
+                FalloutMessageRecordSource.TextDirectory + @"\GAME\" + file) is { } record
+                ? FalloutMessageRecordSource.MessagesOf(record)
+                : null;
+            _gameMessages[file] = messages;
+        }
+
+        return messages?.Find(number);
+    }
+
+    /// <summary>The record of a prototype, or null when the install ships none.</summary>
+    /// <param name="protoId">The prototype id as another prototype stores it: family byte, then list line.</param>
+    /// <returns>The record.</returns>
+    public GenericEsmRecord? PrototypeRecord(uint protoId)
+    {
+        var domain = FalloutRecordSource.PrototypeDomainBase + (protoId >> 24);
+        return _prototypeRecords.GetValueOrDefault((domain << 24) | (protoId & ClassicFormIdScheme.MaxIndex));
     }
 
     /// <summary>The message-file record of a list number by the list rule, or null when none is shipped.</summary>

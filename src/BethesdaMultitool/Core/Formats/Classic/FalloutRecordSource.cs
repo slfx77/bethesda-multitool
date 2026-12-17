@@ -1,3 +1,4 @@
+using System.Text;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 using BethesdaMultitool.Core.Formats.Fallout;
@@ -9,7 +10,8 @@ namespace BethesdaMultitool.Core.Formats.Classic;
 /// <summary>
 ///     Synthesizes one <c>FPRO</c> record per Fallout prototype — the definition behind every object
 ///     the game can place, with its name and description resolved from the per-family
-///     <c>PRO_*.MSG</c>.
+///     <c>PRO_*.MSG</c>. An item's and a critter's statistics stand in one field as they were read
+///     (<see cref="FalloutItemStats" />, <see cref="FalloutCritterStats" />).
 ///     <para>
 ///         ⚠ Prototypes are addressed through their family's <c>.LST</c>, never by file name: the
 ///         PID's low 24 bits are a 1-based line number there, and the line names the file. Assuming
@@ -30,6 +32,20 @@ internal static class FalloutRecordSource
 
     /// <summary>Record type for a prototype.</summary>
     public const string PrototypeRecordType = "FPRO";
+
+    /// <summary>The field of an item's or scenery object's kind.</summary>
+    internal const string KindField = "Subtype";
+
+    /// <summary>The field of the material.</summary>
+    internal const string MaterialField = "Material";
+
+    /// <summary>
+    ///     The field of an item's <see cref="FalloutItemStats" /> or a critter's <see cref="FalloutCritterStats" />.
+    /// </summary>
+    internal const string StatisticsField = "Statistics";
+
+    /// <summary>The field of the name <c>DATA\AI.TXT</c> gives a critter's combat packet.</summary>
+    internal const string AiPacketNameField = "AiPacketName";
 
     /// <summary>The domain byte a family's records use.</summary>
     public static byte DomainFor(FalloutProType type)
@@ -82,6 +98,9 @@ internal static class FalloutRecordSource
 
         var list = FalloutProList.Parse(listBytes, FalloutProList.PathFor(type));
         var messages = ReadMessages(files, type);
+        var packets = type == FalloutProType.Critter && files.TryReadAllBytes(FalloutAiPackets.Path) is { } packetBytes
+            ? FalloutAiPackets.Parse(Encoding.Latin1.GetString(packetBytes))
+            : null;
         var directory = FalloutProList.DirectoryFor(type);
 
         for (var index = 1; index <= list.Count; index++)
@@ -95,7 +114,7 @@ internal static class FalloutRecordSource
                 continue;
             }
 
-            records.GenericRecords.Add(Build(prototype, index, messages));
+            records.GenericRecords.Add(Build(prototype, index, messages, packets));
         }
     }
 
@@ -124,7 +143,14 @@ internal static class FalloutRecordSource
     }
 
     /// <summary>The record form of one prototype.</summary>
-    public static GenericEsmRecord Build(FalloutProFile prototype, int index, FalloutMessageFile? messages)
+    /// <param name="prototype">The prototype.</param>
+    /// <param name="index">Its line in the family's list, from 1.</param>
+    /// <param name="messages">The family's message file, or null.</param>
+    /// <param name="packets">The names of the combat packets, or null.</param>
+    /// <returns>The record.</returns>
+    public static GenericEsmRecord Build(
+        FalloutProFile prototype, int index, FalloutMessageFile? messages,
+        IReadOnlyDictionary<int, string>? packets = null)
     {
         ArgumentNullException.ThrowIfNull(prototype);
 
@@ -159,12 +185,25 @@ internal static class FalloutRecordSource
 
         if (prototype.Subtype is { } subtype)
         {
-            fields["Subtype"] = subtype;
+            fields[KindField] = subtype;
         }
 
         if (prototype.Material is { } material)
         {
-            fields["Material"] = material;
+            fields[MaterialField] = material;
+        }
+
+        if (FalloutItemStats.Read(prototype) is { } item)
+        {
+            fields[StatisticsField] = item;
+        }
+        else if (FalloutCritterStats.Read(prototype) is { } critter)
+        {
+            fields[StatisticsField] = critter;
+            if (packets?.GetValueOrDefault(critter.AiPacket) is { } packet)
+            {
+                fields[AiPacketNameField] = packet;
+            }
         }
 
         return new GenericEsmRecord

@@ -155,8 +155,8 @@ another reference file (the table in CLAUDE.md lists them).
 #   per prototype: FO1 4,306 (242 items / 312 critters / 908 scenery / 1,176 walls / 1,622 tiles /
 #   46 misc), FO2 7,650 (531/483/1,851/1,633/3,102/50). Each carries its name and description
 #   resolved from the family's PRO_*.MSG, plus art
-#   FID, light, flags, script, subtype and material. FormIDs need no hashing — domain 0x50 + the
-#   family byte, index = the PID's own 24-bit index, unique by construction.
+#   FID, light, flags, script, subtype and material, and an item's or critter's statistics (below). FormIDs need no
+#   hashing: domain 0x50 + the family byte, index = the PID's own 24-bit index, unique by construction.
 #   ⚠ The critter record is 412 B in FO1 and 416 (0x1A0) in FO2 — but TWO of FO2's own critters
 #   are still 412, so the size is a SET, never a per-game constant. Every other size matches.
 #   ⚠⚠ A prototype is addressed through its family's .LST, NEVER by file name: the PID's low 24 bits
@@ -494,9 +494,43 @@ another reference file (the table in CLAUDE.md lists them).
 #     (4,587 / 3,537): every entry is kept and `show` prints them all; the Records panel draws a list 100 rows a
 #     page, with Previous, Next and a filter over the whole list (4 Fallout and 9 Fallout 2 files pass 1,000).
 #   A PROTOTYPE's Script row is a link: its word's low 24 bits are a 0-based SCRIPTS.LST line (31 / 31 / 86 / 87
-#     prototypes carry a word, every one naming a record); the stored word stays beside it with its type byte. The
-#     payload's stats are not read (F12-PRO-STATS).
-#   NOT DONE: placed objects as a script's carriers (the Dialogue tab names them; the maps are read there, not at load);
+#     prototypes carry a word, every one naming a record); the stored word stays beside it with its type byte.
+#   An item's and a critter's STATISTICS are read (F12-PRO-STATS), as FALLOUTW.EXE and fallout2.exe read them (one
+#     layout, big-endian). An item stores size, weight, cost and its inventory FID (-1 or type 7) at +40 to +55, then
+#     ONE BYTE of sound code at +56 (an ASCII digit or letter), so its kind's numbers start at +57, off the four-byte
+#     grid: armor (AC, the 7 resistances, THEN the 7 thresholds, perk, male and female FID), container (capacity, open
+#     flags: bit 0 picks the opener's animation 10, else 11), drug (3 statistics; amounts at once; a delay and
+#     amounts; a delay and amounts; addiction chance, perk and delay; times in game minutes), weapon (animation,
+#     damage range and type, two ranges, projectile PID, ST, two AP costs, critical failure table, perk, burst rounds,
+#     caliber, ammo PID, magazine, then a sound byte of its own), ammo (caliber, rounds, AC and DR modifiers, damage
+#     multiplier and divisor), misc (ammo PID, caliber, charges), key (code). A critter stores from +32 its head FID,
+#     AI packet, team, critter flags, 35 base statistics, 35 bonus, 18 skill points, body type, experience, kill type
+#     and, in a 416-byte record only, a damage type. Items 242 / 531 (by kind 9/77/14/43/16/77/6 and
+#     16/115/28/110/25/229/8), critters 312 / 483; opt-in FalloutProStatsRetailTests pins every number of the four
+#     builds against an independent Python reader (TestOutput/matrix-plan-20261116/F12-PRO-STATS/oracle).
+#   ⚠ A drug whose first statistic is -2 changes ONE statistic, its second, by a random amount between its amounts 0
+#     and 1 (the stimpak's 10 to 20 Current Hit Points); its third uses amount 2.
+#   ⚠ A weapon's attack modes are the extended flags' low two NIBBLES (1 punch, 2 kick, 3 swing, 4 thrust, 5 throw,
+#     6 single, 7 burst, 8 continuous); 0x100 is a big gun, 0x200 two-handed. The skill of an attack (FALLOUTW.EXE
+#     0x46ab30, fallout2.exe 0x478280): Unarmed, Melee or Throwing by mode; a shot Energy Weapons for laser, plasma or
+#     electrical damage, else Big Guns or Small Guns by the flag (a flamer's fire is no energy).
+#   ⚠ A critter's statistics are shown as the game uses them: base plus bonus held within the game's limits
+#     (FALLOUTW.EXE 0x49c4c8 with its table at 0x507ed4, fallout2.exe 0x4aef48 and 0x51d548, 24 bytes a statistic).
+#     285 / 461 critters store an EMP resistance of 500, which counts as 100. The limits differ: Fallout 2 caps Hit
+#     Points 999 where Fallout sets none, lets Better Criticals reach -60 and stops the radiation and poison
+#     resistances at 95. A skill of a critter that is not the player (FALLOUTW.EXE 0x498388, fallout2.exe 0x4aa558,
+#     tables 0x507aa4 and 0x51d118, 44 bytes a skill) is its start, its statistics times its factor, and its points;
+#     Fallout HALVES the product of two statistics and Fallout 2 does not; the most is 200 and 300.
+#   Critter flags as fallout2.exe tests them: 0x2 no barter (both games: PROTO.MSG 903), 0x20 no steal, 0x40 no
+#     drop, 0x100 no decay, 0x200 no healing, 0x400 cannot be hurt, 0x800 body not flattened, 0x1000 fixed death
+#     animation, 0x2000 reach of two hexes, 0x4000 no knockback; Fallout's critters hold no bit but 0x2.
+#   Names come from the install's own files: PROTO.MSG (materials 100 + n, item kinds 150 + n, scenery kinds 200 + n,
+#     calibers 300 + n, body types 400 + n, kill types 450 + n in Fallout and 1450 + n in Fallout 2), STAT.MSG and
+#     SKILL.MSG (100 + n), PERK.MSG (101 + n), EDITOR.MSG 645 and 646 (gender) and DATA\AI.TXT, whose sections name
+#     the packets by packet_num (95 / 187; every critter of both CDs names one). PROTO.MSG 250 + n holds identifiers
+#     (normal_dam), so the damage types and attack modes are our words.
+#   NOT DONE: a scenery prototype's numbers after its kind; placed objects as a script's carriers (the Dialogue tab
+#     names them; the maps are read there, not at load);
 #     the map inspector's Script row by name; which copy of a repeated message number the game takes (BMT takes the
 #     last; the view lists every copy).
 ```

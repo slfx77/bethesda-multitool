@@ -30,7 +30,9 @@ internal sealed class FalloutScriptNames
     /// <summary>The Gender stat's number.</summary>
     public const int GenderStat = 34;
 
-    private const int MaleMessage = 645;
+    /// <summary>The message of <c>EDITOR.MSG</c> that names Gender 0; Gender 1 is the next.</summary>
+    internal const int MaleMessage = 645;
+
     private const int FemaleMessage = 646;
 
     private readonly Func<string, byte[]?> _read;

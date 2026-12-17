@@ -1174,6 +1174,94 @@
   <data name="Records_Fallout_ExtendedFlags" xml:space="preserve"><value>Extended flags</value></data>
   <data name="Records_Fallout_UseOnTarget" xml:space="preserve"><value>Use on target</value></data>
   <data name="Records_Fallout_UseOnTargetOtherBits" xml:space="preserve"><value>Use on target, other bits {0}</value></data>
+  <data name="Records_Fallout_Section_Item" xml:space="preserve"><value>Item</value></data>
+  <data name="Records_Fallout_Section_Armor" xml:space="preserve"><value>Armor</value></data>
+  <data name="Records_Fallout_Section_Protection" xml:space="preserve"><value>Damage protection</value></data>
+  <data name="Records_Fallout_Section_Container" xml:space="preserve"><value>Container</value></data>
+  <data name="Records_Fallout_Section_Drug" xml:space="preserve"><value>Drug</value></data>
+  <data name="Records_Fallout_Section_Weapon" xml:space="preserve"><value>Weapon</value></data>
+  <data name="Records_Fallout_Section_Ammunition" xml:space="preserve"><value>Ammunition</value></data>
+  <data name="Records_Fallout_Section_Charges" xml:space="preserve"><value>Charges</value></data>
+  <data name="Records_Fallout_Section_Key" xml:space="preserve"><value>Key</value></data>
+  <data name="Records_Fallout_Section_Creature" xml:space="preserve"><value>Creature</value></data>
+  <data name="Records_Fallout_Section_Statistics" xml:space="preserve"><value>Statistics</value></data>
+  <data name="Records_Fallout_Section_Skills" xml:space="preserve"><value>Skills</value></data>
+  <data name="Records_Fallout_ItemSize" xml:space="preserve"><value>Size</value></data>
+  <data name="Records_Fallout_Weight" xml:space="preserve"><value>Weight</value></data>
+  <data name="Records_Fallout_Cost" xml:space="preserve"><value>Cost</value></data>
+  <data name="Records_Fallout_InventoryArt" xml:space="preserve"><value>Inventory art</value></data>
+  <data name="Records_Fallout_SoundCode" xml:space="preserve"><value>Sound code</value></data>
+  <data name="Records_Fallout_ArmorClass" xml:space="preserve"><value>Armor class</value></data>
+  <data name="Records_Fallout_ProtectionValue" xml:space="preserve"><value>threshold {0}, resistance {1}%</value></data>
+  <data name="Records_Fallout_MaleArt" xml:space="preserve"><value>Art on a man</value></data>
+  <data name="Records_Fallout_FemaleArt" xml:space="preserve"><value>Art on a woman</value></data>
+  <data name="Records_Fallout_Perk" xml:space="preserve"><value>Perk</value></data>
+  <data name="Records_Fallout_Capacity" xml:space="preserve"><value>Capacity</value></data>
+  <data name="Records_Fallout_OpenFlags" xml:space="preserve"><value>Open flags</value></data>
+  <data name="Records_Fallout_Effects" xml:space="preserve"><value>Effects</value></data>
+  <data name="Records_Fallout_NoEffect" xml:space="preserve"><value>none</value></data>
+  <data name="Records_Fallout_AtOnce" xml:space="preserve"><value>At once</value></data>
+  <data name="Records_Fallout_After" xml:space="preserve"><value>After {0} game minutes</value></data>
+  <data name="Records_Fallout_RandomChange" xml:space="preserve"><value>{0} {1} to {2}</value></data>
+  <data name="Records_Fallout_StatisticNumber" xml:space="preserve"><value>Statistic {0}</value></data>
+  <data name="Records_Fallout_Addiction" xml:space="preserve"><value>Addiction</value></data>
+  <data name="Records_Fallout_AddictionValue" xml:space="preserve"><value>{0}, {1}% chance, after {2} game minutes</value></data>
+  <data name="Records_Fallout_Damage" xml:space="preserve"><value>Damage</value></data>
+  <data name="Records_Fallout_DamageValue" xml:space="preserve"><value>{0} to {1}, {2}</value></data>
+  <data name="Records_Fallout_Damage_Normal" xml:space="preserve"><value>Normal</value></data>
+  <data name="Records_Fallout_Damage_Laser" xml:space="preserve"><value>Laser</value></data>
+  <data name="Records_Fallout_Damage_Fire" xml:space="preserve"><value>Fire</value></data>
+  <data name="Records_Fallout_Damage_Plasma" xml:space="preserve"><value>Plasma</value></data>
+  <data name="Records_Fallout_Damage_Electrical" xml:space="preserve"><value>Electrical</value></data>
+  <data name="Records_Fallout_Damage_Emp" xml:space="preserve"><value>EMP</value></data>
+  <data name="Records_Fallout_Damage_Explosion" xml:space="preserve"><value>Explosion</value></data>
+  <data name="Records_Fallout_PrimaryAttack" xml:space="preserve"><value>Primary attack</value></data>
+  <data name="Records_Fallout_SecondaryAttack" xml:space="preserve"><value>Secondary attack</value></data>
+  <data name="Records_Fallout_AttackValue" xml:space="preserve"><value>{0} ({1}), range {2}, {3} action points</value></data>
+  <data name="Records_Fallout_BurstValue" xml:space="preserve"><value>{0}, {1} rounds</value></data>
+  <data name="Records_Fallout_Attack_Punch" xml:space="preserve"><value>Punch</value></data>
+  <data name="Records_Fallout_Attack_Kick" xml:space="preserve"><value>Kick</value></data>
+  <data name="Records_Fallout_Attack_Swing" xml:space="preserve"><value>Swing</value></data>
+  <data name="Records_Fallout_Attack_Thrust" xml:space="preserve"><value>Thrust</value></data>
+  <data name="Records_Fallout_Attack_Throw" xml:space="preserve"><value>Throw</value></data>
+  <data name="Records_Fallout_Attack_Single" xml:space="preserve"><value>Single shot</value></data>
+  <data name="Records_Fallout_Attack_Burst" xml:space="preserve"><value>Burst</value></data>
+  <data name="Records_Fallout_Attack_Continuous" xml:space="preserve"><value>Continuous</value></data>
+  <data name="Records_Fallout_MinimumStrength" xml:space="preserve"><value>Minimum Strength</value></data>
+  <data name="Records_Fallout_Hands" xml:space="preserve"><value>Hands</value></data>
+  <data name="Records_Fallout_Caliber" xml:space="preserve"><value>Caliber</value></data>
+  <data name="Records_Fallout_Ammunition" xml:space="preserve"><value>Ammunition</value></data>
+  <data name="Records_Fallout_Magazine" xml:space="preserve"><value>Magazine</value></data>
+  <data name="Records_Fallout_Projectile" xml:space="preserve"><value>Projectile</value></data>
+  <data name="Records_Fallout_CriticalFailures" xml:space="preserve"><value>Critical failure table</value></data>
+  <data name="Records_Fallout_WeaponAnimation" xml:space="preserve"><value>Animation code</value></data>
+  <data name="Records_Fallout_Rounds" xml:space="preserve"><value>Rounds in a box</value></data>
+  <data name="Records_Fallout_ArmorClassModifier" xml:space="preserve"><value>Armor class modifier</value></data>
+  <data name="Records_Fallout_ResistanceModifier" xml:space="preserve"><value>Damage resistance modifier</value></data>
+  <data name="Records_Fallout_DamageFactor" xml:space="preserve"><value>Damage factor</value></data>
+  <data name="Records_Fallout_Charges" xml:space="preserve"><value>Charges</value></data>
+  <data name="Records_Fallout_KeyCode" xml:space="preserve"><value>Key code</value></data>
+  <data name="Records_Fallout_KillType" xml:space="preserve"><value>Kill type</value></data>
+  <data name="Records_Fallout_BodyType" xml:space="preserve"><value>Body type</value></data>
+  <data name="Records_Fallout_AiPacket" xml:space="preserve"><value>Combat packet</value></data>
+  <data name="Records_Fallout_Team" xml:space="preserve"><value>Team</value></data>
+  <data name="Records_Fallout_Experience" xml:space="preserve"><value>Experience</value></data>
+  <data name="Records_Fallout_DamageType" xml:space="preserve"><value>Damage type</value></data>
+  <data name="Records_Fallout_HeadArt" xml:space="preserve"><value>Head art</value></data>
+  <data name="Records_Fallout_StoredValue" xml:space="preserve"><value>{0} (stored {1})</value></data>
+  <data name="Records_Fallout_SkillValue" xml:space="preserve"><value>{0}% ({1} points)</value></data>
+  <data name="Records_Fallout_CritterFlags" xml:space="preserve"><value>Critter flags</value></data>
+  <data name="Records_Fallout_OtherBits" xml:space="preserve"><value>other bits {0}</value></data>
+  <data name="Records_Fallout_Critter_NoBarter" xml:space="preserve"><value>does not barter</value></data>
+  <data name="Records_Fallout_Critter_NoSteal" xml:space="preserve"><value>cannot be stolen from</value></data>
+  <data name="Records_Fallout_Critter_NoDrop" xml:space="preserve"><value>does not drop its items</value></data>
+  <data name="Records_Fallout_Critter_NoDecay" xml:space="preserve"><value>body does not decay</value></data>
+  <data name="Records_Fallout_Critter_NoHeal" xml:space="preserve"><value>does not heal over time</value></data>
+  <data name="Records_Fallout_Critter_Invulnerable" xml:space="preserve"><value>cannot be hurt</value></data>
+  <data name="Records_Fallout_Critter_SolidBody" xml:space="preserve"><value>body stays solid</value></data>
+  <data name="Records_Fallout_Critter_FixedDeath" xml:space="preserve"><value>always the same death animation</value></data>
+  <data name="Records_Fallout_Critter_LongReach" xml:space="preserve"><value>reaches two hexes</value></data>
+  <data name="Records_Fallout_Critter_NoKnockback" xml:space="preserve"><value>not knocked back</value></data>
   <data name="Records_Redguard_FirstPlacementType" xml:space="preserve"><value>First placement type</value></data>
   <data name="Records_Redguard_Object" xml:space="preserve"><value>Object</value></data>
   <data name="Records_Redguard_PointMarker" xml:space="preserve"><value>Point marker</value></data>
