@@ -1,7 +1,6 @@
 using System.Runtime.InteropServices;
 using BethesdaMultitool.Core.Diagnostics;
 using Slfx77.Multitool.Core.Lifetime;
-using Vortice;
 using Vortice.Direct3D12;
 using Vortice.DXGI;
 using Vortice.Mathematics;
@@ -486,9 +485,7 @@ internal sealed unsafe class GpuOffscreenSceneTarget12 : IDisposable, IReadableS
 
         cmd.ResourceBarrierTransition(DepthResource,
             ResourceStates.DepthWrite, ResourceStates.ResolveSource);
-        cmd1.ResolveSubresourceRegion(
-            _resolvedDepthTex, 0, 0, 0, DepthResource, 0,
-            new RawRect(0, 0, Width, Height), Format.D32_Float, ResolveMode.Max);
+        SceneDepthCopy12.RecordNearestSample(cmd1, _resolvedDepthTex, DepthResource, Width, Height);
         cmd.ResourceBarrierTransition(DepthResource,
             ResourceStates.ResolveSource, ResourceStates.DepthWrite);
         cmd.ResourceBarrierTransition(_resolvedDepthTex,

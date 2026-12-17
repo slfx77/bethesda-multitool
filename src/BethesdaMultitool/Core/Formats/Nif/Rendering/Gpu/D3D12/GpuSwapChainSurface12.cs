@@ -318,10 +318,7 @@ internal sealed class GpuSwapChainSurface12 : IDisposable, IReadableSceneDepth12
 
             cmd.ResourceBarrierTransition(_depthTexture,
                 ResourceStates.DepthWrite, ResourceStates.ResolveSource);
-            cmd1.ResolveSubresourceRegion(
-                _opaqueDepthCopy, 0, 0, 0, _depthTexture, 0,
-                new Vortice.RawRect(0, 0, (int)_width, (int)_height),
-                Format.D32_Float, ResolveMode.Max);
+            SceneDepthCopy12.RecordNearestSample(cmd1, _opaqueDepthCopy, _depthTexture, (int)_width, (int)_height);
             cmd.ResourceBarrierTransition(_depthTexture,
                 ResourceStates.ResolveSource, ResourceStates.DepthWrite);
             cmd.ResourceBarrierTransition(_opaqueDepthCopy,
