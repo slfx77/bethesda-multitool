@@ -964,7 +964,8 @@ internal static class EsmBrowserTreeBuilder
         // type, build the SAME sectioned RecordDetailModel the typed FNV path produces — so every game's
         // records (NPC_ today) render with FNV-quality curation instead of the generic flat field tree.
         if (record is GenericEsmRecord profiled && profiled.DecodedTree is { Count: > 0 } profiledTree &&
-            resolver != null && RecordProfiles.Get(profiled.RecordType) is { } profile)
+            resolver != null &&
+            RecordProfiles.Get(profiled.RecordType, allRecords?.Game ?? BethesdaGame.Unknown) is { } profile)
         {
             var model = profile.Build(profiled.FormId, profiled.EditorId, profiled.FullName, profiledTree,
                 allRecords?.Game ?? BethesdaGame.Unknown, resolver, allRecords);

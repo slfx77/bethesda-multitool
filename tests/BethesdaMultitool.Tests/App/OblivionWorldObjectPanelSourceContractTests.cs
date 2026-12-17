@@ -32,7 +32,7 @@ public sealed class OblivionWorldObjectPanelSourceContractTests
             "oblivionRows.InsertRange(lastReference < 0 ? oblivionRows.Count : lastReference + 1, oblivionReferences);",
             "AddCountAndUse(oblivionRows, oblivionFormId, placementIndex, usageIndex);",
             "return PanelRowRules.Apply(oblivionRows);",
-            "RecordProfiles.Get(profiled.RecordType) is { } profile",
+            "RecordProfiles.Get(profiled.RecordType, allRecords?.Game ?? BethesdaGame.Unknown) is { } profile",
             "return PanelRowRules.Apply(DecodedTreePropertyAdapter.Convert(schemaGeneric, decodedTree, resolver, " +
             "game: allRecords?.Game ?? BethesdaGame.Unknown));",
             "EsmPropertyFormatter.TryAddCommonProperty(properties, prop, value, displayName, type, resolver);");

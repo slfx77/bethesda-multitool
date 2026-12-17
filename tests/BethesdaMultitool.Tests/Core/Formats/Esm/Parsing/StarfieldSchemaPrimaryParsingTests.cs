@@ -51,10 +51,10 @@ public sealed class StarfieldSchemaPrimaryParsingTests
             Assert.Single(quest.Conditions);
             Assert.Empty(quest.Objectives[0].Targets); // QSTA carries an alias index, not a FormID.
 
-            // Near misses on the same parse: the ungated STDT and INFO list with no tree while the typed StarData
-            // stays. Typed dialogue is available in both results.
+            // Near miss on the same parse: the ungated STDT lists with no tree while the typed StarData stays. INFO,
+            // gated since SF-VMAD-WALK, decodes too, and typed dialogue is available in both results.
             Assert.Null(Assert.Single(parsed.GenericRecords, r => r.RecordType == "STDT").DecodedTree);
-            Assert.All(parsed.GenericRecords.Where(r => r.RecordType == "INFO"), r => Assert.Null(r.DecodedTree));
+            Assert.Equal(2, parsed.GenericRecords.Count(r => r.RecordType == "INFO" && r.DecodedTree is not null));
             Assert.Equal(StarFormId, Assert.Single(parsed.StarData).FormId);
             Assert.Equal(QuestFormId, Assert.Single(schemaOnly.Quests).FormId);
             Assert.Equal(TopicFormId, Assert.Single(schemaOnly.DialogTopics).FormId);

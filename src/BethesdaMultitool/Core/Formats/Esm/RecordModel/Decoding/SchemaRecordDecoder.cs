@@ -5,6 +5,7 @@ using BethesdaMultitool.Core.Formats.Esm.Conversion.Schema;
 using BethesdaMultitool.Core.Formats.Esm.Localization;
 using BethesdaMultitool.Core.Formats.Esm.RecordModel.Schema;
 using BethesdaMultitool.Core.Formats.Esm.Script.Conditions;
+using BethesdaMultitool.Core.Formats.Esm.Subrecords.Vmad;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Utils;
 
@@ -41,8 +42,9 @@ public readonly record struct RawSubrecord(string Signature, byte[] Data);
 ///         Starfield.esm hold more than one); inline arrays honor xEdit's counts, -1/-2/-4 prefixes and sibling count
 ///         paths (R-D2); length-prefixed strings read their prefix (R-D3); BFCB..BFCE component blocks pick their variant
 ///         by the next subrecord's signature and their DATA/DAT2 arm by the block's name (R-D4; C9); GMST DATA takes its
-///         arm by the EDID's first character (R-D6; C12); and an optional <see cref="SchemaDecodeDiagnostics" /> counts
-///         what the decode left unexplained (R-D8).
+///         arm by the EDID's first character (R-D6; C12); a VMAD is read by <see cref="VmadReader" /> under
+///         Starfield's own layout, never by xEdit's generated struct (SF-VMAD-WALK); and an optional
+///         <see cref="SchemaDecodeDiagnostics" /> counts what the decode left unexplained (R-D8).
 ///     </para>
 /// </summary>
 public static class SchemaRecordDecoder
@@ -1995,6 +1997,11 @@ public static class SchemaRecordDecoder
         ctx.CountValues = null;
         try
         {
+            if (sig == "VMAD" && VmadLayout.For(BethesdaGame.Starfield) is { } vmadLayout)
+            {
+                return DecodeStarfieldVmad(label, data, vmadLayout, ctx);
+            }
+
             switch (member)
             {
                 case FieldDef field:
@@ -2121,6 +2128,31 @@ public static class SchemaRecordDecoder
             ctx.OpaqueTail = previousOpaqueTail;
             ctx.CountValues = previousCountValues;
         }
+    }
+
+    /// <summary>
+    ///     A Starfield VMAD (SF-VMAD-WALK): read by <see cref="VmadReader" /> under Starfield's own layout (Fallout 4's
+    ///     shape plus TMLM's fragments), which reads every VMAD of the 14 masters to its last byte, never by xEdit's
+    ///     generated struct, which misreads some of them (SF-SCHEMA O-1). The node counts the scripts and fragments;
+    ///     the record's Papyrus sections show them. A VMAD the reader stops in is Leftover by its unread bytes and
+    ///     shown raw.
+    /// </summary>
+    private static DecodedNode DecodeStarfieldVmad(string label, byte[] data, VmadLayout layout, DecodeContext ctx)
+    {
+        var vmad = VmadReader.Read(data, ctx.RecordSignature, layout, ctx.BigEndian);
+        if (vmad.Status != VmadReadStatus.Complete)
+        {
+            ctx.Report(null, SchemaDecodeIssue.Leftover, vmad.Unread.Length);
+            return RawNode(label, "VMAD", data);
+        }
+
+        var value = vmad.Fragments is { } fragments
+            ? string.Create(CultureInfo.InvariantCulture,
+                $"{vmad.Scripts.Count} script(s), {fragments.Items.Count} fragment(s)")
+            : string.Create(CultureInfo.InvariantCulture, $"{vmad.Scripts.Count} script(s)");
+        var children = vmad.Scripts.Select(script => new DecodedNode { Label = "Script", Value = script.Name })
+            .ToList();
+        return new DecodedNode { Label = label, Value = value, Children = children, Signature = "VMAD" };
     }
 
     /// <summary>

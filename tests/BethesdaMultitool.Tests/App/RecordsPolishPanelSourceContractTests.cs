@@ -29,7 +29,7 @@ public sealed class RecordsPolishPanelSourceContractTests
             "OblivionWorldObjectFields.TryBuildForRecord(record, allRecords, resolver, out var oblivionModel)",
             "OblivionScriptFields.TryBuildForRecord(record, allRecords, resolver, out oblivionModel)",
             "var oblivionRows = RecordDetailPropertyAdapter.Convert(oblivionModel);",
-            "RecordProfiles.Get(profiled.RecordType) is { } profile",
+            "RecordProfiles.Get(profiled.RecordType, allRecords?.Game ?? BethesdaGame.Unknown) is { } profile",
             "EsmPropertyFormatter.TryAddCommonProperty(properties, prop, value, displayName, type, resolver);");
     }
 }

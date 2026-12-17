@@ -18,30 +18,32 @@ namespace BethesdaMultitool.Core.Formats.Esm.RecordModel;
 ///         A type that fails is removed with its reason recorded in the docs file (owner call 7.4).
 ///     </para>
 ///     <para>
-///         Held out, with their blockers: INFO, NPC_, LVLI, LVLN, PACK and TMLM fail only on VMAD, which no reader
-///         settles yet (O-1); WTHR (PNAM from a sibling path) and PERS (DAT2 over the verifier's cap) need a real read
-///         (O-2); STDT and PNDT hold HoudiniData PCCC blobs (STDT 3 of 124 exact); KYWD (19 records carry the
-///         undeclared BGSAdaptiveTriggerData_Component), ARMA, ARMO, WEAP and PERK carry the 8 keys xEdit declares nowhere
-///         (owner call 7.5); and the procedural families REFL, NVNM, RDIF, PCCC, PTCL, XNSE, WRLD CLSZ/OFST and LGDI,
-///         with the component keys VLMS and STRD (O-3).
+///         Admitted by SF-VMAD-WALK (December 17, 2026): INFO, NPC_, LVLI, LVLN, PACK and TMLM, which failed only on
+///         VMAD (O-1) and read exactly since the Starfield walk reads VMAD with <c>VmadReader</c> (the admission test
+///         over the 14 masters). Held out, with their blockers: WTHR (PNAM from a sibling path) and PERS (DAT2 over
+///         the verifier's cap) need a real read (O-2); STDT and PNDT hold HoudiniData PCCC blobs (STDT 3 of 124
+///         exact); KYWD (19 records carry the undeclared BGSAdaptiveTriggerData_Component), ARMA, ARMO, WEAP and PERK
+///         carry the 8 keys xEdit declares nowhere (owner call 7.5); and the procedural families REFL, NVNM, RDIF,
+///         PCCC, PTCL, XNSE, WRLD CLSZ/OFST and LGDI, with the component keys VLMS and STRD (O-3).
 ///     </para>
 /// </summary>
 internal static class StarfieldSchemaGate
 {
-    /// <summary>The gated record signatures (115 at design time; ordinal).</summary>
+    /// <summary>The gated record signatures (115 at design time, 121 since SF-VMAD-WALK; ordinal).</summary>
     public static readonly IReadOnlySet<string> Types = new HashSet<string>(StringComparer.Ordinal)
     {
         "AACT", "AAMD", "AAPD", "AFFE", "AMBS", "AMDL", "AMMO", "AOPF", "AOPS", "AORU",
         "AVIF", "AVMD", "BIOM", "BMOD", "BNDS", "BPTD", "CAMS", "CHAL", "CLAS", "CLFM",
         "CLMT", "CNDF", "COBJ", "COLL", "CPTH", "CSTY", "DEBR", "DFOB", "DIAL", "DLBR",
         "DMGT", "DOBJ", "EQUP", "FACT", "FLST", "FSTP", "FXPD", "GBFT", "GCVR", "GLOB",
-        "GMST", "GPOF", "GPOG", "GRAS", "HDPT", "IDLE", "IDLM", "INNR", "IPDS", "IRES",
-        "KEYM", "KSSM", "LAYR", "LCRT", "LCTN", "LENS", "LGTM", "LSCR", "LTEX", "LVLB",
-        "LVLP", "LVSC", "MAAM", "MATT", "MESG", "MOVT", "MRPH", "MUSC", "MUST", "NAVI",
-        "NOCM", "OMOD", "OSWP", "OTFT", "OVIS", "PCBN", "PCCN", "PCMT", "PGRE", "PHZD",
-        "PMFT", "PTST", "RACE", "REGN", "REVB", "RSGD", "RSPJ", "SCCO", "SCOL", "SDLT",
-        "SECH", "SFBK", "SFPC", "SFPT", "SFTR", "SMBN", "SMEN", "SMQN", "SOUN", "SPCH",
-        "SPEL", "SPGD", "STAG", "STBH", "STMP", "STND", "TRAV", "TRNS", "TXST", "VTYP",
-        "WATR", "WBAR", "WKMF", "WWED", "ZOOM"
+        "GMST", "GPOF", "GPOG", "GRAS", "HDPT", "IDLE", "IDLM", "INFO", "INNR", "IPDS",
+        "IRES", "KEYM", "KSSM", "LAYR", "LCRT", "LCTN", "LENS", "LGTM", "LSCR", "LTEX",
+        "LVLB", "LVLI", "LVLN", "LVLP", "LVSC", "MAAM", "MATT", "MESG", "MOVT", "MRPH",
+        "MUSC", "MUST", "NAVI", "NOCM", "NPC_", "OMOD", "OSWP", "OTFT", "OVIS", "PACK",
+        "PCBN", "PCCN", "PCMT", "PGRE", "PHZD", "PMFT", "PTST", "RACE", "REGN", "REVB",
+        "RSGD", "RSPJ", "SCCO", "SCOL", "SDLT", "SECH", "SFBK", "SFPC", "SFPT", "SFTR",
+        "SMBN", "SMEN", "SMQN", "SOUN", "SPCH", "SPEL", "SPGD", "STAG", "STBH", "STMP",
+        "STND", "TMLM", "TRAV", "TRNS", "TXST", "VTYP", "WATR", "WBAR", "WKMF", "WWED",
+        "ZOOM"
     };
 }

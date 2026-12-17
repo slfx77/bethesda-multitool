@@ -1,3 +1,5 @@
+using BethesdaMultitool.Core.Games;
+
 namespace BethesdaMultitool.Core.Formats.Esm.Presentation.Profiles;
 
 /// <summary>
@@ -26,6 +28,16 @@ internal static class RecordProfiles
     public static IRecordProfile? Get(string recordType)
     {
         return ByType.GetValueOrDefault(recordType);
+    }
+
+    /// <summary>
+    ///     The profile for a record of <paramref name="recordType" /> in <paramref name="game" />, or null. A Starfield
+    ///     record reaches DIAL's alone (SF-SCHEMA SA-2): no profile reads Starfield's own layout, so its NPC_ and PACK,
+    ///     decoded since SF-VMAD-WALK, show their decoded fields rather than another game's reading of them.
+    /// </summary>
+    public static IRecordProfile? Get(string recordType, BethesdaGame game)
+    {
+        return game == BethesdaGame.Starfield && recordType != "DIAL" ? null : Get(recordType);
     }
 
     /// <summary>Whether a profile exists for the record type.</summary>

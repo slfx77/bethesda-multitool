@@ -61,7 +61,15 @@ public sealed class StarfieldSchemaParseIntegrationTests(ITestOutputHelper outpu
         ["SOUN"] = (649, 1133), ["SPCH"] = (160, 197), ["SPEL"] = (584, 662), ["SPGD"] = (1, 1), ["STAG"] = (11, 30),
         ["STBH"] = (87, 103), ["STMP"] = (655, 696), ["STND"] = (148, 183), ["TRAV"] = (23, 23),
         ["TRNS"] = (712, 733), ["TXST"] = (23, 23), ["VTYP"] = (683, 915), ["WATR"] = (15, 19), ["WBAR"] = (6, 6),
-        ["WKMF"] = (79, 81), ["WWED"] = (489, 681), ["ZOOM"] = (118, 141)
+        ["WKMF"] = (79, 81), ["WWED"] = (489, 681), ["ZOOM"] = (118, 141),
+        // SF-VMAD-WALK (December 17, 2026), counted outside BMT by its oracle/sf_counts.py, which gives the counts of
+        // the 115 types above exactly (129,965 and 165,273; 1,690 and 2,109 component blocks):
+        ["INFO"] = (126347, 162028),
+        ["LVLI"] = (5556, 6543),
+        ["LVLN"] = (243, 298),
+        ["NPC_"] = (7131, 8447),
+        ["PACK"] = (3548, 4578),
+        ["TMLM"] = (700, 974)
     };
 
     /// <summary>D5: BFCB blocks per gated type in Starfield.esm (design measure.txt, vcomp blocks_by_type).</summary>
@@ -70,7 +78,11 @@ public sealed class StarfieldSchemaParseIntegrationTests(ITestOutputHelper outpu
         ["AVMD"] = 3, ["BMOD"] = 6, ["CHAL"] = 8, ["COBJ"] = 77, ["DIAL"] = 4, ["FACT"] = 1, ["FLST"] = 44,
         ["GCVR"] = 14, ["GLOB"] = 1, ["GRAS"] = 23, ["HDPT"] = 2, ["LCRT"] = 6, ["LVLP"] = 13, ["OMOD"] = 32,
         ["PCBN"] = 254, ["PCCN"] = 104, ["SCOL"] = 3, ["SFBK"] = 472, ["SFPT"] = 328, ["SFTR"] = 32, ["STBH"] = 18,
-        ["STMP"] = 224, ["STND"] = 21
+        ["STMP"] = 224, ["STND"] = 21,
+        // SF-VMAD-WALK oracle/sf_counts.py:
+        ["INFO"] = 6,
+        ["LVLI"] = 136,
+        ["NPC_"] = 87
     };
 
     [Fact]
@@ -147,7 +159,8 @@ public sealed class StarfieldSchemaParseIntegrationTests(ITestOutputHelper outpu
             "Gated types BMT does not decode exactly (remove them from StarfieldSchemaGate, owner call 7.4):\n" +
             string.Join("\n", failures.Take(200)));
 
-        // D6: records of the gated types (129,965 and 165,273 for the design's 115 types).
+        // D6: records of the gated types (129,965 and 165,273 for the design's 115 types; 273,490 and 348,141 for
+        // the 121 since SF-VMAD-WALK).
         foreach (var type in gate)
         {
             Assert.True(RecordsPerType[type].Starfield == starfieldTally.Records.GetValueOrDefault(type),
@@ -160,11 +173,12 @@ public sealed class StarfieldSchemaParseIntegrationTests(ITestOutputHelper outpu
             Assert.Equal(gate.Sum(t => RecordsPerType[t].AllMasters), tally.Records.Values.Sum());
         }
 
-        // D5: component blocks in gated types (1,690 in Starfield.esm; 2,109 over the 14 for the design's 115 types).
+        // D5: component blocks in gated types (1,690 in Starfield.esm; 2,109 over the 14 for the design's 115 types;
+        // 1,919 and 2,446 for the 121 since SF-VMAD-WALK).
         Assert.Equal(gate.Sum(t => ComponentBlocksPerType.GetValueOrDefault(t)), starfieldTally.ComponentBlocks);
-        if (allMasters && gate.Count == 115)
+        if (allMasters && gate.Count == 121)
         {
-            Assert.Equal(2109, tally.ComponentBlocks);
+            Assert.Equal(2446, tally.ComponentBlocks);
         }
 
         // C12: GMST arms by prefix and the s strings.

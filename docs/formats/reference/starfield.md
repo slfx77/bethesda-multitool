@@ -168,16 +168,19 @@ here, and CLAUDE.md gets only their name.
   forms, gate, pins and open items; xEdit SF1 e0e529a2 is a format oracle; Starfield.exe was read only for the eight
   undeclared keys, below). StarfieldSchema.g.cs comes from `emit wbDefinitionsSF1.pas` (⛔ never emit-all; every SF1
   generator form is gated on Game "SF1": GeneratorIdentityRealFileTests), through Starfield-only factory methods (each
-  call builds fresh objects; the seven other games emit as before). Only StarfieldSchemaGate's 115 types decode; others
+  call builds fresh objects; the seven other games emit as before). Only StarfieldSchemaGate's 121 types decode; others
   list by name. Starfield-only decoder: a signed array holds every element of its one subrecord; BFCB blocks take their
   variant by the next signature and DATA/DAT2 by the BFCB name; members match in record order; GMST DATA by EDID prefix;
   GPOF's Type Dependent Data by its group's TNAM (0 Bool, 1 Float; no guess otherwise); a SECH Echo group opens on its
-  leading ECHO or ECHD marker. ⛔ The Fallout 76 layouts fail on 106 keys. Held: VMAD types, WTHR, PERS, PCCC (STDT,
+  leading ECHO or ECHD marker. ⛔ The Fallout 76 layouts fail on 106 keys. Held: WTHR, PERS, PCCC (STDT,
   PNDT), and KYWD, ARMA, ARMO, WEAP, PERK (the eight keys below: read from Starfield.exe, not declared in BMT yet).
   VMAD is read by VmadReader under Starfield's own layout (Fallout 4's shape plus TMLM; 9,044 Starfield.esm and 3,813
   other-master VMADs read to the last byte; `de98f8e60`) and shown on every listed Starfield record, the
-  name-only ones included; the gate still holds INFO, NPC_, LVLI, LVLN, PACK and TMLM until the Starfield walk delegates
-  VMAD. Nobody has looked at it in the app.
+  name-only ones included. The Starfield walk hands every VMAD to it too, never to xEdit's struct (SF-VMAD-WALK: a node
+  counting the scripts and fragments; a VMAD it stops in is Leftover and shown raw), so INFO, NPC_, LVLI, LVLN, PACK
+  and TMLM are gated (273,490 gated records in Starfield.esm and 348,141 over the 14, counted outside BMT by
+  oracle/sf_counts.py). Their panels show the decoded fields: no presentation profile but DIAL's reads a Starfield
+  record (SA-2). Nobody has looked at it in the app.
   Bucket B: StarfieldSchemaParseIntegrationTests. Qualified by the foundation (2026-11-11) with the generator cases
   (Sf1GeneratorFormsTests, Sf1SchemaEmitterSharingTests, Sf1DefinitionsRealFileTests: 202 records, 0 failures), the
   decoder cases (StarfieldSchemaDecoderTests), the 20 original GPOF and SECH records and both the 14-master gate and the

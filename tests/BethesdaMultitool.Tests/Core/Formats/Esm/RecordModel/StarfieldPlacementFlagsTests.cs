@@ -25,7 +25,6 @@ public sealed class StarfieldPlacementFlagsTests
         payload[0] = (byte)flags;
         payload[16] = 4; // The Creation Kit assigns no footprint choice this value.
         var schema = EsmSchemas.IndexForGame(BethesdaGame.Starfield)!;
-        Assert.False(schema.ContainsKey("PACK"));
         var tree = SchemaRecordDecoder.Decode(schema["LVLP"], [new RawSubrecord("OPDS", payload)],
             game: BethesdaGame.Starfield);
         var record = new GenericEsmRecord { RecordType = "LVLP", DecodedTree = tree };

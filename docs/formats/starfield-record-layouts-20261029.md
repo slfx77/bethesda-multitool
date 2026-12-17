@@ -17,8 +17,9 @@ Labels: Read, Measured, Ported (the C# generator re-implemented in Python and ru
   committed schemas lower exactly as before (GeneratorIdentityRealFileTests compares each against HEAD's generator
   output, recorded before the change). `emit-all` is never run for this change: it would rewrite the committed schemas,
   which predate the HEAD generator (C1).
-- The records view decodes the Starfield types in `StarfieldSchemaGate` (115 at design time; the final count is the
-  constant's) through Starfield-only decoder rules R-D1 to R-D8; every other Starfield type lists by EditorID and name.
+- The records view decodes the Starfield types in `StarfieldSchemaGate` (115 at design time, 121 since SF-VMAD-WALK; the
+  final count is the constant's) through Starfield-only decoder rules R-D1 to R-D8; every other Starfield type lists by
+  EditorID and name.
 - Starfield is schema-primary (owner call 7.1): its typed GMSTs and its typed dialogue ride the bridge.
 - Starfield localized strings take Fallout 4's loader classes (R-D7).
 
@@ -130,18 +131,19 @@ message.
 ## 5. Gate and loader
 
 - R-G1: `StarfieldSchemaGate.Types` (internal): AACT, AAMD, AAPD, AFFE, AMBS, AMDL, AMMO, AOPF, AOPS, AORU, AVIF, AVMD,
-  BIOM, BMOD, BNDS, BPTD, CAMS, CHAL, CLAS, CLFM, CLMT, CNDF, COBJ, COLL, CPTH, CSTY, DEBR, DFOB, DIAL, DLBR, DMGT, DOBJ,
-  EQUP, FACT, FLST, FSTP, FXPD, GBFT, GCVR, GLOB, GMST, GPOF, GPOG, GRAS, HDPT, IDLE, IDLM, INNR, IPDS, IRES, KEYM, KSSM,
-  LAYR, LCRT, LCTN, LENS, LGTM, LSCR, LTEX, LVLB, LVLP, LVSC, MAAM, MATT, MESG, MOVT, MRPH, MUSC, MUST, NAVI, NOCM, OMOD,
-  OSWP, OTFT, OVIS, PCBN, PCCN, PCMT, PGRE, PHZD, PMFT, PTST, RACE, REGN, REVB, RSGD, RSPJ, SCCO, SCOL, SDLT, SECH, SFBK,
-  SFPC, SFPT, SFTR, SMBN, SMEN, SMQN, SOUN, SPCH, SPEL, SPGD, STAG, STBH, STMP, STND, TRAV, TRNS, TXST, VTYP, WATR, WBAR,
-  WKMF, WWED, ZOOM. `EsmSchemas` serves only these for Starfield. PGRE and PHZD are gated but are placement children the
-  schema parser does not list.
-- Held, with blockers: INFO, NPC_, LVLI, LVLN, PACK, TMLM (VMAD only; O-1); WTHR (PNAM from a sibling path) and PERS
-  (DAT2 over the verifier's cap; O-2); STDT and PNDT (HoudiniData PCCC); KYWD (19 records carry
-  BGSAdaptiveTriggerData_Component), ARMA, ARMO, WEAP, PERK (the 8 undeclared keys: read from Starfield.exe, see section
-  9; not declared in BMT yet; owner call 7.5); the blob families REFL, NVNM, RDIF, PCCC, PTCL, XNSE, WRLD CLSZ/OFST,
-  LGDI, and the component keys VLMS and STRD (O-3).
+  BIOM, BMOD, BNDS, BPTD, CAMS, CHAL, CLAS, CLFM, CLMT, CNDF, COBJ, COLL, CPTH, CSTY, DEBR, DFOB, DIAL, DLBR, DMGT,
+  DOBJ, EQUP, FACT, FLST, FSTP, FXPD, GBFT, GCVR, GLOB, GMST, GPOF, GPOG, GRAS, HDPT, IDLE, IDLM, INFO, INNR, IPDS,
+  IRES, KEYM, KSSM, LAYR, LCRT, LCTN, LENS, LGTM, LSCR, LTEX, LVLB, LVLI, LVLN, LVLP, LVSC, MAAM, MATT, MESG, MOVT,
+  MRPH, MUSC, MUST, NAVI, NOCM, NPC_, OMOD, OSWP, OTFT, OVIS, PACK, PCBN, PCCN, PCMT, PGRE, PHZD, PMFT, PTST, RACE,
+  REGN, REVB, RSGD, RSPJ, SCCO, SCOL, SDLT, SECH, SFBK, SFPC, SFPT, SFTR, SMBN, SMEN, SMQN, SOUN, SPCH, SPEL, SPGD,
+  STAG, STBH, STMP, STND, TMLM, TRAV, TRNS, TXST, VTYP, WATR, WBAR, WKMF, WWED, ZOOM. `EsmSchemas` serves only these for
+  Starfield. PGRE and PHZD are gated but are placement children the schema parser does not list.
+- Admitted by SF-VMAD-WALK (2026-12-17): INFO, NPC_, LVLI, LVLN, PACK, TMLM, held at design time for VMAD only (O-1).
+  The Starfield walk reads a VMAD with VmadReader, and Fact 1 then finds no issue in any record of the six.
+- Held, with blockers: WTHR (PNAM from a sibling path) and PERS (DAT2 over the verifier's cap; O-2); STDT and PNDT
+  (HoudiniData PCCC); KYWD (19 records carry BGSAdaptiveTriggerData_Component), ARMA, ARMO, WEAP, PERK (the 8 undeclared
+  keys: read from Starfield.exe, see section 9; not declared in BMT yet; owner call 7.5); the blob families REFL, NVNM,
+  RDIF, PCCC, PTCL, XNSE, WRLD CLSZ/OFST, LGDI, and the component keys VLMS and STRD (O-3).
 - R-G2: a type stays gated only while Fact 1 finds no Unmatched, Leftover or Truncated issue in any record of it in any
   present master. A type that fails is removed with its reason recorded here (owner call 7.4: small types removed;
   DIAL, GMST, LCTN, COBJ or BIOM failing returns the package to its author).
@@ -159,7 +161,8 @@ message.
 
 Fact 1 streams every gated record of Starfield.esm and the 13 other masters present beside it (no master is mapped):
 admission (R-G2) for every type; records per type (D6: 129,965 in Starfield.esm and 165,273 over the 14 for the 115
-types, recomputed from the final gate); component blocks (1,690, and 2,109 over the 14 for the 115); GMST arms (`s`
+types, 273,490 and 348,141 for the 121, recomputed from the final gate); component blocks (1,690, and 2,109 over the 14
+for the 115; 1,919 and 2,446 for the 121); GMST arms (`s`
 1,009, `f` 1,167, `i` 94, `u` 36, `b` 6; `s` resolved 995, zero 14); LCTN (6,017 DATA with Min/Max Level, FULL resolved
 5,863, KWDA 9,416 items over 5,772, near miss 5,772); DIAL TIFL (126,347 items over 68,154, 4,694 empty; near miss
 68,154); COBJ FVPA (5,384 over 1,993); GRAS DNAM 38 B x 189 (near miss 41); BIOM GNAM 84 B x 49,855; LENS DNAM 328, 23
@@ -172,26 +175,28 @@ Assumed: a failure there is a detection question, not a layout one); Fact 4 (Sta
 ## 7. Stated approximations
 
 - SA-1: names, enums and flags are xEdit's. SA-2: Starfield records reach no new profile (DIAL's New Vegas profile reads
-  what it finds). SA-3: the record-level out-of-order fallback is HEAD's map, counted. SA-4: signature count paths
-  (KSIZ) are not enforced. SA-5: `wbSimpleRecords` and `wbRemoveOffsetData` are false. SA-6: VMAD stays opaque. SA-7:
-  the 8 undeclared keys stay raw (read from Starfield.exe in section 9; BMT does not decode them yet). SA-8: GUIDs show
-  as 16 bytes; length-prefixed strings as ASCII. SA-9: the decoder rules are Starfield-only, so Fallout 4, Fallout 76
-  and Skyrim keep their single-element arrays, and Skyrim its raw GMST DATA (owner call 7.2, which now covers Skyrim
-  only: Fallout 4 and Fallout 76 decode GMST DATA by xEdit's wbGMSTUnionDecider since `e880cbfc8`,
-  SchemaRecordDecoder.TrySelectGameSettingVariant). SA-10: Starfield dialogue is the typed
-  New Vegas-shaped parse. SA-11 (package): an unsigned union with a named decider BMT does not implement (SCEN's
-  wbRUnion deciders) is resolved by signature like wbRUnion; a template `if` whose condition cannot be decided takes its
-  THEN branch; an inline union whose decider BMT does not implement but whose arms share one width reads its first arm
-  (HEAD's representative read) and is counted Opaque.
+  what it finds); since SF-VMAD-WALK RecordProfiles.Get(type, game) holds it, so NPC_ and PACK, now decoded, show their
+  decoded fields. SA-3: the record-level out-of-order fallback is HEAD's map, counted. SA-4: signature count paths
+  (KSIZ) are not enforced. SA-5: `wbSimpleRecords` and `wbRemoveOffsetData` are false. SA-6: VMAD stayed opaque at
+  design time; since SF-VMAD-WALK VmadReader reads it. SA-7: the 8 undeclared keys stay raw (read from Starfield.exe in
+  section 9; BMT does not decode them yet). SA-8: GUIDs show as 16 bytes; length-prefixed strings as ASCII. SA-9: the
+  decoder rules are Starfield-only, so Fallout 4, Fallout 76 and Skyrim keep their single-element arrays, and Skyrim its
+  raw GMST DATA (owner call 7.2, which now covers Skyrim only: Fallout 4 and Fallout 76 decode GMST DATA by xEdit's
+  wbGMSTUnionDecider since `e880cbfc8`, SchemaRecordDecoder.TrySelectGameSettingVariant). SA-10: Starfield dialogue is
+  the typed New Vegas-shaped parse. SA-11 (package): an unsigned union with a named decider BMT does not implement
+  (SCEN's wbRUnion deciders) is resolved by signature like wbRUnion; a template `if` whose condition cannot be decided
+  takes its THEN branch; an inline union whose decider BMT does not implement but whose arms share one width reads its
+  first arm (HEAD's representative read) and is counted Opaque.
 
 ## 8. Open
 
-O-1 VMAD reader. O-2 WTHR PNAM and PERS DAT2. O-3 procedural blobs and VLMS/STRD. O-4 the 8 undeclared keys: read from
-Starfield.exe in section 9 (shape, loaders, use); what stays open of them is O-13 to O-17, and BMT does not declare them
-yet. O-5 position-ambiguous keys outside the gate. O-6 localized kinds beyond the measured keys (ARMO FULL's 85 ids in
-no English table). O-7 24-byte OBND into `GenericEsmRecord.Bounds` (owner call 7.6). O-8 varint and terminator arrays.
-O-9 the build cost of the generated file. O-10 the investigator's unverified counts stay unused. O-11 the order of LENS
-DNAM. O-12 count paths with a path separator.
+O-1 VMAD reader (closed: VmadReader, `de98f8e60`; the Starfield walk uses it since SF-VMAD-WALK). O-2 WTHR PNAM and PERS
+DAT2. O-3 procedural blobs and VLMS/STRD. O-4 the 8 undeclared keys: read from Starfield.exe in section 9 (shape,
+loaders, use); what stays open of them is O-13 to O-17, and BMT does not declare them yet. O-5 position-ambiguous keys
+outside the gate. O-6 localized kinds beyond the measured keys (ARMO FULL's 85 ids in no English table). O-7 24-byte
+OBND into `GenericEsmRecord.Bounds` (owner call 7.6). O-8 varint and terminator arrays. O-9 the build cost of the
+generated file. O-10 the investigator's unverified counts stay unused. O-11 the order of LENS DNAM. O-12 count paths
+with a path separator.
 
 ## 9. The eight undeclared keys, read in Starfield.exe (SF-KEYS8)
 

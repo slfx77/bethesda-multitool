@@ -6,6 +6,7 @@ using BethesdaMultitool.Core.Formats.Esm.RecordModel.Decoding;
 using BethesdaMultitool.Core.Formats.Esm.RecordModel.Generated;
 using BethesdaMultitool.Core.Formats.Esm.RecordModel.Schema;
 using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Tests.Helpers;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.Formats.Esm.RecordModel;
@@ -117,6 +118,38 @@ public class StarfieldSchemaDecoderTests
         Starfield(schema, [new RawSubrecord("LEN1", [9, .. Ascii("abc")]), new RawSubrecord("LEN4", [3, 0, .. Ascii("abc")])],
             truncated);
         Assert.Equal(2, truncated.Count(SchemaDecodeIssue.Truncated));
+    }
+
+    // ---- SF-VMAD-WALK: a VMAD is read by VmadReader, never by xEdit's generated struct ----
+
+    [Fact]
+    public void Vmad_IsReadByTheVmadReader_AndCountsItsScriptsAndFragments()
+    {
+        var schema = StarfieldSchema.Records.First(record => record.Signature == "TMLM");
+        var head = new VmadTestBytes().Header(6, 2, 1).Script("S", 0, 0);
+        var shown = head.ToArray().Length;
+        var vmad = head.SByte(2).Script("Fragments:Terminals:TERM_X", 0, 0).UInt16(1).UInt32(1).SByte(1)
+            .Str("Fragments:Terminals:TERM_X").Str("Fragment_TerminalMenu_01").ToArray();
+        var diagnostics = new SchemaDecodeDiagnostics();
+
+        var nodes = Starfield(schema, [new RawSubrecord("EDID", Z("Menu")), new RawSubrecord("VMAD", vmad)],
+            diagnostics);
+
+        var node = Assert.Single(nodes, n => n.Signature == "VMAD");
+        Assert.Equal("1 script(s), 1 fragment(s)", node.Value);
+        Assert.Equal("S", Assert.Single(node.Children).Value);
+        Assert.DoesNotContain(diagnostics.Entries, e => e.Key.Issue is SchemaDecodeIssue.Unmatched or
+            SchemaDecodeIssue.Leftover or SchemaDecodeIssue.Truncated);
+
+        // Near miss: one byte short, the reader stops in the fragment block, which it drops whole: Leftover by every
+        // byte after the script, and the subrecord shown raw.
+        var cut = new SchemaDecodeDiagnostics();
+        var raw = Assert.Single(Starfield(schema,
+                [new RawSubrecord("EDID", Z("Menu")), new RawSubrecord("VMAD", vmad[..^1])], cut),
+            n => n.Signature == "VMAD");
+        Assert.True(raw.IsRaw);
+        Assert.Equal(vmad.Length - 1 - shown,
+            cut.Entries.Single(e => e.Key.Issue == SchemaDecodeIssue.Leftover && e.Key.Path == "VMAD").Value.Bytes);
     }
 
     // ---- S4: component blocks (R-D4; C9) ----
@@ -473,6 +506,7 @@ public class StarfieldSchemaDecoderTests
             new StructDef(
                     [new FieldDef(PrimType.U32) { Name = "A" }, new FieldDef(PrimType.U32) { Name = "B" }])
                 { Signature = "OPTL", OptionalFromElement = 1 },
+            new RawMemberDef("wbRecursive") { Signature = "OPAQ" },
             new RawMemberDef("wbRecursive") { Signature = "VMAD" }
         ]);
 
@@ -480,7 +514,9 @@ public class StarfieldSchemaDecoderTests
         Assert.Equal(1, Issues(schema, new RawSubrecord("PAIR", Le(1))).Count(i => i.Key.Issue == SchemaDecodeIssue.Truncated));
         Assert.Empty(Issues(schema, new RawSubrecord("OPTL", Le(1)))); // B is optional from element 1
         Assert.Equal(4, Issues(schema, new RawSubrecord("ZZZZ", Le(1)))[(SchemaDecodeIssue.Unmatched, "ZZZZ")]);
-        Assert.Equal(2, Issues(schema, new RawSubrecord("VMAD", [1, 2]))[(SchemaDecodeIssue.Opaque, "VMAD")]);
+        Assert.Equal(2, Issues(schema, new RawSubrecord("OPAQ", [1, 2]))[(SchemaDecodeIssue.Opaque, "OPAQ")]);
+        // A VMAD is no raw member since SF-VMAD-WALK: VmadReader stops in a 2-byte one, which is Leftover.
+        Assert.Equal(2, Issues(schema, new RawSubrecord("VMAD", [1, 2]))[(SchemaDecodeIssue.Leftover, "VMAD")]);
 
         RawSubrecord[] mixed = [new("PAIR", Le(1, 2, 3)), new("ZZZZ", [9]), new("OPTL", Le(5))];
         var withSink = Starfield(schema, mixed, new SchemaDecodeDiagnostics());
@@ -503,23 +539,23 @@ public class StarfieldSchemaDecoderTests
         Assert.NotNull(index);
         var generated = StarfieldSchema.Records.Select(r => r.Signature).ToHashSet(StringComparer.Ordinal);
 
-        Assert.Equal(115, StarfieldSchemaGate.Types.Count);
+        Assert.Equal(121, StarfieldSchemaGate.Types.Count);
         Assert.Equal(StarfieldSchemaGate.Types.Where(generated.Contains).Order(StringComparer.Ordinal),
             index.Keys.Order(StringComparer.Ordinal));
         Assert.Equal(StarfieldSchemaGate.Types.Count, index.Count); // every gated type is in the generated schema
         Assert.Equal(index.Count, EsmSchemas.ForGame(BethesdaGame.Starfield)!.Count);
-        foreach (var gated in new[] { "GMST", "LCTN", "COBJ", "BIOM", "DIAL", "CLMT" })
+        foreach (var gated in new[]
+                 {
+                     "GMST", "LCTN", "COBJ", "BIOM", "DIAL", "CLMT", "NPC_", "INFO", "LVLI", "LVLN", "PACK", "TMLM"
+                 })
         {
             Assert.True(index.ContainsKey(gated), gated);
         }
 
-        // Held (C8 and the verdict): VMAD, the two small keys, PCCC blobs, undeclared keys; STDT and KYWD are the near
-        // miss (the investigator's gate and the C6 control line had them in).
-        foreach (var held in new[]
-                 {
-                     "NPC_", "INFO", "LVLI", "LVLN", "PACK", "TMLM", "STDT", "PNDT", "KYWD", "WEAP", "ARMO", "QUST",
-                     "WTHR", "PERS"
-                 })
+        // Held (C8 and the verdict): the two small keys, PCCC blobs, undeclared keys and QUST; STDT and KYWD are the
+        // near miss (the investigator's gate and the C6 control line had them in). The six types held for VMAD alone
+        // are gated since SF-VMAD-WALK (above).
+        foreach (var held in new[] { "STDT", "PNDT", "KYWD", "WEAP", "ARMO", "QUST", "WTHR", "PERS" })
         {
             Assert.False(index.ContainsKey(held), held);
             Assert.Contains(held, generated);

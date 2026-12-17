@@ -26,9 +26,9 @@ internal sealed class ProfileShowRenderer : IRecordDisplayRenderer
               string.Equals(r.EditorId, editorId, StringComparison.OrdinalIgnoreCase))) &&
             r.Tes3 is null &&
             r.DecodedTree is { Count: > 0 } &&
-            RecordProfiles.Has(r.RecordType));
+            RecordProfiles.Get(r.RecordType, records.Game) is not null);
 
-        if (record?.DecodedTree is null || RecordProfiles.Get(record.RecordType) is not { } profile)
+        if (record?.DecodedTree is null || RecordProfiles.Get(record.RecordType, records.Game) is not { } profile)
         {
             return false;
         }
