@@ -36,6 +36,17 @@ to 2007-2-1 (second number 1,024).
 OblivionPspRwsMusicRetailTests checks all 62 against an independent Python reader
 (TestOutput/matrix-plan-20261116/PSP-AT3-INFO/oracle/at3.py).
 
+## Oblivion's effects and music on PC
+
+Oblivion's Steam build (OB-STEAM-SOUNDS, 2026-12-17) stores 2,093 sound effects as `.wav` in six archives (Oblivion -
+Sounds.bsa 1,533, DLCShiveringIsles - Sounds.bsa 499, Knights.bsa 39, DLCFrostcrag.bsa 10, DLCHorseArmor.bsa and
+DLCOrrery.bsa 6 each), every one 16-bit PCM with one data chunk of whole frames, at 8,000 to 44,100 Hz, mono or
+stereo; its music is 28 loose `.mp3` tracks under Data\Music, all 44,100 Hz stereo. Explore > Assets hands each effect
+and each track to the player as its stored bytes, which the player reads itself (a `.wav` with an extension is not
+rebuilt; only the content-named RIFF members of other games are). OblivionSteamSoundsRetailTests checks every effect's
+stored bytes, format and PCM and every track's bytes against an independent Python read
+(TestOutput/matrix-plan-20261116/OB-STEAM-SOUNDS/oracle/sounds.py; FFmpeg decoded the 28 tracks without an error).
+
 ## Skyrim XWMA music and FUZ voice lines in Explore > Assets
 
 Skyrim's music (`.xwm`) and voice lines (`.fuz`) are RIFF/XWMA, WMA v2 packets with a `dpds` table of decoded
