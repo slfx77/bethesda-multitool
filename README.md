@@ -146,7 +146,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Video (◐): VID and FLC movies play in Assets; seen, not yet accepted; the AVI trailers play (tests)
   - Mesh (✓): Textured mesh preview; thumbnails seen in app
   - World (◐): Towns, wilderness and dungeons with sky; textured 2D
-  - NPC construction (◐): 42 creatures listed; all billboards draw (tests)
+  - NPC construction (◐): 42 creatures play the game's own animations; all billboards draw (tests)
   - Saves (◐): Saves show stats, spells, inventory, equipment (tests)
 - **PC (CD 1.0):** CD 1.0, 1996-9-6 (Build #165).
   - Records (◐): 29,230 records; quest page, labeled views; seen
@@ -155,7 +155,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Video (◐): Same 36 movies as Steam and the AVI trailer play from the CD (tests)
   - Mesh (✓): Models from PACKED.DAT; animated textures play
   - World (◐): CD's own maps open (tests); unseen
-  - NPC construction (◐): 42 creatures listed; all billboards draw (tests)
+  - NPC construction (◐): 42 creatures play the game's own animations; all billboards draw (tests)
   - Saves (◐): Saves show stats, spells, inventory (one save tested)
 - **PC demos (1996):** Demos 1996-10-21 (Betony) and 1996-11-27 (DAGLITE).
   - Records (◐): 12,713 and 2,285 records; quest page, labeled views; seen
@@ -164,7 +164,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Video (◐): Steam's movies, byte identical; they play from both demos (tests)
   - Mesh (✓): Both demos: textured models, thumbnails, animated texture
   - World (◐): 28 x 25 world, places; wilderness refused
-  - NPC construction (◐): 42 and 6 creatures listed; all billboards draw (tests)
+  - NPC construction (◐): 42 and 6 creatures play the game's own animations; all billboards draw (tests)
   - Saves (◐): October: six saves show stats, items (tests); November ships none
 - **PC demos (1995):** Demos 1995-10 and 1995-11-9.
   - Records (◐): 2,121 and 2,204 records; labeled views
