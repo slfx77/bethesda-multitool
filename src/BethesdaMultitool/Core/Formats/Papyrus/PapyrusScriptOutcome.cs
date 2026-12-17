@@ -20,7 +20,7 @@ internal enum PapyrusScriptOutcome
     /// </summary>
     Unreadable,
 
-    /// <summary>The bytes were read, but the PEX parser or decompiler refused them (Starfield's PEX today).</summary>
+    /// <summary>The bytes were read, but the PEX parser or decompiler refused them (damaged or unknown).</summary>
     Refused,
 
     /// <summary>The game has no script folder: it has no Papyrus.</summary>

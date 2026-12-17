@@ -216,6 +216,22 @@ Measured on the 1,457,098,709-byte `Starfield.esm` (SHA-256
 - QUST uses 16-bit unsigned stage and objective indices. Its 202 dialogue conditions precede NEXT. The other 12,324 conditions belong to Story Manager, aliases, stage entries, objectives' targets or rewards. Quest names and objective text use STRINGS. Stage log text uses DLSTRINGS.
 - All 7,613 scenes refer to a quest. Their 32,879 phases contain authored start and completion conditions. The 36,290 actions include 5,379 player-dialogue actions with 20,797 ordered player/NPC topic pairs. These actions store up to 21 choices. Every one of the 31,602 nonnegative action actor IDs resolves to a named alias in the owning quest. A phase listing shows stored actions and alternatives. Runtime condition selection, alias filling and audio playback require separate evidence.
 
+## Starfield's Papyrus scripts: PEX 3.12 (2026-12-17, SF-PEX)
+
+- All 5,708 `.pex` in the archives (Starfield - Misc.ba2 4,740, ShatteredSpace - Main01.ba2 363, SFBGS050 311,
+  SFBGS00D 293, SFBGS047 1) are little-endian, version 3.12, game 4. Their layout is Fallout 4's (debug property groups
+  and struct orders, const flags, structs) with one addition: after an object's variables, its guards (a u16 count,
+  then string-table references to their names). With it every object ends at its declared size less 4 and every file
+  at its last object (SF-PEX oracle/pexsf.py, an independent Python reader).
+- Opcodes 47 to 50: ArrayGetAllMatchingStructs (Fallout 76's, 12 uses), LockGuards (294) and UnlockGuards (326), a
+  count and that many guards, and TryLockGuards (2), a result, then the count and guards. The names and argument
+  shapes are the Creation Kit's Papyrus assembler's (PapyrusAssembler.exe: "G+" and "SG+"); the compiler's keywords
+  are guard, lockguard, endlockguard, trylockguard, elsetrylockguard, endtrylockguard (PCompiler.dll). 83 objects
+  declare 124 guards.
+- The decompiler lists the guards as `Guard <name>` and shows LockGuards and UnlockGuards as VM comments; a
+  TryLockGuards result reads `TryLockGuards(<guards>)`. LockGuard blocks are not rebuilt: the compiler unlocks before
+  each Return inside one too.
+
 ## Starfield's sounds: Wwise `.wem` (2026-12-15, SF-WWISE-AUDIO)
 
 Measured December 15, 2026 on the Steam install (Starfield.exe 1.16.244.0) with Python and C readers written apart from

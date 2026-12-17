@@ -23,6 +23,11 @@ public static class PexDisassembler
             }
 
             output.AppendLine();
+            foreach (var guard in obj.Guards)
+            {
+                output.Append("  .guard ").AppendLine(guard.Value);
+            }
+
             if (obj.HasFallout76TrailingStateReferenceTable)
             {
                 output.Append("  .fallout76TrailingStateReferenceCount ")
@@ -249,6 +254,9 @@ public static class PexDisassembler
             PexOpCode.ArrayRemove => "ARRAYREMOVEELEMENTS",
             PexOpCode.ArrayClear => "ARRAYCLEARELEMENTS",
             PexOpCode.ArrayGetAllMatchingStructs => "ARRAYGETALLMATCHINGSTRUCTS",
+            PexOpCode.LockGuards => "LOCKGUARDS",
+            PexOpCode.UnlockGuards => "UNLOCKGUARDS",
+            PexOpCode.TryLockGuards => "TRYLOCKGUARDS",
             _ => opcode.ToString().ToUpperInvariant()
         };
     }

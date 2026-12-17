@@ -185,6 +185,7 @@ public static class PexDecompiler
 
             WriteStructs(obj);
             WriteVariables(obj);
+            WriteGuards(obj);
             WriteProperties(obj);
             WriteStates(obj);
         }
@@ -307,6 +308,21 @@ public static class PexDecompiler
                 }
 
                 Line(declaration.ToString());
+            }
+        }
+
+        private void WriteGuards(PexObject obj)
+        {
+            if (obj.Guards.IsEmpty)
+            {
+                return;
+            }
+
+            Line();
+            Line(";-- Guards --------------------------------------------------------------------");
+            foreach (var guard in obj.Guards)
+            {
+                Line($"Guard {guard.Value}");
             }
         }
 

@@ -138,11 +138,11 @@ public sealed class PapyrusScriptViewerTests
     [Fact]
     public void A_PEX_the_parser_refuses_is_stated_with_its_reason()
     {
-        // Starfield's PEX is game 4, which the parser refuses: a Fallout 4 fixture with its game word set to 4.
-        var starfield = Fallout4Pex();
-        starfield[6] = 4;
-        starfield[7] = 0;
-        using var refusedData = new MemoryGameFileSystem("Starfield - Misc.ba2", (ScriptPath, starfield));
+        // No Papyrus release stores game 5: a Fallout 4 fixture with its game word set to 5.
+        var unknown = Fallout4Pex();
+        unknown[6] = 5;
+        unknown[7] = 0;
+        using var refusedData = new MemoryGameFileSystem("Starfield - Misc.ba2", (ScriptPath, unknown));
         // Near miss: the unpatched bytes open.
         using var openedData = new MemoryGameFileSystem("Starfield - Misc.ba2", (ScriptPath, Fallout4Pex()));
         var link = new PapyrusScriptLink("ExampleScript", null);
@@ -153,7 +153,7 @@ public sealed class PapyrusScriptViewerTests
         Assert.Equal(PapyrusScriptOutcome.Refused, refused.Outcome);
         Assert.StartsWith(@"Scripts\ExampleScript.pex could not be decompiled: ", refused.Message,
             StringComparison.Ordinal);
-        Assert.Contains("unsupported game identifier 4", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("unsupported game identifier 5", refused.Message, StringComparison.Ordinal);
         Assert.Null(refused.FullSource);
         Assert.Equal(PapyrusScriptOutcome.Opened, opened.Outcome);
     }

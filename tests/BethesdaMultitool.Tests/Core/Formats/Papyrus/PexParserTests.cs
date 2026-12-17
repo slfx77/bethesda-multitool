@@ -13,7 +13,7 @@ public sealed class PexParserTests
     [
         "", "ExampleScript", "ParentScript", "Documentation", "Auto", "Int", "Value", "OnInit",
         "None", "::temp", "Hello", "Hidden", "MyStruct", "Member", "Group", "AutoProperty",
-        "Bool", "SomeType", "SomeMethod", "Result"
+        "Bool", "SomeType", "SomeMethod", "Result", "MyGuard"
     ];
 
     [Fact]
@@ -505,6 +505,12 @@ public sealed class PexParserTests
             writer.WriteByte(1); // const
         }
 
+        if (gameId == PexGameId.Starfield)
+        {
+            writer.WriteUInt16(1); // guards
+            writer.WriteUInt16(20); // MyGuard
+        }
+
         if (modern)
         {
             writer.WriteUInt16(1); // properties
@@ -578,6 +584,22 @@ public sealed class PexParserTests
                     writer.WriteByte(1);
                 }
 
+                writer.WriteByte((byte)PexOpCode.Return);
+                writer.WriteByte((byte)PexValueType.None);
+                break;
+
+            case PexGameId.Starfield:
+                writer.WriteUInt16(4);
+                writer.WriteByte((byte)PexOpCode.LockGuards);
+                WriteIntegerValue(writer, 1);
+                WriteIdentifierValue(writer, 20);
+                writer.WriteByte((byte)PexOpCode.TryLockGuards);
+                WriteIdentifierValue(writer, 6); // Value: a variable, so the source keeps the line
+                WriteIntegerValue(writer, 1);
+                WriteIdentifierValue(writer, 20);
+                writer.WriteByte((byte)PexOpCode.UnlockGuards);
+                WriteIntegerValue(writer, 1);
+                WriteIdentifierValue(writer, 20);
                 writer.WriteByte((byte)PexOpCode.Return);
                 writer.WriteByte((byte)PexValueType.None);
                 break;

@@ -336,10 +336,25 @@ internal sealed class PexFunctionDecompiler
                 Assign(a[1], Call(Member(ReadValue(a[0]), "GetMatchingStructs"),
                     [a[2], a[3], a[4], a[5]]));
                 return;
+            case PexOpCode.LockGuards:
+            case PexOpCode.UnlockGuards:
+                // The VM instruction as the assembler names it: the source's LockGuard and TryLockGuard blocks are
+                // not rebuilt (the compiler also unlocks before each Return inside a block).
+                Line($"; VM: {instruction.OpCode} {GuardList(instruction.VariadicArguments)}");
+                return;
+            case PexOpCode.TryLockGuards:
+                Assign(a[0], new Expression($"TryLockGuards({GuardList(instruction.VariadicArguments)})",
+                    AtomPrecedence), true);
+                return;
             default:
                 Line($"; Unsupported VM opcode {(byte)instruction.OpCode}: {instruction.OpCode}");
                 return;
         }
+    }
+
+    private static string GuardList(ImmutableArray<PexValue> guards)
+    {
+        return string.Join(", ", guards.Select(PexDecompiler.RawName));
     }
 
     private void Assign(PexValue destination, Expression value, bool sideEffect = false)
@@ -610,6 +625,7 @@ internal sealed class PexFunctionDecompiler
             PexOpCode.Is or PexOpCode.StructCreate or PexOpCode.StructGet => 0,
             PexOpCode.ArrayFindStruct or PexOpCode.ArrayRFindStruct or
                 PexOpCode.ArrayGetAllMatchingStructs => 1,
+            PexOpCode.TryLockGuards => 0,
             _ => -1
         };
     }

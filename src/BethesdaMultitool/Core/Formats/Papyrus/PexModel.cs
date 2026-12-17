@@ -14,10 +14,11 @@ public enum PexGameId : ushort
 {
     Skyrim = 1,
     Fallout4 = 2,
-    Fallout76 = 3
+    Fallout76 = 3,
+    Starfield = 4
 }
 
-/// <summary>Immutable representation of a Skyrim, Fallout 4, or Fallout 76 PEX file.</summary>
+/// <summary>Immutable representation of a Skyrim, Fallout 4, Fallout 76 or Starfield PEX file.</summary>
 public sealed record PexFile(
     PexHeader Header,
     ImmutableArray<string> StringTable,
@@ -104,6 +105,14 @@ public sealed record PexObject(
     ///     This distinguishes an explicit zero-count retail table from a writer that omits it.
     /// </summary>
     public bool HasFallout76TrailingStateReferenceTable { get; init; }
+
+    /// <summary>
+    ///     The guards a Starfield object declares (<c>Guard</c> in its source), stored after the variables in v3.12:
+    ///     a count, then each guard's name. Its functions lock and unlock them with
+    ///     <see cref="PexOpCode.LockGuards" />, <see cref="PexOpCode.UnlockGuards" /> and
+    ///     <see cref="PexOpCode.TryLockGuards" />. Empty for the other games.
+    /// </summary>
+    public ImmutableArray<PexStringReference> Guards { get; init; } = [];
 }
 
 public sealed record PexStruct(
@@ -180,7 +189,9 @@ public readonly record struct PexTypedName(
 
 /// <summary>
 ///     On-disk opcodes. Skyrim ends at <see cref="ArrayRFindElement" />, Fallout 4 at
-///     <see cref="ArrayClear" />, and Fallout 76 at <see cref="ArrayGetAllMatchingStructs" />.
+///     <see cref="ArrayClear" />, Fallout 76 at <see cref="ArrayGetAllMatchingStructs" /> and Starfield at
+///     <see cref="TryLockGuards" />. The Starfield names are its Papyrus assembler's (PapyrusAssembler.exe of the
+///     Creation Kit: LockGuards and UnlockGuards take a list of guards, TryLockGuards a result, then the list).
 /// </summary>
 public enum PexOpCode : byte
 {
@@ -231,7 +242,10 @@ public enum PexOpCode : byte
     ArrayRemoveLast = 44,
     ArrayRemove = 45,
     ArrayClear = 46,
-    ArrayGetAllMatchingStructs = 47
+    ArrayGetAllMatchingStructs = 47,
+    LockGuards = 48,
+    UnlockGuards = 49,
+    TryLockGuards = 50
 }
 
 public sealed record PexInstruction(

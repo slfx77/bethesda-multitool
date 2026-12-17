@@ -17,8 +17,8 @@ namespace BethesdaMultitool.Core.Formats.Papyrus;
 ///         The mount's order is the existing rule, not the engine's: Skyrim's Update.bsa sorts after
 ///         Skyrim - Misc.bsa and would lose to it (design D11). Measured on the installs (design D11): every one of
 ///         Skyrim's 9,357 VMAD script names resolves, 5,046 of Fallout 4's 5,068, 5,650 of Fallout 76's 5,720 (under
-///         Scripts\Client\) and 3,253 of Starfield's 3,278; Starfield's PEX (game 4, version 3.12) is refused by
-///         <see cref="PexParser" />, and Fallout 76's client copies hold none of 61 sampled fragment functions.
+///         Scripts\Client\) and 3,253 of Starfield's 3,278 (Starfield's PEX, game 4, version 3.12, parses since
+///         SF-PEX), and Fallout 76's client copies hold none of 61 sampled fragment functions.
 ///     </para>
 /// </summary>
 internal static class PapyrusScriptViewer
