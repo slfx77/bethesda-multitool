@@ -6,6 +6,7 @@ using BethesdaMultitool.Core.Formats.Daggerfall;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Games.Sources;
 using BethesdaMultitool.Core.Utils;
+using BethesdaMultitool.Core.Worlds.Daggerfall;
 
 namespace BethesdaMultitool.Core.Formats.SaveGame;
 
@@ -200,10 +201,16 @@ internal static class ClassicTesSaveFields
 
         var header = slot.Tree.Header;
         fields.Add(new("Location", "Environment", header.EnvironmentKind.ToString()));
-        fields.Add(new("Location", "Position (X, Y, Z)", FormattableString.Invariant($"{header.X}, {header.Y}, {header.Z}")));
-        if (header.DungeonIndex != ushort.MaxValue)
+        if (header.PlaceIndex != DaggerfallSavePlace.NoPlace && slot.Vars is { } placeVars &&
+            PlaceName(path, placeVars.CurrentRegionIndex, header) is { } place)
         {
-            fields.Add(new("Location", "Dungeon index", Number(header.DungeonIndex)));
+            fields.Add(new("Location", "Place", place));
+        }
+
+        fields.Add(new("Location", "Position (X, Y, Z)", FormattableString.Invariant($"{header.X}, {header.Y}, {header.Z}")));
+        if (header.PlaceIndex != DaggerfallSavePlace.NoPlace)
+        {
+            fields.Add(new("Location", "Place index", Number(header.PlaceIndex)));
         }
 
         if (slot.Vars is { } vars)
@@ -237,6 +244,22 @@ internal static class ClassicTesSaveFields
         }
 
         return new ClassicSaveDetails(BethesdaGame.Daggerfall, path, fields);
+    }
+
+    /// <summary>
+    ///     The save's place named from MAPS.BSA of the install holding the slot (the slot's parent, where FALL.EXE
+    ///     keeps its SAVEn folders beside ARENA2), or null when the parent is no install or its MAPS.BSA lacks the
+    ///     place.
+    /// </summary>
+    private static string? PlaceName(string treePath, byte region, DaggerfallSaveTreeHeader header)
+    {
+        var install = Path.GetDirectoryName(Path.GetDirectoryName(treePath));
+        var maps = install is null
+            ? null
+            : DaggerfallWorldInstall.TryLocateData(install)?.FindFile(DaggerfallWorldInstall.MapsArchiveName);
+        return maps is null
+            ? null
+            : DaggerfallSavePlace.TryName(maps, region, header.PlaceIndex, header.EnvironmentKind);
     }
 
     private static ClassicSaveDetails ReadBattlespire(string path, BattlespireSaveSlot slot)

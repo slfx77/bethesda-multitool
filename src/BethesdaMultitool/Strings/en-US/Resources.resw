@@ -4812,7 +4812,6 @@ Creature type: {3}</value></data>
   <data name="ClassicSave_Field_Dodging" xml:space="preserve"><value>Dodging</value></data>
   <data name="ClassicSave_Field_Dragonish" xml:space="preserve"><value>Dragonish</value></data>
   <data name="ClassicSave_Field_Droppeditems" xml:space="preserve"><value>Dropped items</value></data>
-  <data name="ClassicSave_Field_Dungeonindex" xml:space="preserve"><value>Dungeon index</value></data>
   <data name="ClassicSave_Field_Eligibleattributes" xml:space="preserve"><value>Eligible attributes</value></data>
   <data name="ClassicSave_Field_Enchant" xml:space="preserve"><value>Enchant</value></data>
   <data name="ClassicSave_Field_Endurance" xml:space="preserve"><value>Endurance</value></data>
@@ -4929,6 +4928,7 @@ Creature type: {3}</value></data>
   <data name="ClassicSave_Field_Pickpocket" xml:space="preserve"><value>Pickpocket</value></data>
   <data name="ClassicSave_Field_Pixels" xml:space="preserve"><value>Pixels</value></data>
   <data name="ClassicSave_Field_Place" xml:space="preserve"><value>Place</value></data>
+  <data name="ClassicSave_Field_Placeindex" xml:space="preserve"><value>Place index</value></data>
   <data name="ClassicSave_Field_Playedtime" xml:space="preserve"><value>Played time</value></data>
   <data name="ClassicSave_Field_Plugins" xml:space="preserve"><value>Plugins</value></data>
   <data name="ClassicSave_Field_Poisons" xml:space="preserve"><value>Poisons</value></data>

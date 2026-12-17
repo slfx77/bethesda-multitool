@@ -429,13 +429,13 @@ internal enum DaggerfallSaveEnvironment : byte
 /// <summary>The 19-byte header.</summary>
 internal sealed class DaggerfallSaveTreeHeader
 {
-    public DaggerfallSaveTreeHeader(int version, int x, int y, int z, ushort dungeonIndex, byte environment)
+    public DaggerfallSaveTreeHeader(int version, int x, int y, int z, ushort placeIndex, byte environment)
     {
         Version = version;
         X = x;
         Y = y;
         Z = z;
-        DungeonIndex = dungeonIndex;
+        PlaceIndex = placeIndex;
         Environment = environment;
     }
 
@@ -452,11 +452,12 @@ internal sealed class DaggerfallSaveTreeHeader
     public int Z { get; }
 
     /// <summary>
-    ///     Index of the current dungeon in the current region's MAPDITEM table (30 on SAVE0 =
-    ///     entry 30 of MAPDITEM.017 = Privateer's Hold). The reference calls it "MapID, 0xFFFF
-    ///     outside a location"; it is an INDEX, not a LocationId.
+    ///     The current place's index in its region's table: MAPDITEM's in a dungeon, MAPTABLE's (which MAPNAMES and
+    ///     MAPPITEM share) outside or in a building, 0xFFFF in no place, as FALL.EXE's save loader reads it
+    ///     (<see cref="DaggerfallSavePlace" />). 30 on SAVE0, a dungeon save: entry 30 of MAPDITEM.017, Privateer's
+    ///     Hold. It is an INDEX, not a LocationId.
     /// </summary>
-    public ushort DungeonIndex { get; }
+    public ushort PlaceIndex { get; }
 
     /// <summary>Raw environment byte.</summary>
     public byte Environment { get; }

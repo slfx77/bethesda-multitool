@@ -739,13 +739,23 @@ classic dungeon export <ARENA2|dir> -e NAME -o <dir>  # Assemble a WHOLE dungeon
 #   Daggerfall SAVEn slots (`Core/Formats/Daggerfall/DaggerfallSaveSlot`, Bucket-B only — Steam ships
 #     SAVE0..SAVE5 as autocloud stubs, so a slot is recognised by SAVETREE.DAT, never by the directory).
 #     `SAVETREE.DAT` tiles EXACTLY: 19-B header (i32 version, i32 X/Y/Z, u16 index of the current
-#     dungeon in its region's MAPDITEM table, u8 environment 1 outside / 2 building / 3 dungeon), an
+#     place in its region's table, u8 environment 1 outside / 2 building / 3 dungeon), an
 #     i32-prefixed building block of 26-B records, then {i32 len; len bytes} records (len 0 = separator)
 #     of a 71-B root + data, and a TRAILER the DFU reference never sees: u32 count, count x 39-B entries
 #     keyed by record id, u32 0. ⚠⚠ DFU's "type 7 Light records are 39 x length" is a MISREADING of that
 #     trailer (its first byte is a record id's low byte) and its break-on-overrun silently discards it.
 #     ⚑ Root byte 35 == 0xFF marks the records that own a trailer entry — 23/23, as a two-way set equality.
 #     Retail SAVE0: 64,836 B = 19 + 4 + 158 records + 2 separators + 4 + 23x39 + 4.
+#   ⚑ THE SAVE'S PLACE (DF-SAVE-PLACE, 2026-12-17; FALL.EXE 1.07 read with our own LE loader and capstone): the
+#     header's u16 is the current place record's OWN index. Every MAPPITEM and MAPDITEM header holds its index at
+#     +0x1B (19,483 of 19,483 retail, both 1996 demos too); loading a place copies the header's first 0x37 bytes
+#     into the tree's location record (0x86B0B) and the writer (0x7A72E) saves its +0x1B. The loader (0x7A983)
+#     takes the region from SAVEVARS 0x173A and calls 0x876AD: environment 3 reads MAPDITEM.nnn at the index
+#     (0x1E0C6), 1 and 2 MAPTABLE.nnn (the index MAPNAMES and MAPPITEM share); 0xFFFF is no place. The name is the
+#     record header's 32 bytes at +0x47. ⚠ Read as a MAPDITEM index everywhere, the word names the wrong place
+#     outside: 179 is Privateer's Hold in MAPPITEM.017, The Sepulcher of Darkenezzar in MAPDITEM.017. The save
+#     view shows Place (from the MAPS.BSA of the slot's parent) and Place index; DaggerfallSavePlaceRetailTests
+#     checks the staged saves against `DF-SAVE-PLACE/oracle/place_oracle.py`.
 #   ⛔ A record id is (LocationId << 16) | serial, but the EXTERIOR LocationId is NOT among them: the
 #     census is 0xC382 x125 / 0x0001 x17 / 0x0064 x11 / 0x02BC x3 / 0x5439 x1 / 0x5513 x1 = 158, and
 #     0xC3810001 (the exterior) appears only in SAVEVARS +0x17AC. ⚠ One id is DUPLICATED (0xC382FA01).

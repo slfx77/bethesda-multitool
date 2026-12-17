@@ -48,7 +48,7 @@ public class DaggerfallSaveTreeTests
     ///     separators (a null entry is a zero-length prefix), then the trailer.
     /// </summary>
     internal static byte[] File(IEnumerable<byte[]?> records, IEnumerable<byte[]>? trailerEntries,
-        int version = DaggerfallSaveTree.Version, ushort dungeonIndex = 30, byte environment = 3)
+        int version = DaggerfallSaveTree.Version, ushort placeIndex = 30, byte environment = 3)
     {
         var bytes = new List<byte>();
         var header = new byte[DaggerfallSaveTree.HeaderLength];
@@ -56,7 +56,7 @@ public class DaggerfallSaveTreeTests
         BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(4), 3_591_871);
         BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(8), -256);
         BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(12), 11_188_666);
-        BinaryPrimitives.WriteUInt16LittleEndian(header.AsSpan(16), dungeonIndex);
+        BinaryPrimitives.WriteUInt16LittleEndian(header.AsSpan(16), placeIndex);
         header[18] = environment;
         bytes.AddRange(header);
         bytes.AddRange(new byte[4]);
@@ -128,7 +128,7 @@ public class DaggerfallSaveTreeTests
         Assert.Equal(3_591_871, tree.Header.X);
         Assert.Equal(-256, tree.Header.Y);
         Assert.Equal(11_188_666, tree.Header.Z);
-        Assert.Equal(30, tree.Header.DungeonIndex);
+        Assert.Equal(30, tree.Header.PlaceIndex);
         Assert.Equal(DaggerfallSaveEnvironment.Dungeon, tree.Header.EnvironmentKind);
 
         var move = tree.Records[0];

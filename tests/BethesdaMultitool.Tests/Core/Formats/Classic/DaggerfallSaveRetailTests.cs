@@ -129,7 +129,7 @@ public sealed class DaggerfallSaveRetailTests
         Assert.Equal(124, tree.RootRecords.Count);
         Assert.Empty(tree.BuildingRecords);
 
-        Assert.Equal(30, tree.Header.DungeonIndex);
+        Assert.Equal(30, tree.Header.PlaceIndex);
         Assert.Equal(DaggerfallSaveEnvironment.Dungeon, tree.Header.EnvironmentKind);
         Assert.Equal(3_591_871, tree.Header.X);
         Assert.Equal(-256, tree.Header.Y);
