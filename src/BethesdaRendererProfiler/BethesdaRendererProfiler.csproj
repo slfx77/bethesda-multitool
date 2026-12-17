@@ -149,4 +149,10 @@
   <Import Project="../../shared/Multitool.Shared/build/Multitool.ShaderPack.targets"
           Condition="'$(BuildTestsOnly)' != 'true' and '$(DesignTimeBuild)' != 'true'" />
 
+  <ItemGroup>
+    <!-- Arrays up to 1 MiB start among the young objects instead of the large-object heap, which only a full collection
+         frees. Boston from a cold start (Fallout 4, two cells, 2026-12-17, A-B-B-A): 0.2 GB less private memory and
+         managed heap, with collection pauses no longer than before. -->
+    <RuntimeHostConfigurationOption Include="System.GC.LOHThreshold" Value="1048576" />
+  </ItemGroup>
 </Project>
