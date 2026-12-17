@@ -6,10 +6,18 @@ using BethesdaMultitool.Core.Modeling.Scene;
 
 namespace BethesdaMultitool.Core.Formats.Arena;
 
-/// <summary>Reads the six merchant and informant tables through Arena's normal install file access.</summary>
+/// <summary>
+///     Reads the six merchant and informant tables, and TEMPLATE.DAT for the town conversation, through Arena's normal
+///     install file access.
+/// </summary>
 internal static class ArenaDialogueInstall
 {
-    internal static IReadOnlyList<ArenaHaggleText> Read(string path, CancellationToken cancellationToken = default)
+    internal static IReadOnlyList<ArenaHaggleText> Read(string path, CancellationToken cancellationToken = default) =>
+        ReadAll(path, cancellationToken).Tables;
+
+    /// <summary>The six tables that read and TEMPLATE.DAT, or null when the install holds none.</summary>
+    internal static (IReadOnlyList<ArenaHaggleText> Tables, ArenaTemplateDat? Template) ReadAll(string path,
+        CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         cancellationToken.ThrowIfCancellationRequested();
@@ -48,6 +56,11 @@ internal static class ArenaDialogueInstall
         }
 
         cancellationToken.ThrowIfCancellationRequested();
-        return tables;
+        var template = files.TryGetValue(ArenaTemplateDat.FileName, out var templateFile) &&
+                       library.ReadFile(templateFile.Name, out _) is { } templateBytes
+            ? ArenaTemplateDat.Parse(templateBytes)
+            : null;
+        cancellationToken.ThrowIfCancellationRequested();
+        return (tables, template);
     }
 }

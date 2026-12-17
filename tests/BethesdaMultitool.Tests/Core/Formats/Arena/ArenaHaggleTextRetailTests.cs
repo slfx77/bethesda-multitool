@@ -47,7 +47,7 @@ public sealed class ArenaHaggleTextRetailTests
         var view = ArenaDialogueView.Read(path, ApplicationStrings.Create(CultureInfo.GetCultureInfo("en-US")), token);
 
         Assert.Equal(Files.Length, tables.Count);
-        Assert.Equal(Files.Length, view.Tree.QuestTrees.Count);
+        Assert.Equal(Files.Length + ArenaTownTalk.Menus.Count, view.Tree.QuestTrees.Count);
         foreach (var (kind, name, rows, sha256) in Files)
         {
             var table = tables[kind];

@@ -3937,9 +3937,9 @@ Creature type: {3}</value></data>
   <data name="Dialogue_VanBuren_Value_Node" xml:space="preserve"><value>{0} ({1})</value></data>
   <data name="Dialogue_VanBuren_When_Never" xml:space="preserve"><value>{0} never holds: it only returns 0</value></data>
   <data name="Dialogue_VanBuren_When_Otherwise" xml:space="preserve"><value>Otherwise: only when the rows before it did not run</value></data>
-  <data name="Dialogue_Arena_Reading" xml:space="preserve"><value>Reading Arena shop and informant dialogue…</value></data>
+  <data name="Dialogue_Arena_Reading" xml:space="preserve"><value>Reading Arena dialogue…</value></data>
   <data name="Dialogue_Arena_ReadFailed" xml:space="preserve"><value>Could not read Arena shop and informant dialogue. {0}</value></data>
-  <data name="Dialogue_Arena_NoTables" xml:space="preserve"><value>No readable shop or informant dialogue tables were found in this Arena install.</value></data>
+  <data name="Dialogue_Arena_NoTables" xml:space="preserve"><value>No town conversation, shop or informant dialogue was found in this Arena install.</value></data>
   <data name="Dialogue_Arena_Browse_Table" xml:space="preserve"><value>Table</value></data>
   <data name="Dialogue_Arena_EquipmentStore" xml:space="preserve"><value>Equipment store</value></data>
   <data name="Dialogue_Arena_MagesGuild" xml:space="preserve"><value>Mages Guild</value></data>
@@ -3969,6 +3969,74 @@ Creature type: {3}</value></data>
   <data name="Dialogue_Arena_NameCode" xml:space="preserve"><value>Name code</value></data>
   <data name="Dialogue_Arena_ClassCode" xml:space="preserve"><value>Class code</value></data>
   <data name="Dialogue_Arena_ShopCode" xml:space="preserve"><value>Shop code</value></data>
+  <data name="Dialogue_Arena_Town_WhoAreYou" xml:space="preserve"><value>Who are you?</value></data>
+  <data name="Dialogue_Arena_Town_WhereIs" xml:space="preserve"><value>Where is...</value></data>
+  <data name="Dialogue_Arena_Town_Rumors" xml:space="preserve"><value>Rumors</value></data>
+  <data name="Dialogue_Arena_Town_TavernRumors" xml:space="preserve"><value>Tavern keeper's rumors</value></data>
+  <data name="Dialogue_Arena_Town_FirstMeeting" xml:space="preserve"><value>{0} · First meeting</value></data>
+  <data name="Dialogue_Arena_Town_MetBefore" xml:space="preserve"><value>{0} · Met before</value></data>
+  <data name="Dialogue_Arena_Person_Townsperson" xml:space="preserve"><value>Townsperson</value></data>
+  <data name="Dialogue_Arena_Person_Courtesan" xml:space="preserve"><value>Courtesan</value></data>
+  <data name="Dialogue_Arena_Person_Jester" xml:space="preserve"><value>Jester</value></data>
+  <data name="Dialogue_Arena_Person_Firebreather" xml:space="preserve"><value>Firebreather</value></data>
+  <data name="Dialogue_Arena_Person_SnakeCharmer" xml:space="preserve"><value>Snake charmer</value></data>
+  <data name="Dialogue_Arena_Person_Beggar" xml:space="preserve"><value>Beggar</value></data>
+  <data name="Dialogue_Arena_Person_Peddler" xml:space="preserve"><value>Peddler</value></data>
+  <data name="Dialogue_Arena_Person_Merchant" xml:space="preserve"><value>Merchant</value></data>
+  <data name="Dialogue_Arena_Person_Thug" xml:space="preserve"><value>Thug</value></data>
+  <data name="Dialogue_Arena_Person_Wizard" xml:space="preserve"><value>Wizard</value></data>
+  <data name="Dialogue_Arena_Person_Monk" xml:space="preserve"><value>Monk</value></data>
+  <data name="Dialogue_Arena_Person_Musician" xml:space="preserve"><value>Musician</value></data>
+  <data name="Dialogue_Arena_Person_StreetCleaner" xml:space="preserve"><value>Street cleaner</value></data>
+  <data name="Dialogue_Arena_Person_Slaver" xml:space="preserve"><value>Slaver</value></data>
+  <data name="Dialogue_Arena_Town_Nearby" xml:space="preserve"><value>Nearby</value></data>
+  <data name="Dialogue_Arena_Town_Farther" xml:space="preserve"><value>Farther away</value></data>
+  <data name="Dialogue_Arena_Town_NoIdea" xml:space="preserve"><value>No idea</value></data>
+  <data name="Dialogue_Arena_Town_NothingHeard" xml:space="preserve"><value>General · Nothing heard</value></data>
+  <data name="Dialogue_Arena_Town_TownRumor" xml:space="preserve"><value>General · Town rumor</value></data>
+  <data name="Dialogue_Arena_Town_ArtifactRumor" xml:space="preserve"><value>General · Artifact {0}</value></data>
+  <data name="Dialogue_Arena_Town_PalaceNews" xml:space="preserve"><value>Palace news · Job {0}</value></data>
+  <data name="Dialogue_Arena_Town_NoWork" xml:space="preserve"><value>Work · None</value></data>
+  <data name="Dialogue_Arena_Town_WorkFar" xml:space="preserve"><value>Work · Far away</value></data>
+  <data name="Dialogue_Arena_Town_WorkWithin80" xml:space="preserve"><value>Work within 80 blocks · {0}</value></data>
+  <data name="Dialogue_Arena_Town_WorkWithin40" xml:space="preserve"><value>Work within 40 blocks · {0}</value></data>
+  <data name="Dialogue_Arena_Job_Delivery" xml:space="preserve"><value>Delivery</value></data>
+  <data name="Dialogue_Arena_Job_Retrieval" xml:space="preserve"><value>Retrieval</value></data>
+  <data name="Dialogue_Arena_Job_Protection" xml:space="preserve"><value>Protection</value></data>
+  <data name="Dialogue_Arena_Job_Escort" xml:space="preserve"><value>Escort</value></data>
+  <data name="Dialogue_Arena_Town_NoPalaceWork" xml:space="preserve"><value>Work · None at the palace</value></data>
+  <data name="Dialogue_Arena_Town_PalaceJob" xml:space="preserve"><value>Work · Palace job {0}</value></data>
+  <data name="Dialogue_Arena_Town_Entry" xml:space="preserve"><value>Entry</value></data>
+  <data name="Dialogue_Arena_Town_Asked" xml:space="preserve"><value>Asked</value></data>
+  <data name="Dialogue_Arena_Town_When" xml:space="preserve"><value>When</value></data>
+  <data name="Dialogue_Arena_Town_Unused" xml:space="preserve"><value>Unused. The town conversation never chooses this entry.</value></data>
+  <data name="Dialogue_Arena_Town_Order" xml:space="preserve"><value>Row numbers are the entry's variants, from 0. The game shows one of them at random.</value></data>
+  <data name="Dialogue_Arena_Town_WhenTownspersonFirst" xml:space="preserve"><value>The first time a person with an occupation is asked; the game then marks the person as met.</value></data>
+  <data name="Dialogue_Arena_Town_WhenTownspersonMet" xml:space="preserve"><value>A person with an occupation the game has marked as met.</value></data>
+  <data name="Dialogue_Arena_Town_WhenFirst" xml:space="preserve"><value>The first time; the game then marks the block the person stands on as met.</value></data>
+  <data name="Dialogue_Arena_Town_WhenMet" xml:space="preserve"><value>When the block the person stands on is marked as met.</value></data>
+  <data name="Dialogue_Arena_Town_WhenFirstMale" xml:space="preserve"><value>The first time, asked by a male player character; the game then marks the block the person stands on as met.</value></data>
+  <data name="Dialogue_Arena_Town_WhenFirstFemale" xml:space="preserve"><value>The first time, asked by a female player character; the game then marks the block the person stands on as met.</value></data>
+  <data name="Dialogue_Arena_Town_WhenMetMale" xml:space="preserve"><value>Asked by a male player character, when the block the person stands on is marked as met.</value></data>
+  <data name="Dialogue_Arena_Town_WhenMetFemale" xml:space="preserve"><value>Asked by a female player character, when the block the person stands on is marked as met.</value></data>
+  <data name="Dialogue_Arena_Town_WhenNoKind" xml:space="preserve"><value>Never chosen: no kind of person leads to this entry.</value></data>
+  <data name="Dialogue_Arena_Town_WhenNearby" xml:space="preserve"><value>In a city, when the place is less than 16 blocks away (the longer axis distance plus a quarter of the shorter); the person also marks it on the player's map.</value></data>
+  <data name="Dialogue_Arena_Town_WhenFarther" xml:space="preserve"><value>In a city, when the place is 16 blocks or more away; outside a city, for the nearest inn, temple or dungeon. Inside a building, outside a city for a city's place, or when nothing is found, the game answers with a line of its program instead.</value></data>
+  <data name="Dialogue_Arena_Town_WhenNeverChosen" xml:space="preserve"><value>Never chosen.</value></data>
+  <data name="Dialogue_Arena_Town_WhenNothingHeard" xml:space="preserve"><value>General, when the person has nothing to tell (the game marks each person), or when no artifact rumor is left to give.</value></data>
+  <data name="Dialogue_Arena_Town_WhenTownRumor" xml:space="preserve"><value>General, when a roll of 0 to 99 is above twice the player's level, at most 20.</value></data>
+  <data name="Dialogue_Arena_Town_WhenArtifact" xml:space="preserve"><value>General, when the roll is at or under twice the player's level, at most 20, and artifact {0} is the one the game offers.</value></data>
+  <data name="Dialogue_Arena_Town_WhenNews" xml:space="preserve"><value>Either rumor type, while the palace news of job {0} has not been heard.</value></data>
+  <data name="Dialogue_Arena_Town_WhenNewsLast" xml:space="preserve"><value>Either rumor type, while the palace news of job {0} or job 0 has not been heard.</value></data>
+  <data name="Dialogue_Arena_Town_WhenNoWork" xml:space="preserve"><value>Work, when the person knows of no work (the game marks each person), or when no job is open in the city.</value></data>
+  <data name="Dialogue_Arena_Town_WhenWorkFar" xml:space="preserve"><value>Work, when the nearest open job is more than 80 blocks away.</value></data>
+  <data name="Dialogue_Arena_Town_WhenWork80" xml:space="preserve"><value>Work, when the nearest open job is 41 to 80 blocks away.</value></data>
+  <data name="Dialogue_Arena_Town_WhenWork40" xml:space="preserve"><value>Work, when the nearest open job is 40 blocks away or less.</value></data>
+  <data name="Dialogue_Arena_Town_WhenTavernNothing" xml:space="preserve"><value>General, when the low byte of (the game's minutes plus the player's X position) / 8 has an odd number of set bits.</value></data>
+  <data name="Dialogue_Arena_Town_WhenTavernRumor" xml:space="preserve"><value>General, otherwise, when no palace news is waiting.</value></data>
+  <data name="Dialogue_Arena_Town_WhenTavernNews" xml:space="preserve"><value>General, otherwise, while the palace news of job {0} has not been heard; the keeper then forgets it.</value></data>
+  <data name="Dialogue_Arena_Town_WhenNoPalaceWork" xml:space="preserve"><value>Work, when none of the city's four palace jobs is open.</value></data>
+  <data name="Dialogue_Arena_Town_WhenPalaceJob" xml:space="preserve"><value>Work, when the first open palace job of the city's four is job {0}.</value></data>
   <data name="Status_ReadingPspConversations" xml:space="preserve"><value>Reading Oblivion PSP conversations…</value></data>
   <data name="Dialogue_Psp_NoConversations" xml:space="preserve"><value>No conversation states were found in this prototype.</value></data>
   <data name="Dialogue_Shadowkey_Browse_Menu" xml:space="preserve"><value>Menu</value></data>

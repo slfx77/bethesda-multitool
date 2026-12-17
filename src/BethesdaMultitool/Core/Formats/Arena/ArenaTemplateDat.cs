@@ -27,6 +27,9 @@ namespace BethesdaMultitool.Core.Formats.Arena;
 /// </summary>
 internal sealed class ArenaTemplateDat
 {
+    /// <summary>The file's name in an install.</summary>
+    internal const string FileName = "TEMPLATE.DAT";
+
     private readonly List<ArenaTemplateDatEntry> _entries;
 
     private ArenaTemplateDat(List<ArenaTemplateDatEntry> entries)

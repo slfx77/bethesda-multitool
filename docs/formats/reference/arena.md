@@ -10,6 +10,32 @@ another reference file (the table in CLAUDE.md lists them).
 
 ACD.EXE v1.07 selects EQUIP, MUGUILD, TAVERN, SELLING, ARTFACT1 and ARTFACT2 in that order. Each DAT holds NUL-terminated DOS text. For the four shop tables the row is `situation * 15 + band * 3 + variant` (1194:8432–8465). For the two informant tables it is `artifact * 15 + situation * 3 + variant` (1194:840B–8430). At situation 1 the informant always selects variant 0. The other two slots contain a literal `!` on both releases. The 30 literal `?` entries in MUGUILD occupy selectable slots. The v1.04 floppy installer and v1.07 CD contain identical copies of these six tables. Town directions, rumors and work use separate dialogue.
 
+## Town conversation: Who are you?, Where is... and Rumors (2026-12-17)
+
+The street menu ("ASK ABOUT ?", 2194:DE9A) and the tavern keeper's Rumors (2194:E3F7, menu DGROUP:7277) answer with
+TEMPLATE.DAT entries chosen by ACD.EXE v1.07 (read at 2194:DD00..E7FD; ArenaTownTalk lists them in menu order). The game
+shows one `&`-terminated variant at random (0000:6EEA); text after the last `&` is never shown. TEMPLATE.DAT is
+byte-identical on the CD, Steam and the v1.04 floppy (SHA-256 dae070ed...); only ACD.EXE's routing was read.
+
+- **Who are you?** A person with an occupation (person byte >= 0xC0) answers #0100 the first time and #0115 after. Any
+  other person's kind (16 entries at DGROUP:C944) gives cx from DGROUP:84E4: #0102 + cx the first time, #0117 + cx after
+  (the game marks the BLOCK the person stands on), one less for the courtesan (cx 0) asked by a female player character
+  ([01AB]). No kind gives cx 11 or 12: #0113, #0114, #0128 and #0129 (street cleaner, slaver) are never chosen.
+- **Where is...** Distance in blocks is max(|dx|, |dy|) + min / 4 (2194:E702). In a city #0261 under 16 (the place is
+  marked on the map), #0260 at 16 or more; outside a city the nearest inn, temple or dungeon is always #0260
+  (217B:0682). Inside a building ([05E6] = 4), outside a city for a city's place and when nothing is found the game
+  answers with a line of ACD.EXE, not TEMPLATE.DAT. #0259 is never chosen.
+- **Rumors (street).** The Rumor Type menu comes first; pending palace news ([0F3E] bits 6 and 7) then answers either
+  type: #0161 + job, job 0 #0168. General: #0159 for a person marked as having nothing to tell, #0185 when rand() % 100
+  > min(2 x level, 20) ([01AA] is level - 1), else the next artifact's rumor #0204 + [0FDD] (#0159 when none is left).
+  Work: #0160 for a person marked as knowing no work, or no open job; else by the nearest open job (four records at
+  0DCA): #0191 + kind within 40 blocks, #0187 + kind within 80, #0186 beyond; kinds delivery, retrieval, protection,
+  escort.
+- **The tavern keeper's Rumors.** General: #0159 when the low byte of (game minutes [05CC] + player X) / 8 has an odd
+  number of set bits; else the pending palace news #0161 + job (then forgotten: job 0 asks #0161, which TEMPLATE.DAT
+  does not hold) or #0185. Work: #0197 + job for the first open palace job of four (0E6E), else #0196.
+- "I don't deal in rumors..." (2194:E370) has no reference in the code.
+
 ## Notes that opened the group "Archive commands"
 
 ```text
