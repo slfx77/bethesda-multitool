@@ -372,7 +372,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Records (✓): Original Oblivion.esm; remaster plugins not applied
   - Dialogue (✓): Original dialogue; remaster plugins not applied
   - Audio (◐): Data sounds reach the player (tests); Unreal unread
-  - Video (◐): 24 Bink 2 movies play; one MP4 not listed (tests)
+  - Video (◐): 25 movies play: 24 Bink 2 and one MP4 (tests)
   - Mesh (✓): Original models; Unreal Engine assets unread
   - World (✓): Original world data; Unreal Engine content unread
   - NPC construction (✓): Original data: actors drawn; Unreal Engine characters unread
