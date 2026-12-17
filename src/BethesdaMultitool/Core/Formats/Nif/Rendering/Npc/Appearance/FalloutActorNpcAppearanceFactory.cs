@@ -30,6 +30,11 @@ internal static class FalloutActorNpcAppearanceFactory
         {
             AddIssues(index, look.RaceFormId!.Value, issues);
         }
+        var motionNotes = new List<string>();
+        var (_, keywordSource) = Fallout4TemplateSource.Find(index, formId, npc, Fallout4TemplateSource.Keywords,
+            motionNotes);
+        var motionFolders = FalloutSubgraphSelection.Folders(index, race, keywordSource.KeywordFormIds,
+            look.IsFemale ^ look.UsesOppositeGenderAnimations, motionNotes);
         var skeleton = MeshPath(look.IsFemale ? race?.FemaleSkeletonModelPath : race?.MaleSkeletonModelPath);
         if (skeleton is null)
         {
@@ -112,6 +117,9 @@ internal static class FalloutActorNpcAppearanceFactory
             Fallout4HeadSlots = race?.Fallout4HeadSlots,
             Fallout4Face = look.Fallout4Face,
             Fallout4FaceRangePath = Fallout4FaceBones.RangePath(race?.EditorId, look.IsFemale),
+            FalloutMotionFolders = motionFolders,
+            FalloutMotionNotes = motionNotes.Select(note => index.Game == BethesdaGame.Fallout76
+                ? note.Replace("Fallout 4", "Fallout 76", StringComparison.Ordinal) : note).ToArray(),
             DefaultOutfitFormId = gear.DefaultOutfitFormId, SkinParts = skin.AsReadOnly(), EquippedItems = outfit,
             FaceGenNifPath = NpcAppearancePathDeriver.BuildFaceGenNifPath(origin?.Plugin ?? pluginName,
                 origin?.FileLocalFormId ?? lookId, index.Game),

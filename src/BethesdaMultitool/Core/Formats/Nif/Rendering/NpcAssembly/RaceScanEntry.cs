@@ -19,6 +19,18 @@ internal sealed class RaceScanEntry
     /// <summary>Fallout 4 and Skyrim: the race whose clothes this one wears where an armature does not name it (RNAM).</summary>
     public uint? ArmorRaceFormId { get; init; }
 
+    /// <summary>Fallout 4 and 76: the race whose subgraph table this one uses when it has none of its own (SRAC).</summary>
+    public uint? SubgraphTemplateRaceFormId { get; init; }
+
+    /// <summary>Fallout 4 and 76: the race's own subgraph table, in record order.</summary>
+    public IReadOnlyList<FalloutSubgraph> Subgraphs { get; init; } = [];
+
+    /// <summary>Fallout 4 and 76: what was incomplete in the subgraph table; it never refuses a person.</summary>
+    public IReadOnlyList<string> SubgraphIssues { get; init; } = [];
+
+    /// <summary>Fallout 4 and 76: the keywords every member of the race carries (KWDA).</summary>
+    public IReadOnlyList<uint> KeywordFormIds { get; init; } = [];
+
     /// <summary>Skyrim: the spells and abilities of everyone of the race (SPLO).</summary>
     public IReadOnlyList<uint> AbilityFormIds { get; init; } = [];
     /// <summary>Fallout 4: the hair color of a person whose record names none, for men and women (HCLF).</summary>

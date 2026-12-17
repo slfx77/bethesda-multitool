@@ -116,6 +116,12 @@ internal sealed class NpcAppearance
     /// <summary>Where the race of a Fallout 4 or 76 actor wears headwear; null for another game.</summary>
     public Fallout4HeadSlots? Fallout4HeadSlots { get; init; }
 
+    /// <summary>The folders a Fallout 4 or 76 person's body animations come from, in the game's search order.</summary>
+    public IReadOnlyList<string> FalloutMotionFolders { get; init; } = [];
+
+    /// <summary>What choosing those folders left open; never a reason to refuse the person.</summary>
+    public IReadOnlyList<string> FalloutMotionNotes { get; init; } = [];
+
     /// <summary>Where the race of a Skyrim person wears headwear; null for another game.</summary>
     public SkyrimHeadSlots? SkyrimHeadSlots { get; init; }
 
@@ -222,6 +228,8 @@ internal sealed class NpcAppearance
             Fallout4Face = Fallout4Face,
             Fallout4FaceRangePath = Fallout4FaceRangePath,
             Fallout4HeadSlots = Fallout4HeadSlots,
+            FalloutMotionFolders = FalloutMotionFolders,
+            FalloutMotionNotes = FalloutMotionNotes,
             SkyrimHeadSlots = SkyrimHeadSlots,
             SkinParts = SkinParts,
             SkyrimAbilities = SkyrimAbilities,

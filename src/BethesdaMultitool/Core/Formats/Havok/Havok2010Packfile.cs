@@ -32,6 +32,9 @@ internal sealed record Havok2010Packfile(
     /// <summary>Whether pointers take eight bytes, as in Special Edition's files; the seventeenth byte states the size.</summary>
     internal bool Is64Bit => SourceBytes.Length > 16 && SourceBytes[16] == 8;
 
+    /// <summary>Default reference frames: the motion a clip extracts from its root, one sample per frame.</summary>
+    public ImmutableArray<Havok2010AnimatedReferenceFrame> ReferenceFrames { get; init; } = [];
+
     /// <summary>Authored behavior projects, retained independently of animation sampling.</summary>
     public ImmutableArray<Havok2010ProjectData> Projects { get; init; } = [];
 

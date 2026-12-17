@@ -28,7 +28,24 @@ internal static class Havok2010PackfileReader
         cancellationToken.ThrowIfCancellationRequested();
         // Byte 17 of the header is the packfile's own "little endian" flag.
         var bigEndian = bytes.Length > 17 && bytes[17] == 0;
-        return new Reader(bytes.ToArray(), bigEndian, cancellationToken).Read();
+        return new Reader(bytes.ToArray(), bigEndian, false, cancellationToken).Read();
+    }
+
+    /// <summary>
+    ///     Reads a Havok 2014.1 v11 packfile of Fallout 4 or Fallout 76: little-endian with eight-byte pointers. Only the
+    ///     animation classes are decoded (container, spline animation, binding, skeleton and the default reference
+    ///     frame), at the offsets and sizes Fallout4.pdb declares; every other object keeps only its identity.
+    /// </summary>
+    /// <param name="bytes">Complete encoded packfile; returned storage does not alias this span.</param>
+    /// <param name="cancellationToken">Cancellation checked before copying and during section, fixup and array traversal.</param>
+    /// <returns>Immutable original storage and the typed animation objects.</returns>
+    /// <exception cref="InvalidDataException">A range, fixup, string or structural invariant is malformed.</exception>
+    /// <exception cref="NotSupportedException">The file is not a 2014.1 v11 packfile, or an animation class has another signature.</exception>
+    /// <exception cref="OperationCanceledException">Cancellation was requested.</exception>
+    internal static Havok2010Packfile Read2014(ReadOnlySpan<byte> bytes, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return new Reader(bytes.ToArray(), false, true, cancellationToken).Read();
     }
 
     /// <summary>Reads an Assets animation or skeleton; the file must be of the release the caller names.</summary>
@@ -39,14 +56,15 @@ internal static class Havok2010PackfileReader
             throw new InvalidDataException("Truncated original Skyrim Havok header.");
         if (bytes[16] != 4)
             throw new NotSupportedException("Original Skyrim Assets use the 32-bit Havok layout.");
-        return new Reader(bytes.ToArray(), xbox, cancellationToken).Read();
+        return new Reader(bytes.ToArray(), xbox, false, cancellationToken).Read();
     }
 
     /// <summary>One-call state over a private input copy; no pointers are written into the payload.</summary>
     /// <param name="bytes">Exclusively owned source copy.</param>
     /// <param name="bigEndian">Whether the selected asset uses the Xbox 360 packfile envelope.</param>
     /// <param name="cancellationToken">Cancellation propagated through bounded traversals.</param>
-    private sealed class Reader(byte[] bytes, bool bigEndian, CancellationToken cancellationToken)
+    /// <param name="release2014">Whether the file is a Havok 2014.1 one of Fallout 4 or Fallout 76.</param>
+    private sealed class Reader(byte[] bytes, bool bigEndian, bool release2014, CancellationToken cancellationToken)
     {
         private static readonly UTF8Encoding StrictUtf8 = new(false, true);
         private readonly List<Havok2010Section> sections = new();
@@ -70,7 +88,22 @@ internal static class Havok2010PackfileReader
             var layoutMatches = bigEndian
                 ? bytes.AsSpan(16, 4).SequenceEqual(new byte[] { 4, 0, 0, 1 })
                 : bytes[16] is 4 or 8 && bytes.AsSpan(17, 3).SequenceEqual(new byte[] { 1, 0, 1 });
-            if (U32(12) != 8 || !layoutMatches ||
+            // A 2014.1 header ends with the predicate array, whose padded size is its last two bytes; its section
+            // headers then take 64 bytes each, the seven offsets at the same places followed by 16 padding bytes.
+            var headerSize = 48;
+            var headersStart = 64;
+            if (release2014)
+            {
+                if (U32(12) != 11 || !bytes.AsSpan(16, 4).SequenceEqual(new byte[] { 8, 1, 0, 1 }) ||
+                    ReadString(40, 56) != "hk_2014.1.0-r1")
+                {
+                    throw new NotSupportedException("Only Havok 2014.1 packfile v11 is supported, little-endian in the layout 08 01 00 01.");
+                }
+                headerSize = 64;
+                headersStart = 64 + Nonnegative(BinaryPrimitives.ReadInt16LittleEndian(bytes.AsSpan(62, 2)), "predicate size");
+                RequireFileRange(64, headersStart - 64);
+            }
+            else if (U32(12) != 8 || !layoutMatches ||
                 ReadString(40, 56) != "hk_2010.2.0-r1")
             {
                 throw new NotSupportedException("Only Havok 2010.2 packfile v8 is supported, little-endian in the " +
@@ -79,12 +112,12 @@ internal static class Havok2010PackfileReader
             pointerSize = bytes[16];
 
             var sectionCount = Nonnegative(I32(20), "section count");
-            RequireFileRange(64, (long)sectionCount * 48);
-            var headersEnd = 64L + (long)sectionCount * 48;
+            RequireFileRange(headersStart, (long)sectionCount * headerSize);
+            var headersEnd = headersStart + (long)sectionCount * headerSize;
             for (var index = 0; index < sectionCount; index++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                var header = 64 + index * 48;
+                var header = headersStart + index * headerSize;
                 var tag = ReadString(header, header + 19);
                 var start = Size(U32(header + 20));
                 var local = Size(U32(header + 24));
@@ -160,9 +193,15 @@ internal static class Havok2010PackfileReader
             var boneSwitches = ImmutableArray.CreateBuilder<Havok2010BoneSwitchGenerator>();
             var boneSwitchChildren = ImmutableArray.CreateBuilder<Havok2010BoneSwitchGeneratorBoneData>();
             var modifierLists = ImmutableArray.CreateBuilder<Havok2010ModifierList>();
+            var referenceFrames = ImmutableArray.CreateBuilder<Havok2010AnimatedReferenceFrame>();
             foreach (var item in objects.Values)
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                if (release2014)
+                {
+                    Read2014Object(item, containers, animations, bindings, skeletons, referenceFrames);
+                    continue;
+                }
                 switch (item.ClassName)
                 {
                     // x64 offsets/extents: serde-hkx 3f53c0596dd916c964d7efe71fb514cc74430a51 generated declarations.
@@ -209,10 +248,7 @@ internal static class Havok2010PackfileReader
                         break;
                     case "hkaAnimationContainer":
                         RequireClass(item, item.ClassName, 0x8dc20333, Layout(68, 96));
-                        containers.Add(new Havok2010AnimationContainer(item.Address,
-                            PointerArray(Add(item.Address, Layout(8, 16))), PointerArray(Add(item.Address, Layout(20, 32))),
-                            PointerArray(Add(item.Address, Layout(32, 48))), PointerArray(Add(item.Address, Layout(44, 64))),
-                            PointerArray(Add(item.Address, Layout(56, 80)))));
+                        containers.Add(ReadContainer(item));
                         break;
                     // Original Skyrim PC 2010.2 graph layouts, with class signatures retained
                     // in the authored MT_Behavior.hkx. Storage decoding does not admit an
@@ -406,9 +442,54 @@ internal static class Havok2010PackfileReader
                 VariableValueSets = valueSets.ToImmutable(), StateMachines = stateMachines.ToImmutable(),
                 StateMachineStates = states.ToImmutable(), ManualSelectors = selectors.ToImmutable(),
                 OffsetGenerators = offsets.ToImmutable(), ModifierLists = modifierLists.ToImmutable(),
-                BoneSwitchGenerators = boneSwitches.ToImmutable(), BoneSwitchChildren = boneSwitchChildren.ToImmutable()
+                BoneSwitchGenerators = boneSwitches.ToImmutable(), BoneSwitchChildren = boneSwitchChildren.ToImmutable(),
+                ReferenceFrames = referenceFrames.ToImmutable()
             };
         }
+
+        /// <summary>
+        ///     Reads one object of a 2014.1 file. The container and the spline animation keep the 64-bit 2010 layout; the
+        ///     binding gains its partition indices before the blend hint (88 bytes), the skeleton its partitions (136).
+        /// </summary>
+        private void Read2014Object(Havok2010Object item,
+            ImmutableArray<Havok2010AnimationContainer>.Builder containers,
+            ImmutableArray<Havok2010SplineAnimation>.Builder animations,
+            ImmutableArray<Havok2010AnimationBinding>.Builder bindings,
+            ImmutableArray<Havok2010Skeleton>.Builder skeletons,
+            ImmutableArray<Havok2010AnimatedReferenceFrame>.Builder referenceFrames)
+        {
+            var a = item.Address;
+            switch (item.ClassName)
+            {
+                case "hkaAnimationContainer":
+                    RequireClass(item, item.ClassName, 0x26859f4c, 96);
+                    containers.Add(ReadContainer(item));
+                    break;
+                case "hkaSplineCompressedAnimation":
+                    animations.Add(ReadSpline(item));
+                    break;
+                case "hkaAnimationBinding":
+                    RequireClass(item, item.ClassName, 0x0faf9150, 88);
+                    bindings.Add(new Havok2010AnimationBinding(a, StringPointer(Add(a, 16)), ObjectPointer(Add(a, 24)),
+                        ReadArray(Add(a, 32), 2, I16At), ReadArray(Add(a, 48), 2, I16At),
+                        unchecked((sbyte)bytes[Absolute(Add(a, 80), 1)])));
+                    break;
+                case "hkaSkeleton":
+                    skeletons.Add(ReadSkeleton(item));
+                    break;
+                case "hkaDefaultAnimatedReferenceFrame":
+                    RequireClass(item, item.ClassName, 0x60f8e0b8, 96);
+                    referenceFrames.Add(new Havok2010AnimatedReferenceFrame(a, Vector4At(Add(a, 32)), Vector4At(Add(a, 48)),
+                        FloatAt(Add(a, 64)), ReadArray(Add(a, 72), 16, Vector4At)));
+                    break;
+            }
+        }
+
+        /// <summary>Reads the five pointer arrays of an animation container whose class was checked.</summary>
+        private Havok2010AnimationContainer ReadContainer(Havok2010Object item) => new(item.Address,
+            PointerArray(Add(item.Address, Layout(8, 16))), PointerArray(Add(item.Address, Layout(20, 32))),
+            PointerArray(Add(item.Address, Layout(32, 48))), PointerArray(Add(item.Address, Layout(44, 64))),
+            PointerArray(Add(item.Address, Layout(56, 80))));
 
         /// <summary>Checks adjacent nonempty ranges after one sort, without quadratic work on untrusted counts.</summary>
         private void ValidateSectionOverlap()
@@ -431,9 +512,16 @@ internal static class Havok2010PackfileReader
         /// <summary>Reads unmodified spline metadata and all compressed storage arrays from a signature-checked object.</summary>
         private Havok2010SplineAnimation ReadSpline(Havok2010Object item)
         {
-            RequireClass(item, item.ClassName, 0x792ee0bb, Layout(132, 176));
+            RequireClass(item, item.ClassName, release2014 ? 0x8c3b5f7e : 0x792ee0bb, Layout(132, 176));
             var a = item.Address;
-            return new Havok2010SplineAnimation(a, I32At(Add(a, Layout(8, 16))), FloatAt(Add(a, Layout(12, 20))),
+            var type = I32At(Add(a, Layout(8, 16)));
+            if (release2014)
+            {
+                // 2014 dropped the delta and wavelet kinds and numbers the spline kind 3; it keeps 2010's number.
+                type = type == 3 ? 5
+                    : throw new NotSupportedException($"A Havok 2014 spline animation declares the animation type {type}.");
+            }
+            return new Havok2010SplineAnimation(a, type, FloatAt(Add(a, Layout(12, 20))),
                 Nonnegative(I32At(Add(a, Layout(16, 24))), "transform track count"),
                 Nonnegative(I32At(Add(a, Layout(20, 28))), "float track count"), ObjectPointer(Add(a, Layout(24, 32))),
                 ReadArray(Add(a, Layout(28, 40)), Layout(16, 24), track => new Havok2010AnnotationTrack(StringPointer(track),
@@ -452,7 +540,7 @@ internal static class Havok2010PackfileReader
         /// <summary>Reads every skeleton array and all reference-pose lanes without normalizing transforms.</summary>
         private Havok2010Skeleton ReadSkeleton(Havok2010Object item)
         {
-            RequireClass(item, item.ClassName, 0x366e8220, Layout(84, 120));
+            RequireClass(item, item.ClassName, release2014 ? 0xfec1cedb : 0x366e8220, release2014 ? 136 : Layout(84, 120));
             var a = item.Address;
             return new Havok2010Skeleton(a, StringPointer(Add(a, Layout(8, 16))),
                 ReadArray(Add(a, Layout(12, 24)), 2, I16At),
@@ -730,6 +818,8 @@ internal static class Havok2010PackfileReader
         private float FloatAt(Havok2010Address address) => BitConverter.Int32BitsToSingle(I32At(address));
         /// <summary>Reads three independent Float32 lanes.</summary>
         private Vector3 VectorAt(Havok2010Address address) => new(FloatAt(address), FloatAt(Add(address, 4)), FloatAt(Add(address, 8)));
+        /// <summary>Reads four independent Float32 lanes.</summary>
+        private Vector4 Vector4At(Havok2010Address address) => new(VectorAt(address), FloatAt(Add(address, 12)));
 
         /// <summary>Accepts only the serialized hkBool values zero and one.</summary>
         private bool BoolAt(Havok2010Address address) => bytes[Absolute(address, 1)] switch

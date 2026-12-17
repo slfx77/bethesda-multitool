@@ -137,7 +137,7 @@ internal static class BethesdaViewerSceneGlbAdapter
         return target;
     }
 
-    private static BethesdaViewerNodeRole ToViewerRole(GlbNodeKind kind)
+    internal static BethesdaViewerNodeRole ToViewerRole(GlbNodeKind kind)
     {
         return kind switch
         {

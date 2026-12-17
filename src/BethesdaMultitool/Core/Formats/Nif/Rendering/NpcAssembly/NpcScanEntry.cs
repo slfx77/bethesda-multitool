@@ -61,5 +61,8 @@ internal sealed class NpcScanEntry
 
     /// <summary>Fallout 4: the template of each flagged group (TPTA), 0 where <see cref="TemplateFormId" /> applies.</summary>
     public IReadOnlyList<uint>? TemplateGroupFormIds { get; init; }
+
+    /// <summary>Fallout 4 and 76: the person's own keywords (KWDA).</summary>
+    public IReadOnlyList<uint> KeywordFormIds { get; init; } = [];
     public uint? CombatStyleFormId { get; init; }
 }

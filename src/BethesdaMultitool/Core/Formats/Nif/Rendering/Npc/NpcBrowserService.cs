@@ -653,7 +653,9 @@ internal sealed partial class NpcBrowserService : IDisposable
                 _textureSourcePaths, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             if (scene is not null)
+            {
                 BindActorSourcesAndPortrait(scene, appearance, options.HeadOnly, meshReads, textureReads);
+            }
             return scene;
         }
 

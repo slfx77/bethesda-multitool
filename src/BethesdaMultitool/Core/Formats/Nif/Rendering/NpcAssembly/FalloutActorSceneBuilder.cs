@@ -1,3 +1,4 @@
+using System.Numerics;
 using BethesdaMultitool.CLI.Rendering.Npc;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 using BethesdaMultitool.Core.Formats.Esm.Plugin.AssetPacking;
@@ -12,8 +13,9 @@ using BethesdaMultitool.Core.Games;
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
 
 /// <summary>
-/// Composes the authored Fallout 4/Fallout 76 bind pose for the native viewer and thumbnails. It does not
-/// produce an editable skin or an inferred idle animation and is not the actor export route.
+/// Composes a Fallout 4/Fallout 76 person for the native viewer and thumbnails, standing in the first frame of the
+/// body subgraph's idle where it can be read, else in the authored bind pose. It does not produce an editable skin
+/// or a playing animation and is not the actor export route.
 /// </summary>
 internal static class FalloutActorSceneBuilder
 {
@@ -47,12 +49,15 @@ internal static class FalloutActorSceneBuilder
         {
             throw new NotSupportedException("The Fallout race skeleton has no named bones.");
         }
+        // Before any model: each one is skinned to the bones as they stand now.
+        var rest = options.BindPose || options.HeadOnly
+            ? null : FalloutActorStandingPose.Apply(scene, byName, appearance, meshArchives, token);
         var excludedHeadShapes = options.IncludeHair ? null : Fallout4ActorHair.PartNames(appearance, ownOnly: true);
         var headwear = options.HeadOnly || !options.IncludeEquipment ? null : Fallout4ActorHeadwear.Create(appearance);
         if (headwear?.HidesHead != true)
         {
             AddAsset(scene, appearance.FaceGenNifPath, null, byName, meshArchives, textures, excludedHeadShapes,
-                appearance.Game, token, headwear);
+                appearance.Game, token, headwear, rest: rest);
         }
         if (!options.IncludeHair)
         {
@@ -74,7 +79,7 @@ internal static class FalloutActorSceneBuilder
             {
                 token.ThrowIfCancellationRequested();
                 AddAsset(scene, part.MeshPath, part, byName, meshArchives, textures, null, appearance.Game, token,
-                    face: face);
+                    face: face, rest: rest);
             }
         }
         foreach (var part in scene.MeshParts)
@@ -93,15 +98,16 @@ internal static class FalloutActorSceneBuilder
     private static void AddAsset(GlbScene scene, string path, EquippedItem? source,
         IReadOnlyDictionary<string, int> canonical, MeshArchiveSet meshes,
         NifTextureResolver textures, HashSet<string>? excludedShapes, BethesdaGame game, CancellationToken token,
-        Fallout4ActorHeadwear? headwear = null, Fallout4FaceBones? face = null)
+        Fallout4ActorHeadwear? headwear = null, Fallout4FaceBones? face = null,
+        IReadOnlyDictionary<string, Matrix4x4>? rest = null)
     {
         token.ThrowIfCancellationRequested();
         path = face?.ModelFor(path) ?? path;
         var raw = Load(path, game, meshes);
         var extracted = NifExportExtractor.Extract(raw.Data, raw.Info,
             storedActorBindPose: game == BethesdaGame.Fallout76);
-        var worlds = FalloutActorSkeleton.AddSourceNodes(scene, face?.Place(extracted.Nodes) ?? extracted.Nodes,
-            canonical, path, token);
+        var bones = face?.Place(extracted.Nodes) ?? extracted.Nodes;
+        var worlds = FalloutActorSkeleton.AddSourceNodes(scene, bones, canonical, path, token);
         if (excludedShapes is not null && excludedShapes.Any(name =>
                 !extracted.MeshParts.Any(part => string.Equals(part.Name, name, StringComparison.Ordinal))))
         {
@@ -119,6 +125,7 @@ internal static class FalloutActorSceneBuilder
                 : Fallout76ActorSkinTexture.Read(texture, textures);
         }
         var asset = new GlbScene();
+        var parts = new List<(NifExportExtractor.ExtractedMeshPart Part, NifExportExtractor.ExtractedSkinBinding? Skin)>();
         foreach (var part in extracted.MeshParts)
         {
             token.ThrowIfCancellationRequested();
@@ -126,9 +133,23 @@ internal static class FalloutActorSceneBuilder
             {
                 continue;
             }
-            var skin = game == BethesdaGame.Fallout4
+            parts.Add((part, game == BethesdaGame.Fallout4
                 ? Fallout4ActorSkin.Read(raw.Data, raw.Info, part.Submesh.SourceBlockIndex, token)
-                : part.Skin;
+                : part.Skin));
+        }
+        if (rest is not null)
+        {
+            var held = new List<string>();
+            worlds = FalloutLooseBones.Carry(worlds, FalloutLooseBones.Find(bones, canonical),
+                parts.Select(static item => item.Skin).OfType<NifExportExtractor.ExtractedSkinBinding>(), rest, held);
+            if (held.Count != 0)
+            {
+                scene.SourceNotes.Add($"{held.Count} loose bones of {path} share no weight with the skeleton and keep its rest pose.");
+            }
+        }
+        foreach (var (part, skin) in parts)
+        {
+            token.ThrowIfCancellationRequested();
             if (skin is null)
             {
                 var mesh = RenderableSubmeshCloner.DeepClone(part.Submesh);

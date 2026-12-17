@@ -62,6 +62,7 @@ internal static class NpcRecordScanner
         byte[]? specialStats = null;
         byte[]? skills = null;
         uint[]? templateGroupFormIds = null;
+        uint[] keywordFormIds = [];
         var headPartFormIds = new List<uint>();
         var inventoryItems = new List<InventoryItem>();
         var packageFormIds = new List<uint>();
@@ -145,6 +146,7 @@ internal static class NpcRecordScanner
                     break;
                 case "ACBS" when game is BethesdaGame.Fallout4 or BethesdaGame.Fallout76 && subrecord.Data.Length == 20:
                     isFemale = (BinaryUtils.ReadUInt32(subrecord.Data, 0, bigEndian) & 1) != 0;
+                    usesOppositeGenderAnimations = (BinaryUtils.ReadUInt32(subrecord.Data, 0, bigEndian) & 0x80000) != 0;
                     templateFlags = BinaryUtils.ReadUInt16(subrecord.Data, 14, bigEndian);
                     break;
                 case "ACBS" when game == BethesdaGame.Skyrim && subrecord.Data.Length >= 24:
@@ -211,6 +213,13 @@ internal static class NpcRecordScanner
                     for (var group = 0; group < templateGroupFormIds.Length; group++)
                     {
                         templateGroupFormIds[group] = BinaryUtils.ReadUInt32(subrecord.Data, group * 4, bigEndian);
+                    }
+                    break;
+                case "KWDA" when game is BethesdaGame.Fallout4 or BethesdaGame.Fallout76 && subrecord.Data.Length % 4 == 0:
+                    keywordFormIds = new uint[subrecord.Data.Length / 4];
+                    for (var keyword = 0; keyword < keywordFormIds.Length; keyword++)
+                    {
+                        keywordFormIds[keyword] = BinaryUtils.ReadUInt32(subrecord.Data, keyword * 4, bigEndian);
                     }
                     break;
                 case "ZNAM" when subrecord.Data.Length == 4:
@@ -292,6 +301,7 @@ internal static class NpcRecordScanner
             LowestLevel = lowestLevel,
             HighestLevel = highestLevel,
             TemplateGroupFormIds = templateGroupFormIds,
+            KeywordFormIds = keywordFormIds,
             CombatStyleFormId = combatStyleFormId
         };
     }

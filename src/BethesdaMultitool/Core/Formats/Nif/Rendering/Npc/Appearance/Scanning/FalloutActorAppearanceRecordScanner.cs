@@ -22,7 +22,7 @@ internal static class FalloutActorAppearanceRecordScanner
         if (index.Game is not (BethesdaGame.Fallout4 or BethesdaGame.Fallout76) ||
             record.Signature == "CLFM" && index.Game != BethesdaGame.Fallout4 ||
             record.Signature is not ("NPC_" or "RACE" or "ARMO" or "ARMA" or "OTFT" or "TXST" or "HDPT" or "CLFM" or
-                "MSWP"))
+                "MSWP" or "DFOB"))
         {
             return false;
         }
@@ -85,6 +85,13 @@ internal static class FalloutActorAppearanceRecordScanner
                 break;
             case "RACE":
                 index.Races[record.FormId] = ReadRace(fields, bigEndian, issues);
+                break;
+            case "DFOB":
+                // The game finds its default objects by editor ID (FemaleKeyword_DO and the rest).
+                if (Text(fields, "EDID") is { Length: > 0 } name && Form(fields, "DATA", bigEndian) is { } target)
+                {
+                    index.FalloutDefaultObjects[name] = target;
+                }
                 break;
             case "HDPT":
                 CheckUnique(fields, "PNAM", 4, issues, required: true);
@@ -231,6 +238,7 @@ internal static class FalloutActorAppearanceRecordScanner
         }
         var slots = fields.FirstOrDefault(static field => field.Signature == "DATA" && field.Data.Length >= 68)?.Data;
         var hair = fields.FirstOrDefault(static field => field.Signature == "HCLF" && field.Data.Length == 8)?.Data;
+        var subgraphIssues = new List<string>();
         return new RaceScanEntry
         {
             MaleHairColorFormId = hair is null ? null : BinaryUtils.ReadUInt32(hair, 0, bigEndian),
@@ -240,6 +248,10 @@ internal static class FalloutActorAppearanceRecordScanner
                 BinaryUtils.ReadInt32(slots, 64, bigEndian)),
             EditorId = Text(fields, "EDID"), SkinFormId = Form(fields, "WNAM", bigEndian),
             ArmorRaceFormId = Form(fields, "RNAM", bigEndian),
+            SubgraphTemplateRaceFormId = Form(fields, "SRAC", bigEndian),
+            Subgraphs = FalloutSubgraphTableReader.Read(fields, bigEndian, subgraphIssues),
+            SubgraphIssues = subgraphIssues,
+            KeywordFormIds = FalloutSubgraphTableReader.Keywords(fields, bigEndian),
             MaleHeadParts = maleHead,
             FemaleHeadParts = femaleHead,
             MaleSkeletonModelPath = maleSkeleton, FemaleSkeletonModelPath = femaleSkeleton

@@ -166,7 +166,10 @@ internal sealed class BethesdaViewerHavokAnimation
         }
         var animation = animations[0];
         var skeleton = skeletons[0];
-        if (binding.BlendHint != 0 || animation.ExtractedMotion is not null)
+        // Fallout 4's standing idles extract a reference frame that never leaves the origin; it moves nothing.
+        var extractsMotion = animation.ExtractedMotion is { } motion &&
+            !animationFile.ReferenceFrames.Any(frame => frame.Address == motion && frame.StaysStill);
+        if (binding.BlendHint != 0 || extractsMotion)
         {
             throw new NotSupportedException("Native explicit HKX playback requires a normal clip without extracted motion.");
         }

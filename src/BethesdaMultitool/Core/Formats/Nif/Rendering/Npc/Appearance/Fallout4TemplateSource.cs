@@ -19,6 +19,9 @@ internal static class Fallout4TemplateSource
     /// <summary>The outfit and the carried items.</summary>
     internal const int Inventory = 8;
 
+    /// <summary>The keywords.</summary>
+    internal const int Keywords = 12;
+
     /// <summary>Returns the supplying record, or the person itself with an issue when the game has to choose one.</summary>
     internal static (uint FormId, NpcScanEntry Npc) Find(NpcAppearanceIndex index, uint formId, NpcScanEntry npc,
         int group, List<string> issues)
@@ -29,7 +32,7 @@ internal static class Fallout4TemplateSource
         {
             var own = source.TemplateGroupFormIds is { } groups && group < groups.Count ? groups[group] : 0;
             var next = own != 0 ? own : source.TemplateFormId ?? 0;
-            var what = group == Traits ? "face and body" : "outfit";
+            var what = group switch { Traits => "face and body", Keywords => "keywords", _ => "outfit" };
             if (next == 0 || !seen.Add(next))
             {
                 issues.Add($"Fallout 4 NPC {sourceId:X8} takes its {what} from a template that names no usable person.");
