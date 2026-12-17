@@ -21,7 +21,12 @@ namespace BethesdaMultitool.Tests.Core.AssetBrowse;
 ///     voice archive, which Steam's data folder reads before Oblivion - Voices1.bsa, holds its own copy of one base
 ///     game line (28,840 bytes against the disc's 24,660); every Oblivion archive on the discs equals Steam's of the
 ///     same name byte for byte. Three voice files are empty in the shipped archives (on Steam too), and the audio
-///     source returns no sound for them. Every WAV is 16-bit PCM (format tag 1), and every MP3 starts, after an
+///     source returns no sound for them. Measured December 17, 2026: the Game of the Year Edition's Disc 2 and the
+///     Shivering Isles disc, each mounted at the Oblivion.esm it carries, give the Shivering Isles sound and voice
+///     archives (and Disc 2 Knights.bsa), each Steam's byte for byte; an independent count of their files, each
+///     path once as the data folder reads them (<c>TestOutput/matrix-plan-20261116/OB-SI-SOUNDS/oracle</c>),
+///     finds no file that differs from Steam's and four empty Knights of the Nine voices, empty on Steam too.
+///     Every WAV is 16-bit PCM (format tag 1), and every MP3 starts, after an
 ///     optional ID3v2 tag, with an MPEG-1 Layer III frame header at 44,100 Hz; the test reads those few header
 ///     fields itself.
 /// </remarks>
@@ -39,6 +44,7 @@ public sealed class InstallerSetAudioRetailTests
     private const string Oblivion2006 = "The Elder Scrolls IV - Oblivion (2006-5-4, PC - Final)";
     private const string OblivionGoty =
         "The Elder Scrolls IV - Oblivion - Game of the Year Edition (2007-8-21, PC - Final)";
+    private const string ShiveringIsles = "The Elder Scrolls IV - Shivering Isles (2007-3-5, PC - Final)";
     private const string OblivionSteam = "The Elder Scrolls IV - Oblivion (2022-6-18, Steam - Final)";
 
     private const string OlderRocks = @"Sound\Fx\REGN\rocks8.wav";
@@ -47,6 +53,11 @@ public sealed class InstallerSetAudioRetailTests
     private const string EmptyVoices = @"sound\voice\oblivion.esm\argonian\m\generic_goodbye_0002b7ae_1.mp3|"
         + @"sound\voice\oblivion.esm\imperial\f\charactergen_lost_00053265_1.mp3|"
         + @"sound\voice\oblivion.esm\redguard\m\charactergen_unseen_00053268_1.mp3";
+
+    private const string EmptyKnightsVoices = @"sound\voice\knights.esp\high elf\m\nd02_attack_00002a28_1.mp3|"
+        + @"sound\voice\knights.esp\imperial\m\nd02_attack_00002a28_1.mp3|"
+        + @"sound\voice\knights.esp\nord\m\nd02_attack_00002a28_1.mp3|"
+        + @"sound\voice\knights.esp\redguard\m\nd02_attack_00002a28_1.mp3";
 
     /// <summary>
     ///     Every sound of one installer set reaches the player as the Steam release's file of the same path.
@@ -69,6 +80,8 @@ public sealed class InstallerSetAudioRetailTests
     [InlineData(Bloodmoon, "", MorrowindSteam, "Data Files", 94, 431, "", "")]
     [InlineData(Oblivion2006, "", OblivionSteam, "Data", 1_533, 38_926, ShiveringIslesLine, EmptyVoices)]
     [InlineData(OblivionGoty, "Disc 1", OblivionSteam, "Data", 1_533, 38_926, ShiveringIslesLine, EmptyVoices)]
+    [InlineData(OblivionGoty, "Disc 2", OblivionSteam, "Data", 538, 11_827, "", EmptyKnightsVoices)]
+    [InlineData(ShiveringIsles, "", OblivionSteam, "Data", 499, 9_548, "", "")]
     public async Task EverySoundOfAnInstallerSetReachesThePlayerAsTheSteamReleasesFile(string disc, string set,
         string steam, string steamData, int waves, int mp3s, string differs, string empty)
     {
