@@ -3,8 +3,14 @@ using BethesdaMultitool.CLI.Commands.Analysis;
 using BethesdaMultitool.Core.Analysis;
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Assets;
+using BethesdaMultitool.Core.Formats.Esm.Plugin.AssetPacking;
+using BethesdaMultitool.Core.Formats.Esm.Records;
+using BethesdaMultitool.Core.Formats.Esm.Runtime;
 using BethesdaMultitool.Core.Formats.Nif.Rendering;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Textures;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
+using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Vfs;
 using BethesdaMultitool.Core.WorldData;
 using BethesdaMultitool.Tests.Helpers;
@@ -159,6 +165,68 @@ public sealed class OblivionGotyDiscRetailTests
                 .Where(path => !string.IsNullOrEmpty(path)).Select(path => path!)
                 .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             Assert.Equal((13, 0), (named.Count, named.Count(path => textures.GetTexture(path) is null)));
+        }
+
+        Assert.Equal(before, DiscFiles(root));
+    }
+
+    /// <summary>
+    ///     The Actors tab's service, given the disc's mount as its mesh and texture source, lists the master's people
+    ///     and creatures and builds Haskill with every texture he names loaded, his suit's
+    ///     <c>textures\clothes\sehaskill\haskil.dds</c> among them: no archive but the disc's Shivering Isles texture
+    ///     archive holds it. Measured December 17, 2026 outside the app
+    ///     (<c>TestOutput/matrix-plan-20261116/OB-SI-ACTORS/oracle</c>): <c>tes4_actors.py</c> counted 2,482 NPC_ and
+    ///     914 CREA records in the master both discs carry (1,978 and 574 in the 2006 DVD's, the service's counts
+    ///     there) and found SEHaskill at 0x000133C0, whose one outfit item is SEHaskillSuit
+    ///     (Clothes\SEHaskill\Suit.NIF); <c>suit_textures.py</c> read that model's one texture name and found it
+    ///     only in DLCShiveringIsles - Textures.bsa, both discs' copy of which is Steam's byte for byte.
+    /// </summary>
+    /// <param name="build">The disc's build.</param>
+    /// <param name="disc">The disc's folder in the build; empty for a one-disc build.</param>
+    /// <returns>A task that completes when Haskill was built.</returns>
+    [Theory]
+    [InlineData(Goty, "Disc 2")]
+    [InlineData(ShiveringIsles, "")]
+    public async Task TheActorsServiceBuildsHaskillFromTheDisc(string build, string disc)
+    {
+        const string suit = @"textures\clothes\sehaskill\haskil.dds";
+        BucketBTestGuard.SkipUnlessEnabled();
+        var header = RealAssetPaths.SampleFile(Path.Combine("Builds", build, disc, "data1.hdr"));
+        Assert.SkipWhen(header is null, RealAssetPaths.SkipMessage($"{build} {disc}"));
+        var root = Path.GetDirectoryName(header)!;
+        var before = DiscFiles(root);
+        var token = TestContext.Current.CancellationToken;
+        var source = Assert.IsType<InstallerPluginSource>(ExploreSourcePlanner.Create(header!, token).MountedPrimary);
+        using (var result = await UnifiedAnalyzer.AnalyzeMountedPluginAsync(source.Identity, source.OpenRead,
+                   cancellationToken: token))
+        {
+            var bytes = Assert.IsType<byte[]>(result.RawResult.MountedPluginBytes);
+            var scan = Assert.IsType<EsmRecordScanResult>(result.RawResult.EsmRecords);
+            var discovery = AssetSourceDiscovery.FromInstaller(source);
+            Assert.True(discovery.HasMeshes, "The installer mount offers no mesh source.");
+            using var service = NpcBrowserService.TryCreateFromAnalyzedEsm(new ByteArrayMemoryAccessor(bytes),
+                bytes.LongLength, scan, scan.BigEndianRecords > 0, source.Identity, discovery,
+                cancellationToken: token, useExternalStrings: false);
+            Assert.NotNull(service);
+            var haskill = Assert.Single(service.GetNpcList(),
+                row => string.Equals(row.EditorId, "SEHaskill", StringComparison.Ordinal));
+
+            var scene = service.BuildViewerScene(haskill.FormId, headOnly: false, noEquip: false, noWeapon: false,
+                cancellationToken: token);
+
+            Assert.Equal((2_482, 914, 0x000133C0u), (service.NpcCount, service.CreatureCount, haskill.FormId));
+            Assert.NotNull(scene);
+            Assert.Equal(BethesdaGame.Oblivion, scene.Game);
+            using var textures = new NifTextureResolver(Assert.IsType<AssetSourcePlan>(discovery.TexturePlan));
+            var named = scene.MeshParts.Select(part => part.Submesh.DiffuseTexturePath)
+                .Where(path => !string.IsNullOrEmpty(path)).Select(path => path!)
+                .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            var missing = named.Where(path =>
+                !scene.GeneratedTextures.ContainsKey(NifTexturePathUtility.Normalize(path)) &&
+                textures.GetTexture(path) is null).ToList();
+            Assert.Contains(named, path => string.Equals(NifTexturePathUtility.Normalize(path),
+                NifTexturePathUtility.Normalize(suit), StringComparison.OrdinalIgnoreCase));
+            Assert.True(missing.Count == 0, "Haskill: not loaded: " + string.Join("; ", missing.Take(10)));
         }
 
         Assert.Equal(before, DiscFiles(root));
