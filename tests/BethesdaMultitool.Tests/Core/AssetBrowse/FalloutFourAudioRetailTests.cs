@@ -9,18 +9,20 @@ using Xunit;
 namespace BethesdaMultitool.Tests.Core.AssetBrowse;
 
 /// <summary>
-///     Opt-in (<c>RUN_BUCKET_B=1</c>) checks that Fallout 4's sounds, music and voice lines, the base game's and its six
-///     add-ons', reach the player through Explore &gt; Assets. Its PCM WAV effects pass through as stored; its XWMA
-///     music and effects and its FUZ voice lines (lip data, then an XWMA stream) decode through FFmpeg
-///     (<see cref="XwmaFile" />), the route Skyrim's and Fallout 76's take.
+///     Opt-in (<c>RUN_BUCKET_B=1</c>) checks that Fallout 4's sounds, music and voice lines, the base game's, its six
+///     add-ons' and the Creation Club's, reach the player through Explore &gt; Assets. Its PCM WAV effects pass through
+///     as stored; its XWMA music and effects and its FUZ voice lines (lip data, then an XWMA stream) decode through
+///     FFmpeg (<see cref="XwmaFile" />), the route Skyrim's and Fallout 76's take.
 /// </summary>
 /// <remarks>
 ///     Measured December 14, 2026 on the Steam install, from the archives read directly: the fourteen retail archives
 ///     that hold sounds (Fallout4 - Sounds, Startup, Misc and Voices; each add-on's Main and, for Automatron,
 ///     Contraptions, Far Harbor and Nuka-World, its Voices_en). Every .wav is PCM (format tag 1; six of the base
 ///     game's at 24 bits, the rest at 16) and every .xwm and every voice line's stream is WMA v2 (tag 0x161) with a dpds
-///     packet table, at 32,000, 44,100 or 48,000 Hz. No archive holds a loose .lip file. The Creation Club archives are
-///     not read. The decoded lengths, frames and peaks are FFmpeg 9.1's decode of the same members with the arguments
+///     packet table, at 32,000, 44,100 or 48,000 Hz. No archive holds a loose .lip file. Eight of the install's 51
+///     Creation Club archives (cc*.ba2, BA2 version 8) hold sounds: 61 PCM effects at 16 bits and four XWMA effects,
+///     whose frames and peaks are FFmpeg's command-line decode of each member as the archive stores it; the other 43
+///     hold none. The decoded lengths, frames and peaks are FFmpeg 9.1's decode of the same members with the arguments
 ///     <see cref="XwmaFile" /> passes: every 100th .xwm and every 500th .fuz of each archive, in path order (423),
 ///     decoded with no error, three of them 512 samples short of their packet table (each table ends inside a WMA
 ///     frame, <see cref="XwmaFile.WholeFramePcmBytes" />). A game update can change these counts; the test names the
@@ -44,6 +46,14 @@ public sealed class FalloutFourAudioRetailTests
     private const string CoastVoices = "DLCCoast - Voices_en.ba2";
     private const string NukaWorldMain = "DLCNukaWorld - Main.ba2";
     private const string NukaWorldVoices = "DLCNukaWorld - Voices_en.ba2";
+    private const string CcGaussRifle = "ccBGSFO4018-GaussRiflePrototype - Main.ba2";
+    private const string CcHorseArmor = "ccBGSFO4038-HorseArmor - Main.ba2";
+    private const string CcTesCan = "ccBGSFO4046-TesCan - Main.ba2";
+    private const string CcHeavyFlamer = "ccBGSFO4116-HeavyFlamer - Main.ba2";
+    private const string CcHandmadeShotgun = "ccFRSFO4001-HandmadeShotgun - Main.ba2";
+    private const string CcHalloween = "ccFSVFO4007-Halloween - Main.ba2";
+    private const string CcRemnants = "ccOTMFO4001-Remnants - Main.ba2";
+    private const string CcGrenade = "ccSBJFO4003-Grenade - Main.ba2";
 
     private static readonly string[] ShortSamples =
     [
@@ -79,6 +89,14 @@ public sealed class FalloutFourAudioRetailTests
     [InlineData(CoastVoices, 0, 0, 0, 20_897, 18_226)]
     [InlineData(NukaWorldMain, 139, 0, 889, 0, 0)]
     [InlineData(NukaWorldVoices, 0, 0, 0, 12_142, 12_021)]
+    [InlineData(CcGaussRifle, 23, 0, 0, 0, 0)]
+    [InlineData(CcHorseArmor, 0, 0, 1, 0, 0)]
+    [InlineData(CcTesCan, 4, 0, 0, 0, 0)]
+    [InlineData(CcHeavyFlamer, 7, 0, 0, 0, 0)]
+    [InlineData(CcHandmadeShotgun, 7, 0, 0, 0, 0)]
+    [InlineData(CcHalloween, 0, 0, 1, 0, 0)]
+    [InlineData(CcRemnants, 0, 0, 2, 0, 0)]
+    [InlineData(CcGrenade, 20, 0, 0, 0, 0)]
     public void EverySoundIsOfferedToThePlayerInAFormItsRouteTakes(string archive, int waves16, int waves24,
         int xwms, int fuzes, int withLip)
     {
@@ -154,7 +172,8 @@ public sealed class FalloutFourAudioRetailTests
 
     /// <summary>
     ///     Two music tracks, a stereo voice line with no lip data (a song of Magnolia's), a mono one with lip data
-    ///     (Piper's) and an Automatron announcer line decode to the frames and peak FFmpeg gives for the same member.
+    ///     (Piper's), an Automatron announcer line and the four XWMA effects of the Creation Club archives decode to
+    ///     the frames and peak FFmpeg gives for the same member.
     /// </summary>
     /// <param name="archive">The archive in the Data folder.</param>
     /// <param name="member">The member's path in the archive.</param>
@@ -170,6 +189,12 @@ public sealed class FalloutFourAudioRetailTests
     [InlineData(Voices, "sound/voice/fallout4.esm/npcfpiper/000190ac_1.fuz", 44_100, 1, 212_992, 16_944)]
     [InlineData(RobotVoices, "sound/voice/dlcrobot.esm/dlc01_announcer_facilitymainframevoicef/000021a4_1.fuz",
         44_100, 1, 26_624, 11_723)]
+    [InlineData(CcHorseArmor, "sound/fx/ccbgsfo4038/horsepaenter.xwm", 48_000, 2, 100_352, 9_209)]
+    [InlineData(CcHalloween, "sound/fx/creationclub/fsvfo4007/spookysignal01.xwm", 44_100, 1, 456_704, 32_768)]
+    [InlineData(CcRemnants, "sound/fx/creationclub/otmfo4001/enclave/drs_footlockerenclave_close.xwm", 44_100, 1,
+        69_632, 31_351)]
+    [InlineData(CcRemnants, "sound/fx/creationclub/otmfo4001/enclave/drs_footlockerenclave_open.xwm", 44_100, 1,
+        59_392, 31_775)]
     public async Task SelectedMusicAndVoiceLinesDecodeToMeasuredPcm(string archive, string member, int sampleRate,
         int channels, int frames, int peak)
     {
