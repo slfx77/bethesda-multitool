@@ -32,7 +32,7 @@ Native capture requires the Windows build and Direct3D 12. It supports NPCs and 
 & .\BethesdaMultitool.exe generate-actor-thumbnails 'D:\Games\Morrowind' --output 'D:\Thumbnails\Morrowind' --filter 'Caius Cosades' --limit 1
 ```
 
-Fallout 4 NPCs with baked FaceGen and a supported third-person skin and outfit can render in the stored skeleton pose. Use `--filter 00002F1E --limit 1` for Piper in her original cap and coat. Fallout 4 headgear currently retains the full hair mesh.
+Fallout 4 people with a supported third-person skin and outfit render standing in their idle, with the hair their headgear covers hidden. Use `--filter 00002F1E --limit 1` for Piper in her original cap and coat. Creatures whose race has no FaceGen head, such as `--filter AudioTemplateDogmeat --limit 1`, are drawn from their skin in the skeleton's pose.
 
 Fallout 76 NPC capture is experimental. With the original installation, `--filter 00405EA1 --limit 1` writes Duchess with her original face, eyes, hair and outfit textures. Other games and unsupported actor kinds return an explicit unsupported result.
 

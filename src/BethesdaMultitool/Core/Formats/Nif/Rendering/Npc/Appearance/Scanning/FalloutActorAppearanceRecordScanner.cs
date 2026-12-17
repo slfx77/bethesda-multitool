@@ -246,6 +246,7 @@ internal static class FalloutActorAppearanceRecordScanner
             Fallout4HeadSlots = slots is null ? null : new Fallout4HeadSlots(
                 BinaryUtils.ReadInt32(slots, 48, bigEndian), BinaryUtils.ReadInt32(slots, 52, bigEndian),
                 BinaryUtils.ReadInt32(slots, 64, bigEndian)),
+            FaceGenHead = slots is null ? null : (BinaryUtils.ReadUInt32(slots, 32, bigEndian) & 0x2) != 0,
             EditorId = Text(fields, "EDID"), SkinFormId = Form(fields, "WNAM", bigEndian),
             ArmorRaceFormId = Form(fields, "RNAM", bigEndian),
             SubgraphTemplateRaceFormId = Form(fields, "SRAC", bigEndian),

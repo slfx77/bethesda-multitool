@@ -69,24 +69,7 @@ internal sealed class Fallout4ActorHeadwear
                 covered.AddRange(own);
             }
         }
-        if (hidden)
-        {
-            return null;
-        }
-        if (covered.Count == 0)
-        {
-            return mesh;
-        }
-        var left = new List<ushort>(mesh.Triangles.Length);
-        for (var index = 0; index < mesh.Triangles.Length; index++)
-        {
-            if (!covered.Any(segment => index >= segment.FirstIndex &&
-                                        index < segment.FirstIndex + segment.TriangleCount * 3))
-            {
-                left.Add(mesh.Triangles[index]);
-            }
-        }
-        return left.Count == 0 ? null : RenderableSubmeshCloner.DeepCloneWithTriangles(mesh, [.. left]);
+        return hidden ? null : FalloutHiddenSubSegments.Without(mesh, covered);
     }
 
     private static bool Covers(uint worn, int slot) => slot is >= 0 and < 32 && (worn & (1u << slot)) != 0;

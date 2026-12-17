@@ -742,6 +742,19 @@ another reference file (the table in CLAUDE.md lists them).
   lowest slot that both have. A set replaces the textures of skin surfaces only: every body and hand mesh of the 65
   has the skin tint byte, and the gloves among them that show no skin have none (before, they were drawn as bare
   hands).
+- **Fallout 4 and 76 creatures and caps** (2026-12-17; Read in Fallout4.exe 1.10.155 with its PDB; Counted in the
+  meshes of both games; pictures of a dog and a deathclaw looked at by the integrator). A person has a baked FaceGen
+  head only where the race's DATA flags have bit 0x2 (TESRace::GetFaceGenHead; QueuedCharacter::QueueModels queues
+  the head only then), so a dog, a deathclaw or a mirelurk is all skin and clothes (before, BMT asked every person for
+  a facegeom file and drew no creature). Every skinned shape of a worn piece, the skin included, loses the
+  sub-segments whose user index is 100 to 102 (BipedAnim::AttachSkinnedObject calls BipedAnim::HideShowSkinParts):
+  the head cap, the body cap and the cripple caps that only dismemberment shows. They are common: Fallout 4's
+  deathclaw, mirelurks, mirelurk king and queen, molerat broodmother and raider dog have them, and so do the human
+  neck gore models. Fallout 76's models mark their caps with the same numbers (its deathclaw: BodyMeatCap 101,
+  DeathclawCrippleCaps 102); its program's code for this is encrypted, so there the rule is Inferred. The .ssf file
+  beside a model (BSGeometrySegmentSharedData::LoadSSF) is used by the game only when a limb is cut; BMT does not read
+  it. ⚠ Not done: a creature stands in its skeleton's pose. Its idle is chosen by its own behavior graph (the
+  deathclaw's is DeathclawRootBehavior.hkx, beside DeathClaw_Idle.hkx), which BMT does not read for Fallout 4 and 76.
 - **Fallout 76 surface light** (2026-12-15; Read in the shipped shaders012.fxp, the census Counted over the 26,284 .bgsm
   of the archives). A surface is lit by two textures, not by the numbers of its .bgsm. `_r` (file string 6, texture slot
   8; inline slot 9) is the reflectance F0, decoded by its stored format: BC1 sRGB in 8,778 files, BC4 in 16,665, where the

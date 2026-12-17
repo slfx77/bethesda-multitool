@@ -121,8 +121,9 @@ internal static class FalloutActorNpcAppearanceFactory
             FalloutMotionNotes = motionNotes.Select(note => index.Game == BethesdaGame.Fallout76
                 ? note.Replace("Fallout 4", "Fallout 76", StringComparison.Ordinal) : note).ToArray(),
             DefaultOutfitFormId = gear.DefaultOutfitFormId, SkinParts = skin.AsReadOnly(), EquippedItems = outfit,
-            FaceGenNifPath = NpcAppearancePathDeriver.BuildFaceGenNifPath(origin?.Plugin ?? pluginName,
-                origin?.FileLocalFormId ?? lookId, index.Game),
+            // A race without a FaceGen head, such as a dog or a deathclaw, is all skin and clothes.
+            FaceGenNifPath = race?.FaceGenHead == false ? null : NpcAppearancePathDeriver.BuildFaceGenNifPath(
+                origin?.Plugin ?? pluginName, origin?.FileLocalFormId ?? lookId, index.Game),
             SourcePreparationIssues = issues.Select(issue => index.Game == BethesdaGame.Fallout76
                 ? issue.Replace("Fallout 4", "Fallout 76", StringComparison.Ordinal) : issue)
                 .Distinct(StringComparer.Ordinal).ToArray()

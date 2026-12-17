@@ -89,6 +89,13 @@ internal sealed class RaceScanEntry
     /// <summary>Fallout 4 and 76: the slots at which headwear hides the head, the hair and the beard (DATA).</summary>
     public Fallout4HeadSlots? Fallout4HeadSlots { get; init; }
 
+    /// <summary>
+    ///     Fallout 4 and 76: whether the race's people have a baked FaceGen head (DATA flag 0x2). The game loads none
+    ///     for a race without it, such as a dog or a deathclaw (QueuedCharacter::QueueModels, TESRace::GetFaceGenHead).
+    ///     Null when DATA does not hold the flags.
+    /// </summary>
+    public bool? FaceGenHead { get; init; }
+
     /// <summary>Skyrim: the slots at which headwear hides the head and the hair (DATA).</summary>
     public SkyrimHeadSlots? SkyrimHeadSlots { get; init; }
 

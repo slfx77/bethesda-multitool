@@ -273,6 +273,23 @@ public sealed class Fallout4AppearanceSourceTests
         Assert.Null(appearance.BaseHeadTriPath);
     }
 
+    /// <summary>A race without a FaceGen head (DATA flag 0x2), such as a dog's, gives its people no face file.</summary>
+    [Theory]
+    [InlineData(0x3u, true)]
+    [InlineData(0x1u, false)]
+    public void TheFaceFileFollowsTheFaceGenHeadOfTheRace(uint flags, bool face)
+    {
+        var index = Actor();
+        var data = new byte[68];
+        BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(32), flags);
+        Read(index, "RACE", 2, ("WNAM", U32(3)), ("DATA", data), ("MNAM", []), ("ANAM", Text("male-skeleton.nif")),
+            ("FNAM", []), ("ANAM", Text("female-skeleton.nif")));
+        Assert.Equal(face, index.Races[2].FaceGenHead);
+        var appearance = new NpcAppearanceFactory(index).Build(1, index.Npcs[1], "Fallout4.esm");
+        Assert.Empty(appearance.SourcePreparationIssues);
+        Assert.Equal(face, appearance.FaceGenNifPath is not null);
+    }
+
     /// <summary>Traits bring the face, sex and race of one person and the inventory group the outfit of another.</summary>
     [Fact]
     public void FaceAndOutfitComeFromTheirOwnTemplates()

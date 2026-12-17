@@ -288,6 +288,7 @@ internal static class NpcAppearanceSelection
         FemaleBehaviorProjectPath = value.FemaleBehaviorProjectPath,
         BehaviorProjectIssues = value.BehaviorProjectIssues,
         Fallout4HeadSlots = value.Fallout4HeadSlots,
+        FaceGenHead = value.FaceGenHead,
         SkyrimHeadSlots = value.SkyrimHeadSlots,
         SkinFormId = MapOptional(value.SkinFormId, map),
         ArmorRaceFormId = MapOptional(value.ArmorRaceFormId, map),

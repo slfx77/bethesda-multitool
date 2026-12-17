@@ -36,10 +36,15 @@ internal static class FalloutActorSceneBuilder
         {
             throw new NotSupportedException("Fallout actor preview currently represents the authored bind pose only.");
         }
-        if (string.IsNullOrWhiteSpace(appearance.SkeletonNifPath) ||
-            string.IsNullOrWhiteSpace(appearance.FaceGenNifPath))
+        if (string.IsNullOrWhiteSpace(appearance.SkeletonNifPath))
         {
-            throw new NotSupportedException("Fallout actor preview requires the race skeleton and baked FaceGen mesh.");
+            throw new NotSupportedException("Fallout actor preview requires the race skeleton.");
+        }
+        // No FaceGen path: the race has no FaceGen head, and the body is all skin and clothes.
+        var facePath = string.IsNullOrWhiteSpace(appearance.FaceGenNifPath) ? null : appearance.FaceGenNifPath;
+        if (facePath is null && options.HeadOnly)
+        {
+            throw new NotSupportedException("The race has no FaceGen head to show alone.");
         }
         var skeleton = Load(appearance.SkeletonNifPath, appearance.Game, meshArchives);
         var extractedSkeleton = NifExportExtractor.Extract(skeleton.Data, skeleton.Info);
@@ -54,9 +59,9 @@ internal static class FalloutActorSceneBuilder
             ? null : FalloutActorStandingPose.Apply(scene, byName, appearance, meshArchives, token);
         var excludedHeadShapes = options.IncludeHair ? null : Fallout4ActorHair.PartNames(appearance, ownOnly: true);
         var headwear = options.HeadOnly || !options.IncludeEquipment ? null : Fallout4ActorHeadwear.Create(appearance);
-        if (headwear?.HidesHead != true)
+        if (facePath is not null && headwear?.HidesHead != true)
         {
-            AddAsset(scene, appearance.FaceGenNifPath, null, byName, meshArchives, textures, excludedHeadShapes,
+            AddAsset(scene, facePath, null, byName, meshArchives, textures, excludedHeadShapes,
                 appearance.Game, token, headwear, rest: rest);
         }
         if (!options.IncludeHair)
@@ -125,6 +130,8 @@ internal static class FalloutActorSceneBuilder
                 : Fallout76ActorSkinTexture.Read(texture, textures);
         }
         var asset = new GlbScene();
+        // By position: the material state below replaces each part with a new one in its place.
+        var skinned = new List<bool>();
         var parts = new List<(NifExportExtractor.ExtractedMeshPart Part, NifExportExtractor.ExtractedSkinBinding? Skin)>();
         foreach (var part in extracted.MeshParts)
         {
@@ -157,6 +164,7 @@ internal static class FalloutActorSceneBuilder
                 NpcRenderHelpers.TransformSubmesh(mesh, part.ShapeWorldTransform);
                 mesh.LocalBounds = null;
                 asset.MeshParts.Add(new GlbMeshPart { Name = part.Name, Submesh = mesh });
+                skinned.Add(false);
             }
             else
             {
@@ -164,6 +172,7 @@ internal static class FalloutActorSceneBuilder
                 mesh.SourceNifPath = path;
                 FalloutActorBindPose.Bake(mesh, skin, worlds, token);
                 asset.MeshParts.Add(new GlbMeshPart { Name = part.Name, Submesh = mesh });
+                skinned.Add(true);
             }
         }
         if (asset.MeshParts.Count == 0)
@@ -177,8 +186,9 @@ internal static class FalloutActorSceneBuilder
         // Material indices are scoped to one NIF. Applying this after merging would collide with
         // identical block numbers in the head, body and outfit files.
         NifExportSceneBuilder.ApplyModernMaterialState(asset, materialModel);
-        foreach (var part in asset.MeshParts)
+        for (var index = 0; index < asset.MeshParts.Count; index++)
         {
+            var part = asset.MeshParts[index];
             var surface = part.Submesh;
             if (skinTextures is not null && game == BethesdaGame.Fallout4)
             {
@@ -189,7 +199,16 @@ internal static class FalloutActorSceneBuilder
                 surface = Fallout76ActorSkinTexture.Apply(surface, skinTextures);
             }
             // Only now: the material model above finds its shapes by their full triangle count.
-            var visible = headwear is null ? surface : headwear.Show(surface, part.Name, raw.Data, raw.Info);
+            RenderableSubmesh? visible = surface;
+            if (source is not null && skinned[index])
+            {
+                visible = FalloutHiddenSubSegments.WithoutCaps(surface,
+                    NifSubIndexSegments.Read(raw.Data, raw.Info, part.Submesh.SourceBlockIndex));
+            }
+            if (visible is not null && headwear is not null)
+            {
+                visible = headwear.Show(visible, part.Name, raw.Data, raw.Info);
+            }
             if (visible is not null)
             {
                 scene.MeshParts.Add(ReferenceEquals(visible, part.Submesh) ? part : new GlbMeshPart
