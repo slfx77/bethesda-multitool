@@ -47,6 +47,7 @@ internal static class WorldMapOverlayBuilder
             CategoryIndex = categories,
             BendableSplineIndex = BuildBendableSplineIndex(semantic.BendableSplines),
             PackIns = PackInCatalog.Build(semantic),
+            ProjectedDecals = semantic.ProjectedDecals,
             TextureSetIndex = textureSets,
             AlternateTextureIndex = BuildAlternateTextureIndex(semantic.AlternateTexturesByFormId, textureSets),
             MaterialSwapIndex = BuildMaterialSwapIndex(semantic.MaterialSwaps),
@@ -169,6 +170,7 @@ internal static class WorldMapOverlayBuilder
             TextureSetsByFormId = textureSetsByFormId,
             BendableSplinesByFormId = BuildBendableSplineIndex(semantic.BendableSplines),
             PackIns = PackInCatalog.Build(semantic),
+            ProjectedDecals = semantic.ProjectedDecals,
             AlternateTexturesByFormId = BuildAlternateTextureIndex(
                 semantic.AlternateTexturesByFormId, textureSetsByFormId),
             MaterialSwapsByFormId = BuildMaterialSwapIndex(semantic.MaterialSwaps),
@@ -406,6 +408,7 @@ internal static class WorldMapOverlayBuilder
             TextureSetsByFormId = textureSetsByFormId,
             BendableSplinesByFormId = BuildBendableSplineIndex(suppRecords.BendableSplines),
             PackIns = PackInCatalog.Build(suppRecords),
+            ProjectedDecals = suppRecords.ProjectedDecals,
             AlternateTexturesByFormId = BuildAlternateTextureIndex(
                 suppRecords.AlternateTexturesByFormId, textureSetsByFormId),
             MaterialSwapsByFormId = BuildMaterialSwapIndex(suppRecords.MaterialSwaps),

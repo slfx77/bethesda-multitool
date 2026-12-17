@@ -1,5 +1,6 @@
 using System.Numerics;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
+using BethesdaMultitool.Core.Formats.Nif.Materials;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.D3D12;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Materials;
 using BethesdaMultitool.Core.Games;
@@ -36,16 +37,40 @@ public sealed class PlacedDecalMeshTests
     }
 
     [Fact]
-    public void ACornerCarriesItsPlaceInTheBoxAndTheQuarter()
+    public void ACornerCarriesItsPlaceInTheBox()
     {
-        var box = Build(Puddle, BethesdaGame.Skyrim, quarter: 3);
+        var box = Build(Puddle, BethesdaGame.Skyrim);
 
         Assert.All(box.Vertices, static vertex =>
-        {
-            var place = new Vector3(vertex.TexCoord, vertex.VertexColor.X);
-            Assert.Equal(vertex.Position + new Vector3(0.5f), place);
-            Assert.Equal(3, MathF.Round(vertex.VertexColor.Y * 255f));
-        });
+            Assert.Equal(vertex.Position + new Vector3(0.5f), new Vector3(vertex.TexCoord, vertex.VertexColor.X)));
+    }
+
+    [Theory]
+    [InlineData(0, 1f, 0f, 0f)]
+    [InlineData(1, 0.5f, 0f, 0f)]
+    [InlineData(2, 0.5f, 0.5f, 0f)]
+    [InlineData(3, 0.5f, 0f, 0.5f)]
+    [InlineData(4, 0.5f, 0.5f, 0.5f)]
+    public void AQuarterIsHalfOfTheTextureEachWay(int quarter, float scale, float across, float down)
+    {
+        Assert.Equal(new Vector4(scale, scale, across, down), PlacedDecalUv.OfQuarter(quarter));
+    }
+
+    [Fact]
+    public void AStarfieldDecalKeepsWhereItsPicturesAre()
+    {
+        var surface = new StarfieldMaterialUvStream(new Vector2(2f), new Vector2(0.25f, 0f),
+            StarfieldMaterialUvChannel.One, StarfieldMaterialTextureAddressMode.Clamp);
+        var material = new StarfieldDecalMaterial(default, "textures/dirt_opacity.dds", 0.75f, 0.1f, surface,
+            StarfieldMaterialUvStream.Identity);
+
+        var box = Assert.Single(PlacedDecalMesh12.Build(@"materials\decals\dirt.mat", material).Submeshes);
+
+        Assert.EndsWith("dirt.mat", box.DiffuseTexturePath, StringComparison.Ordinal);
+        Assert.Equal("textures/dirt_opacity.dds", box.DecalOpacityTexturePath);
+        Assert.Equal(new PlacedDecalUv(new Vector4(2f, 2f, 0.25f, 0f), new Vector4(1f, 1f, 0f, 0f), false), box.DecalUv);
+        Assert.True(box is { ClampTextureU: true, ClampTextureV: true, AlphaTest: true, MaterialAlpha: 0.75f });
+        Assert.Empty(PlacedDecalMesh12.Build(@"materials\decals\dirt.mat", null).Submeshes);
     }
 
     [Fact]
@@ -83,13 +108,13 @@ public sealed class PlacedDecalMeshTests
     public void ASetWithoutAPictureHasNothingToDraw()
     {
         var made = PlacedDecalMesh12.Build(
-            new TextureSetRecord { FormId = 1 }, 0, BethesdaGame.Fallout4, static _ => null);
+            new TextureSetRecord { FormId = 1 }, BethesdaGame.Fallout4, static _ => null);
 
         Assert.Empty(made.Submeshes);
     }
 
-    private static DecodedSubmesh12 Build(TextureSetRecord set, BethesdaGame game, int quarter = 0)
+    private static DecodedSubmesh12 Build(TextureSetRecord set, BethesdaGame game)
     {
-        return Assert.Single(PlacedDecalMesh12.Build(set, quarter, game, static _ => null).Submeshes);
+        return Assert.Single(PlacedDecalMesh12.Build(set, game, static _ => null).Submeshes);
     }
 }

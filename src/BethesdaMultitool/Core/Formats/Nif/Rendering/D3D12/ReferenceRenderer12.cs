@@ -1344,7 +1344,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
     /// <returns>Whether <see cref="RenderPlacedDecals" /> has anything to draw.</returns>
     internal bool CollectPlacedDecals(VisibilityCylinder cylinder)
     {
-        if (_cells is null || _renderCache is not { TextureSetIndex.Count: > 0 } cache || _deferredPerFrameCbvAddress == 0)
+        if (_cells is null || _renderCache is not { HasDecalRecords: true } cache || _deferredPerFrameCbvAddress == 0)
         {
             return false;
         }

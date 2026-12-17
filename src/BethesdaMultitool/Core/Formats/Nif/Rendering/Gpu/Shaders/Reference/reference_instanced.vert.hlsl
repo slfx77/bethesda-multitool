@@ -494,6 +494,10 @@ VSOutput main(VSInput input, uint instanceId : SV_InstanceID)
     o.vWorldPos = worldPos.xyz; // camera-relative world pos (matches the shader camera = 0 for fog/spec)
     o.vTexCoord = input.aTexCoord + uUvScroll;
     o.vVertexColor = input.aVertexColor;
+#ifdef REFERENCE_PROJECTED_DECAL
+    // How strongly this decal shows rides in the free lane of its matrix.
+    o.vVertexColor.g = world[3].x;
+#endif
     if (isTallGrass || isBendableSplineWind)
     {
         // Raw authored/generated alpha is wind data only. Coverage remains texture-only in both

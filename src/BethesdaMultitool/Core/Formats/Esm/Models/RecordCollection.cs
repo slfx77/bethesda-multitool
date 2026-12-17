@@ -427,6 +427,10 @@ public record RecordCollection : IReflectedEsmModel
     /// </summary>
     public IReadOnlyDictionary<uint, uint> PackInCellFormIds { get; init; } = new Dictionary<uint, uint>();
 
+    /// <summary>Starfield's decals (PDCL) by FormID; empty for the other games, which place texture sets.</summary>
+    public IReadOnlyDictionary<uint, ProjectedDecalRecord> ProjectedDecals { get; init; } =
+        new Dictionary<uint, ProjectedDecalRecord>();
+
     /// <summary>FormID to Editor ID mapping built during parsing.</summary>
     public Dictionary<uint, string> FormIdToEditorId { get; init; } = [];
 
@@ -706,6 +710,9 @@ public record RecordCollection : IReflectedEsmModel
             BaseMaterialSwapFormIds = MergeDictionary(
                 new Dictionary<uint, uint>(BaseMaterialSwapFormIds),
                 new Dictionary<uint, uint>(overlay.BaseMaterialSwapFormIds)),
+            ProjectedDecals = MergeDictionary(
+                new Dictionary<uint, ProjectedDecalRecord>(ProjectedDecals),
+                new Dictionary<uint, ProjectedDecalRecord>(overlay.ProjectedDecals)),
             PackInCellFormIds = MergeDictionary(
                 new Dictionary<uint, uint>(PackInCellFormIds),
                 new Dictionary<uint, uint>(overlay.PackInCellFormIds)),

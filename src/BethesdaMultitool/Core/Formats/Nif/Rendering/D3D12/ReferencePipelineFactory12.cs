@@ -559,9 +559,9 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
         ObjectDisposedException.ThrowIf(_disposed, this);
         return _projectedDecalPipeline.GetOrCreate(true, this, static (factory, family) =>
         {
-            var vertexShader = CompileEmbeddedShader("reference_instanced.vert.hlsl", "main", "vs_5_1");
-            var pixelShader = CompileEmbeddedShader("reference.frag.hlsl", "main", "ps_5_1",
-                new ShaderMacro("REFERENCE_PROJECTED_DECAL", "1"));
+            var isDecal = new ShaderMacro("REFERENCE_PROJECTED_DECAL", "1");
+            var vertexShader = CompileEmbeddedShader("reference_instanced.vert.hlsl", "main", "vs_5_1", isDecal);
+            var pixelShader = CompileEmbeddedShader("reference.frag.hlsl", "main", "ps_5_1", isDecal);
             var description = ReferencePipelineRecipe12.CreateGraphicsDescription(family.RootSignature,
                 factory._gpu.SceneSampleCount, vertexShader, pixelShader,
                 new ReferencePipelineRenderState12(DoubleSided: false,

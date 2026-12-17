@@ -200,6 +200,11 @@ internal static class ObjectBoundsIndex
             }
         }
 
+        foreach (var formId in records.ProjectedDecals.Keys)
+        {
+            categories.TryAdd(formId, PlacedObjectCategory.Effects);
+        }
+
         foreach (var r in records.TextureSets)
         {
             if (r.FormId != 0)

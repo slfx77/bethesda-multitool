@@ -52,6 +52,10 @@ internal sealed class ReferenceMeshDecoder12
     /// <param name="path">Its path below the data folder.</param>
     internal BgsmMaterial? TryGetMaterial(string path) => _textureResolver.TryGetMaterial(path);
 
+    /// <summary>What a placed Starfield decal with this material shows, or null when nothing of it can be seen.</summary>
+    /// <param name="path">The material's path below the data folder.</param>
+    internal StarfieldDecalMaterial? TryGetStarfieldDecal(string path) => _textureResolver.ResolveStarfieldDecal(path);
+
     // archive-path (trees\<name>.spt) → recorded tree height (TREE OBND Z-extent), so the procedural
     // SpeedTree generator can size each tree from the ESM data rather than a magic constant.
     private readonly IReadOnlyDictionary<string, float>? _speedTreeHeights;

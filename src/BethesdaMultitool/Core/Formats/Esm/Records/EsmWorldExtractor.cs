@@ -325,6 +325,10 @@ internal static class EsmWorldExtractor
                     decalBox = PlacedDecalBox.WithBox(decalBox, subData, header.IsBigEndian);
                     break;
 
+                case "XCDD":
+                    decalBox = PlacedDecalBox.WithFullBox(decalBox, subData, header.IsBigEndian);
+                    break;
+
                 case "XPDD":
                     decalBox = PlacedDecalBox.WithFactors(decalBox, subData, header.IsBigEndian);
                     break;

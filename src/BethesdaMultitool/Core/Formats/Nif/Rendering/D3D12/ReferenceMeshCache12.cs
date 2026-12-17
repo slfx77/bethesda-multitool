@@ -1,5 +1,6 @@
 #if WINDOWS_GUI
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
+using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 using BethesdaMultitool.Core.Formats.Nif.Materials;
 using System.Diagnostics;
 using System.Numerics;
@@ -1136,22 +1137,37 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
     /// <summary>Resolves the box that the placed decals of one texture set are drawn with.</summary>
     /// <param name="commandList">The open direct command list.</param>
     /// <param name="set">The texture set.</param>
-    /// <param name="quarter">The quarter of the texture the decals show, or 0 for all of it.</param>
     /// <param name="game">The game of the load.</param>
     /// <param name="uploadBudget">The remaining upload allowance.</param>
     /// <returns>The box when it is on the GPU; otherwise null.</returns>
     internal CachedNifMesh12? GetOrUploadDecal(
         ID3D12GraphicsCommandList commandList,
         TextureSetRecord set,
-        int quarter,
         BethesdaGame game,
         ref int uploadBudget)
     {
         return GetOrUploadMade(
             commandList,
-            PlacedDecalMesh12.CacheKey(set.FormId, quarter),
-            (set, quarter, game, _decoder),
-            static made => PlacedDecalMesh12.Build(made.set, made.quarter, made.game, made._decoder.TryGetMaterial),
+            PlacedDecalMesh12.CacheKey(set.FormId),
+            (set, game, _decoder),
+            static made => PlacedDecalMesh12.Build(made.set, made.game, made._decoder.TryGetMaterial),
+            ref uploadBudget);
+    }
+
+    /// <summary>Resolves the box that one of Starfield's decals is drawn with.</summary>
+    /// <param name="commandList">The open direct command list.</param>
+    /// <param name="decal">The decal.</param>
+    /// <param name="uploadBudget">The remaining upload allowance.</param>
+    /// <returns>The box when it is on the GPU; otherwise null.</returns>
+    internal CachedNifMesh12? GetOrUploadDecal(
+        ID3D12GraphicsCommandList commandList, ProjectedDecalRecord decal, ref int uploadBudget)
+    {
+        return GetOrUploadMade(
+            commandList,
+            PlacedDecalMesh12.CacheKey(decal.FormId),
+            (decal, _decoder),
+            static made => PlacedDecalMesh12.Build(
+                made.decal.MaterialPath, made._decoder.TryGetStarfieldDecal(made.decal.MaterialPath)),
             ref uploadBudget);
     }
 
@@ -2537,13 +2553,17 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
                 var normal = !string.IsNullOrEmpty(normalBinding.TexturePath)
                     ? resources.AcquireTexture(() => ResolveTexture(normalBinding.TexturePath!, isNormalMap: true))
                     : textureCache.FlatNormal;
-                var starfieldOpacity =
-                    starfieldMaterialPath is not null &&
-                    sub.StarfieldMaterialAlpha.IsLayer0OpacityCutout
-                        ? resources.AcquireTexture(() => ResolveTexture(
-                            MaterialTexturePathResolver.BuildStarfieldOpacityMapRequest(
-                                starfieldMaterialPath)))
-                        : null;
+                GpuTextureCache12.Entry? starfieldOpacity = null;
+                if (!string.IsNullOrEmpty(sub.DecalOpacityTexturePath))
+                {
+                    starfieldOpacity = resources.AcquireTexture(() => ResolveTexture(sub.DecalOpacityTexturePath!));
+                }
+                else if (starfieldMaterialPath is not null && sub.StarfieldMaterialAlpha.IsLayer0OpacityCutout)
+                {
+                    starfieldOpacity = resources.AcquireTexture(() => ResolveTexture(
+                        MaterialTexturePathResolver.BuildStarfieldOpacityMapRequest(starfieldMaterialPath)));
+                }
+
                 // SF-LAYERS Part B (B16, B21): an accepted layer stack acquires the textures of its upper
                 // layers' colors and normals and of its masks, real paths only (a replacement or absent slot is
                 // a record constant and takes no entry: no synthetic texture, no WhitePixel), through the
@@ -2767,6 +2787,7 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
                     StarfieldMaterialColor = sub.StarfieldMaterialColor,
                     StarfieldMaterialAlpha = sub.StarfieldMaterialAlpha,
                     StarfieldOpacity = starfieldOpacity,
+                    DecalUv = sub.DecalUv,
                     StarfieldLayers = starfieldLayers,
                     StarfieldLayerBudgetRefused = starfieldLayerBudgetRefused,
                     StarfieldStackOnly = starfieldStackOnly,

@@ -98,6 +98,12 @@ internal sealed class WorldRenderCache : ITrackableResource
 
     internal IReadOnlyDictionary<uint, TextureSetRecord>? TextureSetIndex { get; set; }
 
+    /// <summary>Starfield's decals by FormID, set before the first cell is baked; null or empty for other games.</summary>
+    internal IReadOnlyDictionary<uint, ProjectedDecalRecord>? ProjectedDecals { get; set; }
+
+    /// <summary>Whether this world can have decals.</summary>
+    internal bool HasDecalRecords => TextureSetIndex is { Count: > 0 } || ProjectedDecals is { Count: > 0 };
+
     // The decals of each cell that came near the camera. Unlike the placements they do not depend on combined art.
     private readonly ConcurrentDictionary<CellRecord, PlacedDecal[]> _placedDecals =
         new(ReferenceEqualityComparer.Instance);
@@ -619,7 +625,8 @@ internal sealed class WorldRenderCache : ITrackableResource
     internal PlacedDecal[] GetPlacedDecals(CellRecord cell)
     {
         return _placedDecals.GetOrAdd(cell, static (found, cache) => PlacedDecalReader.Read(
-            found, cache.TextureSetIndex, cache.CategoryIndex, cache.PackIns, cache.XespDisabledRefs), this);
+            found, cache.TextureSetIndex, cache.CategoryIndex, cache.PackIns, cache.XespDisabledRefs,
+            cache.ProjectedDecals), this);
     }
 
     /// <summary>

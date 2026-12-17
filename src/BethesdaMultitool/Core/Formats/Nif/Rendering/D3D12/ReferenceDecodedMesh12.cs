@@ -252,4 +252,7 @@ internal sealed record DecodedSubmesh12(
     bool ClassicEnvironmentMapTakesLight = false,
     string? HairStrandTexturePath = null,
     // Fallout 76: the smoothness and occlusion texture beside the reflectance in SpecularMapTexturePath.
-    string? LightingMapTexturePath = null);
+    string? LightingMapTexturePath = null,
+    // A placed Starfield decal: the texture whose red is its opacity, and where its picture is in its textures.
+    string? DecalOpacityTexturePath = null,
+    PlacedDecalUv? DecalUv = null);

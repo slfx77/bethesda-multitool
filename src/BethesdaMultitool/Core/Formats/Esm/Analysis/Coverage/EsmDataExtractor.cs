@@ -310,6 +310,9 @@ internal static class EsmDataExtractor
                     case "XPRM":
                         decalBox = PlacedDecalBox.WithBox(decalBox, sub.Data, bigEndian);
                         break;
+                    case "XCDD":
+                        decalBox = PlacedDecalBox.WithFullBox(decalBox, sub.Data, bigEndian);
+                        break;
                     case "XPDD":
                         decalBox = PlacedDecalBox.WithFactors(decalBox, sub.Data, bigEndian);
                         break;

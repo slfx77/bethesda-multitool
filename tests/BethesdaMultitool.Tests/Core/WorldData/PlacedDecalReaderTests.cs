@@ -94,6 +94,38 @@ public sealed class PlacedDecalReaderTests
         Assert.Equal([false, true], found.Select(static decal => decal.IsInitiallyDisabled));
     }
 
+    [Fact]
+    public void AStarfieldDecalLiesAlongTheReferencesZ()
+    {
+        var box = new PlacedDecalBox { HalfExtents = new Vector3(1f, 2f, 0.5f), Opacity = 0.4f };
+        var decal = Assert.Single(ReadProjected(Reference(1, Puddle) with { DecalBox = box }));
+
+        Assert.False(decal.FindsSurface);
+        Assert.Equal(0.4f, decal.Opacity);
+        AssertNear(new Vector3(2f, 0f, 0f), Vector3.TransformNormal(Vector3.UnitX, decal.Box));
+        AssertNear(new Vector3(0f, 4f, 0f), Vector3.TransformNormal(Vector3.UnitY, decal.Box));
+        AssertNear(new Vector3(0f, 0f, 1f), Vector3.TransformNormal(Vector3.UnitZ, decal.Box));
+    }
+
+    [Fact]
+    public void AStarfieldDecalWithoutABoxHasTheSizeOfItsRecord()
+    {
+        var factors = new PlacedDecalBox { SizeFactors = new Vector2(2f, 0.5f) };
+        var decal = Assert.Single(ReadProjected(Reference(1, Puddle) with { DecalBox = factors }));
+
+        Assert.Equal(1f, decal.Opacity);
+        AssertNear(new Vector3(6f, 0f, 0f), Vector3.TransformNormal(Vector3.UnitX, decal.Box));
+        AssertNear(new Vector3(0f, 2f, 0f), Vector3.TransformNormal(Vector3.UnitY, decal.Box));
+        AssertNear(new Vector3(0f, 0f, 1f), Vector3.TransformNormal(Vector3.UnitZ, decal.Box));
+    }
+
+    private static PlacedDecal[] ReadProjected(PlacedReference reference)
+    {
+        var decal = new ProjectedDecalRecord { FormId = Puddle, Size = new Vector3(3f, 4f, 1f) };
+        return PlacedDecalReader.Read(new CellRecord { PlacedObjects = [reference] }, null,
+            projected: new Dictionary<uint, ProjectedDecalRecord> { [Puddle] = decal });
+    }
+
     private static PlacedDecal[] Read(List<PlacedReference> references, TextureSetRecord set)
     {
         return PlacedDecalReader.Read(

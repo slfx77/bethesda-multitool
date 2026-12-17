@@ -37,7 +37,7 @@ internal sealed class PlacedDecalPass12(
     private readonly PlacedDecalSurfaces12 _surfaces = new(
         (path, category) => meshes.GetOrWarmCollisionMesh(path, category, 0f));
 
-    private readonly Dictionary<(uint TextureSet, int Quarter), PlacedDecalGroup12> _groups = [];
+    private readonly Dictionary<(uint Base, int Quarter), PlacedDecalGroup12> _groups = [];
 
     /// <summary>How many decals the last frame drew.</summary>
     internal int Drawn { get; private set; }
@@ -116,7 +116,8 @@ internal sealed class PlacedDecalPass12(
                 }
 
                 box.Translation -= renderOrigin;
-                var key = (decal.TextureSetFormId, decal.Quarter);
+                box.M14 = decal.Opacity;
+                var key = (decal.BaseFormId, decal.Quarter);
                 if (!_groups.TryGetValue(key, out var group))
                 {
                     _groups.Add(key, group = new PlacedDecalGroup12());
@@ -154,13 +155,12 @@ internal sealed class PlacedDecalPass12(
         var pipelineSet = false;
         foreach (var (key, group) in _groups)
         {
-            if (group.Boxes.Count == 0 ||
-                cache.TextureSetIndex?.TryGetValue(key.TextureSet, out var set) != true || set is null)
+            if (group.Boxes.Count == 0)
             {
                 continue;
             }
 
-            var model = meshes.GetOrUploadDecal(commands, set, key.Quarter, cache.Game, ref uploads);
+            var model = Model(commands, cache, key.Base, ref uploads);
             if (model is not { IsDisposed: false, TexturesReady: true, Submeshes: [var box, ..] })
             {
                 continue;
@@ -185,7 +185,11 @@ internal sealed class PlacedDecalPass12(
             *(InstanceDrawConstants*)settings.CpuPtr = constants(group.Batch!) with
             {
                 SoftParticle = new Vector4(
-                    NifSoftParticleDepthBinding.Encode(depth.BindlessIndex, depth.SampleCount), depth.Near, depth.Far, 0f)
+                    NifSoftParticleDepthBinding.Encode(depth.BindlessIndex, depth.SampleCount), depth.Near, depth.Far,
+                    box.DecalUv?.OpacityClamps == true ? 1f : 0f),
+                // A decal neither sways nor is grass, so its shader finds its places in the textures here.
+                Wind = box.DecalUv?.Surface ?? PlacedDecalUv.OfQuarter(key.Quarter),
+                TallGrassWind = box.DecalUv?.Opacity ?? default
             };
 
             if (!pipelineSet)
@@ -202,6 +206,19 @@ internal sealed class PlacedDecalPass12(
             commands.DrawIndexedInstanced((uint)box.IndexCount, (uint)boxes.Length, 0, 0, 0);
             Drawn += boxes.Length;
         }
+    }
+
+    private CachedNifMesh12? Model(
+        ID3D12GraphicsCommandList commands, WorldRenderCache cache, uint baseFormId, ref int uploads)
+    {
+        if (cache.TextureSetIndex?.TryGetValue(baseFormId, out var set) == true)
+        {
+            return meshes.GetOrUploadDecal(commands, set, cache.Game, ref uploads);
+        }
+
+        return cache.ProjectedDecals?.TryGetValue(baseFormId, out var decal) == true
+            ? meshes.GetOrUploadDecal(commands, decal, ref uploads)
+            : null;
     }
 }
 #endif

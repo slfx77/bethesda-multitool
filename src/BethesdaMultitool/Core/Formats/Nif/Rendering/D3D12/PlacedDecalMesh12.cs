@@ -9,27 +9,55 @@ using BethesdaMultitool.Core.Games;
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.D3D12;
 
 /// <summary>
-///     The box that a placed decal is drawn with: a unit cube about the origin that carries the material of the decal's
-///     texture set. Every decal with the same texture set and quarter shares it.
+///     The box that a placed decal is drawn with: a unit cube about the origin that carries the decal's material. Every
+///     reference to the same decal shares it.
 /// </summary>
 internal static class PlacedDecalMesh12
 {
     /// <summary>The name of the box among the cached models.</summary>
-    /// <param name="textureSetFormId">The decal's texture set.</param>
-    /// <param name="quarter">The quarter of the texture it shows, or 0 for all of it.</param>
-    internal static string CacheKey(uint textureSetFormId, int quarter)
+    /// <param name="baseFormId">The decal's texture set or, in Starfield, its own record.</param>
+    internal static string CacheKey(uint baseFormId)
     {
-        return $"placed-decal:{textureSetFormId:X8}:{quarter}";
+        return $"placed-decal:{baseFormId:X8}";
     }
 
-    /// <summary>Makes the box.</summary>
+    /// <summary>Makes the box of one of Starfield's decals.</summary>
+    /// <param name="materialPath">The path of its material.</param>
+    /// <param name="material">What the material shows, or null.</param>
+    /// <returns>The box; without a submesh when nothing of the material can be seen.</returns>
+    internal static DecodedNifMesh12 Build(string materialPath, StarfieldDecalMaterial? material)
+    {
+        if (material is null)
+        {
+            return new DecodedNifMesh12([]);
+        }
+
+        // The mesh cache finds the color and bump textures through the path of the material.
+        var clamps = material.SurfaceUv.AddressMode != StarfieldMaterialTextureAddressMode.Wrap;
+        return new DecodedNifMesh12(
+        [
+            Box(NifTexturePathUtility.Normalize(materialPath), null) with
+            {
+                StarfieldMaterialColor = material.Color,
+                MaterialAlpha = material.Opacity,
+                DecalOpacityTexturePath = material.OpacityTexturePath,
+                DecalUv = PlacedDecalUv.Of(material),
+                ClampTextureU = clamps,
+                ClampTextureV = clamps,
+                DepthWritingBlend = material.Threshold > 0f, // turns the test on
+                AlphaTest = material.Threshold > 0f,
+                AlphaTestThreshold = material.Threshold
+            }
+        ]);
+    }
+
+    /// <summary>Makes the box of a texture set's decals.</summary>
     /// <param name="set">The decal's texture set.</param>
-    /// <param name="quarter">The quarter of the texture it shows, or 0 for all of it.</param>
     /// <param name="game">The game of the load.</param>
     /// <param name="readMaterial">Reads a material file, or returns null.</param>
     /// <returns>The box; without a submesh when the set names no picture.</returns>
     internal static DecodedNifMesh12 Build(
-        TextureSetRecord set, int quarter, BethesdaGame game, Func<string, BgsmMaterial?> readMaterial)
+        TextureSetRecord set, BethesdaGame game, Func<string, BgsmMaterial?> readMaterial)
     {
         ArgumentNullException.ThrowIfNull(set);
         ArgumentNullException.ThrowIfNull(readMaterial);
@@ -40,26 +68,7 @@ internal static class PlacedDecalMesh12
             return new DecodedNifMesh12([]);
         }
 
-        var box = new DecodedSubmesh12(
-            Vertices(quarter),
-            Indices(),
-            DiffuseTexturePath: diffuse,
-            NormalMapTexturePath: Texture(material is null ? set.NormalTexture : material.Normal),
-            HasBump: false,
-            AlphaRenderMode: NifAlphaRenderMode.Blend,
-            AlphaBlend: true,
-            AlphaTest: false,
-            AlphaTestThreshold: 0f,
-            AlphaTestFunction: 4,
-            SrcBlendMode: 6,
-            DstBlendMode: 7,
-            MaterialAlpha: 1f,
-            DoubleSided: false,
-            IsEmissive: false,
-            LocalBoundsCenter: Vector3.Zero,
-            LocalBoundsRadius: 0.5f * MathF.Sqrt(3f),
-            IsBillboard: false);
-        box = box with { HasBump = box.NormalMapTexturePath is not null };
+        var box = Box(diffuse, Texture(material is null ? set.NormalTexture : material.Normal));
         if (game == BethesdaGame.Fallout4)
         {
             box = WithFallout4Light(box, set, material, path);
@@ -74,6 +83,29 @@ internal static class PlacedDecalMesh12
         }
 
         return new DecodedNifMesh12([box]);
+    }
+
+    private static DecodedSubmesh12 Box(string diffuse, string? normal)
+    {
+        return new DecodedSubmesh12(
+            Vertices(),
+            Indices(),
+            DiffuseTexturePath: diffuse,
+            NormalMapTexturePath: normal,
+            HasBump: normal is not null,
+            AlphaRenderMode: NifAlphaRenderMode.Blend,
+            AlphaBlend: true,
+            AlphaTest: false,
+            AlphaTestThreshold: 0f,
+            AlphaTestFunction: 4,
+            SrcBlendMode: 6,
+            DstBlendMode: 7,
+            MaterialAlpha: 1f,
+            DoubleSided: false,
+            IsEmissive: false,
+            LocalBoundsCenter: Vector3.Zero,
+            LocalBoundsRadius: 0.5f * MathF.Sqrt(3f),
+            IsBillboard: false);
     }
 
     private static DecodedSubmesh12 WithFallout4Light(
@@ -116,8 +148,8 @@ internal static class PlacedDecalMesh12
     }
 
     // The shader finds a decal's axes in the tangent, bitangent and normal, the corner's place across and down in the
-    // coordinates, its place into the surface in the red of the color and the quarter in the green.
-    private static GpuMeshUploader.GpuVertex[] Vertices(int quarter)
+    // coordinates and its place into the surface in the red of the color.
+    private static GpuMeshUploader.GpuVertex[] Vertices()
     {
         var vertices = new GpuMeshUploader.GpuVertex[8];
         for (var corner = 0; corner < vertices.Length; corner++)
@@ -128,7 +160,7 @@ internal static class PlacedDecalMesh12
                 Position = place - new Vector3(0.5f),
                 Normal = Vector3.UnitZ,
                 TexCoord = new Vector2(place.X, place.Y),
-                VertexColor = new Vector4(place.Z, quarter / 255f, 1f, 1f),
+                VertexColor = new Vector4(place.Z, 1f, 1f, 1f),
                 Tangent = Vector3.UnitX,
                 Bitangent = Vector3.UnitY
             };

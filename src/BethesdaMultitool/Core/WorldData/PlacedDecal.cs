@@ -7,7 +7,7 @@ namespace BethesdaMultitool.Core.WorldData;
 ///     A stain, puddle or patch of moss that a cell places. The game projects it onto whatever lies inside its box.
 /// </summary>
 /// <param name="FormId">The reference a click on it selects.</param>
-/// <param name="TextureSetFormId">The texture set it shows.</param>
+/// <param name="BaseFormId">What it shows: a texture set, or a decal of Starfield.</param>
 /// <param name="Quarter">0 for the whole texture, 1 to 4 for its top left, top right, bottom left or bottom right quarter.</param>
 /// <param name="Box">
 ///     From a unit cube about the origin to the world: across the picture, down the picture, and into the surface.
@@ -17,14 +17,16 @@ namespace BethesdaMultitool.Core.WorldData;
 /// </param>
 /// <param name="IsInitiallyDisabled">Whether it starts disabled.</param>
 /// <param name="Category">The category that can hide it.</param>
+/// <param name="Opacity">How strongly it shows, from 0 to 1.</param>
 internal sealed record PlacedDecal(
     uint FormId,
-    uint TextureSetFormId,
+    uint BaseFormId,
     int Quarter,
     Matrix4x4 Box,
     bool FindsSurface,
     bool IsInitiallyDisabled,
-    PlacedObjectCategory Category)
+    PlacedObjectCategory Category,
+    float Opacity = 1f)
 {
     /// <summary>The point the box stands around.</summary>
     internal Vector3 Center => Box.Translation;

@@ -141,9 +141,6 @@ public sealed record PlacedReferenceExtras : IReflectedEsmModel
     /// <summary>FO4-family procedural spline parameters from the XBSD subrecord.</summary>
     public BendableSplinePlacementData? BendableSpline { get; init; }
 
-    /// <summary>The box or size factors of a placed decal (<see cref="PlacedReference.DecalBox" />).</summary>
-    public PlacedDecalBox? DecalBox { get; init; }
-
     /// <summary>Room/portal/occlusion structural subrecords carried by this placed marker reference.</summary>
     public PlacedReferenceStructuralData? StructuralData { get; init; }
 

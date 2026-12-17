@@ -288,6 +288,13 @@ internal sealed partial class WorldViewData
     public IReadOnlyDictionary<uint, TextureSetRecord> TextureSetsByFormId { get; init; } =
         new Dictionary<uint, TextureSetRecord>();
 
+    /// <summary>Starfield's decals by FormID; null or empty for other games.</summary>
+    internal IReadOnlyDictionary<uint, ProjectedDecalRecord>? ProjectedDecals
+    {
+        get => _renderCache.ProjectedDecals;
+        init => _renderCache.ProjectedDecals = value;
+    }
+
     /// <summary>The objects of Starfield's pack-ins, or null when the load has none.</summary>
     internal PackInCatalog? PackIns
     {

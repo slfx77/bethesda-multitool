@@ -481,15 +481,12 @@ public record PlacedReference : IReflectedEsmModel
         }
     }
 
-    /// <summary>The box (XPRM) or size factors (XPDD) of a reference to a decal; null for every other reference.</summary>
-    public PlacedDecalBox? DecalBox
-    {
-        get => _extras?.DecalBox;
-        init
-        {
-            if (value is not null || _extras is not null) _extras = Seed with { DecalBox = value };
-        }
-    }
+    /// <summary>
+    ///     The box (XPRM, XCDD) and size factors (XPDD) of a reference to a decal; null for every other reference.
+    ///     Inline, not in <see cref="PlacedReferenceExtras" />: 309,000 of Starfield's references have one, and as an
+    ///     extra it gave each of them a 280-byte side object.
+    /// </summary>
+    public PlacedDecalBox? DecalBox { get; init; }
 
     /// <summary>Room/portal/occlusion structural subrecords carried by this placed marker reference.</summary>
     public PlacedReferenceStructuralData? StructuralData

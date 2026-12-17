@@ -107,6 +107,7 @@ internal sealed partial class StarfieldMaterialDatabase
     ];
 
     private readonly StarfieldTerrainSettings _terrainSettings = new();
+    private readonly StarfieldDecalSettings _decalSettings = new();
 
     private readonly Dictionary<uint, StarfieldMaterialAlphaBlenderMode> _alphaBlenderModeByObject = [];
     private readonly Dictionary<uint, float> _alphaContrastByObject = [];
@@ -422,6 +423,20 @@ internal sealed partial class StarfieldMaterialDatabase
         return TryResolveRoot(materialPath, out var root)
             ? _terrainSettings.Resolve(root, GetEffectiveBaseObject)
             : null;
+    }
+
+    /// <summary>What a placed decal with this material shows, or null when nothing of it can be seen.</summary>
+    /// <param name="materialPath">The material's path below the data folder.</param>
+    internal StarfieldDecalMaterial? ResolveDecal(string materialPath)
+    {
+        if (!TryResolveRoot(materialPath, out var root) || !IsObjectTypeRootedAt(root, LayeredMaterialsRootFileCrc))
+        {
+            return null;
+        }
+
+        var alpha = ResolveAlphaPolicy(root);
+        return StarfieldDecalMaterial.Create(ResolveLayerStackOfRoot(root), alpha,
+            ResolveUvStream(alpha.OpacityUvStreamId), _decalSettings.Resolve(root, GetEffectiveBaseObject));
     }
 
     /// <summary>Resolves the albedo slot, which may be a texture path OR a flat replacement colour.</summary>
@@ -2823,6 +2838,9 @@ internal sealed partial class StarfieldMaterialDatabase
         {
             case "BSMaterial::TerrainSettingsComponent" when slot == 0:
                 _terrainSettings.Set(owner, ReadTerrainSettings(body, isDiff));
+                break;
+            case "BSMaterial::DecalSettingsComponent" when slot == 0:
+                _decalSettings.Set(owner, body, isDiff);
                 break;
             case "BSMaterial::MRTextureFile":
                 ReadTextureFile(body, owner, slot, isDiff, true);

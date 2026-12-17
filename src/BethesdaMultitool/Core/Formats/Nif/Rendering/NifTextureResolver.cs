@@ -454,6 +454,13 @@ internal sealed class NifTextureResolver : IDisposable
         return MaterialTexturePathResolver.ResolveStarfieldBaseColorPolicy(materialPath, _sources);
     }
 
+    /// <summary>What a placed Starfield decal with this material shows, or null when nothing of it can be seen.</summary>
+    /// <param name="materialPath">The material's path below the data folder.</param>
+    internal StarfieldDecalMaterial? ResolveStarfieldDecal(string materialPath)
+    {
+        return MaterialTexturePathResolver.ResolveStarfieldDecal(materialPath, _sources);
+    }
+
     /// <summary>
     ///     Resolves a Starfield material's whole CE2 layer stack (SF-LAYERS) with its texture paths normalized. Null
     ///     when the path is not a <c>.mat</c> or no material database is found. Only forwards: the database is read

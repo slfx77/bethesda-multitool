@@ -48,6 +48,46 @@ public sealed class PlacedDecalRecordTests
     }
 
     [Fact]
+    public void StarfieldWritesTheWholeBoxAndAnOpacity()
+    {
+        var record = BuildRecordBytes(Placement, "REFR", false,
+            ("NAME", BitConverter.GetBytes(TextureSet)),
+            ("XPDD", [.. Floats(1f, 2f, 0.4f), 1, 0xAB, 0xAB, 0xAB]),
+            ("XCDD", Floats(3f, 4f, 0.5f)));
+
+        Assert.All([Descriptors(record), World(record)], static box => Assert.Equal(
+            new PlacedDecalBox
+            {
+                HalfExtents = new Vector3(1.5f, 2f, 0.25f),
+                SizeFactors = new Vector2(1f, 2f),
+                Opacity = 0.4f
+            }, box));
+    }
+
+    [Fact]
+    public void AStarfieldDecalNamesItsMaterialThroughAForm()
+    {
+        const uint form = 0x1DA3;
+        byte[] path =
+        [
+            .. "BETH"u8, 8, 0, 0, 0, 4, 0, 0, 0, 5, 0, 0, 0,
+            .. "STRT"u8, 29, 0, 0, 0, .. "BGSMaterialPathForm\0Material\0"u8,
+            .. "TYPE"u8, 4, 0, 0, 0, 1, 0, 0, 0,
+            .. "CLAS"u8, 24, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 20, 0, 0, 0, 2, 255, 255, 255, 24, 1, 8, 0,
+            .. "OBJT"u8, 17, 0, 0, 0, 0, 0, 0, 0, 11, 0, .. "Decal\\A.mat"u8
+        ];
+        var builder = new EsmTestFileBuilder();
+        builder.AddTopLevelGrup("MTPT", EsmTestFileBuilder.BuildRecord("MTPT", form, 0, ("REFL", path)));
+        builder.AddTopLevelGrup("PDCL", EsmTestFileBuilder.BuildRecord("PDCL", TextureSet, 0,
+            ("OBND", Floats(-1f, -2f, -0.5f, 1f, 2f, 0.5f)), ("DODT", BitConverter.GetBytes(form))));
+
+        var decal = Assert.Single(builder.BuildAndAnalyze().Collection.ProjectedDecals).Value;
+
+        Assert.Equal((TextureSet, @"materials\Decal\A.mat", new Vector3(2f, 4f, 1f)),
+            (decal.FormId, decal.MaterialPath, decal.Size));
+    }
+
+    [Fact]
     public void Fallout76KeepsItsShorterDecalSettings()
     {
         var set = ParseSet(

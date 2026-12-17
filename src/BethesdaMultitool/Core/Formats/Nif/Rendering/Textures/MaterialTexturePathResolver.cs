@@ -276,6 +276,18 @@ internal static class MaterialTexturePathResolver
         };
     }
 
+    /// <summary>What a placed Starfield decal shows, or null when the material is unknown or nothing of it can be seen.</summary>
+    /// <param name="materialPath">The material's path below the data folder.</param>
+    /// <param name="sources">The ordered texture sources that hold the material database.</param>
+    internal static StarfieldDecalMaterial? ResolveStarfieldDecal(
+        string materialPath, IReadOnlyList<INifTextureSource> sources)
+    {
+        var decal = GetMaterialDatabase(sources)?.ResolveDecal(materialPath);
+        return decal?.OpacityTexturePath is { Length: > 0 } path
+            ? decal with { OpacityTexturePath = NifTexturePathUtility.Normalize(path) }
+            : decal;
+    }
+
     private static StarfieldStackLayer NormalizeStackLayer(StarfieldStackLayer layer)
     {
         return layer with

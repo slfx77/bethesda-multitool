@@ -494,6 +494,9 @@ internal static class EsmDescriptorScanner
             case "XPRM":
                 state.DecalBox = PlacedDecalBox.WithBox(state.DecalBox, subData, record.IsBigEndian);
                 break;
+            case "XCDD":
+                state.DecalBox = PlacedDecalBox.WithFullBox(state.DecalBox, subData, record.IsBigEndian);
+                break;
             case "XPDD":
                 state.DecalBox = PlacedDecalBox.WithFactors(state.DecalBox, subData, record.IsBigEndian);
                 break;

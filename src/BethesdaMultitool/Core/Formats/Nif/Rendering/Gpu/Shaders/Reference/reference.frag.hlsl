@@ -1005,9 +1005,15 @@ float4 main(PSInput input) : SV_Target
     {
         vertexCoverageAlpha = 1.0;
     }
+#if REFERENCE_PROJECTED_DECAL
+    float sampleAlpha = HasStarfieldOpacityMap(input.vTextureState.z)
+        ? SampleDecalOpacity(input.vTexIndices.z)
+        : saturate(sample.a * vertexCoverageAlpha);
+#else
     float sampleAlpha = HasStarfieldOpacityMap(input.vTextureState.z)
         ? SampleMaterialTexture(input.vTexIndices.z, materialUv, input.vTextureState.z).r
         : saturate(sample.a * vertexCoverageAlpha);
+#endif
 
     // Alpha-test branch — controlled per-draw so foliage with NiAlphaProperty bit 9 set
     // discards transparent pixels rather than rendering them as opaque. Full NIF comparison
@@ -1019,7 +1025,7 @@ float4 main(PSInput input) : SV_Target
     // testing the modulated alpha would push the whole leaf below the threshold and blank the plant.
     float testAlpha = treeAnimation
         ? saturate(sampleAlpha * input.vAlphaState.z)
-        : input.vAlphaState.w > 0.5
+        : input.vAlphaState.w > 0.5 && !HasStarfieldOpacityMap(input.vTextureState.z)
             ? sample.a
             : sampleAlpha;
 
@@ -1905,8 +1911,8 @@ struct ProjectedDecalOutput
 };
 
 // The vertex stage gives the box's point and its axes: across in the tangent, down in the bitangent, into the surface in
-// the normal, each as long as the box. The point's place in the box is in the coordinates and the red of the color, the
-// quarter of the texture in the green.
+// the normal, each as long as the box. The point's place in the box is in the coordinates and the red of the color, and
+// how strongly the decal shows in the green.
 ProjectedDecalOutput main(PSInput input)
 {
     gDecalAcross = input.vTangent;
@@ -1915,22 +1921,24 @@ ProjectedDecalOutput main(PSInput input)
     DecalSurface surface = FindDecalSurface(input.Position, input.vWorldPos,
         float3(input.vTexCoord, input.vVertexColor.r), input.vSoftParticle);
 
-    uint quarter = (uint)round(input.vVertexColor.g * 255.0);
-    float2 step = (quarter == 0u ? 1.0 : 0.5) / float2(dot(gDecalAcross, gDecalAcross), dot(gDecalDown, gDecalDown));
-    gDecalUvDx = float2(dot(surface.StepX, gDecalAcross), dot(surface.StepX, gDecalDown)) * step;
-    gDecalUvDy = float2(dot(surface.StepY, gDecalAcross), dot(surface.StepY, gDecalDown)) * step;
+    float opacity = input.vVertexColor.g;
+    float2 step = 1.0 / float2(dot(gDecalAcross, gDecalAcross), dot(gDecalDown, gDecalDown));
+    float2 stepX = float2(dot(surface.StepX, gDecalAcross), dot(surface.StepX, gDecalDown)) * step;
+    float2 stepY = float2(dot(surface.StepY, gDecalAcross), dot(surface.StepY, gDecalDown)) * step;
+    PlaceDecalPicture(surface.Uvw.xy, stepX, stepY);
 
     input.vWorldPos = surface.Position;
     input.vWorldNormal = surface.Normal;
     input.vTangent = normalize(gDecalAcross - surface.Normal * dot(gDecalAcross, surface.Normal));
     input.vBitangent = normalize(gDecalDown);
-    input.vTexCoord = DecalTextureUv(surface.Uvw.xy, quarter);
+    input.vTexCoord = gDecalUv;
     input.vVertexColor = 1.0;
     input.vSoftParticle = 0.0;
     input.IsFrontFace = true;
 
     ProjectedDecalOutput output;
     output.Color = ShadeProjectedDecal(input);
+    output.Color.a *= opacity;
     clip(output.Color.a - 4.0 / 255.0);
     output.Coverage = surface.Coverage;
     return output;

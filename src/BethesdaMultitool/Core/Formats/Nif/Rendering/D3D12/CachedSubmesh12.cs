@@ -85,6 +85,9 @@ internal sealed class CachedSubmesh12
     /// </summary>
     public GpuTextureCache12.Entry? StarfieldOpacity { get; init; }
 
+    /// <summary>Where a placed Starfield decal's picture is in its textures; null for everything else.</summary>
+    public PlacedDecalUv? DecalUv { get; init; }
+
     /// <summary>
     ///     SF-LAYERS Part B: the accepted layer stack this submesh draws and the upper-layer and mask entries its build
     ///     acquired, or null (no stack, a refused stack, or one the texture budget refused). Layer 0 is

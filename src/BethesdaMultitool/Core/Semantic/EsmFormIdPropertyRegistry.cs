@@ -225,6 +225,7 @@ internal static class EsmFormIdPropertyRegistry
         "FormIdToEditorId",
         "ModelPathIndex",
         "PackInCellFormIds",
+        "ProjectedDecals",
         "QuestTrees",
         "RuntimeWorldspaceMaps"
     };

@@ -10,8 +10,25 @@ static float3 gDecalInto;     // one depth into the surface
 
 // The steps of the picture's coordinates to the next pixel. The surface jumps at edges, so ddx and ddy of the
 // coordinates would pick a far too small copy of the texture there.
+static float2 gDecalUv;
 static float2 gDecalUvDx;
 static float2 gDecalUvDy;
+
+// The same for the opacity texture, which can have a scale of its own.
+static float2 gDecalOpacityUv;
+static float2 gDecalOpacityUvDx;
+static float2 gDecalOpacityUvDy;
+
+// The constants of the draw (InstanceDraw in reference_instanced.vert.hlsl, 16 registers). PlacedDecalPass12 keeps the
+// scale and offset of the picture in the textures in uWind and uTallGrassWind, which decals have no other use for.
+cbuffer DecalDraw : register(b1)
+{
+    float4 uDecalDraw[16];
+};
+
+#define uDecalSurfaceUv uDecalDraw[8]
+#define uDecalOpacityUv uDecalDraw[13]
+#define uDecalOpacityClamps (uDecalDraw[12].w > 0.5)
 
 struct DecalSurface
 {
@@ -126,8 +143,26 @@ DecalSurface FindDecalSurface(float4 pixelPosition, float3 boxPosition, float3 b
     return surface;
 }
 
-// The coordinates within one quarter of the texture: 1 top left, 2 top right, 3 bottom left, 4 bottom right.
-float2 DecalTextureUv(float2 uv, uint quarter)
+// From the place in the picture, and its steps to the next pixels, to the places in the textures.
+void PlaceDecalPicture(float2 place, float2 stepX, float2 stepY)
 {
-    return quarter == 0u ? uv : (uv + float2((quarter - 1u) & 1u, (quarter - 1u) >> 1u)) * 0.5;
+    gDecalUv = place * uDecalSurfaceUv.xy + uDecalSurfaceUv.zw;
+    gDecalUvDx = stepX * uDecalSurfaceUv.xy;
+    gDecalUvDy = stepY * uDecalSurfaceUv.xy;
+    gDecalOpacityUv = place * uDecalOpacityUv.xy + uDecalOpacityUv.zw;
+    gDecalOpacityUvDx = stepX * uDecalOpacityUv.xy;
+    gDecalOpacityUvDy = stepY * uDecalOpacityUv.xy;
+}
+
+// Starfield's opacity, in the red of a texture of its own.
+float SampleDecalOpacity(uint slot)
+{
+    if (uDecalOpacityClamps)
+    {
+        return textures[NonUniformResourceIndex(slot)].SampleGrad(
+            sClampUV, gDecalOpacityUv, gDecalOpacityUvDx, gDecalOpacityUvDy).r;
+    }
+
+    return textures[NonUniformResourceIndex(slot)].SampleGrad(
+        sDiffuse, gDecalOpacityUv, gDecalOpacityUvDx, gDecalOpacityUvDy).r;
 }
