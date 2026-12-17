@@ -16,6 +16,9 @@ internal static class Fallout4TemplateSource
     /// <summary>Race, sex, body skin, head parts, hair color, body color and the stored head.</summary>
     internal const int Traits = 0;
 
+    /// <summary>The level, its lowest and highest values and whether it follows the player's.</summary>
+    internal const int Stats = 1;
+
     /// <summary>The outfit and the carried items.</summary>
     internal const int Inventory = 8;
 
@@ -32,7 +35,7 @@ internal static class Fallout4TemplateSource
         {
             var own = source.TemplateGroupFormIds is { } groups && group < groups.Count ? groups[group] : 0;
             var next = own != 0 ? own : source.TemplateFormId ?? 0;
-            var what = group switch { Traits => "face and body", Keywords => "keywords", _ => "outfit" };
+            var what = group switch { Traits => "face and body", Stats => "level", Keywords => "keywords", _ => "outfit" };
             if (next == 0 || !seen.Add(next))
             {
                 issues.Add($"Fallout 4 NPC {sourceId:X8} takes its {what} from a template that names no usable person.");
@@ -49,4 +52,26 @@ internal static class Fallout4TemplateSource
         }
         return (sourceId, source);
     }
+
+    /// <summary>
+    ///     The person's level as TESActorBaseData::GetLevel gives it: the stored level, or under flag 0x80 the player's
+    ///     level times the stored thousandths, held at the lowest and highest values where those are not zero. The stats
+    ///     template supplies all four (TESNPC::CopyFromTemplateForms).
+    /// </summary>
+    internal static ushort Level(NpcAppearanceIndex index, uint formId, NpcScanEntry npc, ushort playerLevel)
+    {
+        var (_, source) = Find(index, formId, npc, Stats, []);
+        if ((source.AcbsFlags & FollowsThePlayer) == 0)
+        {
+            return source.Level;
+        }
+        var level = (int)(playerLevel * (source.Level * 0.001f));
+        if (source.LowestLevel != 0 && level < source.LowestLevel)
+        {
+            return source.LowestLevel;
+        }
+        return source.HighestLevel != 0 && level > source.HighestLevel ? source.HighestLevel : (ushort)level;
+    }
+
+    private const uint FollowsThePlayer = 0x80;
 }

@@ -722,7 +722,7 @@ another reference file (the table in CLAUDE.md lists them).
   worn with its armatures (MODL after INDX) of index 0 and of its own index (FNAM bytes 2-3), of those that fit the race;
   where none of its own index fits, also with those of the highest index below it (TESObjectARMO::AddToBiped; the
   index is the armor's own where no object modification gives another, InitWornFunctor; 2026-12-17). ⚠ Not done:
-  outfits from leveled lists stay refused, object modifications are not applied, and the game's one exception
+  object modifications are not applied, and the game's one exception
   to the equal-priority rule (the earlier ARMA has a skin swap list, NAM2 / NAM3) is left out: only three arms of the
   synth armor have such a list.
 - **Fallout 76 clothes on people** (2026-12-15; Counted in SeventySix.esm and its meshes; the program is mostly not
@@ -755,6 +755,20 @@ another reference file (the table in CLAUDE.md lists them).
   beside a model (BSGeometrySegmentSharedData::LoadSSF) is used by the game only when a limb is cut; BMT does not read
   it. ⚠ Not done: a creature stands in its skeleton's pose. Its idle is chosen by its own behavior graph (the
   deathclaw's is DeathclawRootBehavior.hkx, beside DeathClaw_Idle.hkx), which BMT does not read for Fallout 4 and 76.
+- **Fallout 4 and 76 outfits from leveled lists** (2026-12-17; Read in Fallout4.exe 1.10.155 with its PDB; Counted
+  over every person of Fallout4.esm and SeventySix.esm). An outfit (OTFT INAM) may name a leveled item list beside
+  its armors. When the game dresses a person it rolls each such list once, for one item, at the person's level
+  (Actor::InitDefaultWornImpl hands TESActorBaseData::GetLevel to TESObjectREFR::AddOutfitFunctor, which calls
+  TESLeveledList::CalculateCurrentFormList and then TESObjectREFR::AddObjectsAsLeveledItem). The level is ACBS bytes
+  6-7, or under ACBS flag 0x80 the player's level times those bytes in thousandths, held at the lowest value (bytes
+  8-9) and the highest (bytes 10-11) where those are not zero (TESActorBaseData::GetLevel). A person whose stats come
+  from a template (template flag 0x2) takes all four from it (TESNPC::CopyFromTemplateForms). BMT rolls with the rules
+  it uses for Skyrim's lists, starting from the person's FormID so that a picture stays the same, with the player at
+  level 1 unless a level is given (BMT: LeveledPicks). Fallout 76's program is encrypted there and its records have the
+  same fields, so for Fallout 76 the rule is Inferred. People drawn without a refusal: Fallout 4 1,046 → 1,846 of
+  3,015, Fallout 76 2,650 → 3,509 of 6,810. ⚠ Not done: a chance of nothing that a global sets (LVLG) is not read, and
+  918 Fallout 76 people stay refused for one of 84 lists in which an entry has a chance of its own to be left out
+  (LVOV) or takes one from a global (LVOC); how the game rolls those lies in its encrypted code.
 - **Fallout 76 surface light** (2026-12-15; Read in the shipped shaders012.fxp, the census Counted over the 26,284 .bgsm
   of the archives). A surface is lit by two textures, not by the numbers of its .bgsm. `_r` (file string 6, texture slot
   8; inline slot 9) is the reflectance F0, decoded by its stored format: BC1 sRGB in 8,778 files, BC4 in 16,665, where the

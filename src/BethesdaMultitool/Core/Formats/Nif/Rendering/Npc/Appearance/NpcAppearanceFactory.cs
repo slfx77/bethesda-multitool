@@ -57,17 +57,18 @@ internal sealed class NpcAppearanceFactory
     {
         if (_index.Game is BethesdaGame.Fallout4 or BethesdaGame.Fallout76)
         {
-            return FalloutActorNpcAppearanceFactory.Build(_index, formId, person, pluginName, generation);
+            return FalloutActorNpcAppearanceFactory.Build(_index, formId, person, pluginName, generation,
+                previewPlayerLevel ?? 1);
         }
 
         var sourceIssues = new List<string>();
         var npc = person;
         var lookId = formId;
-        SkyrimLeveledPicks? picks = null;
+        LeveledPicks? picks = null;
         if (_index.Game == BethesdaGame.Skyrim)
         {
             // Everything below that reads npc is the look, and a template may supply it. Name and items stay the person's.
-            picks = new SkyrimLeveledPicks(_index, formId,
+            picks = new LeveledPicks(_index, formId,
                 SkyrimTemplateSource.Level(_index, formId, person, previewPlayerLevel ?? 1));
             (lookId, npc) = SkyrimTemplateSource.Find(_index, formId, person, SkyrimTemplateSource.Traits, picks, sourceIssues)
                 ?? (formId, person);

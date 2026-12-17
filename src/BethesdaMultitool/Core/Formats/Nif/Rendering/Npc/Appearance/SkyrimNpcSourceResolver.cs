@@ -34,7 +34,7 @@ internal static class SkyrimNpcSourceResolver
     internal static List<EquippedItem>? ResolveOutfit(
         NpcAppearanceIndex index, NpcScanEntry npc, List<string> issues, uint? defaultOutfit = null,
         bool useEffectiveOutfit = false, IReadOnlyList<InventoryItem>? effectiveInventory = null,
-        SkyrimLeveledPicks? picks = null)
+        LeveledPicks? picks = null)
     {
         var outfitId = useEffectiveOutfit ? defaultOutfit : npc.DefaultOutfitFormId;
         if (outfitId is not > 0)

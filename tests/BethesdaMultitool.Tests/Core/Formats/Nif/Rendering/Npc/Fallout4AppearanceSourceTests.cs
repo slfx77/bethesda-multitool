@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Text;
 using BethesdaMultitool.Core.Actors;
 using BethesdaMultitool.Core.Formats.Esm.Conversion.Models;
+using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Appearance;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Appearance.Scanning;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
@@ -345,6 +346,81 @@ public sealed class Fallout4AppearanceSourceTests
         Assert.Empty(appearance.SourcePreparationIssues);
         Assert.Equal(Map(4), appearance.DefaultOutfitFormId);
         Assert.Equal(0u, target.Npcs[Map(10)].TemplateGroupFormIds![1]);
+    }
+
+    /// <summary>
+    ///     A leveled list in the outfit gives the armor of the person's level: the stored one, or under flag 0x80 the
+    ///     player's (1 here) times the stored thousandths, held at the lowest and highest values.
+    /// </summary>
+    [Theory]
+    [InlineData(0x1u, (ushort)1, (ushort)0, (ushort)0, "female-clothes.nif")]
+    [InlineData(0x1u, (ushort)10, (ushort)0, (ushort)0, "female-coat.nif")]
+    [InlineData(0x81u, (ushort)10000, (ushort)0, (ushort)0, "female-coat.nif")]
+    [InlineData(0x81u, (ushort)1000, (ushort)10, (ushort)0, "female-coat.nif")]
+    [InlineData(0x81u, (ushort)20000, (ushort)0, (ushort)5, "female-clothes.nif")]
+    public void AnOutfitListGivesTheArmorOfThePersonsLevel(uint flags, ushort level, ushort lowest, ushort highest,
+        string model)
+    {
+        var index = Coats();
+        Read(index, "NPC_", 1, ("ACBS", Stats(flags, level, lowest, highest)), ("RNAM", U32(2)), ("WNAM", U32(3)),
+            ("DOFT", U32(4)));
+        var appearance = new NpcAppearanceFactory(index).Build(1, index.Npcs[1], "Fallout4.esm");
+        Assert.Empty(appearance.SourcePreparationIssues);
+        Assert.Equal(@"meshes\" + model, Assert.Single(appearance.EquippedItems!).MeshPath);
+    }
+
+    /// <summary>The stats template gives the level (TESNPC::CopyFromTemplateForms), and Fallout 76 is read alike.</summary>
+    [Theory]
+    [InlineData(BethesdaGame.Fallout4)]
+    [InlineData(BethesdaGame.Fallout76)]
+    public void TheStatsTemplateGivesTheLevel(BethesdaGame game)
+    {
+        var index = Coats(game);
+        Read(index, "NPC_", 12, ("ACBS", Stats(0, 10, 0, 0)), ("RNAM", U32(2)));
+        Read(index, "NPC_", 10, ("ACBS", Stats(1, 1, 0, 0, templateFlags: 0x2)), ("RNAM", U32(2)), ("WNAM", U32(3)),
+            ("DOFT", U32(4)), ("TPLT", U32(12)));
+        Assert.Equal(10, Fallout4TemplateSource.Level(index, 10, index.Npcs[10], 1));
+        var appearance = new NpcAppearanceFactory(index).Build(10, index.Npcs[10], "Fallout4.esm");
+        Assert.Empty(appearance.SourcePreparationIssues);
+        Assert.Equal(@"meshes\female-coat.nif", Assert.Single(appearance.EquippedItems!).MeshPath);
+    }
+
+    [Fact]
+    public void AnOutfitItemThatIsNeitherArmorNorListStaysExplicit()
+    {
+        var index = Actor();
+        Read(index, "OTFT", 4, ("INAM", [.. U32(7), .. U32(0x41)]));
+        var appearance = new NpcAppearanceFactory(index).Build(1, index.Npcs[1], "Fallout4.esm");
+        Assert.Contains("00000041 is neither an armor nor a leveled list",
+            Assert.Single(appearance.SourcePreparationIssues), StringComparison.Ordinal);
+        Assert.Equal(@"meshes\female-clothes.nif", Assert.Single(appearance.EquippedItems!).MeshPath);
+    }
+
+    /// <summary>The person of <see cref="Actor" />, whose outfit is a leveled list of clothes (level 1) and a coat (10).</summary>
+    private static NpcAppearanceIndex Coats(BethesdaGame game = BethesdaGame.Fallout4)
+    {
+        var index = Actor(game);
+        Read(index, "ARMA", 9, ("BOD2", U32(8)), ("RNAM", U32(2)), ("DNAM", new byte[12]),
+            ("MOD2", Text("male-coat.nif")), ("MOD3", Text("female-coat.nif")));
+        Read(index, "ARMO", 8, ("BOD2", U32(0xFFF8)), ("INDX", new byte[2]), ("MODL", U32(9)),
+            ("FNAM", new byte[game == BethesdaGame.Fallout76 ? 12 : 8]));
+        index.LeveledItemRecords[0x40] = new LeveledListScanEntry
+        {
+            Entries = [new LeveledEntry(1, 7, 1), new LeveledEntry(10, 8, 1)]
+        };
+        Read(index, "OTFT", 4, ("INAM", U32(0x40)));
+        return index;
+    }
+
+    private static byte[] Stats(uint flags, ushort level, ushort lowest, ushort highest, ushort templateFlags = 0)
+    {
+        var bytes = new byte[20];
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes, flags);
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(6), level);
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(8), lowest);
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(10), highest);
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(14), templateFlags);
+        return bytes;
     }
 
     private static byte[] Acbs(ushort templateFlags, byte flags = 0)

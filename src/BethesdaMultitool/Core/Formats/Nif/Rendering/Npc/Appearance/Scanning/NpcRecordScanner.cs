@@ -145,8 +145,14 @@ internal static class NpcRecordScanner
                     hairLength = BinaryUtils.ReadFloat(subrecord.Data, 0, bigEndian);
                     break;
                 case "ACBS" when game is BethesdaGame.Fallout4 or BethesdaGame.Fallout76 && subrecord.Data.Length == 20:
-                    isFemale = (BinaryUtils.ReadUInt32(subrecord.Data, 0, bigEndian) & 1) != 0;
-                    usesOppositeGenderAnimations = (BinaryUtils.ReadUInt32(subrecord.Data, 0, bigEndian) & 0x80000) != 0;
+                    // The flags, the experience offset, the level and its lowest and highest values, as
+                    // TESActorBaseData::GetLevel reads them (Fallout 4 1.10.155).
+                    acbsFlags = BinaryUtils.ReadUInt32(subrecord.Data, 0, bigEndian);
+                    isFemale = (acbsFlags & 1) != 0;
+                    usesOppositeGenderAnimations = (acbsFlags & 0x80000) != 0;
+                    level = BinaryUtils.ReadUInt16(subrecord.Data, 6, bigEndian);
+                    lowestLevel = BinaryUtils.ReadUInt16(subrecord.Data, 8, bigEndian);
+                    highestLevel = BinaryUtils.ReadUInt16(subrecord.Data, 10, bigEndian);
                     templateFlags = BinaryUtils.ReadUInt16(subrecord.Data, 14, bigEndian);
                     break;
                 case "ACBS" when game == BethesdaGame.Skyrim && subrecord.Data.Length >= 24:

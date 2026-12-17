@@ -34,7 +34,7 @@ internal static class SkyrimTemplateSource
     /// <param name="picks">Chooses from a leveled list of people.</param>
     /// <param name="issues">Receives the reason for a null result.</param>
     internal static (uint FormId, NpcScanEntry Npc)? Find(NpcAppearanceIndex index, uint formId, NpcScanEntry npc,
-        int group, SkyrimLeveledPicks picks, List<string> issues)
+        int group, LeveledPicks picks, List<string> issues)
     {
         var (sourceId, source) = (formId, npc);
         var seen = new HashSet<uint> { formId };
@@ -58,7 +58,7 @@ internal static class SkyrimTemplateSource
     ///     not have (ObjectBindPolicy::ResolveNPCTemplate).
     /// </summary>
     internal static IReadOnlyList<SkyrimEffectScript> ScriptsOf(NpcAppearanceIndex index, uint formId, NpcScanEntry npc,
-        SkyrimLeveledPicks picks, List<string> issues) =>
+        LeveledPicks picks, List<string> issues) =>
     [
         .. npc.Scripts.Concat(Find(index, formId, npc, Scripts, picks, issues)?.Npc.Scripts ?? [])
             .DistinctBy(static script => script.Name, StringComparer.OrdinalIgnoreCase)
@@ -67,7 +67,7 @@ internal static class SkyrimTemplateSource
     /// <summary>The person's level: the stored one, or the player's share within the stored limits.</summary>
     internal static ushort Level(NpcAppearanceIndex index, uint formId, NpcScanEntry npc, ushort playerLevel)
     {
-        var source = Find(index, formId, npc, Statistics, new SkyrimLeveledPicks(index, formId, playerLevel), [])?.Npc ?? npc;
+        var source = Find(index, formId, npc, Statistics, new LeveledPicks(index, formId, playerLevel), [])?.Npc ?? npc;
         if ((source.AcbsFlags & GrowsWithPlayer) == 0)
         {
             return Math.Max((ushort)1, source.Level);

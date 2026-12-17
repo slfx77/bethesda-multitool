@@ -1,4 +1,5 @@
 using BethesdaMultitool.Core.Actors;
+using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
 using BethesdaMultitool.Core.Games;
@@ -7,13 +8,14 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Appearance;
 
 /// <summary>
 /// Resolves an explicit Fallout 4 / Fallout 76 actor's authored base outfit, skin and baked FaceGen identity.
-/// A Fallout 4 person takes the look and the outfit from its templates where the record says so; leveled choices and
-/// runtime object modifications are not simulated.
+/// A Fallout 4 person takes the look and the outfit from its templates where the record says so. A leveled list in the
+/// outfit gives one fixed pick at the person's level; a leveled template and runtime object modifications are not
+/// simulated.
 /// </summary>
 internal static class FalloutActorNpcAppearanceFactory
 {
     internal static NpcAppearance Build(NpcAppearanceIndex index, uint formId, NpcScanEntry npc,
-        string pluginName, ActorInventoryGeneration? generation)
+        string pluginName, ActorInventoryGeneration? generation, ushort playerLevel)
     {
         var issues = new List<string>();
         AddIssues(index, formId, issues);
@@ -88,13 +90,25 @@ internal static class FalloutActorNpcAppearanceFactory
         if (gear.DefaultOutfitFormId is > 0)
         {
             AddIssues(index, gear.DefaultOutfitFormId.Value, issues);
-            if (index.Outfits.TryGetValue(gear.DefaultOutfitFormId.Value, out var armorIds))
+            if (index.Outfits.TryGetValue(gear.DefaultOutfitFormId.Value, out var outfitItems))
             {
+                // Each leveled list in the outfit is rolled once at the person's level: Actor::InitDefaultWornImpl
+                // hands TESActorBaseData::GetLevel to AddOutfitFunctor, which asks
+                // TESLeveledList::CalculateCurrentFormList for one item. Fallout 76 is read the same way.
+                var picks = new LeveledPicks(index, formId, Fallout4TemplateSource.Level(index, formId, npc, playerLevel));
+                var armorIds = picks.Items(outfitItems.Select(static id => new InventoryItem(id, 1)))
+                    .Select(static item => item.ItemFormId).ToList();
                 var worn = index.Game == BethesdaGame.Fallout4
                     ? Fallout4BodySlots.StayOn(armorIds, armor => index.Armors.GetValueOrDefault(armor)?.BipedFlags ?? 0)
                     : armorIds.Distinct();
                 foreach (var armorId in worn)
                 {
+                    if (!index.Armors.ContainsKey(armorId))
+                    {
+                        AddIssues(index, armorId, issues);
+                        issues.Add($"Fallout 4 outfit item {armorId:X8} is neither an armor nor a leveled list that can be read.");
+                        continue;
+                    }
                     ResolveArmor(index, look, armorId, outfit, issues);
                 }
             }
@@ -139,7 +153,7 @@ internal static class FalloutActorNpcAppearanceFactory
         AddIssues(index, armorId, issues);
         if (!index.Armors.TryGetValue(armorId, out var armor))
         {
-            issues.Add($"Fallout 4 armor {armorId:X8} is unavailable; leveled outfit selection is not prepared.");
+            issues.Add($"Fallout 4 armor {armorId:X8} is unavailable.");
             return;
         }
         if (armor.AddonFormIds.Count == 0)

@@ -5,15 +5,16 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Appearance;
 
 /// <summary>
-///     One fixed outcome of Skyrim's leveled lists for one person. The game rolls a guard's helmet or a bandit's sword
-///     anew for every guard and bandit; a picture needs one answer that stays the same, so the rolls start from the
-///     person's FormID. The lists' own rules hold: the entries for the person's level, the chance of nothing, one roll
-///     for each item and "use all". A chance that a global variable sets (LVLG) is not read.
+///     One fixed outcome of the leveled lists of Skyrim, Fallout 4 and Fallout 76 for one person. The game rolls a
+///     guard's helmet or a raider's armor anew for every guard and raider; a picture needs one answer that stays the
+///     same, so the rolls start from the person's FormID. The lists' own rules hold: the entries for the person's level,
+///     the chance of nothing, one roll for each item and "use all". A chance that a global variable sets (LVLG) is not
+///     read.
 /// </summary>
 /// <param name="index">The scanned records.</param>
 /// <param name="person">The person's FormID.</param>
 /// <param name="level">The level the lists are asked for.</param>
-internal sealed class SkyrimLeveledPicks(NpcAppearanceIndex index, uint person, ushort level)
+internal sealed class LeveledPicks(NpcAppearanceIndex index, uint person, ushort level)
 {
     private const int DeepestList = 16;
     private const int MostItems = 1024;

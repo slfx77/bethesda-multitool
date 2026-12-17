@@ -127,7 +127,7 @@ public sealed class SkyrimAbilityRecordScannerTests
         index.Npcs.Add(2, new NpcScanEntry { Scripts = [Script("Ghost", 41), Script("Walks", 42)] });
         var person = new NpcScanEntry { TemplateFormId = 2, TemplateFlags = 1 << 9, Scripts = [Script("ghost", 40)] };
 
-        var scripts = SkyrimTemplateSource.ScriptsOf(index, 1, person, new SkyrimLeveledPicks(index, 1, 1), []);
+        var scripts = SkyrimTemplateSource.ScriptsOf(index, 1, person, new LeveledPicks(index, 1, 1), []);
 
         Assert.Equal(["ghost", "Walks"], scripts.Select(static script => script.Name));
         Assert.Equal(new ScriptForm(40), scripts[0].Properties["Shown"]);
