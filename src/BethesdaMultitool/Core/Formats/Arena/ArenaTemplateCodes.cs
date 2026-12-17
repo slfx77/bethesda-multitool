@@ -32,8 +32,9 @@ namespace BethesdaMultitool.Core.Formats.Arena;
 ///     expander: the game fills its codes as printf fields (2194:C8FB to 2194:C9A2; 2194:CAA7 and 2194:CCFD), see
 ///     <see cref="MeaningKey" />.
 ///     A.EXE v1.06 holds the same lists in a segment 0x20 paragraphs lower, every routine at an offset 4 lower. The
-///     v1.04 floppy's A.EXE holds the same codes, but four of its routines (%amn, %de, %du and %tl) differ in length;
-///     they were not read.
+///     v1.04 floppy's A.EXE holds them at 3180:767B, and four of its routines differ (AR-FLOPPY-CODES): %amn seeds
+///     its picks without the clock, %du and %ti clear only DX before their 32-bit divide, %tl's kind 6 is always
+///     "Crypt" (v1.04 has no "the Palace"), and %de gives the same day. Every label holds for both.
 /// </summary>
 internal static class ArenaTemplateCodes
 {

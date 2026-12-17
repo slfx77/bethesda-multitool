@@ -63,8 +63,15 @@ what it stands for, a Dialogue "Template code" row reads "code: meaning". The ma
 TEMPLATE.DAT holds 73 distinct codes in 3,475 uses. ArenaTemplateCodesRetailTests compares the 124 entries with the CD's
 and Steam's ACD.EXE (Steam's A.EXE v1.06 holds the same lists, every routine 4 lower; the control, the same walk 4 bytes
 off, fails) and resolves every code of the file as an independent Python reader of the unpacked program does
-(AR-TEMPLATE-CODES/oracle/ar_template_codes.py). The v1.04 floppy's A.EXE was not read: four of its routines (%amn,
-%de, %du and %tl) have other lengths.
+(AR-TEMPLATE-CODES/oracle/ar_template_codes.py). The v1.04 floppy's A.EXE (Disk 8) holds the same 124 entries at
+3180:767B, its routines in segment 2B88, and four of them have other lengths (read outside the app:
+AR-FLOPPY-CODES/read; ArenaTemplateCodesRetailTests checks the entries and the lengths). %amn (01FD) seeds both picks
+with dword [0FAC] (v1.07's [0FDE]) alone, where v1.07 adds the clock [05CC]: v1.04's map name of the dungeon does not
+change with the time. %de (0440) gives v1.07's day: DX is cleared before the record lookup, which keeps it (v1.07 clears
+it again). %du and %ti (0582) clear only DX before their 32-bit divide, where v1.07 clears EDX: the same days while
+EDX's upper half is 0. %nhd (08E5) leaves its product's high word there, but #0185, its only use, holds no %du or %ti
+after it; what the rest of the program leaves in EDX was not read. %tl (0EAB) gives kind 6 always the dungeon kind 6,
+"Crypt" (v1.04 holds no "the Palace"); kind 7 is "%dnl " as in v1.07. The labels BMT shows hold for both.
 
 ## Notes that opened the group "Archive commands"
 
