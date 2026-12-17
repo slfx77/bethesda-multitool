@@ -60,6 +60,9 @@ internal sealed class OblivionPspWorldInstall : IDisposable
     /// </summary>
     public string PackPath => _pack.PackPath;
 
+    /// <summary>The file on disk that holds the pack: <c>GR.ARC</c> itself, or the UMD image it lies in.</summary>
+    public string HostFilePath => _pack.HostFilePath;
+
     /// <summary>The parsed pack.</summary>
     public OblivionPspArchive Archive => _pack.Archive;
 
@@ -209,6 +212,18 @@ internal sealed class OblivionPspWorldInstall : IDisposable
         var bytes = new byte[length];
         _pack.ReadAt(entry.Offset, bytes);
         return bytes;
+    }
+
+    /// <summary>Fills a buffer with an entry's bytes from <paramref name="offset" /> on.</summary>
+    /// <param name="entry">An entry of <see cref="Archive" />.</param>
+    /// <param name="offset">Where in the entry the bytes begin.</param>
+    /// <param name="destination">The buffer, which must not reach past the entry.</param>
+    public void ReadAt(OblivionPspArchiveEntry entry, long offset, Span<byte> destination)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        ArgumentOutOfRangeException.ThrowIfNegative(offset);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(offset, entry.Size - destination.Length);
+        _pack.ReadAt(entry.Offset + offset, destination);
     }
 
     /// <summary>The loose texture dictionary entry named for a zone entry (<c>NAME.txd</c>), or null.</summary>

@@ -195,6 +195,11 @@ internal sealed class AssetExtractionJob(AssetExtractionOptions options, string 
         var dump = session.FileSystem as DumpAssetFileSystem;
         var source = physical;
         string? entry = null;
+        if (node.ModelAddress is { } address)
+        {
+            source = node.Source;
+            entry = address;
+        }
         if (source is null && File.Exists(node.Source) && BethesdaModelWorkflow.IsArchive(node.Source))
         {
             source = node.Source;

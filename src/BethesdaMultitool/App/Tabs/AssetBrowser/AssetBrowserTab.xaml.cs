@@ -161,7 +161,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         _treeNodes.Clear();
         var root = TreeNodeFor(session.Root);
         AssetTreeView.RootNodes.Add(root);
-        if (session.FileSystem is ArchiveFileSystem)
+        if (OblivionPspModelFileSystem.ArchiveOf(session.FileSystem) is not null)
         {
             PopulateTreeChildren(root, session.Root);
             root.IsExpanded = true;

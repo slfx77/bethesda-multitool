@@ -42,7 +42,7 @@ internal static class AssetSelectionExtraction
         CancellationToken cancellationToken, string? physical = null)
     {
         using var input = physical is not null ? File.OpenRead(physical)
-            : (filesystem as ArchiveFileSystem)?.TryOpenStreamingRead(node.VirtualPath);
+            : OblivionPspModelFileSystem.ArchiveOf(filesystem)?.TryOpenStreamingRead(node.VirtualPath);
         if (input is not null)
         {
             if (input.Length != node.Size) throw new IOException("The selected file size changed.");

@@ -389,13 +389,19 @@ public sealed class AssetBrowseSession : IDisposable
     ///     27,061,520 bytes over 10,251 records), which a caller that never reads a node's kind (the CLI's
     ///     <c>assets list</c>, <c>mesh info --entry</c>, the scene and census paths) must not pay. Morrowind's Xbox
     ///     BSAs (206,403,826 and 289,569,765 bytes, which the sniff read whole until 2026-10-22) list under names with
-    ///     an extension, so it reads none of them.
+    ///     an extension, so it reads none of them. For the same reason only then are the models inside the members of
+    ///     an Oblivion PSP pack listed (<see cref="OblivionPspModelFileSystem" />).
     /// </summary>
     private static AssetBrowseSession Create(IGameFileSystem fs, string sourcePath, GameProfile? profile,
         bool sniffContent, CancellationToken cancellationToken)
     {
         try
         {
+            if (sniffContent)
+            {
+                fs = OblivionPspModelFileSystem.AddTo(fs, sourcePath, profile, cancellationToken);
+            }
+
             var label = LabelFor(sourcePath);
             var headReader = sniffContent ? AssetTreeBuilder.HeadReader(fs) : null;
             var starfieldGeometry = profile is null

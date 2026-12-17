@@ -72,6 +72,17 @@ another reference file (the table in CLAUDE.md lists them).
 #     other members holding it from an index built on the first such name by reading every RenderWare member once
 #     (13 to 216 MB a pack); loose NAME.txd members are not in that index. An Oblivion PSP image or pack that cannot
 #     be opened is treated as no pack: with --entry the user gets the archive refusal, not the reason.
+#     ⚑ Explore > Assets lists the same models as files, Models\<member>\<name>.dff|rws, from GR.ARC, the build folder
+#     and the UMD image (OblivionPspModelFileSystem, a layer behind the source's own files; only where the caller lets
+#     the open look into files). The path is display text: GameFileEntry.ModelAddress holds the address above, which the
+#     preview, the tile and the export use. The bytes are the WHOLE payload: an .rws is the authored stream, not its
+#     first CLUMP. A third to a half of the models have only a GUID for a name; they are named after the entity that
+#     shows them, its class, or the member. The list comes from OblivionPspMemberOutline: the member catalog over a
+#     buffer in which only chunk headers, the registry, the entities and the resource headers were read, the rest zero
+#     (0 to 6 MB of 10 to 205 MB from a CHD). ⚠ Decode nothing from an outline. The preview
+#     (OblivionPspModelPreview) is the mesh document turned (x, -z, y), its linear vertex colors turned back to the
+#     stored bytes, unlit; it never builds the holder index (searchElsewhere false), so a missing texture is named
+#     without the members that hold it.
 #     ⚑ `815afdca7` (docs/formats/oblivion-psp-zone-instances-20261028.md): the 2D map's default picture is the
 #     TOP VIEW of the 3D scene (OblivionPspTopView over WorldTopDown, lazily tiled; 64 px a unit halved while the finest
 #     level passes 8,192^2 samples: 2007-1-31 40 zones at 64, 28 at 32, 4 at 16), scene.editor and scene.ceilings

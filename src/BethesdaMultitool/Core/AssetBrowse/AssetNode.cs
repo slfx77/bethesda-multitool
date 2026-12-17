@@ -105,6 +105,13 @@ public sealed class AssetNode : INotifyPropertyChanged
     /// </summary>
     internal bool IsClumpMesh { get; init; }
 
+    /// <summary>
+    ///     The address of a model inside a member of an Oblivion PSP pack
+    ///     (<see cref="Vfs.GameFileEntry.ModelAddress" />), which <see cref="OblivionPspModelPreview" /> draws and the
+    ///     export names; null for every other node.
+    /// </summary>
+    internal string? ModelAddress { get; init; }
+
     /// <summary>Leaf size as reported by the VFS (see <see cref="Vfs.GameFileEntry.Size" />); 0 for folders.</summary>
     public long Size { get; }
 

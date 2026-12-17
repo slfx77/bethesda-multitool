@@ -195,14 +195,81 @@ internal sealed class OblivionPspMemberSource : IAssetSource
         return new MemoryStream(served, writable: false);
     }
 
+    /// <summary>
+    ///     Every member with a model, in pack record order, with its models in catalog order: the same ones
+    ///     <see cref="EnumerateAsync" /> lists, from an outline of each member
+    ///     (<see cref="OblivionPspMemberOutline" />) instead of its whole bytes.
+    /// </summary>
+    /// <param name="cancellationToken">Observed for each member.</param>
+    /// <returns>The members.</returns>
+    internal IReadOnlyList<OblivionPspMemberModels> ListModels(CancellationToken cancellationToken)
+    {
+        _gate.Wait(cancellationToken);
+        try
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            var listed = new List<OblivionPspMemberModels>();
+            foreach (var entry in Install.Archive.Entries)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (!OblivionPspMemberCatalog.IsRenderWareMemberName(entry.Name) ||
+                    entry.Size > OblivionPspMemberCatalog.MaximumEntryBytes)
+                {
+                    continue;
+                }
+
+                var outline = OblivionPspMemberOutline.Read(Install, entry);
+                if (OblivionPspMemberCatalog.TryRead(entry.Name, outline, out _) is { Models.Count: > 0 } catalog)
+                {
+                    listed.Add(new OblivionPspMemberModels(entry.Name, catalog.Models));
+                }
+            }
+
+            return listed;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <summary>
+    ///     A model's resource as the pack stores it: a clump, or the whole authored stream of an RWS resource, of which
+    ///     <see cref="OpenReadAsync" /> serves the first clump.
+    /// </summary>
+    /// <param name="path">The model's address as listed.</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The resource's payload.</returns>
+    /// <exception cref="FileNotFoundException">The path names no model of this pack.</exception>
+    /// <exception cref="NotSupportedException">The member serves no model.</exception>
+    internal byte[] ReadPayload(string path, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        _gate.Wait(cancellationToken);
+        try
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            var (read, _, model) = ModelLocked(path, cancellationToken);
+            return read.Bytes.AsSpan(model.Wrapper.PayloadOffset, model.Wrapper.PayloadLength).ToArray();
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
     /// <summary>Builds one model's document in its member's texture context (see the type remarks).</summary>
     /// <param name="path">The model's address as listed.</param>
     /// <param name="cancellationToken">Cancels the reads and the build.</param>
+    /// <param name="searchElsewhere">
+    ///     Whether to look for the members that hold a texture name this model misses, which reads the whole pack once.
+    /// </param>
     /// <returns>What the build made.</returns>
     /// <exception cref="FileNotFoundException">The path names no model of this pack.</exception>
     /// <exception cref="NotSupportedException">The member serves no model, or a bound of the model refuses it.</exception>
     /// <exception cref="InvalidDataException">The model does not read.</exception>
-    internal OblivionPspMemberModelRead BuildModel(string path, CancellationToken cancellationToken)
+    internal OblivionPspMemberModelRead BuildModel(string path, CancellationToken cancellationToken,
+        bool searchElsewhere = true)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         _gate.Wait(cancellationToken);
@@ -214,7 +281,7 @@ internal sealed class OblivionPspMemberSource : IAssetSource
             var persistent = _persistent ??= OblivionPspPersistentDictionaries.Read(install, _table, cancellationToken);
             var memberName = read.Entry.Name;
             return OblivionPspMemberModel.Build(install, read.Entry, read.Bytes, catalog, model, persistent,
-                name => HoldersLocked(name, memberName, cancellationToken), cancellationToken);
+                searchElsewhere ? name => HoldersLocked(name, memberName, cancellationToken) : null, cancellationToken);
         }
         finally
         {
@@ -451,3 +518,11 @@ internal sealed class OblivionPspMemberSource : IAssetSource
         OblivionPspMemberCatalog? Catalog,
         string? Refusal);
 }
+
+/// <summary>The models of one member (<see cref="OblivionPspMemberSource.ListModels" />).</summary>
+/// <param name="EntryName">The member's name in the pack.</param>
+/// <param name="Models">
+///     Its models in catalog order. ⚠ They were read from an outline of the member: their offsets are right, but no
+///     payload was read.
+/// </param>
+internal sealed record OblivionPspMemberModels(string EntryName, IReadOnlyList<OblivionPspMemberResource> Models);

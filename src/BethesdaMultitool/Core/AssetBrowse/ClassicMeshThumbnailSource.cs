@@ -47,8 +47,9 @@ internal static class ClassicMeshThumbnailSource
         BethesdaViewerPreviewLightPolicy.Resolve(BethesdaViewerScenePurpose.ClassicMesh, qualifiedActor: false);
 
     /// <summary>
-    ///     A model named .3D, .3DC or .B3D, an ARCH3D record named by its object id (44005, 44005~1), or an object mesh
-    ///     of a Brotherhood of Steel clump (<see cref="AssetNode.IsClumpMesh" />).
+    ///     A model named .3D, .3DC or .B3D, an ARCH3D record named by its object id (44005, 44005~1), an object mesh
+    ///     of a Brotherhood of Steel clump (<see cref="AssetNode.IsClumpMesh" />), or a model of an Oblivion PSP pack
+    ///     (<see cref="AssetNode.ModelAddress" />).
     /// </summary>
     /// <param name="node">The gallery node.</param>
     /// <returns>Whether the node asks for a classic mesh tile; nothing is read.</returns>
@@ -60,7 +61,7 @@ internal static class ClassicMeshThumbnailSource
             return false;
         }
 
-        if (node.IsClumpMesh)
+        if (node.IsClumpMesh || node.ModelAddress is not null)
         {
             return true;
         }

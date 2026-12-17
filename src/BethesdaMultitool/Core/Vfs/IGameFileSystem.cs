@@ -21,6 +21,12 @@ public sealed record GameFileEntry(string Path, long Size, string Source)
 
     /// <summary>True when Size includes archive framing or compression and cannot describe the decoded stream.</summary>
     public bool HasStoredSizeOnly { get; init; }
+
+    /// <summary>
+    ///     The address that opens this entry as a model of a container, where its path is only a name to show: a model
+    ///     inside a member of an Oblivion PSP pack. Null for every file.
+    /// </summary>
+    public string? ModelAddress { get; init; }
 }
 
 /// <summary>

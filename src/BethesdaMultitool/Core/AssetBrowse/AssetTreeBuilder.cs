@@ -134,6 +134,12 @@ public static class AssetTreeBuilder
         CancellationToken cancellationToken, bool starfieldGeometry = false, bool recoveredMesh = false)
     {
         var name = path[(path.LastIndexOf('\\') + 1)..];
+        if (entry.ModelAddress is { } address)
+        {
+            // Its container lists it as a model: no name and no byte has to say so.
+            return new AssetNode(name, path, AssetNodeKind.Model, entry.Size, entry.Source) { ModelAddress = address };
+        }
+
         var kind = ClassifyExtension(name);
         var playableRiffWave = false;
         var clumpSound = false;

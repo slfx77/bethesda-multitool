@@ -117,10 +117,16 @@ internal static class ClassicMeshPreviewSource
 
     /// <summary>
     ///     Whether the bytes are a mesh this source reads for <paramref name="node" />: a Brotherhood of Steel clump
-    ///     mesh by its own readers, any other node by <see cref="CanReadMesh(byte[], string)" />.
+    ///     mesh by its own readers, a model of an Oblivion PSP pack by its listing, any other node by
+    ///     <see cref="CanReadMesh(byte[], string)" />.
     /// </summary>
     internal static bool CanReadMesh(AssetNode node, byte[] bytes)
     {
+        if (node.ModelAddress is not null)
+        {
+            return true;
+        }
+
         return node.IsClumpMesh ? BosClumpMeshPreview.CanRead(bytes) : CanReadMesh(bytes, node.Name);
     }
 
@@ -147,7 +153,7 @@ internal static class ClassicMeshPreviewSource
 
     /// <summary>
     ///     Reads and adapts one mesh, or returns null when it is not a previewable mesh or will not
-    ///     parse.
+    ///     parse. A model of an Oblivion PSP pack throws its reason instead, for the pane to show.
     /// </summary>
     public static BethesdaViewerScene? TryLoad(
         AssetBrowseSession session, AssetNode node, CancellationToken cancellationToken = default)
@@ -181,6 +187,10 @@ internal static class ClassicMeshPreviewSource
         }
 
         cancellationToken.ThrowIfCancellationRequested();
+        if (node.ModelAddress is not null)
+        {
+            return OblivionPspModelPreview.Load(session, node, cancellationToken);
+        }
 
         try
         {
@@ -215,6 +225,11 @@ internal static class ClassicMeshPreviewSource
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(node);
         ArgumentNullException.ThrowIfNull(bytes);
+        if (node.ModelAddress is not null)
+        {
+            return OblivionPspModelPreview.Load(session, node, cancellationToken);
+        }
+
         if (node.IsClumpMesh)
         {
             return BosClumpMeshPreview.Load(session, node, bytes, cancellationToken);
