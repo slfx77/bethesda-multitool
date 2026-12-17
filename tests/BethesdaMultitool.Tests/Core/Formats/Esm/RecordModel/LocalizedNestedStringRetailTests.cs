@@ -85,15 +85,15 @@ public class LocalizedNestedStringRetailTests
 
     private static readonly Pin Nw = new(
         "NW.esm", BethesdaGame.Fallout76, () => RealAssetPaths.SteamGameFile("Fallout76", @"Data\NW.esm"),
-        28_319_305, "ed05ad4d9b5e81d74f5b50de7969475e9ec7995fd6df18c0df085e322ef434f8",
+        28_614_294, "c2cc8098cc011abf8589b78898b7ed9ea9a33ad85b1b8320f8bf54ed571fd5cd",
         StringTableIdentity.Fallout76Nw,
         null,
-        new Counts(46336, 43965, 323, 1, 2047, 0), 0,
-        "a4690b14daf596d3433c013a6ad72fe1f85c9fe7a5a727791512677778a1eb51", 14,
+        new Counts(46738, 44303, 323, 1, 2093, 18), 0,
+        "98987dad8e541432a8d4467a8f2ee0fc1c498a469e0c40963dd99c0002be7989", 14,
         new MasterControl(RealAssetPaths.Masters.SeventySix,
-            new StringTableIdentity.Tables("c5b24e2efa50a34cf28e3f73b73fc7e0bcb8f97f1f782361c76cf6f452afc8b6",
-                "2bb46d058acc930a1dbd8a5eee581a1c005d764f4ebac6e8d547fe27290ea5ab",
-                "4cee7b3cb5913d69a09ee695ab705c945a975a35c60354df9583807fa13179b2"), 255), 230,
+            new StringTableIdentity.Tables("6101571c6e67e860d6467267d53df4655bbcc3d6bca3c7065698511392c33f94",
+                "46075a073b2dc471fdab1910e3e30fc4ad2a51ab932f926f0e626b659fade83f",
+                "4710a5808d386a938d82da10cffed8a04c58518fec165558b3cfaeb53400465d"), 273), 230,
         [
             // QUST NAM1 is .STRINGS in Fallout 76 (the kind by signature reads it from .ILSTRINGS).
             new Text("QUST", 0x00002315, "NAM1", 0x00040EFD, LStringKind.Strings,
@@ -101,7 +101,12 @@ public class LocalizedNestedStringRetailTests
             // The same quest's first log entry (stage 50), reached since QUEST-LOG-NESTED.
             new Text("QUST", 0x00002315, "CNAM", 0x00040EEE, LStringKind.DlStrings,
                 "I discovered an old bunker in the Mire. When I entered, a voice recording came over an intercom " +
-                "system. I should listen to it and find out what the creator was up to.")
+                "system. I should listen to it and find out what the creator was up to."),
+            // The December 11, 2026 update overrides nine SeventySix.esm races; their FULL and SNAM ids are the
+            // master's (this one is "Dog" in its table) and not in the plugin's own, so all 18 show the engine's lookup
+            // failure.
+            new Text("RACE", 0x0077D825, "FULL", 0x6102BC03, LStringKind.Strings,
+                "LOOKUP FAILED! (.STRINGS 0x6102BC03)")
         ]);
 
     private static readonly Pin Update = new(

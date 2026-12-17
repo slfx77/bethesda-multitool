@@ -99,8 +99,9 @@ public sealed class QuestLogEntriesRetailTests
         "4af35ac3e4b739de9d9f9708c9d6afa78c2222bc2584d7d91ae95b16cf9c4239",
         "bd3df141648ede6c720942c65ec0c4eb4abe6e69b4c353bf2da459371d8d1c80");
 
+    // The NW.esm of the December 11, 2026 update gives the same rows as the one first measured (NW-PINS-2/oracle).
     private static readonly Pin Nw = new("NW.esm", () => RealAssetPaths.SteamGameFile("Fallout76", @"Data\NW.esm"),
-        28_319_305, "ed05ad4d9b5e81d74f5b50de7969475e9ec7995fd6df18c0df085e322ef434f8", StringTableIdentity.Fallout76Nw,
+        28_614_294, "c2cc8098cc011abf8589b78898b7ed9ea9a33ad85b1b8320f8bf54ed571fd5cd", StringTableIdentity.Fallout76Nw,
         49, 1105, 230, 0,
         "2bfe3adabf3b4ba987cdd75ce4118161a50b204eda9452a45bb6ba0cce25949b",
         "50d8920eb1730d516f413ce095712ea93b0312dbf422963792a93f52fc01185d");

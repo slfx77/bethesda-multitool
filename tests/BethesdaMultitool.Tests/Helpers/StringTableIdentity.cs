@@ -36,9 +36,12 @@ internal static class StringTableIdentity
         "0378120d4d4cfea77f3b4caa10c5fc46680fd4246e7f88ccb676835a0bbbcb95",
         "e92c983b6860de06a6205f3ece937c0b1b2ead9cbb35ab06bf1173971950eb32");
 
-    /// <summary>Fallout 76's NW.esm tables.</summary>
+    /// <summary>
+    ///     Fallout 76's NW.esm tables, in SeventySix - Localization.ba2, as the December 11, 2026 update left them (its
+    ///     .STRINGS changed, the other two did not; NW-PINS-2 oracle/tables.txt, December 17, 2026).
+    /// </summary>
     internal static Tables Fallout76Nw { get; } = new(
-        "a43d23f76b2d7800c8427c40b6b7875910527f1f9b6ad04f408370494503d483",
+        "eba187694f2e922fd48bd373e842ae39376516d9bfaaf8d6d8b048bb3b32783d",
         "eef467f2bf92fa089274ecf7e64ccb7c632785c8bf0efa709b3c7a4aeccf81ef",
         "34d8d4091b1a5dcc478eeab7f30585366421c3cc072315db64581f7c2814fd93");
 
