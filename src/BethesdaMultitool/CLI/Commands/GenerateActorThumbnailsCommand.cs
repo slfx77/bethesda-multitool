@@ -19,6 +19,7 @@ internal static class GenerateActorThumbnailsCommand
         var filter = new Option<string?>("--filter") { Description = CliText.Get("Cli_ActorThumbnails_Filter") };
         var limit = new Option<int?>("--limit") { Description = CliText.Get("Cli_ActorThumbnails_Limit") };
         var force = new Option<bool>("--force") { Description = CliText.Get("Cli_ActorThumbnails_Force") };
+        var fullBody = new Option<bool>("--full-body") { Description = CliText.Get("Cli_ActorThumbnails_FullBody") };
         var loadOrder = LoadOrderOptions.CreateOption();
         loadOrder.Description = CliText.Get("Cli_ActorThumbnails_LoadOrder");
         size.Validators.Add(result =>
@@ -39,6 +40,7 @@ internal static class GenerateActorThumbnailsCommand
         command.Options.Add(filter);
         command.Options.Add(limit);
         command.Options.Add(force);
+        command.Options.Add(fullBody);
         command.Options.Add(loadOrder);
         command.SetAction(async (parsed, token) =>
         {
@@ -46,7 +48,7 @@ internal static class GenerateActorThumbnailsCommand
             {
                 var options = new ActorThumbnailBatchOptions(parsed.GetValue(install)!, parsed.GetValue(output)!,
                     parsed.GetValue(size), parsed.GetValue(filter), parsed.GetValue(limit), parsed.GetValue(force),
-                    parsed.GetValue(loadOrder));
+                    parsed.GetValue(loadOrder), parsed.GetValue(fullBody));
                 token.ThrowIfCancellationRequested();
                 var result = await RunAsync(options, token).ConfigureAwait(false);
                 Console.WriteLine(result.ReportPath);
@@ -81,7 +83,7 @@ internal static class GenerateActorThumbnailsCommand
             if (options.LoadOrder is { Length: > 0 })
                 throw new NotSupportedException(CliText.Get("Cli_ActorThumbnails_ClassicLoadOrder"));
 
-            using var source = ClassicActorThumbnailSource.Open(root, install.Game, options.Size, token);
+            using var source = ClassicActorThumbnailSource.Open(root, install.Game, options.Size, options.FullBody, token);
             return await ActorThumbnailBatch.RunAsync(options, install.Game, root, [root], source.Actors, source, token,
                     () => source.CanContinue)
                 .ConfigureAwait(false);

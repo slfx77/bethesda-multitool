@@ -31,6 +31,15 @@ internal readonly record struct ActorThumbnailRecipe
     /// <summary>The full-actor native viewer capture; never aliases the legacy CPU head-only tile.</summary>
     internal const string NativeFullActorRenderer = "npc-browser-actor-portrait/bethesda-viewer-native";
 
+    /// <summary>
+    ///     The same native capture framed on the whole actor, head to feet (<c>generate-actor-thumbnails --full-body</c>).
+    ///     Its own identity keeps these tiles apart from the portraits; they are never stored.
+    /// </summary>
+    internal const string NativeWholeActorRenderer = "npc-browser-actor-whole/bethesda-viewer-native";
+
+    /// <summary>A Redguard actor's rest mesh drawn whole by the model camera, people included.</summary>
+    internal const string RedguardWholeModelRenderer = "redguard-actor/whole-model-native";
+
     /// <summary>Equipped portrait including original Skyrim weapon rigs, templated clothing, ammunition and hidden sheathed staffs; the game's display transform with four samples.</summary>
     /// <remarks>
     ///     20: FO3/NV actors end with a plain clamp; hair and eyebrows use the engine hair programs. 21: FO3/NV hair and
@@ -125,6 +134,12 @@ internal readonly record struct ActorThumbnailRecipe
     /// <summary>The leveled-list preview level, or null for none.</summary>
     internal ushort? PreviewPlayerLevel { get; }
 
+    /// <summary>Whether people are framed whole instead of as a head-and-shoulders portrait.</summary>
+    internal bool WholeBody => Renderer is NativeWholeActorRenderer or RedguardWholeModelRenderer;
+
+    /// <summary>Whether the native viewer capture draws the tile, as a portrait or whole.</summary>
+    internal bool IsNativeActor => Renderer is NativeFullActorRenderer or NativeWholeActorRenderer;
+
     /// <summary>
     ///     The A3 tile: the Actors tab's PNG export with "Full Body" cleared and every other control at its default (armor
     ///     and weapon on, the front single view at elevation 0, no preview level), at the gallery's cell size. The camera
@@ -156,6 +171,20 @@ internal readonly record struct ActorThumbnailRecipe
     }
 
     /// <summary>
+    ///     <see cref="ActorsTabFullNative" /> with the camera on the whole actor: people are framed head to feet as
+    ///     creatures already are, so a check of bodies, clothes and weapons can see them.
+    /// </summary>
+    /// <param name="cellPixels">Square native image dimension, between 1 and 4096.</param>
+    /// <returns>The whole-body recipe; it shares the portrait's revision.</returns>
+    internal static ActorThumbnailRecipe ActorsTabWholeBodyNative(int cellPixels)
+    {
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(cellPixels, 4096);
+        return new ActorThumbnailRecipe(NativeWholeActorRenderer, NativeFullActorRevision,
+            headOnly: false, noEquip: false, noWeapon: false, azimuth: BethesdaActorPortraitPolicy.AzimuthDegrees, elevation: 0f,
+            cellPixels, deviceScale: 1, previewPlayerLevel: null);
+    }
+
+    /// <summary>
     ///     Revision 4 distinguishes whole creatures, upright people and the prisoner's face-up rest pose.
     ///     Portraits use the actor camera. Whole creatures use the orthographic model camera.
     /// </summary>
@@ -163,6 +192,16 @@ internal readonly record struct ActorThumbnailRecipe
     {
         ArgumentOutOfRangeException.ThrowIfGreaterThan(cellPixels, 4096);
         return new ActorThumbnailRecipe("redguard-actor/rest-mesh-native", 4, headOnly: false, noEquip: false,
+            noWeapon: false, azimuth: 135f, elevation: 35.26439f, cellPixels, deviceScale: 1, previewPlayerLevel: null);
+    }
+
+    /// <summary><see cref="RedguardRestMesh" /> with people drawn whole by the orthographic model camera, as creatures are.</summary>
+    /// <param name="cellPixels">Square native image dimension, between 1 and 4096.</param>
+    /// <returns>The whole-model recipe.</returns>
+    internal static ActorThumbnailRecipe RedguardWholeModel(int cellPixels)
+    {
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(cellPixels, 4096);
+        return new ActorThumbnailRecipe(RedguardWholeModelRenderer, 1, headOnly: false, noEquip: false,
             noWeapon: false, azimuth: 135f, elevation: 35.26439f, cellPixels, deviceScale: 1, previewPlayerLevel: null);
     }
 

@@ -17,7 +17,8 @@ namespace BethesdaMultitool;
 /// the native session independently owns texture-source leases from the captured source plan until native retirement.
 /// Each uncached draw creates and retires its own graphics context. The fixed capture thread also retries any failed
 /// retirement; its disposal must succeed after route drain and before the gallery releases the actor service.
-/// Qualified humanoids receive a camera-only portrait; creatures and unresolved rigs retain the full frame.
+/// Qualified humanoids receive a camera-only portrait unless the recipe asks for the whole body; creatures and
+/// unresolved rigs retain the full frame.
 /// No eye gaze or Skyrim idle is synthesized.
 /// </remarks>
 internal sealed class NativeActorTileProducer : IActorTileProducer, IAsyncDisposable
@@ -42,12 +43,16 @@ internal sealed class NativeActorTileProducer : IActorTileProducer, IAsyncDispos
         ActorTilePersistence? persistence)
     {
         ArgumentNullException.ThrowIfNull(service);
-        if (recipe.Renderer != ActorThumbnailRecipe.NativeFullActorRenderer ||
+        if (!recipe.IsNativeActor ||
             recipe.Revision != ActorThumbnailRecipe.NativeFullActorRevision || recipe.HeadOnly ||
             recipe.NoEquip || recipe.NoWeapon || recipe.Azimuth != BethesdaActorPortraitPolicy.AzimuthDegrees || recipe.Elevation != 0f ||
             recipe.PreviewPlayerLevel is not null || recipe.CellPixels > 4096)
         {
             throw new ArgumentException("Native actor tiles require the complete initial-pose actor recipe.", nameof(recipe));
+        }
+        if (persistence is not null && recipe.WholeBody)
+        {
+            throw new ArgumentException("Whole-body actor tiles are never stored.", nameof(persistence));
         }
         _service = service;
         _persistence = persistence;
@@ -132,8 +137,8 @@ internal sealed class NativeActorTileProducer : IActorTileProducer, IAsyncDispos
         }
         // Composition supplies the same authored KF or qualified initial HKX pose used by the native viewer.
         var captured = captureDependencies
-            ? NpcNativeCapture12.CapturePreparedWithDependencies(scene, Recipe.CellPixels, portrait: true, cancellationToken)
-            : (NpcNativeCapture12.CapturePrepared(scene, Recipe.CellPixels, portrait: true, cancellationToken),
+            ? NpcNativeCapture12.CapturePreparedWithDependencies(scene, Recipe.CellPixels, portrait: !Recipe.WholeBody, cancellationToken)
+            : (NpcNativeCapture12.CapturePrepared(scene, Recipe.CellPixels, portrait: !Recipe.WholeBody, cancellationToken),
                 (IReadOnlyList<AssetSelectionReceipt>)[], false);
         cancellationToken.ThrowIfCancellationRequested();
         Logger.Instance.Info("[ActorGallery] native full-actor tile formId=0x{0:X8}, size={1}, elapsedMs={2:F1}, independent context retired.",

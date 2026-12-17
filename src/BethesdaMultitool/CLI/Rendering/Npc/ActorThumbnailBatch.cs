@@ -14,7 +14,7 @@ namespace BethesdaMultitool.CLI.Rendering.Npc;
 internal sealed record ActorThumbnailBatchOptions
 {
     internal ActorThumbnailBatchOptions(string install, string output, int size = 512, string? filter = null,
-        int? limit = null, bool force = false, string[]? loadOrder = null)
+        int? limit = null, bool force = false, string[]? loadOrder = null, bool fullBody = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(install);
         ArgumentException.ThrowIfNullOrWhiteSpace(output);
@@ -28,6 +28,7 @@ internal sealed record ActorThumbnailBatchOptions
         Limit = limit;
         Force = force;
         LoadOrder = loadOrder?.ToArray();
+        FullBody = fullBody;
     }
 
     internal string Install { get; }
@@ -37,6 +38,9 @@ internal sealed record ActorThumbnailBatchOptions
     internal int? Limit { get; }
     internal bool Force { get; }
     internal string[]? LoadOrder { get; }
+
+    /// <summary>Whether 3D people are framed whole, head to feet, instead of as portraits.</summary>
+    internal bool FullBody { get; }
 }
 
 /// <summary>A serial batch's completed item outcomes, including partial success and cancellation.</summary>
@@ -62,8 +66,12 @@ internal static class ActorThumbnailBatch
         return (limit is { } count ? matches.Take(count) : matches).ToArray();
     }
 
-    /// <summary>Uses exact source paths/order, kind and FormID; labels cannot collide or escape the output directory.</summary>
-    internal static string FileName(NpcListItem actor, IReadOnlyList<string> sources, BethesdaGame game = BethesdaGame.Unknown)
+    /// <summary>
+    ///     Uses exact source paths/order, kind and FormID; labels cannot collide or escape the output directory. Whole-body
+    ///     tiles end in <c>-body</c>, so they can share a folder with the portraits.
+    /// </summary>
+    internal static string FileName(NpcListItem actor, IReadOnlyList<string> sources, BethesdaGame game = BethesdaGame.Unknown,
+        bool wholeBody = false)
     {
         var identity = new ArrayBufferWriter<byte>();
         using (var writer = new Utf8JsonWriter(identity))
@@ -78,7 +86,7 @@ internal static class ActorThumbnailBatch
             writer.Flush();
         }
         var key = Convert.ToHexStringLower(SHA256.HashData(identity.WrittenSpan))[..16];
-        return $"{ActorKind(actor, game)}_{actor.FormId:X8}-{key}.png";
+        return $"{ActorKind(actor, game)}_{actor.FormId:X8}-{key}{(wholeBody ? "-body" : "")}.png";
     }
 
     /// <summary>Captures one actor at a time and atomically publishes successful PNGs; a failed item does not discard earlier output.</summary>
@@ -92,15 +100,21 @@ internal static class ActorThumbnailBatch
         {
             BethesdaGame.Fallout1 or BethesdaGame.Fallout2 => ActorThumbnailRecipe.FalloutCritterSprite(options.Size),
             BethesdaGame.Daggerfall => ActorThumbnailRecipe.DaggerfallCreatureSprite(options.Size),
-            BethesdaGame.Redguard => ActorThumbnailRecipe.RedguardRestMesh(options.Size),
-            _ => ActorThumbnailRecipe.ActorsTabFullNative(options.Size, 1)
+            BethesdaGame.Redguard => options.FullBody
+                ? ActorThumbnailRecipe.RedguardWholeModel(options.Size)
+                : ActorThumbnailRecipe.RedguardRestMesh(options.Size),
+            _ => options.FullBody
+                ? ActorThumbnailRecipe.ActorsTabWholeBodyNative(options.Size)
+                : ActorThumbnailRecipe.ActorsTabFullNative(options.Size, 1)
         };
         if (producer.Recipe != expectedRecipe)
             throw new ArgumentException("The portrait recipe must match the game and requested size.", nameof(producer));
         cancellationToken.ThrowIfCancellationRequested();
         var selected = Select(actors, options.Filter, options.Limit);
         if (selected.Count == 0) throw new InvalidOperationException("No actors match the requested filter.");
-        if (selected.Select(actor => FileName(actor, sourcePaths, game)).Distinct(StringComparer.OrdinalIgnoreCase).Count() != selected.Count)
+        var wholeBody = expectedRecipe.WholeBody;
+        if (selected.Select(actor => FileName(actor, sourcePaths, game, wholeBody))
+                .Distinct(StringComparer.OrdinalIgnoreCase).Count() != selected.Count)
             throw new InvalidDataException("The selected actor source contains duplicate kind/FormID identities.");
         Directory.CreateDirectory(options.Output);
         var reportPath = Path.Combine(options.Output, $"actor-thumbnails-{DateTime.UtcNow:yyyyMMddTHHmmssfff}-{Guid.NewGuid():N}.jsonl");
@@ -117,7 +131,7 @@ internal static class ActorThumbnailBatch
         var canceled = false;
         foreach (var actor in selected)
         {
-            var fileName = FileName(actor, sourcePaths, game);
+            var fileName = FileName(actor, sourcePaths, game, wholeBody);
             var destination = Path.Combine(options.Output, fileName);
             Item item;
             try
@@ -129,7 +143,7 @@ internal static class ActorThumbnailBatch
                 }
                 else
                 {
-                    if (expectedRecipe.Renderer == ActorThumbnailRecipe.NativeFullActorRenderer)
+                    if (expectedRecipe.IsNativeActor)
                     {
                         NpcNativeCapturePolicy.ValidateSelection(game, !actor.IsCreature, actor.IsCreature);
                     }
@@ -192,7 +206,7 @@ internal static class ActorThumbnailBatch
         writer.WriteString("type", "batch");
         writer.WriteNumber("version", 1);
         writer.WriteString("game", game.ToString());
-        writer.WriteString(recipe.Renderer == ActorThumbnailRecipe.NativeFullActorRenderer ? "primaryPlugin" : "installRoot",
+        writer.WriteString(recipe.IsNativeActor ? "primaryPlugin" : "installRoot",
             Path.GetFullPath(primary));
         writer.WriteStartArray("sources");
         foreach (var path in sourcePaths)

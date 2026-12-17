@@ -40,6 +40,8 @@ Fallout 76 NPC capture is experimental. With the original installation, `--filte
 
 Filtering matches name, editor ID or hexadecimal FormID without case sensitivity. The limit counts selected actors, including failed, unsupported and existing items. Output names use actor kind, FormID and an identifier derived from the source paths. Each run writes an `actor-thumbnails-*.jsonl` report with the source, recipe and outcomes. Existing PNGs are skipped unless you pass `--force`.
 
+People are framed as head-and-shoulders portraits. To check bodies, clothes and weapons, pass `--full-body`: every 3D actor is then framed whole, head to feet, as creatures already are. These files end in `-body.png`, so they can share a folder with the portraits. Full-body tiles are always drawn; they are never read from or written to the thumbnail cache. Sprite pictures of Daggerfall and Fallout are always whole.
+
 The native 3D renderer shares the GUI's persistent thumbnail cache and its configured size limit or Off setting. A cached portrait is reused after verifying the recipe, source plugins and their order, actor identity, asset dependencies and native rendering profile. Classic sprite runs decode each selected frame from the installation.
 
 For each written PNG, the report's `pixelOrigin` is `persistent-cache` or `rendered`. Its summary and console output count successfully written cache hits as `persistentCacheHits`, separately from `skipped-existing` outputs. `--force` replaces output files but permits verified cache reuse. To check reuse without skipping outputs, run the same selection twice into two different empty output directories. Cache Off, a full cache, changed inputs or a refused profile may require another capture.

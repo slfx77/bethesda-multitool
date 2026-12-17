@@ -54,8 +54,18 @@ internal sealed class ClassicActorThumbnailSource : IActorTileProducer, IDisposa
 
     internal bool CanContinue { get; private set; } = true;
 
-    /// <summary>Reads the actor catalog, leaving pixel and mesh decoding to the selected rows.</summary>
+    /// <summary>Reads the actor catalog for portraits, leaving pixel and mesh decoding to the selected rows.</summary>
     internal static ClassicActorThumbnailSource Open(string root, BethesdaGame game, int size,
+        CancellationToken cancellationToken) => Open(root, game, size, wholeBody: false, cancellationToken);
+
+    /// <summary>Reads the actor catalog, leaving pixel and mesh decoding to the selected rows.</summary>
+    /// <param name="root">The game installation.</param>
+    /// <param name="game">Redguard, Daggerfall, Fallout or Fallout 2.</param>
+    /// <param name="size">The square tile extent.</param>
+    /// <param name="wholeBody">Whether Redguard people are drawn whole; sprite pictures are always whole.</param>
+    /// <param name="cancellationToken">Cancellation.</param>
+    /// <returns>The opened catalog.</returns>
+    internal static ClassicActorThumbnailSource Open(string root, BethesdaGame game, int size, bool wholeBody,
         CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(root);
@@ -73,7 +83,10 @@ internal sealed class ClassicActorThumbnailSource : IActorTileProducer, IDisposa
             var groups = RedguardLevelLoader.FindDataRoot(root) is { } dataRoot
                 ? RedguardAnimationGroupNames.Load(dataRoot, out _)
                 : null;
-            return new ClassicActorThumbnailSource(root, ActorThumbnailRecipe.RedguardRestMesh(size),
+            var redguardRecipe = wholeBody
+                ? ActorThumbnailRecipe.RedguardWholeModel(size)
+                : ActorThumbnailRecipe.RedguardRestMesh(size);
+            return new ClassicActorThumbnailSource(root, redguardRecipe,
                 RedguardActors.Build(placedActors), cancellationToken, redguardGroups: groups);
         }
 
@@ -142,7 +155,8 @@ internal sealed class ClassicActorThumbnailSource : IActorTileProducer, IDisposa
     /// <summary>
     ///     Prepares the rest mesh here; the native capture and its retirement retry run in the backend. A person
     ///     (<see cref="RedguardActorPortraitPolicy.IsPerson" />) whose portrait region resolves (an upright person:
-    ///     head and upper shoulders) is captured as a portrait of that region; every other actor keeps the whole-model tile.
+    ///     head and upper shoulders) is captured as a portrait of that region; every other actor, and every actor of a
+    ///     whole-body recipe, keeps the whole-model tile.
     /// </summary>
     private ActorTileResult CaptureRestMesh(RedguardActorModel model, IWindowsNativeCapture native,
         CancellationToken token)
@@ -152,7 +166,8 @@ internal sealed class ClassicActorThumbnailSource : IActorTileProducer, IDisposa
         try { scene = RedguardActorPreviewSource.Load(_root, model, token); }
         catch (FileNotFoundException missing) { return ActorTileResult.Declined(missing.Message); }
         if (scene.MeshParts.Count == 0) return ActorTileResult.Declined("The rest mesh has no drawable geometry.");
-        if (RedguardActorPortraitPolicy.TryResolveActor(model, _redguardGroups, scene, out var head, out var lyingOnBack))
+        if (!Recipe.WholeBody &&
+            RedguardActorPortraitPolicy.TryResolveActor(model, _redguardGroups, scene, out var head, out var lyingOnBack))
         {
             scene.ActorPortraitRegion = head;
             scene.SupinePortrait = lyingOnBack;

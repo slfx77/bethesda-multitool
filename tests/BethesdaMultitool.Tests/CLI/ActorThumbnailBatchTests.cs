@@ -32,6 +32,40 @@ public sealed class ActorThumbnailBatchTests
         Assert.Empty(parsed.Errors);
         Assert.Equal(512, parsed.GetValue(Assert.IsType<Option<int>>(command.Options.Single(option => option.Name == "--size"))));
         Assert.False(parsed.GetValue(Assert.IsType<Option<bool>>(command.Options.Single(option => option.Name == "--force"))));
+        var fullBody = Assert.IsType<Option<bool>>(command.Options.Single(option => option.Name == "--full-body"));
+        Assert.False(parsed.GetValue(fullBody));
+        Assert.True(command.Parse(["game", "--output", "output", "--full-body"]).GetValue(fullBody));
+    }
+
+    /// <summary>A whole-body tile ends in -body, so it can sit beside the portrait of the same actor.</summary>
+    [Fact]
+    public void WholeBodyNamesEndInBodyBesideThePortrait()
+    {
+        string[] sources = [Path.GetFullPath("game/FalloutNV.esm")];
+        var actor = Npc(7, "same");
+
+        var portrait = ActorThumbnailBatch.FileName(actor, sources);
+        var whole = ActorThumbnailBatch.FileName(actor, sources, wholeBody: true);
+
+        Assert.Equal(portrait[..^".png".Length] + "-body.png", whole);
+    }
+
+    /// <summary>A full-body run takes only the whole-body recipe and writes the -body file.</summary>
+    [Fact]
+    public async Task FullBodyRunsTakeOnlyTheWholeBodyRecipe()
+    {
+        using var fixture = new Fixture();
+        var actor = Npc(7, "whole");
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            fixture.Run(new RecordingProducer((_, _) => Pixel()), [actor], fullBody: true));
+
+        var whole = new RecordingProducer((_, _) => Pixel(), ActorThumbnailRecipe.ActorsTabWholeBodyNative(1));
+        var result = await fixture.Run(whole, [actor], fullBody: true);
+
+        Assert.Equal(1, result.Written);
+        Assert.True(File.Exists(fixture.Image(actor, wholeBody: true)));
+        Assert.False(File.Exists(fixture.Image(actor)));
+        await Assert.ThrowsAsync<ArgumentException>(() => fixture.Run(whole, [actor]));
     }
 
     [Theory]
@@ -388,12 +422,13 @@ public sealed class ActorThumbnailBatchTests
     private static NpcListItem Creature(uint id, string name) => new(id, "Creature" + name, name, "creature.nif", "Creature");
     private static ActorTileResult Pixel() => ActorTileResult.Drawn(new DecodedImage(1, 1, new byte[] { 21, 35, 49, 255 }));
 
-    private sealed class RecordingProducer(Func<NpcListItem, CancellationToken, ActorTileResult> render) : IActorTileProducer
+    private sealed class RecordingProducer(Func<NpcListItem, CancellationToken, ActorTileResult> render,
+        ActorThumbnailRecipe? recipe = null) : IActorTileProducer
     {
         private int _active;
         internal List<uint> Visited { get; } = [];
         internal int MaximumActive { get; private set; }
-        public ActorThumbnailRecipe Recipe => ActorThumbnailRecipe.ActorsTabFullNative(1, 1);
+        public ActorThumbnailRecipe Recipe => recipe ?? ActorThumbnailRecipe.ActorsTabFullNative(1, 1);
         public ActorTileResult Render(NpcListItem actor, CancellationToken cancellationToken)
         {
             MaximumActive = Math.Max(MaximumActive, Interlocked.Increment(ref _active));
@@ -408,12 +443,13 @@ public sealed class ActorThumbnailBatchTests
         internal string Install => Path.Combine(_root, "game");
         internal string Output => Path.Combine(_root, "output");
         private string Primary => Path.Combine(Install, "FalloutNV.esm");
-        internal string Image(NpcListItem actor) => Path.Combine(Output, ActorThumbnailBatch.FileName(actor, [Primary]));
+        internal string Image(NpcListItem actor, bool wholeBody = false) =>
+            Path.Combine(Output, ActorThumbnailBatch.FileName(actor, [Primary], wholeBody: wholeBody));
         internal Task<ActorThumbnailBatchResult> Run(IActorTileProducer producer, IEnumerable<NpcListItem> actors,
             bool force = false, int? limit = null, BethesdaGame game = BethesdaGame.FalloutNewVegas, CancellationToken? token = null,
-            Func<bool>? canContinue = null) =>
+            Func<bool>? canContinue = null, bool fullBody = false) =>
             ActorThumbnailBatch.RunAsync(new ActorThumbnailBatchOptions(Path.GetDirectoryName(Primary)!, Output, 1,
-                limit: limit, force: force), game, Primary, [Primary], actors, producer,
+                limit: limit, force: force, fullBody: fullBody), game, Primary, [Primary], actors, producer,
                 token ?? TestContext.Current.CancellationToken, canContinue);
         public void Dispose() { if (Directory.Exists(_root)) Directory.Delete(_root, recursive: true); }
     }

@@ -21,7 +21,10 @@ internal static class ActorThumbnailNativeBatch
         {
             await RetireAsync().ConfigureAwait(false);
             var source = await ActorThumbnailInstall.OpenAsync(options, cancellationToken, install).ConfigureAwait(false);
-            var owner = new Owner(source.Service, ActorThumbnailRecipe.ActorsTabFullNative(options.Size, 1), source.Records);
+            var recipe = options.FullBody
+                ? ActorThumbnailRecipe.ActorsTabWholeBodyNative(options.Size)
+                : ActorThumbnailRecipe.ActorsTabFullNative(options.Size, 1);
+            var owner = new Owner(source.Service, recipe, source.Records);
             _retained = owner;
             try
             {
@@ -64,8 +67,13 @@ internal static class ActorThumbnailNativeBatch
             if (!CanContinue) throw new InvalidOperationException("The native actor producer still has pending retirement.");
             cancellationToken.ThrowIfCancellationRequested();
             // The source owner is already retained before optional storage or the native worker can be created.
-            var persistence = Persistence ??= ActorTilePersistence.Begin(records, Service.TileDependencyRefusal, Recipe,
-                ApplicationThumbnailStorage.Thumbnails, ApplicationThumbnailStorage.ActorTileManifests);
+            // Whole-body tiles are never stored: they always draw.
+            ActorTilePersistence? persistence = null;
+            if (!Recipe.WholeBody)
+            {
+                persistence = Persistence ??= ActorTilePersistence.Begin(records, Service.TileDependencyRefusal, Recipe,
+                    ApplicationThumbnailStorage.Thumbnails, ApplicationThumbnailStorage.ActorTileManifests);
+            }
             var producer = Producer ??= new NativeActorTileProducer(Service, Recipe, persistence);
             try { return producer.Render(actor, cancellationToken); }
             catch (Exception captureFailure)

@@ -62,6 +62,25 @@ public sealed class ActorThumbnailRecipeTests
         Assert.Equal(native, ActorThumbnailRecipe.ActorsTabFullNative(96, 1.25));
     }
 
+    /// <summary>Whole-body tiles have their own identity, so they never alias a portrait, and keep its revision and view.</summary>
+    [Fact]
+    public void WholeBodyRecipesStandApartFromThePortraits()
+    {
+        var portrait = ActorThumbnailRecipe.ActorsTabFullNative(96, 1);
+        var whole = ActorThumbnailRecipe.ActorsTabWholeBodyNative(96);
+
+        Assert.NotEqual(portrait, whole);
+        Assert.Equal(portrait.Revision, whole.Revision);
+        Assert.Equal(portrait.Azimuth, whole.Azimuth);
+        Assert.Equal(portrait.CellPixels, whole.CellPixels);
+        Assert.False(portrait.WholeBody);
+        Assert.True(whole.WholeBody);
+        Assert.NotEqual(ActorThumbnailRecipe.RedguardRestMesh(96), ActorThumbnailRecipe.RedguardWholeModel(96));
+        Assert.False(ActorThumbnailRecipe.RedguardRestMesh(96).WholeBody);
+        Assert.True(ActorThumbnailRecipe.RedguardWholeModel(96).WholeBody);
+        Assert.Throws<ArgumentOutOfRangeException>(() => ActorThumbnailRecipe.ActorsTabWholeBodyNative(4097));
+    }
+
     /// <summary>Native images cannot exceed the existing capture allocation bound.</summary>
     /// <param name="size">An invalid requested edge.</param>
     [Theory]

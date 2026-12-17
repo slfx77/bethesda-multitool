@@ -5407,6 +5407,9 @@ Creature type: {3}</value></data>
   <data name="Cli_ActorThumbnails_Force" xml:space="preserve">
     <value>Replace existing thumbnail PNGs. Otherwise existing files are skipped.</value>
   </data>
+  <data name="Cli_ActorThumbnails_FullBody" xml:space="preserve">
+    <value>Frame each 3D person whole, head to feet, instead of as a head-and-shoulders portrait. These PNGs end in -body, are always drawn and are never kept in the thumbnail cache.</value>
+  </data>
   <data name="Cli_ActorThumbnails_WindowsRequired" xml:space="preserve">
     <value>The portable build supports Daggerfall, Fallout and Fallout 2 creature sprites. 3D actor thumbnails require the Windows build and Direct3D 12.</value>
   </data>
