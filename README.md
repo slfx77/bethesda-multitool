@@ -152,7 +152,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Records (◐): 29,230 records; quest page, labeled views; seen
   - Dialogue (◐): Quest pages with faces and sounds; faces not yet seen
   - Audio (◐): SOUND19 played from PACKED.DAT; songs not opened
-  - Video (◐): Same 36 movies as Steam; the AVI trailer plays (tests); untried on CD
+  - Video (◐): Same 36 movies as Steam and the AVI trailer play from the CD (tests)
   - Mesh (✓): Models from PACKED.DAT; animated textures play
   - World (◐): CD's own maps open (tests); unseen
   - NPC construction (◐): 42 creatures listed; all billboards draw (tests)
@@ -161,7 +161,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Records (◐): 12,713 and 2,285 records; quest page, labeled views; seen
   - Dialogue (◐): Betony quest pages; faces untried; DAGLITE text only
   - Audio (◐): DAGGER.SND plays in Assets (tests); none heard in app
-  - Video (◐): Steam's movies, byte identical; untried in demos
+  - Video (◐): Steam's movies, byte identical; they play from both demos (tests)
   - Mesh (✓): Both demos: textured models, thumbnails, animated texture
   - World (◐): 28 x 25 world, places; wilderness refused
   - NPC construction (◐): 42 and 6 creatures listed; all billboards draw (tests)
@@ -311,7 +311,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 - **Xbox 360:** Xbox 360 2006-2-13.
   - Records (◐): As Steam; exterior cells in their worlds (code)
   - Dialogue (◐): Split responses and scripts merged (tests); not yet seen
-  - Audio (◐): XMA effects play in Assets; not looked at
+  - Audio (◐): XMA effects and music play in Assets (tests); not looked at
   - Video (◐): 10 Bink movies decode, 5 with sound (tests)
   - Mesh (◐): Static models seen textured; skinned ones read (tests), not yet seen
   - World (✓): Worlds, terrain, land textures and static models drawn
@@ -394,7 +394,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 - **PC:** Original release on Steam (2026-6-16 update) with Dawnguard, Hearthfire and Dragonborn; Steam retail disc 2011-10-6.
   - Records (✓): Skyrim's own views, log text and Papyrus
   - Dialogue (◐): Story order seen; voice playback not yet seen
-  - Audio (◐): Music and voice lines play in Assets (tests)
+  - Audio (◐): Voices, effects and music play in Assets (tests)
   - Video (◐): Logo Bink decodes, with sound (tests)
   - Mesh (◐): Models preview textured in Assets; seen, not yet accepted
   - World (◐): Full world; no NPCs drawn
@@ -428,9 +428,9 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 - **PC:** Steam (2026-8-31 update).
   - Records (◐): Special Edition seen in the app; not yet accepted
   - Dialogue (◐): Stored line order seen; lip sync in tests
-  - Audio (◐): Voices, effects, music routed to player (code)
+  - Audio (◐): Voices, effects and music play in Assets (tests); not yet heard
   - Video (◐): 1080p logo Bink decodes, with sound (tests)
-  - Mesh (◐): Model Tools; no hkx in Assets
+  - Mesh (◐): Model Tools; Assets preview tested; no hkx in Assets
   - World (◐): Tamriel seen in 2D and 3D after the armor model-path fix
   - NPC construction (◐): People and creatures from their records; not yet seen in the app
   - Saves (◐): Explore and the CLI show header, character and plugins; the CLI also face, items and changed records
@@ -726,7 +726,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Dialogue (◐): Prompts, shared lines and voices read (tests); as Fallout 4's view; not looked at
   - Audio (◐): All sounds offered; sample decodes (tests); unheard
   - Video (◐): Four Bink 2 movies play, two with sound (tests)
-  - Mesh (◐): Model Tools; Assets previews untested; no Havok
+  - Mesh (◐): Model Tools; Assets preview tested; no Havok
   - World (◐): World draws; fidelity gaps; master needs 9 GB
   - NPC construction (◐): Original Duchess placement and native bind pose. Candidate auto-discovers BA2s.
   - Saves (n/a): Online game; characters live on servers
