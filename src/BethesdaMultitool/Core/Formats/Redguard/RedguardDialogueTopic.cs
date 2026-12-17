@@ -22,8 +22,6 @@ public sealed class RedguardDialogueTopic : ClassicDialogueTopic
     /// <summary>The catalog the topic's rows are written in.</summary>
     internal IStringCatalog Strings { get; init; } = null!;
 
-    internal bool ReturnsToMenu { get; set; }
-
     // The displayed option is a menu caption. Only a player-line instruction identifies spoken player text.
     internal override bool PlayerSpeaks => false;
     internal override string? PickerDetail() => null;

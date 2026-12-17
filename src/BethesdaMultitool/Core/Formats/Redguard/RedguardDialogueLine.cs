@@ -17,6 +17,12 @@ public sealed class RedguardDialogueLine : ClassicDialogueLine
     /// <summary>The spoken line; null for a menu control row.</summary>
     internal RedguardTalkLine? Line { get; init; }
 
+    /// <summary>The place the answer ends at, for the row that says so; null for any other row.</summary>
+    internal RedguardTalkEnd? End { get; init; }
+
+    /// <summary>The sentence under a spoken line that nothing follows, by its resource key; null for none.</summary>
+    internal string? EndKey { get; init; }
+
     /// <summary>The row's place in its topic's chain, counted from 1.</summary>
     internal int Ordinal { get; init; }
 
@@ -25,12 +31,31 @@ public sealed class RedguardDialogueLine : ClassicDialogueLine
     internal override string SpeakerWords(uint? speakerFormId, Func<uint?, string> speakerName,
         IStringCatalog strings) =>
         Line is null ? string.Empty : speakerName(speakerFormId);
-    internal override string? Note(IStringCatalog strings) => Line is not null ? null :
-        strings.GetString(Topic.Choice is null ? "Dialogue_Redguard_Choose" : "Dialogue_Redguard_MenuReturn");
 
-    // A menu guard controls which option appears. It is shown on that option, outside the spoken lines.
-    internal override ResponseWhen Conditions() => ResponseWhen.None;
-    internal override bool ShortFormRuleApplies => false;
+    internal override string? Note(IStringCatalog strings)
+    {
+        ArgumentNullException.ThrowIfNull(strings);
+        return Line is not null ? null : strings.GetString(End switch
+        {
+            null => "Dialogue_Redguard_Choose",
+            { MenuOffset: null } => "Dialogue_Redguard_Ended",
+            _ => "Dialogue_Redguard_MenuReturn"
+        });
+    }
+
+    /// <summary>
+    ///     The branches of the script that lead to the row, in the script's own words. When a menu offers an option
+    ///     stands on that option.
+    /// </summary>
+    /// <returns>One line for each branch.</returns>
+    internal override ResponseWhen Conditions()
+    {
+        var conditions = Line?.Conditions ?? End?.Conditions ?? [];
+        return conditions.Count == 0
+            ? ResponseWhen.None
+            : new ResponseWhen([.. conditions.Select(static text => new ConditionLine([new PhrasePart(text)], null))],
+                null, null, null, null, null);
+    }
 
     internal override List<DetailRow> Details()
     {
@@ -45,19 +70,18 @@ public sealed class RedguardDialogueLine : ClassicDialogueLine
 
     internal override string? EndLine(IStringCatalog strings)
     {
-        var choice = Topic.Choice;
-        if (Line is null || choice is null || Ordinal != choice.Lines.Count || Topic.ReturnsToMenu)
-        {
-            return null;
-        }
-        return strings.GetString(choice.ReplyComplete && choice.NextMenuOffset is null
-            ? "Dialogue_Redguard_Ended" : "Dialogue_Redguard_Unresolved");
+        ArgumentNullException.ThrowIfNull(strings);
+        return EndKey is null ? null : strings.GetString(EndKey);
     }
 
-    internal override string CountLine(IReadOnlyList<ClassicDialogueLine> shown, IStringCatalog strings) =>
-        shown.Count > 1
-            ? strings.Format("Dialogue_Redguard_Lines", shown.Count.ToString(strings.Culture))
-            : string.Empty;
+    internal override string CountLine(IReadOnlyList<ClassicDialogueLine> shown, IStringCatalog strings)
+    {
+        ArgumentNullException.ThrowIfNull(shown);
+        ArgumentNullException.ThrowIfNull(strings);
+        var spoken = shown.Count(static row => row is RedguardDialogueLine { Line: not null });
+        return spoken > 1 ? strings.Format("Dialogue_Redguard_Lines", spoken.ToString(strings.Culture)) : string.Empty;
+    }
+
     internal override string? OrderNote(IStringCatalog strings) =>
         Line is null ? null : strings.GetString("Dialogue_Redguard_Order");
 }

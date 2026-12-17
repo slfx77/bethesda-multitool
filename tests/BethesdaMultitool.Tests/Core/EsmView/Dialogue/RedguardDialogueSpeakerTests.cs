@@ -78,6 +78,24 @@ public sealed class RedguardDialogueSpeakerTests : IDisposable
         Assert.Equal(DialoguePreviewKind.StillPicture, absent.PreviewKind);
     }
 
+    /// <summary>A line another object of the map speaks shows that object, not the one whose menu it is.</summary>
+    [Fact]
+    public async Task ALineOfAnotherObjectShowsThatObject()
+    {
+        var calls = new List<(string Map, string Actor)>();
+        using var speaker = new RedguardDialogueSpeaker(_root, Strings, (map, actor, _) =>
+        {
+            calls.Add((map, actor));
+            return new DialogueSpeakerFrame(1, 1, RestPixel);
+        });
+
+        var row = speaker.RowToShow(Row(789, false, voiced: false, speaker: "COYLE"), []);
+        Assert.True(row.HasValue);
+        await row.GetValueOrDefault().PrepareAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(("ISLAND", "COYLE"), Assert.Single(calls));
+    }
+
     [Fact]
     public async Task MissingPortraitKeepsTheVoiceAndMissingAudioKeepsTheTextRow()
     {
@@ -99,14 +117,17 @@ public sealed class RedguardDialogueSpeakerTests : IDisposable
             speaker.Load("ISLAND", "GUARD01", "#abc", false, true, new CancellationToken(canceled: true)));
     }
 
-    private static InfoDialogueNode Row(uint id, bool player, bool voiced = true, bool menu = false)
+    private static InfoDialogueNode Row(uint id, bool player, bool voiced = true, bool menu = false,
+        string? speaker = null)
     {
         var detail = new RedguardDialogueTopic
         {
             Menu = new RedguardTalkMenu("ISLAND", "GUARD01", 16, []),
             Strings = Strings
         };
-        var line = menu ? null : new RedguardTalkLine("#abc", "Talk", 0x10000, voiced, player, 32);
+        var line = menu
+            ? null
+            : new RedguardTalkLine("#abc", "Talk", 0x10000, voiced, player, 32) { Speaker = speaker };
         return new InfoDialogueNode
         {
             Info = new DialogueRecord

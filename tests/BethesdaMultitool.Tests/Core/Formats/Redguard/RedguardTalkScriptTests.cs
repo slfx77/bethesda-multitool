@@ -1,8 +1,14 @@
+using System.Globalization;
+using BethesdaMultitool.Core.Formats.Classic;
 using BethesdaMultitool.Core.Formats.Redguard;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.Formats.Redguard;
 
+/// <summary>
+///     The menus of a Redguard script: from a compiled script to its options, lines and end, which forms are a menu,
+///     and what an answer's ends and names become. How an answer is followed: <see cref="RedguardTalkWalkTests" />.
+/// </summary>
 public sealed class RedguardTalkScriptTests
 {
     // Menu at zero, one item guarded by global[5] == 0, local[9] receives menuSelection.
@@ -12,8 +18,9 @@ public sealed class RedguardTalkScriptTests
         "002400000A090226000000" + "030A0900000713000000004E0000000A0C070100000000044E000000" +
         "002A000107706C3031" + "002700010761633031" + "0400000000");
 
-    private static readonly string[] FlagNames = ["a", "b", "c", "d", "e", "rescued"];
-    private static readonly string[] MenuNewOnly = ["[functions]", "function menuNew parms 0"];
+    private static readonly RedguardScriptNames Names = RedguardScriptNames.Parse(
+        string.Join('\n', SupportedDefinitions()).Replace("number hour 1",
+            "bool a 0\nbool b 0\nbool c 0\nbool d 0\nbool e 0\nbool rescued 0", StringComparison.Ordinal));
 
     // One-based function slots are assigned by declaration order. Unused names are deliberate fillers.
     internal static string[] SupportedDefinitions()
@@ -49,49 +56,47 @@ public sealed class RedguardTalkScriptTests
         _ => null
     };
 
+    private static RedguardTalkSource Source(Dictionary<int, string>? items = null) =>
+        new("PORT", "GUIDE", Find, items ?? [], static name => name.ToUpperInvariant());
+
+    private static List<RedguardTalkMenu> Read(byte[] script, Dictionary<int, string>? items = null) =>
+        RedguardTalkScript.Read(Source(items), RedguardScriptReader.Read(script, [], Names), 0,
+            TestContext.Current.CancellationToken);
+
+    private static List<RedguardTalkMenu> Read(string program, Dictionary<int, string>? items = null) =>
+        RedguardTalkScript.Read(Source(items), RedguardTalkProgram.Read(program), 0,
+            TestContext.Current.CancellationToken);
+
+    /// <summary>From the compiled bytes to the option, its two lines at their offsets, and the menu it opens.</summary>
     [Fact]
-    public void BranchUsesItsOwnLocalAnswerAndResolvesEachCallAgainstTheDatabase()
+    public void Menu_IsReadFromItsCompiledScript()
     {
-        var menu = Assert.Single(RedguardTalkScript.Read("PORT", "GUIDE", Script(), Find, FlagNames, null,
-            TestContext.Current.CancellationToken));
+        var menu = Assert.Single(Read(Script()));
+        Assert.Equal(("PORT", "GUIDE", 0), (menu.Map, menu.Actor, menu.Offset));
         var choice = Assert.Single(menu.Choices);
-        Assert.Equal(19, choice.Answer);
-        Assert.Equal("Ask about the harbor", choice.Text);
-        Assert.Equal("rescued == 0", choice.Condition);
+        Assert.Equal((19, "?ask", "Ask about the harbor", "rescued = 0"),
+            (choice.Answer, choice.Tag, choice.Text, choice.Condition));
+        Assert.Equal(RedguardTextRecordSource.TextFormId("?ask"), choice.RecordId);
         Assert.Collection(choice.Lines,
-            first => Assert.Equal(("pl01", true, 78), (first.Tag, first.Player, first.Offset)),
-            second => Assert.Equal(("ac01", false, 87), (second.Tag, second.Player, second.Offset)));
+            first => Assert.Equal(("pl01", "Where is the harbor?", true, 78),
+                (first.Tag, first.Text, first.Player, first.Offset)),
+            second => Assert.Equal(("ac01", "Below the tower.", false, 87),
+                (second.Tag, second.Text, second.Player, second.Offset)));
         Assert.True(choice.ReplyComplete);
-        Assert.Equal(0, choice.NextMenuOffset);
+        Assert.Equal(0, Assert.Single(choice.Ends).MenuOffset);
     }
 
+    /// <summary>One byte changed, and the code is no menu any more: nothing is listed for it.</summary>
     [Theory]
-    [InlineData(16, 38)] // False branch lands inside the menu item's final argument.
-    [InlineData(25, 0)] // The literal caption no longer binds an RTX record.
+    [InlineData(16, 43)] // The item's condition jumps past menuProc.
     [InlineData(52, 3)] // The dispatch examines a different local.
-    [InlineData(56, 2)] // The dispatch chooses an answer the menu never registered.
-    [InlineData(74, 200)] // The true edge leaves the owner script.
-    public void AMenuNeedsMatchingCaptionConditionAndDispatch(int position, int value)
+    [InlineData(56, 2)] // The dispatch has an answer the menu never offers.
+    public void Menu_NeedsMatchingConditionAndDispatch(int position, int value)
     {
         var bytes = Script();
         bytes[position] = (byte)value;
-        Assert.Empty(RedguardTalkScript.Read("PORT", "GUIDE", bytes, Find, FlagNames, null,
-            TestContext.Current.CancellationToken));
-    }
 
-    [Theory]
-    [InlineData(0x03)] // A new conditional needs the game's current state.
-    [InlineData(0x1a)] // An explicitly qualified receiver cannot borrow the menu actor's identity.
-    public void UnsupportedBranchPreservesOnlyItsDefinitePrefix(int opcode)
-    {
-        var bytes = Script();
-        bytes[87] = (byte)opcode;
-        var menu = Assert.Single(RedguardTalkScript.Read("PORT", "GUIDE", bytes, Find, FlagNames, null,
-            TestContext.Current.CancellationToken));
-        var choice = Assert.Single(menu.Choices);
-        Assert.Equal("pl01", Assert.Single(choice.Lines).Tag);
-        Assert.False(choice.ReplyComplete);
-        Assert.Null(choice.NextMenuOffset);
+        Assert.Empty(Read(bytes));
     }
 
     internal static byte[] InventoryScript()
@@ -106,115 +111,122 @@ public sealed class RedguardTalkScriptTests
         return script;
     }
 
+    /// <summary>The menu's condition names the item a number stands for; without a name the number stays.</summary>
     [Fact]
-    public void MenuInventoryPredicateComparesTheCountToTheAuthoredValue()
+    public void Condition_NamesItsItem()
     {
-        var script = InventoryScript();
-        var menu = Assert.Single(RedguardTalkScript.Read("PORT", "GUIDE", script, Find, FlagNames, null,
-            TestContext.Current.CancellationToken));
-        Assert.Equal("HaveItem(11) == 0", Assert.Single(menu.Choices).Condition);
-        var named = Assert.Single(RedguardTalkScript.Read("PORT", "GUIDE", script, Find, FlagNames,
-            new Dictionary<int, string> { [11] = "Amulet" }, TestContext.Current.CancellationToken));
-        Assert.Equal("HaveItem(11, Amulet) == 0", Assert.Single(named.Choices).Condition);
-        script[6] = 0x30; // A different function cannot borrow HaveItem's meaning.
-        Assert.Empty(RedguardTalkScript.Read("PORT", "GUIDE", script, Find, FlagNames, null,
-            TestContext.Current.CancellationToken));
+        Assert.Equal("HaveItem(11) = 0", Assert.Single(Assert.Single(Read(InventoryScript())).Choices).Condition);
+        Assert.Equal("HaveItem(11, Amulet) = 0", Assert.Single(Assert.Single(
+            Read(InventoryScript(), new Dictionary<int, string> { [11] = "Amulet" })).Choices).Condition);
     }
 
+    /// <summary>
+    ///     An option without a condition, two arms in another order than the options, another object's line under a
+    ///     condition, and a tag the text database does not have (the shipped <c>?kjr</c>), which reads as itself.
+    /// </summary>
     [Fact]
-    public void DefinitionsRequireTheExpectedCallableKindsAndAritiesAndPreserveFlagOrder()
+    public void Options_AreAnsweredByTheirOwnArms()
     {
-        var definitions = SupportedDefinitions();
-        Assert.True(RedguardTalkScript.SupportsFunctions(definitions));
-        Assert.Equal(["hour", "talking", "steps", "switch"], RedguardTalkScript.ReadFlagNames(definitions));
-        definitions[83] = "task SetAttribute parms 2";
-        Assert.False(RedguardTalkScript.SupportsFunctions(definitions));
-        definitions[83] = "function SetAttribute parms 1";
-        Assert.False(RedguardTalkScript.SupportsFunctions(definitions));
-        Assert.False(RedguardTalkScript.SupportsFunctions(MenuNewOnly));
+        var menu = Assert.Single(Read("""
+            menuNew()
+            menuAddItem('?ask', local3, 0)
+            if HaveItem(2) < 100 -> 4
+            menuAddItem('?kjr', local3, 1)
+            menuProc()
+            local5 = menuSelection()
+            if local5 = 1 -> 9
+            local3 = 1
+            goto -> 12
+            if local5 = 0 -> 19
+            local3 = 1
+            goto -> 16
+            if HaveItem(2) < 100 -> 14
+            "guard".RTX('d2dc')
+            lockoutPlayer(0)
+            end -> 0
+            RTXp('pl01')
+            RTX('ac01')
+            goto -> 0
+            end -> 19
+            """, new Dictionary<int, string> { [2] = "Gold" }));
+
+        Assert.Equal(["?ask", "?kjr"], menu.Choices.Select(static choice => choice.Tag));
+        var (ask, missing) = (menu.Choices[0], menu.Choices[1]);
+        Assert.Null(ask.Condition);
+        Assert.Equal(["pl01", "ac01"], ask.Lines.Select(static line => line.Tag));
+        Assert.Equal(0, Assert.Single(ask.Ends).MenuOffset);
+        Assert.Equal(("?kjr", (uint?)null, "HaveItem(2, Gold) < 100"),
+            (missing.Text, missing.RecordId, missing.Condition));
+        var line = Assert.Single(missing.Lines);
+        Assert.Equal(("d2dc", "d2dc", (uint?)null, false, "GUARD"),
+            (line.Tag, line.Text, line.RecordId, line.Voiced, line.Speaker));
+        Assert.Equal(["HaveItem(2, Gold) < 100"], line.Conditions);
+        Assert.Null(Assert.Single(missing.Ends).MenuOffset);
     }
 
+    /// <summary>
+    ///     A place is listed once, with every way that leads there; an answer that always ends at one place has no
+    ///     condition on it, however many ways there are.
+    /// </summary>
     [Theory]
-    [InlineData("02530002073100000007A0000000", true)] // SetAttribute(49,160)
-    [InlineData("02520002073100000007A0000000", false)] // Different function
-    [InlineData("00530002073100000007A0000000", false)] // Task opcode
-    [InlineData("02530001073100000007A0000000", false)] // Wrong arity
-    [InlineData("0253000207310000000AA0000000", false)] // Argument from a local
-    [InlineData("1A010002530002073100000007A0000000", false)] // Qualified receiver
-    public void OnlyAnUnqualifiedTwoLiteralAttributeCallContinuesToTheNextLine(string call, bool continues)
+    [InlineData("goto -> 0", "0: ")]
+    [InlineData("end -> 12", "over: y = 1 or (y <> 1 and z = 1) | 0: y <> 1 / z <> 1")]
+    public void End_HasTheWaysThatLeadThere(string first, string expected)
     {
-        var original = Script();
-        byte[] script = [.. original[..87], .. Convert.FromHexString(call), .. original[87..]];
-        var choice = Assert.Single(Assert.Single(RedguardTalkScript.Read("PORT", "GUIDE", script, Find,
-            FlagNames, null, TestContext.Current.CancellationToken)).Choices);
-        Assert.Equal(continues ? 2 : 1, choice.Lines.Count);
-        Assert.Equal("pl01", choice.Lines[0].Tag);
-        Assert.Equal(continues, choice.ReplyComplete);
-        if (continues)
-        {
-            Assert.Equal(("ac01", 101), (choice.Lines[1].Tag, choice.Lines[1].Offset));
-            Assert.Equal(0, choice.NextMenuOffset);
-        }
+        var choice = Assert.Single(Assert.Single(Read($"""
+            menuNew()
+            menuAddItem('?ask', local3, 0)
+            menuProc()
+            local5 = menuSelection()
+            if local5 = 0 -> 12
+            local3 = 1
+            goto -> 7
+            if y = 1 -> 9
+            {first}
+            if z = 1 -> 11
+            {first}
+            goto -> 0
+            end -> 12
+            """)).Choices);
+
+        Assert.Equal(expected, string.Join(" | ", choice.Ends.Select(static end =>
+            (end.MenuOffset?.ToString(CultureInfo.InvariantCulture) ?? "over") + ": " +
+            string.Join(" / ", end.Conditions))));
     }
 
-    [Theory]
-    [InlineData("", true)]
-    [InlineData("001A0000", true)] // Kotaro's showPlayer()
-    [InlineData("001B0000", false)]
-    [InlineData("001A0000001A0000", false)]
-    public void AnEndingRequiresThePlayerReleaseUnlockBothResetsAndAnInObjectYield(string camera, bool complete)
-    {
-        var release = Convert.FromHexString("1A010002530002072C0000000700000000" + camera +
-            "022200010700000000" + "0A03070000000000" + "060100070000000000" + "0500000000");
-        byte[] script = [.. Script()[..87], .. release];
-        var flags = RedguardTalkScript.ReadFlagNames(SupportedDefinitions());
-        RedguardTalkChoice Choice(byte[] source) => Assert.Single(Assert.Single(RedguardTalkScript.Read(
-            "PORT", "GUIDE", source, Find, flags, null, TestContext.Current.CancellationToken)).Choices);
-
-        var choice = Choice(script);
-        Assert.Equal("pl01", Assert.Single(choice.Lines).Tag);
-        Assert.Equal(complete, choice.ReplyComplete);
-        Assert.Null(choice.NextMenuOffset);
-        if (!complete)
-        {
-            return;
-        }
-
-        // Each near miss starts from the complete spelling. All must remain unresolved.
-        int[] mutations = [88, script.Length - 27, script.Length - 19, script.Length - 13,
-            script.Length - 10, script.Length - 5, script.Length - 1];
-        foreach (int index in mutations)
-        {
-            var changed = (byte[])script.Clone();
-            changed[index] = 0xff;
-            Assert.False(Choice(changed).ReplyComplete);
-        }
-        Assert.False(Choice(script[..^1]).ReplyComplete);
-    }
-
+    /// <summary>An answer that was not followed to its end keeps its lines and names no place.</summary>
     [Fact]
-    public void JumpingBackToAnAlreadyWalkedReplyDoesNotRepeatItsLinesOrLinkToAMenu()
+    public void AnswerWithoutAnEnd_KeepsItsLines()
     {
         var script = Script();
-        script[^4] = 78;
-        var choice = Assert.Single(Assert.Single(RedguardTalkScript.Read("PORT", "GUIDE", script, Find,
-            FlagNames, null, TestContext.Current.CancellationToken)).Choices);
+        script[^4] = 78; // The last jump goes back to the answer's first line.
+
+        var choice = Assert.Single(Assert.Single(Read(script)).Choices);
+
         Assert.Equal(2, choice.Lines.Count);
         Assert.False(choice.ReplyComplete);
-        Assert.Null(choice.NextMenuOffset);
+        Assert.Empty(choice.Ends);
     }
 
+    /// <summary>A script calls its functions by number, so definitions in another order name other functions.</summary>
     [Fact]
-    public void AllTruncatedPrefixesStayWithinTheObjectAndCancellationPropagates()
+    public void Definitions_MustGiveTheConversationFunctionsTheirNumbers()
     {
-        var bytes = Script();
-        var token = TestContext.Current.CancellationToken;
-        for (int end = 0; end < bytes.Length; end++)
-        {
-            var menus = RedguardTalkScript.Read("PORT", "GUIDE", bytes.AsSpan(0, end), Find, FlagNames, null, token);
-            Assert.All(menus.SelectMany(menu => menu.Choices), choice => Assert.False(choice.ReplyComplete));
-        }
-        Assert.Throws<OperationCanceledException>(() =>
-            RedguardTalkScript.Read("PORT", "GUIDE", bytes, Find, FlagNames, null, new CancellationToken(true)));
+        var definitions = SupportedDefinitions();
+        Assert.True(RedguardTalkScript.SupportsFunctions(Parse(definitions)));
+        Assert.Equal(["hour", "talking", "steps", "switch"], Parse(definitions).Flags);
+        (definitions[35], definitions[36]) = (definitions[36], definitions[35]);
+        Assert.False(RedguardTalkScript.SupportsFunctions(Parse(definitions)));
+        Assert.False(RedguardTalkScript.SupportsFunctions(RedguardScriptNames.None));
+
+        static RedguardScriptNames Parse(string[] lines) => RedguardScriptNames.Parse(string.Join('\n', lines));
+    }
+
+    /// <summary>Stopping the read reaches the caller.</summary>
+    [Fact]
+    public void Cancellation_Propagates()
+    {
+        Assert.Throws<OperationCanceledException>(() => RedguardTalkScript.Read(Source(),
+            RedguardTalkProgram.Read("menuNew()"), 0, new CancellationToken(true)));
     }
 }

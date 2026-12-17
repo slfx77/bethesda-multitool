@@ -12,16 +12,25 @@ namespace BethesdaMultitool.Tests.Core.Formats.Redguard;
 public sealed class RedguardDialogueViewTests
 {
     private static readonly IStringCatalog English = ApplicationStrings.Create(CultureInfo.GetCultureInfo("en-US"));
+    private static readonly RedguardTalkEnd[] Over = [new(null, [])];
 
     [Fact]
     public void OptionsLeadToTheirOwnLinesAndOnlyStoredTagsLinkToRecords()
     {
-        var offer = new RedguardTalkChoice(7, "?ask", "Where is the ship?", 0xA001, "global[3] == 1",
+        var offer = new RedguardTalkChoice(7, "?ask", "Where is the ship?", 0xA001, "shipseen = 1",
         [
             new RedguardTalkLine("aask", "At the dock.", 0xA002, true, false, 0x240),
             new RedguardTalkLine("cask", "Thank you.", 0xA003, false, true, 0x258)
-        ]) { ReplyComplete = true };
-        var empty = new RedguardTalkChoice(19, "?end", "Farewell", 0xA004, null, []) { ReplyComplete = true };
+        ])
+        {
+            ReplyComplete = true,
+            Ends = Over
+        };
+        var empty = new RedguardTalkChoice(19, "?end", "Farewell", 0xA004, null, [])
+        {
+            ReplyComplete = true,
+            Ends = Over
+        };
         RedguardTalkMenu[] menus = [new("ISLAND", "Sailor", 0x180, [offer, empty])];
         var view = RedguardDialogueView.Build(menus, English, TestContext.Current.CancellationToken);
         var group = Assert.Single(DialogueQuestTopicIndex.Build(view.Tree, BethesdaGame.Redguard).Groups);
@@ -36,7 +45,7 @@ public sealed class RedguardDialogueViewTests
         Assert.Equal("Farewell", end.TopicName);
         var option = Assert.IsType<RedguardDialogueTopic>(answer.Topic!.Classic);
         Assert.False(option.PlayerSpeaks);
-        Assert.Equal("when global[3] == 1", option.ChoiceWords(answer, controls, English));
+        Assert.Equal("when shipseen = 1", option.ChoiceWords(answer, controls, English));
         Assert.Contains(option.ChoiceDetails(controls.Info.Classic),
             detail => detail.Label == "Option text record" && detail.Value == "?ask" && detail.LinkFormId == 0xA001);
         Assert.Contains(option.StepDetails(), detail => detail.Label == "Selection value" && detail.Value == "7");
@@ -69,17 +78,94 @@ public sealed class RedguardDialogueViewTests
         Assert.Same(answer, index[player.FormId]);
         Assert.Same(answer, index[answer.TopicFormId]);
         Assert.InRange(npc.FormId, ClassicDialogueIds.Base + 1, ClassicDialogueIds.Last);
-        Assert.False(index.ContainsKey(offer.RecordId));
-        Assert.False(index.ContainsKey(offer.Lines[0].RecordId));
+        Assert.False(index.ContainsKey(0xA001));
+        Assert.False(index.ContainsKey(0xA002));
+    }
+
+    /// <summary>
+    ///     A line under a condition shows it; with two ways to end, each end is a row of its own under its condition,
+    ///     and only the one that opens a menu offers that menu's options.
+    /// </summary>
+    [Fact]
+    public void BranchesShowTheirConditionsAndEachEndIsARow()
+    {
+        var branched = new RedguardTalkChoice(1, "?try", "Buy a chance", 0xA001, null,
+        [
+            new("poor", "Come back with gold.", 0xA002, false, false, 50)
+                { Conditions = ["HaveItem(2, GOLD) < 100", "local1 = 2"] },
+            new("rich", "Here you go.", 0xA003, false, false, 70) { Conditions = ["HaveItem(2, GOLD) >= 100"] }
+        ])
+        {
+            ReplyComplete = true,
+            Ends = [new(null, ["HaveItem(2, GOLD) < 100"]), new(10, ["HaveItem(2, GOLD) >= 100"])]
+        };
+        var view = RedguardDialogueView.Build([new("ISLAND", "Sailor", 10, [branched])], English,
+            TestContext.Current.CancellationToken);
+        var menu = Assert.Single(Assert.Single(view.Tree.QuestTrees.Values).Topics);
+        var answer = Assert.Single(Assert.Single(menu.InfoChain).ChoiceTopics);
+        Assert.Equal(4, answer.InfoChain.Count);
+        var rows = answer.InfoChain.Select(row => Assert.IsType<RedguardDialogueLine>(row.Info.Classic)).ToList();
+
+        Assert.Equal(
+            ["HaveItem(2, GOLD) < 100 / local1 = 2", "HaveItem(2, GOLD) >= 100", "HaveItem(2, GOLD) < 100",
+                "HaveItem(2, GOLD) >= 100"],
+            rows.Select(row => string.Join(" / ", row.Conditions().Lines.Select(line => line.Text))));
+        Assert.Equal([null, null, "The script ends the conversation here.", "The script returns to a dialogue menu."],
+            rows.Select(row => row.Note(English)));
+        Assert.All(rows, row => Assert.Null(row.EndLine(English)));
+        Assert.Equal("2 dialogue lines", rows[0].CountLine(rows, English));
+        Assert.Equal([0, 0, 0, 1], answer.InfoChain.Select(row => row.ChoiceTopics.Count));
+        Assert.Same(answer, Assert.Single(answer.InfoChain[3].ChoiceTopics));
+    }
+
+    /// <summary>
+    ///     The end of an answer whose last line is not always spoken stands on a row of its own, and a line another
+    ///     object of the map speaks is that object's, the same one whose own menus the map has.
+    /// </summary>
+    [Fact]
+    public void ConditionalLastLineLeavesTheEndToItsOwnRowAndAnotherObjectSpeaksAsItself()
+    {
+        var bye = new RedguardTalkChoice(1, "?bye", "Bye", 0xA001, null,
+        [
+            new("obya", "Farewell, friend.", 0xA002, false, false, 50)
+                { Conditions = ["CyrusFriend = 0"], Speaker = "Coyle" }
+        ])
+        {
+            ReplyComplete = true,
+            Ends = Over
+        };
+        var view = RedguardDialogueView.Build(
+            [new("ISLAND", "Guard", 10, [bye]), new("ISLAND", "COYLE", 20, [bye])], English,
+            TestContext.Current.CancellationToken);
+
+        var speakers = new HashSet<uint?>();
+        foreach (var group in view.Tree.QuestTrees.Values)
+        {
+            var answer = Assert.Single(Assert.Single(Assert.Single(group.Topics).InfoChain).ChoiceTopics);
+            Assert.Equal(2, answer.InfoChain.Count);
+            Assert.Null(answer.InfoChain[0].Info.Classic!.EndLine(English));
+            Assert.Equal("The script ends the conversation here.", answer.InfoChain[1].Info.Classic!.Note(English));
+            Assert.Empty(answer.InfoChain[1].Info.Classic!.Conditions().Lines);
+            speakers.Add(answer.InfoChain[0].Info.SpeakerFormId);
+        }
+
+        Assert.Equal("COYLE", view.Names.ResolveDisplayName(Assert.Single(speakers)!.Value));
     }
 
     [Fact]
     public void ReturnsOfferTheDestinationChoicesAndUnresolvedBranchesOfferNone()
     {
         var loop = new RedguardTalkChoice(1, "?ask", "Ask again", 0xA001, null,
-            [new("line", "Yes.", 0xA002, false, false, 50)]) { NextMenuOffset = 10, ReplyComplete = true };
+            [new("line", "Yes.", 0xA002, false, false, 50)])
+        {
+            Ends = [new(10, [])],
+            ReplyComplete = true
+        };
         var jump = new RedguardTalkChoice(2, "?new", "Next topic", 0xA003, null, [])
-            { NextMenuOffset = 20, ReplyComplete = true };
+        {
+            Ends = [new(20, [])],
+            ReplyComplete = true
+        };
         var cut = new RedguardTalkChoice(3, "?cut", "Wait", 0xA004, null,
             [new("line", "Yes.", 0xA002, false, false, 88)]);
         var noLine = new RedguardTalkChoice(4, "?alt", "Ask someone else", 0xA005, null, []);
@@ -116,7 +202,10 @@ public sealed class RedguardDialogueViewTests
     public void MissingOrAmbiguousReturnTargetsCannotLinkIntoAnotherMapOrActor()
     {
         var jump = new RedguardTalkChoice(6, "?hop", "Return", 0xA001, null, [])
-            { NextMenuOffset = 20, ReplyComplete = true };
+        {
+            Ends = [new(20, [])],
+            ReplyComplete = true
+        };
         RedguardTalkMenu[] menus =
         [
             new("ISLAND", "Sailor", 10, [jump]),

@@ -15,8 +15,8 @@ public sealed class RedguardConversationReaderTests : IDisposable
     private readonly DirectoryInfo _root = Directory.CreateTempSubdirectory("bmt-redguard-conversations-");
 
     [Theory]
-    [InlineData(true, "HaveItem(11, Harbor pass) == 0")]
-    [InlineData(false, "HaveItem(11) == 0")]
+    [InlineData(true, "HaveItem(11, Harbor pass) = 0")]
+    [InlineData(false, "HaveItem(11) = 0")]
     public void RegisteredMapResolvesItsObjectScriptAndSelectedTextDatabase(bool withItem, string condition)
     {
         WriteInstall();
@@ -38,7 +38,7 @@ public sealed class RedguardConversationReaderTests : IDisposable
             (choice.Answer, choice.Tag, choice.Text, choice.Condition));
         Assert.Equal(RedguardTextRecordSource.TextFormId("?ask"), choice.RecordId);
         Assert.True(choice.ReplyComplete);
-        Assert.Equal(0, choice.NextMenuOffset);
+        Assert.Equal(0, Assert.Single(choice.Ends).MenuOffset);
         Assert.Collection(choice.Lines,
             player => Assert.Equal(("pl01", true, false), (player.Tag, player.Player, player.Voiced)),
             actor => Assert.Equal(("ac01", false, true), (actor.Tag, actor.Player, actor.Voiced)));
@@ -81,11 +81,24 @@ public sealed class RedguardConversationReaderTests : IDisposable
     public void UnrelatedFolderHasNoInstall() => AssertEmpty("Dialogue_Redguard_NoInstall");
 
     [Fact]
+    public void AScriptThatDoesNotReadHidesNoOtherObjectsMenus()
+    {
+        WriteInstall();
+        File.WriteAllBytes(Path.Combine(_root.FullName, "maps", "PORT.RGM"),
+            BuildMap(RedguardTalkScriptTests.InventoryScript(), silentScript: 3)); // Three bytes of no instruction.
+
+        var menu = Assert.Single(RedguardConversationReader.Read(_root.FullName, out _,
+            TestContext.Current.CancellationToken));
+
+        Assert.Equal("GUIDE", menu.Actor);
+    }
+
+    [Fact]
     public void AChangedFunctionSlotExplainsTheEmptyView()
     {
         WriteInstall();
         var declarations = RedguardTalkScriptTests.SupportedDefinitions();
-        declarations[39] = "task RTX parms 2";
+        declarations[39] = "task Talk parms 1";
         File.WriteAllLines(Path.Combine(_root.FullName, "soup386", "SOUP386.DEF"), declarations);
         AssertEmpty("Dialogue_Redguard_UnsupportedDef");
     }
@@ -124,11 +137,13 @@ public sealed class RedguardConversationReaderTests : IDisposable
         File.WriteAllBytes(Path.Combine(maps.FullName, "UNLISTED.RGM"), []); // WORLD.INI excludes this file.
     }
 
-    private static byte[] BuildMap(byte[] script)
+    private static byte[] BuildMap(byte[] script, int silentScript = 0)
     {
         var table = new byte[RedguardRgmFile.ObjectTableHeaderLength + 2 * RedguardRgmFile.ObjectRecordLength];
         BinaryPrimitives.WriteInt32LittleEndian(table, 2);
         "SILENT"u8.CopyTo(table.AsSpan(RedguardRgmFile.ObjectTableHeaderLength + 4));
+        BinaryPrimitives.WriteInt32LittleEndian(table.AsSpan(RedguardRgmFile.ObjectTableHeaderLength + 77),
+            silentScript);
         var guide = table.AsSpan(RedguardRgmFile.ObjectTableHeaderLength + RedguardRgmFile.ObjectRecordLength);
         "GUIDE"u8.CopyTo(guide[4..]);
         BinaryPrimitives.WriteInt32LittleEndian(guide[77..], script.Length);

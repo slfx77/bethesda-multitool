@@ -11,7 +11,7 @@ namespace BethesdaMultitool.Core.Formats.SaveGame;
 ///     The fields of a Redguard save (<see cref="RedguardSaveGame" />) for the CLI's <c>save decode</c> and
 ///     <c>save report</c> and Explore's save slots. The names come from the install the save sits in, read as RG.EXE
 ///     reads them: the world's map from <c>WORLD.INI</c>, a flag's name from its line of <c>SOUP386.DEF</c>'s
-///     <c>[flags]</c> section (<see cref="RedguardTalkScript.ReadFlagNames" />), an item's name from its
+///     <c>[flags]</c> section (<see cref="RedguardScriptNames.Flags" />), an item's name from its
 ///     <c>ITEM.INI</c> <c>name[x]</c> label in the text database. A save outside an install shows numbers.
 /// </summary>
 internal static class ClassicRedguardSaveFields
@@ -188,9 +188,9 @@ internal static class ClassicRedguardSaveFields
                 .FirstOrDefault(entry => entry.Index == world)?.MapPath;
     }
 
-    private static List<string>? FlagNames(string dataRoot) =>
+    private static IReadOnlyList<string>? FlagNames(string dataRoot) =>
         HostPath.TryResolveExisting(dataRoot, @"soup386\SOUP386.DEF") is { } definitions && File.Exists(definitions)
-            ? RedguardTalkScript.ReadFlagNames(File.ReadAllLines(definitions, Encoding.Latin1))
+            ? RedguardScriptNames.Parse(File.ReadAllText(definitions, Encoding.Latin1)).Flags
             : null;
 
     /// <summary>

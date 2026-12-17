@@ -12,6 +12,7 @@ internal sealed class RedguardDialogueView : IClassicDialogueView
     private readonly ClassicDialogueIds _ids = new();
     private readonly List<TopicDialogueNode> _answers = [];
     private readonly Dictionary<uint, string> _speakerMaps = [];
+    private readonly Dictionary<string, uint> _speakerIds = new(StringComparer.OrdinalIgnoreCase);
 
     public DialogueTreeResult Tree { get; } = new();
     public FormIdResolver Names { get; } = new([], []);
@@ -70,18 +71,15 @@ internal sealed class RedguardDialogueView : IClassicDialogueView
         IStringCatalog strings, CancellationToken token)
     {
         var groupId = _ids.Next();
-        var actorId = _ids.Next();
+        var actorId = SpeakerId(map, actor);
         var groupName = strings.Format("Dialogue_Redguard_ActorMap", actor, map);
         Names.EditorIds[groupId] = map + "/" + actor;
         Names.DisplayNames[groupId] = groupName;
-        Names.EditorIds[actorId] = actor;
-        Names.DisplayNames[actorId] = actor;
-        _speakerMaps[actorId] = map;
         var group = new QuestDialogueNode { QuestFormId = groupId, QuestName = groupName };
         Tree.QuestTrees.Add(groupId, group);
 
         var offersByOffset = new Dictionary<int, InfoDialogueNode?>();
-        var returns = new List<(TopicDialogueNode Answer, RedguardDialogueTopic Detail, int Offset)>();
+        var answers = new List<(TopicDialogueNode Answer, RedguardDialogueTopic Detail)>();
         foreach (var menu in menus)
         {
             token.ThrowIfCancellationRequested();
@@ -95,7 +93,7 @@ internal sealed class RedguardDialogueView : IClassicDialogueView
             };
             var listed = Topic(groupId, title, menuDetail);
             group.Topics.Add(listed);
-            var offers = Row(listed, menuDetail, actorId, null);
+            var offers = Row(listed, new RedguardDialogueLine { Topic = menuDetail, Ordinal = 1 }, actorId);
             if (!offersByOffset.TryAdd(menu.Offset, offers))
             {
                 // Two contexts claim the same destination. Neither is an unambiguous return.
@@ -110,37 +108,103 @@ internal sealed class RedguardDialogueView : IClassicDialogueView
                     Menu = menu,
                     Choice = choice,
                     Strings = strings,
-                    EmptyStepKey = choice.ReplyComplete && choice.NextMenuOffset is null
+                    EmptyStepKey = choice is { ReplyComplete: true, Ends: [{ MenuOffset: null }] }
                         ? "Dialogue_Redguard_EndsWithoutLine" : "Dialogue_Redguard_NoConfirmedLine"
                 };
                 var answer = Topic(groupId, choice.Text, detail);
                 offers.ChoiceTopics.Add(answer);
+                answers.Add((answer, detail));
                 _answers.Add(answer);
-                foreach (var line in choice.Lines)
-                {
-                    token.ThrowIfCancellationRequested();
-                    Row(answer, detail, line.Player ? player : actorId, line);
-                }
-                if (choice.ReplyComplete && choice.NextMenuOffset is { } next)
-                {
-                    returns.Add((answer, detail, next));
-                }
             }
         }
 
-        foreach (var (answer, detail, offset) in returns)
+        foreach (var (answer, detail) in answers)
         {
             token.ThrowIfCancellationRequested();
-            if (offersByOffset.GetValueOrDefault(offset) is not { } destination)
-            {
-                continue;
-            }
-            // The game returns to this menu without the player having to pick a separate "Continue" option.
-            var last = answer.InfoChain.Count > 0 ? answer.InfoChain[^1]
-                : Row(answer, detail, actorId, null);
-            last.ChoiceTopics.AddRange(destination.ChoiceTopics);
-            detail.ReturnsToMenu = true;
+            AddReply(answer, detail, actorId, player, offersByOffset);
         }
+    }
+
+    /// <summary>
+    ///     An answer's lines, then where it ends. An answer with one end whose last line is always spoken says it on
+    ///     that line; another one gets a row for each of its ends, under the end's own conditions.
+    /// </summary>
+    private void AddReply(TopicDialogueNode answer, RedguardDialogueTopic detail, uint actorId, uint player,
+        Dictionary<int, InfoDialogueNode?> offersByOffset)
+    {
+        var choice = detail.Choice!;
+        var lines = choice.Lines;
+        var ends = choice.ReplyComplete ? choice.Ends : [];
+        var onLastLine = ends.Count == 1 && lines is [.., { Conditions.Count: 0 }];
+        for (var i = 0; i < lines.Count; i++)
+        {
+            var line = lines[i];
+            var says = i == lines.Count - 1 && (onLastLine || ends.Count == 0);
+            var end = says && onLastLine ? ends[0] : null;
+            var destination = Destination(end);
+            var row = Row(answer, new RedguardDialogueLine
+            {
+                Topic = detail,
+                Line = line,
+                Ordinal = i + 1,
+                EndKey = says && destination is null ? EndWords(end) : null
+            }, line.Player ? player : SpeakerOf(detail, line, actorId));
+            Offer(row, destination);
+        }
+
+        if (onLastLine || (ends is [var only] && lines.Count == 0 && Destination(only) is null))
+        {
+            return; // The last line says it, or the answer has no row and its own sentence (EmptyStepKey).
+        }
+
+        foreach (var end in ends)
+        {
+            var row = Row(answer, new RedguardDialogueLine
+            {
+                Topic = detail,
+                End = end,
+                Ordinal = answer.InfoChain.Count + 1
+            }, actorId);
+            Offer(row, Destination(end));
+        }
+
+        InfoDialogueNode? Destination(RedguardTalkEnd? end) =>
+            end?.MenuOffset is { } offset ? offersByOffset.GetValueOrDefault(offset) : null;
+    }
+
+    private static string EndWords(RedguardTalkEnd? end)
+    {
+        return end is { MenuOffset: null } ? "Dialogue_Redguard_Ended" : "Dialogue_Redguard_Unresolved";
+    }
+
+    // The game opens this menu without the player having to pick a separate "Continue" option.
+    private static void Offer(InfoDialogueNode row, InfoDialogueNode? destination)
+    {
+        if (destination is not null)
+        {
+            row.ChoiceTopics.AddRange(destination.ChoiceTopics);
+        }
+    }
+
+    // The other object that speaks a line, else the menu's own.
+    private uint SpeakerOf(RedguardDialogueTopic detail, RedguardTalkLine line, uint actorId)
+    {
+        return line.Speaker is { } other ? SpeakerId(detail.Menu.Map, other) : actorId;
+    }
+
+    private uint SpeakerId(string map, string actor)
+    {
+        var key = map + "/" + actor;
+        if (!_speakerIds.TryGetValue(key, out var id))
+        {
+            id = _ids.Next();
+            _speakerIds.Add(key, id);
+            Names.EditorIds[id] = actor;
+            Names.DisplayNames[id] = actor;
+            _speakerMaps[id] = map;
+        }
+
+        return id;
     }
 
     private TopicDialogueNode Topic(uint groupId, string title, RedguardDialogueTopic detail)
@@ -161,8 +225,7 @@ internal sealed class RedguardDialogueView : IClassicDialogueView
         };
     }
 
-    private InfoDialogueNode Row(TopicDialogueNode topic, RedguardDialogueTopic detail, uint speaker,
-        RedguardTalkLine? line)
+    private InfoDialogueNode Row(TopicDialogueNode topic, RedguardDialogueLine detail, uint speaker)
     {
         var row = new InfoDialogueNode
         {
@@ -172,14 +235,11 @@ internal sealed class RedguardDialogueView : IClassicDialogueView
                 QuestFormId = topic.Topic!.QuestFormId,
                 TopicFormId = topic.TopicFormId,
                 SpeakerFormId = speaker,
-                EditorId = line?.Tag,
-                Responses = line is null ? [] : [new DialogueResponse { Text = line.Text, ResponseNumber = 1 }],
-                Classic = new RedguardDialogueLine
-                {
-                    Topic = detail,
-                    Line = line,
-                    Ordinal = topic.InfoChain.Count + 1
-                }
+                EditorId = detail.Line?.Tag,
+                Responses = detail.Line is { } line
+                    ? [new DialogueResponse { Text = line.Text, ResponseNumber = 1 }]
+                    : [],
+                Classic = detail
             }
         };
         topic.InfoChain.Add(row);

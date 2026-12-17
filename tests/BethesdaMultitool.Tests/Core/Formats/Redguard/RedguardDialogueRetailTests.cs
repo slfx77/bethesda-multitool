@@ -33,7 +33,7 @@ public sealed class RedguardDialogueRetailTests
         Assert.SkipWhen(root is null, RealAssetPaths.SkipMessage("Redguard retail install"));
         var token = TestContext.Current.CancellationToken;
         var view = RedguardDialogueView.Read(root, English, token);
-        CheckCounts(view, 45, 142, 799, 1697, 1697, 422, 46, 331);
+        CheckCounts(view, 45, 150, 915, 4885, 4884, 797, 118);
         using var speaker = new RedguardDialogueSpeaker(root, English, static (_, _, _) => null);
 
         var menu = Menu(view, "HIDEINT", "PIRATE1", 0x2DD);
@@ -56,13 +56,13 @@ public sealed class RedguardDialogueRetailTests
         Assert.SkipWhen(root is null, RealAssetPaths.SkipMessage("Redguard demo"));
         var token = TestContext.Current.CancellationToken;
         var view = RedguardDialogueView.Read(root, English, token);
-        CheckCounts(view, 13, 43, 301, 525, 3, 146, 6, 149);
+        CheckCounts(view, 13, 46, 334, 2550, 3, 293, 41);
         using var speaker = new RedguardDialogueSpeaker(root, English, static (_, _, _) => null);
 
         var menu = Menu(view, "ISLAND", "KOTARO", 0x8A0);
         var work = Assert.Single(menu.ChoiceTopics, topic => topic.Topic?.EditorId == "?wor");
         var workDetail = Assert.IsType<RedguardDialogueTopic>(work.Topic!.Classic);
-        Assert.Equal("when after_catacombs == 0 && NecroJob == 0 && HaveItem(11, AMULET) == 0 && AmuletJob == 0",
+        Assert.Equal("when after_catacombs = 0 and NecroJob = 0 and HaveItem(11, AMULET) = 0 and AmuletJob = 0",
             workDetail.ChoiceWords(work, menu, English));
         var iszara = Answer(menu, "?isz", "ISZARA", 0x33A8BCC0, 0);
         Assert.Equal(3, iszara.InfoChain.Count);
@@ -78,7 +78,7 @@ public sealed class RedguardDialogueRetailTests
     }
 
     private static void CheckCounts(RedguardDialogueView view, int groups, int menus, int choices,
-        int lines, int voiced, int returns, int ended, int unresolved)
+        int lines, int voiced, int returns, int ended)
     {
         var topics = view.Tree.QuestTrees.Values.SelectMany(group => group.Topics).ToList();
         var answers = topics.SelectMany(topic => Assert.Single(topic.InfoChain).ChoiceTopics).ToList();
@@ -93,8 +93,8 @@ public sealed class RedguardDialogueRetailTests
         Assert.Equal(returns, answers.Count(answer => answer.InfoChain.Any(row => row.ChoiceTopics.Count > 0)));
         var choicesRead = answers.Select(answer => Assert.IsType<RedguardDialogueTopic>(answer.Topic!.Classic).Choice!)
             .ToList();
-        Assert.Equal(ended, choicesRead.Count(choice => choice.ReplyComplete && choice.NextMenuOffset is null));
-        Assert.Equal(unresolved, choicesRead.Count(choice => !choice.ReplyComplete));
+        Assert.Equal(ended, choicesRead.Count(choice => choice.Ends.All(end => end.MenuOffset is null)));
+        Assert.All(choicesRead, choice => Assert.True(choice.ReplyComplete));
     }
 
     private static InfoDialogueNode Menu(RedguardDialogueView view, string map, string actor, int offset)
@@ -132,7 +132,7 @@ public sealed class RedguardDialogueRetailTests
         var menu = Menu(view, "ISLAND", "COYLE", 0x77E);
         var answer = Answer(menu, "?isz", "ISZARA", 0x33A8BCC0, 0);
         var detail = Assert.IsType<RedguardDialogueTopic>(answer.Topic!.Classic);
-        Assert.Equal("when after_iszara == 0 && CyrusFriend == 0", detail.ChoiceWords(answer, menu, English));
+        Assert.Equal("when after_iszara = 0 and CyrusFriend = 0", detail.ChoiceWords(answer, menu, English));
         Assert.Equal(2, answer.InfoChain.Count);
         Assert.Equal("I WONDER IF YOU KNOW MY SISTER --", Assert.Single(answer.InfoChain[0].Info.Responses).Text);
         await CheckLine(view, speaker, answer, 0, "oisc", "Cyrus", 0xDB1, 0x33FDFDDE,
@@ -144,10 +144,12 @@ public sealed class RedguardDialogueRetailTests
         CheckMenuReturn(menu, answer);
 
         var bye = Answer(menu, "?bye", "BYE", 0x337A83DC, 22);
-        var last = Assert.Single(bye.InfoChain);
-        Assert.Empty(last.ChoiceTopics);
-        Assert.Equal("obyc", Assert.IsType<RedguardDialogueLine>(last.Info.Classic).Line!.Tag);
-        Assert.Equal("Further script steps are unresolved.", last.Info.Classic!.EndLine(English));
+        Assert.All(bye.InfoChain, row => Assert.Empty(row.ChoiceTopics));
+        var rows = bye.InfoChain.Select(row => Assert.IsType<RedguardDialogueLine>(row.Info.Classic)).ToList();
+        Assert.Equal(["obyc", "obya", "obyb", null], rows.Select(row => row.Line?.Tag));
+        Assert.Equal(["", "CyrusFriend = 0", "CyrusFriend <> 0", ""],
+            rows.Select(row => string.Join(" / ", row.Conditions().Lines.Select(line => line.Text))));
+        Assert.Equal("The script ends the conversation here.", rows[3].Note(English));
     }
 
     private static async Task CheckKotaroBye(RedguardDialogueView view, RedguardDialogueSpeaker speaker, bool voiced,

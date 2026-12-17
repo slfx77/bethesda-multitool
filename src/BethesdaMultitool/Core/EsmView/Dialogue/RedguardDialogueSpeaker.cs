@@ -45,7 +45,7 @@ internal sealed class RedguardDialogueSpeaker : IClassicDialogueSpeaker
         var menu = detail.Menu;
 
         return new ClassicSpeakerRow(node.Info.FormId, token => Task.Run(() =>
-            Load(menu.Map, menu.Actor, line.Tag, line.Player, line.Voiced, token), token));
+            Load(menu.Map, line.Speaker ?? menu.Actor, line.Tag, line.Player, line.Voiced, token), token));
     }
 
     internal DialoguePictureLine Load(string map, string actor, string tag, bool player, bool voiced,

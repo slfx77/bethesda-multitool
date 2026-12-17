@@ -236,25 +236,52 @@ Python, written from RG.EXE without the app's code.
 
 ## Conversation menus in RGM scripts
 
-Redguard's scripts decide when Cyrus may talk, which topics the player can ask about, and who speaks. The reader takes object-relative bytecode from RAHD and RASC in each installed map registered by WORLD.INI. It checks the native-call slots against the install's SOUP386.DEF. For a recognized menu it follows the item captions, the selected answer value, the script branch and its literal RTX calls. Each caption and spoken line links to its existing RTXT record. A voiced line uses the audio from the installed RTX named by SYSTEM.INI. The speaker box can show the actor's rest portrait when the matching map and mesh are available.
+Redguard's conversations are part of its scripts: the script of an object decides when Cyrus may talk to it, which
+options the menu offers, and who says what. The reader takes every object of the maps WORLD.INI registers, as decoded
+above; SOUP386.DEF must give the nine conversation functions the numbers the game has them under (34 to 42:
+lockoutPlayer, menuNew, menuProc, menuAddItem, menuSelection, RTX, rtxAnim, RTXpAnim, RTXp). A script that does not read
+costs its own menus only.
 
-Menu conditions retain their authored local variables, named global flags and inventory checks. The Dialogue tab can show alternatives from different game states. It follows unconditional branches, links a verified return to the same or another decoded menu, and identifies the game's talk-release sequence. When a further response depends on an unresolved instruction or another live condition, the view ends the known sequence there.
+**A menu** has one form in all shipped maps: `menuNew()`; for each item `menuAddItem('tag', localN, answer)`, alone or
+in an `if` of its own; `menuProc()`; `localN = menuSelection()`; then for each answer `if localN = answer`,
+`localM = 1` and a `goto`.
 
-Disc 1 contains 142 decoded menus and 799 choices in 45 map/actor groups. The answers yield 1,697 spoken-line
-occurrences, all with PCM. Of the 799 choices, 422 return to a menu, 46 reach a verified release and 331 stop at a
-condition or an unresolved instruction. Coyle's ISZARA answer speaks `oisc` and `oisa`, then returns to menu 0x77E.
-The 1998 demo's ISLAND map supplies 43 menus, 301 choices, 525 line occurrences, 146 menu returns, six releases and
-149 unresolved endings. Three occurrences have PCM. Kotaro's ISZARA option at menu 0x8A0 uses Cyrus's `5isc` and
-Kotaro's `5isa` and `5isb`. Coyle's LEAGUE question and answer have PCM on Disc 1 and text only in the demo.
+**An answer** is followed from its arm over every state it can be in: the place, the `gosub` returns still open, and
+whether the player is free. It ends:
 
-A menu guard must use supported equality comparisons, joined by AND when there is more than one. Nine of 151 retail
-menu signatures and four of 47 demo signatures fall outside the recognized patterns. For a literal call to
-SetAttribute on the current actor, the interpreter stores the value and continues at the next statement. A qualified
-call can take a different path. Kotaro's BYE release includes showPlayer after the player attribute write. The reader
-recognizes that complete sequence in three ISLAND answers per edition. A later live condition still stops Coyle's BYE.
-WORLD.INI does not register HIDEOUT.RGM, so it contributes no menu. The parser reads the selected RTX directly; the
-demo's single [rtx_patch] tag is unused by ISLAND. When ITEM.INI and its selected RTX entry identify an inventory
-condition, the view shows the item name together with its numeric ID. The Script actor detail links its ROBJ record.
+- at a `menuNew()`: the script opens that menu without another choice of the player;
+- at an `end` once `lockoutPlayer(0)` has let the player go (`lockoutPlayer(1)` takes them back), or at a `return` or
+  `endint` that nothing called: the talk is over;
+- ⚠ at an `end` BEFORE that only when the script stands at its target from frame to frame (its code can lead back
+  there without a `menuNew()`). Any other such `end` waits one frame and the answer goes on at the target (JOTO in
+  JAILINT).
+
+**A branch** is followed on both sides, each under its condition, up to the first place every way passes (the immediate
+post-dominator in the graph of states, with one exit behind all ends). After it only the conditions from before the
+branch count. Two rules make the conditions short and true:
+
+- a comparison of a local variable with a number is decided by an earlier one on the way when neither the answer nor the
+  part that runs every frame writes that variable (9 times in the retail maps). A flag is never decided: other scripts
+  can set it;
+- straight after `x <> 1`, `x = 2` takes the place of the chain of comparisons that led to it.
+
+An answer with one end has no condition on it. With several, each place is listed once with the ways that lead there.
+
+| | Menus | Options | Lines | With conditions | Voiced | Options with 2 / 4 ends |
+| --- | --- | --- | --- | --- | --- | --- |
+| Steam, Disc 1 (45 objects in the registered maps) | 150 | 915 | 4,885 | 2,559 | 4,884 | 18 / 3 |
+| Demo (13 objects in ISLAND) | 46 | 334 | 2,550 | 1,845 | 3 | 2 / 0 |
+
+Of the 915 options 797 lead to a menu and 118 only to the end of the talk; 53 have no line. 89 lines are spoken by
+another object of the map, named by its label or its RANM alias (`"tough_one"` is THUGTV1): COYLE, PARROT, DREEKIUS,
+VANDAR. ⚠ Two tags are not in the text database, the option `?kjr` and the line `d2dc`: they read as their tag.
+`RedguardTalkRetailTests` (opt-in) compares all of it, line by line, with a second walk of ours in Python.
+
+**In the Dialogue tab** the lines of an answer are rows with their conditions. The end stands on the last line when that
+line is always spoken and there is one end; otherwise each end is a row of its own under its conditions. Each option and
+line links its RTXT record, a voiced line plays from the RTX that SYSTEM.INI names, and the Script actor detail links
+the ROBJ record. Lines a script speaks outside a menu (924 of the 3,322 text records scripts speak) are not
+listed there; the object's script shows them.
 
 ## The 1998 demo
 
