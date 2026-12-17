@@ -36,6 +36,25 @@ public sealed class NifOblivionOrdinarySourceRetailTests
         AssertSource(RenderableSubmeshCloner.DeepClone(exported.Submesh));
     }
 
+    [Fact]
+    public void InstalledMonkRobe_TwoSidedShapesAndBoneNodesKeepOrdinaryProvenance()
+    {
+        BucketBTestGuard.SkipUnlessEnabled();
+        var archivePath = RealAssetPaths.SteamGameFile("Oblivion", @"Data\Oblivion - Meshes.bsa");
+        Assert.SkipWhen(archivePath is null, RealAssetPaths.SkipMessage("Oblivion - Meshes.bsa"));
+        using var archive = ArchiveReader.Open(archivePath);
+        var data = Assert.IsType<byte[]>(archive.ReadFile(@"meshes\clothes\monk\m\shirt.nif"));
+        Assert.Equal("31D918E37108C6927DF79738ED82B862CB0BD3A92CDADB76A8D445FADEF27511",
+            Convert.ToHexString(SHA256.HashData(data)));
+        var nif = Assert.IsType<NifInfo>(NifParser.Parse(data));
+
+        // Jauffre's robe: its two-sided parts share one stencil property and its bones carry flags 0x10.
+        Assert.Equal(@"textures\clothes\monk\Shirt.dds", NifOblivionOrdinarySourceReader.ReadDiffusePath(data, nif, 1));
+        Assert.Equal(@"textures\clothes\monk\Pants.dds", NifOblivionOrdinarySourceReader.ReadDiffusePath(data, nif, 27));
+        Assert.Equal(@"textures\clothes\monk\Shirt.dds", NifOblivionOrdinarySourceReader.ReadDiffusePath(data, nif, 45));
+        Assert.Null(NifOblivionOrdinarySourceReader.ReadDiffusePath(data, nif, 36)); // The skin keeps its own family.
+    }
+
     private static void AssertSource(RenderableSubmesh part)
     {
         Assert.Equal(1, part.SourceBlockIndex);

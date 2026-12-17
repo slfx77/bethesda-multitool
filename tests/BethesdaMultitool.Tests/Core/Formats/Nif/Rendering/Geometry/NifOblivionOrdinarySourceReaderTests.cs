@@ -184,7 +184,41 @@ public sealed class NifOblivionOrdinarySourceReaderTests
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Read_ATwoSidedShapeKeepsItsOrdinaryProvenance(bool reverse)
+    {
+        var fixture = new NifOblivionBodySkinTestData("cloth", "UpperBody", reverse, twoSided: true);
+        Assert.Equal(AuthoredPath, Read(fixture));
+        BinaryPrimitives.WriteUInt32LittleEndian(fixture.Data.AsSpan(fixture.Offsets["draw-mode"]), 1u);
+        Assert.Equal(AuthoredPath, Read(fixture));
+    }
+
+    [Theory]
+    [InlineData("stencil-extra-count", 1)]
+    [InlineData("stencil-controller", 0)]
+    [InlineData("property-stencil", 2)]
+    [InlineData("property-stencil", 3)]
+    [InlineData("property-stencil", 5)]
+    public void Read_AStencilWithStateOrInPlaceOfAnotherPropertyFailsClosed(string field, int value)
+    {
+        var fixture = new NifOblivionBodySkinTestData("cloth", twoSided: true);
+        BinaryPrimitives.WriteInt32LittleEndian(fixture.Data.AsSpan(fixture.Offsets[field]), value);
+        Assert.Null(Read(fixture));
+    }
+
+    [Fact]
+    public void Read_AStencilTestFailsClosed()
+    {
+        var fixture = new NifOblivionBodySkinTestData("cloth", twoSided: true);
+        fixture.Data[fixture.Offsets["stencil-enabled"]] = 1;
+        Assert.Null(Read(fixture));
+    }
+
+    [Theory]
     [InlineData(2)]
+    [InlineData(0x0E)]
+    [InlineData(0x10)]
     [InlineData(0x11)]
     public void Read_EmptyStaticSceneAndSkeletonNodesDoNotSupplyOverrides(ushort flags)
     {

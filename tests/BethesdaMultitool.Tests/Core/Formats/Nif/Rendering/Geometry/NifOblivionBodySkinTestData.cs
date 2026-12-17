@@ -10,7 +10,7 @@ internal sealed class NifOblivionBodySkinTestData
     private static readonly string[] ExtraTextureSlots = ["dark", "detail", "gloss-map", "glow", "bump", "decal"];
 
     internal NifOblivionBodySkinTestData(string materialName = "skin", string shapeName = "Hand",
-        bool reverseProperties = false)
+        bool reverseProperties = false, bool twoSided = false)
     {
         Info = new NifInfo
         {
@@ -19,7 +19,7 @@ internal sealed class NifOblivionBodySkinTestData
             UserVersion = 11,
             BsVersion = 11,
             HasInlineStrings = true,
-            BlockCount = 6
+            BlockCount = twoSided ? 7 : 6
         };
         using var stream = new MemoryStream();
         using var writer = new BinaryWriter(stream, Encoding.ASCII, true);
@@ -41,11 +41,17 @@ internal sealed class NifOblivionBodySkinTestData
             WriteVector(Vector3.UnitZ);
             writer.Write(1f);
             Mark("property-count");
-            writer.Write(2u);
+            writer.Write(twoSided ? 3u : 2u);
             Mark("property-first");
             writer.Write(reverseProperties ? 3 : 2);
             Mark("property-second");
             writer.Write(reverseProperties ? 2 : 3);
+            if (twoSided)
+            {
+                Mark("property-stencil");
+                writer.Write(6);
+            }
+
             Mark("collision");
             writer.Write(-1);
             Mark("geometry-ref");
@@ -188,6 +194,25 @@ internal sealed class NifOblivionBodySkinTestData
                 writer.Write(i);
             }
         });
+        if (twoSided)
+        {
+            AddBlock("NiStencilProperty", () =>
+            {
+                WriteString(string.Empty);
+                StaticTail("stencil");
+                Mark("stencil-enabled");
+                writer.Write((byte)0);
+                writer.Write(4u); // Function: always.
+                writer.Write(0u);
+                writer.Write(uint.MaxValue);
+                writer.Write(0u);
+                writer.Write(0u);
+                writer.Write(3u);
+                Mark("draw-mode");
+                writer.Write(3u); // Both sides.
+            });
+        }
+
         writer.Flush();
         Data = stream.ToArray();
 

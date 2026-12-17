@@ -8,6 +8,9 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Geometry;
 ///     Proves a static PC TES4 ordinary-material source with no inherited environment override
 ///     or secondary normal. The returned authored base path is provenance; the bound normal's
 ///     effective format and current composed material still determine specular eligibility.
+///     Oblivion.exe chooses specular from the normal map's format and the base texture's apply mode
+///     (0x007D8160, 0x007DA220); neither reads a node's flags or a stencil property, so bone nodes of any
+///     flags and a stencil property with its test off (a two-sided robe, Jauffre's Monk Robe) stay admitted.
 /// </summary>
 internal sealed class NifOblivionOrdinarySourceReader
 {
@@ -81,6 +84,13 @@ internal sealed class NifOblivionOrdinarySourceReader
                     return false;
                 }
             }
+            else if (type == "NiStencilProperty")
+            {
+                if (!ReadStencil(data, nif, index))
+                {
+                    return false;
+                }
+            }
             else if (type is not ("NiTriShape" or "NiTriShapeData" or "NiBinaryExtraData" or
                      "NiMaterialProperty" or "NiTexturingProperty" or "NiSourceTexture" or
                      "NiSkinInstance" or "NiSkinData" or "NiSkinPartition"))
@@ -101,8 +111,13 @@ internal sealed class NifOblivionOrdinarySourceReader
         }
 
         _ = ReadString(node);
-        if (!ReadStaticObjectTail(node) || node.ReadUInt16() is not (2 or 0x11) ||
-            !ReadFiniteFloats(node, 13) || node.ReadUInt32() != 0 || node.ReadInt32() != -1)
+        if (!ReadStaticObjectTail(node))
+        {
+            return false;
+        }
+
+        _ = node.ReadUInt16(); // Flags: hidden, collision and bone bits; no shader reads them.
+        if (!ReadFiniteFloats(node, 13) || node.ReadUInt32() != 0 || node.ReadInt32() != -1)
         {
             return false;
         }
@@ -136,16 +151,41 @@ internal sealed class NifOblivionOrdinarySourceReader
 
         if (!IsBlockType(nif, shape.ReadInt32(), "NiBinaryExtraData") ||
             shape.ReadInt32() != -1 || shape.ReadUInt16() != 0x0016 ||
-            !ReadFiniteFloats(shape, 13) || shape.ReadUInt32() != 2)
+            !ReadFiniteFloats(shape, 13))
         {
             return null;
         }
 
-        var first = shape.ReadInt32();
-        var second = shape.ReadInt32();
-        var material = IsBlockType(nif, first, "NiMaterialProperty") ? first : second;
-        var texturing = material == first ? second : first;
-        if (!ReadMaterial(data, nif, material) || shape.ReadInt32() != -1)
+        // The material and the base texture, and at most one stencil property beside them.
+        var properties = shape.ReadUInt32();
+        if (properties is not (2 or 3))
+        {
+            return null;
+        }
+
+        int material = -1, texturing = -1, stencil = -1;
+        for (var property = 0u; property < properties; property++)
+        {
+            var reference = shape.ReadInt32();
+            if (material < 0 && IsBlockType(nif, reference, "NiMaterialProperty"))
+            {
+                material = reference;
+            }
+            else if (texturing < 0 && IsBlockType(nif, reference, "NiTexturingProperty"))
+            {
+                texturing = reference;
+            }
+            else if (stencil < 0 && properties == 3 && IsBlockType(nif, reference, "NiStencilProperty"))
+            {
+                stencil = reference;
+            }
+            else
+            {
+                return null;
+            }
+        }
+
+        if (texturing < 0 || !ReadMaterial(data, nif, material) || shape.ReadInt32() != -1)
         {
             return null;
         }
@@ -160,6 +200,20 @@ internal sealed class NifOblivionOrdinarySourceReader
         }
 
         return ReadTexturing(data, nif, texturing);
+    }
+
+    /// <summary>A 20.0.0.4 stencil property: its test must be off; its draw mode only sets which faces are drawn.</summary>
+    private static bool ReadStencil(byte[] data, NifInfo nif, int index)
+    {
+        using var stencil = OpenBlock(data, nif, index, "NiStencilProperty");
+        if (stencil is null)
+        {
+            return false;
+        }
+
+        _ = ReadString(stencil);
+        // Enabled, then function, reference, mask, fail, depth-fail and pass actions and the draw mode.
+        return ReadStaticObjectTail(stencil) && Remaining(stencil) == 29 && stencil.ReadByte() == 0;
     }
 
     private static bool ReadMaterial(byte[] data, NifInfo nif, int index)
