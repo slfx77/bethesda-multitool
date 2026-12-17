@@ -27,7 +27,7 @@ public sealed class RedguardSfxFileTests
     }
 
     /// <summary>One sound record: a 27-byte header then its samples.</summary>
-    private static byte[] Sound(int sampleRate, int depthFlag, byte[] samples)
+    internal static byte[] Sound(int sampleRate, int depthFlag, byte[] samples)
     {
         var header = new byte[RedguardPcmHeader.Length];
         BinaryPrimitives.WriteUInt32LittleEndian(header, 1);
@@ -40,7 +40,8 @@ public sealed class RedguardSfxFileTests
         return [.. header, .. samples];
     }
 
-    private static byte[] Bank(string banner, params byte[][] sounds)
+    /// <summary>A whole bank of those records.</summary>
+    internal static byte[] Bank(string banner, params byte[][] sounds)
     {
         var head = new byte[RedguardSfxFile.BannerLength + 4];
         Encoding.ASCII.GetBytes(banner).CopyTo(head, 0);

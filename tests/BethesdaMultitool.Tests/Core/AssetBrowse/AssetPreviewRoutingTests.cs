@@ -92,15 +92,16 @@ public sealed class AssetPreviewRoutingTests
 
     /// <summary>
     ///     Playable sounds take the audio surface, and so does a Daggerfall song, which the pane plays as its General MIDI
-    ///     render or refuses by name (AssetMusicSource); a sequenced music file this build cannot play (XMIDI) shows
-    ///     nothing. Decided by name: nothing is read.
+    ///     render or refuses by name (AssetMusicSource), and an Arena song's General MIDI arrangement; a bare MIDI
+    ///     file, which the pane does not play, shows nothing. Decided by name: nothing is read.
     /// </summary>
     [Theory]
     [InlineData("sound\\a.wav", AssetPreviewSurface.Audio)]
     [InlineData("sound\\b.voc", AssetPreviewSurface.Audio)]
     [InlineData("sound\\c.acm", AssetPreviewSurface.Audio)]
     [InlineData("music\\SONG.HMI", AssetPreviewSurface.Audio)]
-    [InlineData("sound\\MUSIC.XMI", AssetPreviewSurface.None)]
+    [InlineData("sound\\MUSIC.XMI", AssetPreviewSurface.Audio)]
+    [InlineData("music\\SONG.MID", AssetPreviewSurface.None)]
     internal async Task SoundsRouteAudioOnlyWhenPlayable(string path, AssetPreviewSurface expected)
     {
         await using var mounted = await MountAsync(null, path);

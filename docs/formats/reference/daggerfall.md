@@ -402,6 +402,12 @@ another reference file (the table in CLAUDE.md lists them).
 #   Daggerfall DAGGER.SND: -e takes a SOUND ID, --all writes every record (459 records, one
 #   empty, id 220 used twice so those two files carry an index suffix). Headerless 11,025 Hz
 #   8-bit unsigned mono; `audio info` with no -e prints the archive census.
+#   Explore > Assets opens DAGGER.SND as an archive of its numbered sounds and plays each one; the archive's NAME says
+#   what they are, since nothing in them does (AssetNode.IsDaggerfallSound). Selected inside an install the bank opens
+#   by itself, not the whole install (ExploreSourcePlanner): in the install's merged tree 179 of its sounds stand
+#   behind an ARCH3D.BSA mesh of the same number, and the other 279 play there. The 1995 demos' bank (Arena's
+#   container, 103 sounds) and their loose .XMI songs play the same way (arena.md). ClassicSoundsRetailTests compares
+#   every sound of the six banks with a Python reader.
 ```
 
 ## Notes that followed `classic block` in the command list

@@ -4,17 +4,26 @@
 namespace BethesdaMultitool.Core.Formats.DiscImage;
 
 /// <summary>One <c>TRACK</c> of a cue sheet, with the length of the file it lives in.</summary>
+/// <param name="Number">The track's number.</param>
+/// <param name="Type">Its type as the sheet writes it, such as <c>MODE1/2352</c> or <c>AUDIO</c>.</param>
+/// <param name="FilePath">The file that holds it.</param>
+/// <param name="FileLength">That file's length in bytes, 0 when it does not exist.</param>
+/// <param name="SectorSize">The bytes of one of its sectors.</param>
+/// <param name="Index01Frames">Where its INDEX 01 is, in sectors from the file's start.</param>
+/// <param name="IsSectorData">
+///     Whether the file holds sectors (<c>BINARY</c>) and not a sound file of its own, such as Battlespire's
+///     <c>Track02.ogg</c>.
+/// </param>
 internal sealed record CueTrack(
     int Number,
     string Type,
     string FilePath,
     long FileLength,
     int SectorSize,
-    long Index01Frames)
+    long Index01Frames,
+    bool IsSectorData = true)
 {
     public bool IsAudio => Type.Equals("AUDIO", StringComparison.OrdinalIgnoreCase);
-
-    public long SectorCount => FileLength / SectorSize;
 }
 
 /// <summary>

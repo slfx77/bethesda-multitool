@@ -70,13 +70,10 @@ internal static class ExploreSourcePlanner
 
             if (!isDirectory && ClassicGameLocator.DetectRootForFile(fullPath) is { } install)
             {
-                // A selected Dawnstar lump has its own directory, including names also present loose in the install.
                 // Keep its game identity and record analysis while Assets lists the selected container.
-                var lump = install.Profile.Game == BethesdaGame.Dawnstar &&
-                           Path.GetExtension(fullPath).Equals(".lmp", StringComparison.OrdinalIgnoreCase) &&
-                           DawnstarLumpArchive.TryProbe(fullPath);
-                return new ExploreSourcePlan(fullPath, lump ? fullPath : install.Root,
-                    lump ? ExploreAssetSourceKind.Archive : ExploreAssetSourceKind.Folder, fullPath, type, [],
+                var container = OpensByItself(install.Profile.Game, fullPath);
+                return new ExploreSourcePlan(fullPath, container ? fullPath : install.Root,
+                    container ? ExploreAssetSourceKind.Archive : ExploreAssetSourceKind.Folder, fullPath, type, [],
                     GameSourceResolver.DescribeClassic(fullPath, install.Profile, install.Root));
             }
             if (isDirectory)
@@ -132,6 +129,24 @@ internal static class ExploreSourcePlanner
             return installer;
         return new ExploreSourcePlan(fullPath, fullPath, ExploreAssetSourceKind.Folder, null,
             AnalysisFileType.Unknown, [], resolution);
+    }
+
+    /// <summary>
+    ///     Whether a container selected inside a classic install lists its own entries instead of the install's tree:
+    ///     a Dawnstar lump, whose names are also present loose in the install, and the sound banks of Daggerfall and
+    ///     Battlespire, whose sounds have only numbers (in Daggerfall's tree 179 of the 459 stand behind a mesh of the
+    ///     same number).
+    /// </summary>
+    private static bool OpensByItself(BethesdaGame game, string path)
+    {
+        return game switch
+        {
+            BethesdaGame.Dawnstar => Path.GetExtension(path).Equals(".lmp", StringComparison.OrdinalIgnoreCase) &&
+                                     DawnstarLumpArchive.TryProbe(path),
+            BethesdaGame.Daggerfall or BethesdaGame.Battlespire =>
+                Path.GetExtension(path).Equals(".snd", StringComparison.OrdinalIgnoreCase),
+            _ => false
+        };
     }
 
     /// <summary>

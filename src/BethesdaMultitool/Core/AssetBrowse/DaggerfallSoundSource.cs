@@ -57,9 +57,9 @@ internal sealed record DaggerfallSoundClip(
 ///         The record is taken by INDEX from that layer's directory, never by its listed name through the layered
 ///         file system: numbered XnGine archives share entry names (ARCH3D.BSA and BLOCKS.BSA list bare ids too, and
 ///         sort ahead of DAGGER.SND), and retail repeats sound id 220, so a name lookup can return another archive's
-///         record or the other copy. Before this route a sound played only through <c>audio decode</c>: the Assets
-///         pane lists DAGGER.SND's records but plays one file as one sound (<see cref="AssetAudioSource" />), and the
-///         record view showed only the record's id, sample count, length and format.
+///         record or the other copy. The Assets pane plays the same sounds from the opened bank
+///         (<see cref="AssetNode.IsDaggerfallSound" />); in the whole install's tree 179 of them stand behind a mesh of
+///         the same number.
 ///     </para>
 ///     <para>
 ///         The 1995 demos ship DAGGER.SND in Arena's container (<see cref="DaggerfallArenaFormArchive" />), which the

@@ -145,7 +145,9 @@ public sealed class AssetTreeBuilderContentSniffTests
         var root = AssetTreeBuilder.Build(fileSystem, "fixture", AssetTreeBuilder.HeadReader(fileSystem),
             TestContext.Current.CancellationToken);
 
-        Assert.Equal(AssetNodeKind.Audio, Assert.Single(root.Children).Kind);
+        var sound = Assert.Single(root.Children);
+        Assert.Equal((AssetNodeKind.Audio, true, true),
+            (sound.Kind, sound.IsDaggerfallSound, AssetAudioSource.CanPlay(sound)));
         Assert.Equal(0, fileSystem.Reads);
     }
 

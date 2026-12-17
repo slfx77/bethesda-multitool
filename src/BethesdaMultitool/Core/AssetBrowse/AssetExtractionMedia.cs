@@ -64,7 +64,21 @@ internal static class AssetExtractionMedia
         {
             var music = XmidiFile.Parse(data, node.Name);
             for (var index = 0; index < music.Sequences.Count; index++)
-                await SaveSequence(music.ToStandardMidi(index), music.Sequences.Count == 1 ? stem : $"{stem}_{index + 1:D2}");
+            {
+                var name = music.Sequences.Count == 1 ? stem : $"{stem}_{index + 1:D2}";
+                if (options.Midi)
+                {
+                    await SaveSequence(music.ToStandardMidi(index), name);
+                    continue;
+                }
+
+                // The render the pane plays.
+                var wave = Path.Combine(temp, "song.wav");
+                var render = XmidiMusicPreview.Render(music, index, ShippedGmRenderer.Get(), token);
+                await File.WriteAllBytesAsync(wave, render.Riff, token);
+                await SaveAudio(wave, name);
+            }
+
             return;
         }
         else if (data.AsSpan().StartsWith("MThd"u8))

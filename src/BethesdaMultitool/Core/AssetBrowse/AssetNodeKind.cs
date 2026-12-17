@@ -34,7 +34,7 @@ public enum AssetNodeKind
     Model,
 
     /// <summary>
-    ///     Audio (WAV/MP3/OGG/XMA; classic VOC/ACM, HMI/XMI/MID music, an XnGine .SND bank), and a nameless entry of an
+    ///     Audio (WAV/MP3/OGG/XMA; classic VOC/ACM, HMI/XMI/MID music), and a nameless entry of an
     ///     XnGine .SND bank or whose head is a RIFF WAVE.
     /// </summary>
     Audio,

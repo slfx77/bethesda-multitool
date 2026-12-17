@@ -5,7 +5,7 @@ namespace BethesdaMultitool.Core.Formats.DiscImage;
 
 /// <summary>
 ///     Minimal cue sheet parser: <c>FILE</c>/<c>TRACK</c>/<c>INDEX</c> statements, one or more
-///     BINARY files (redump-style one-file-per-track and single-file layouts).
+///     BINARY files (redump-style one-file-per-track and single-file layouts) and tracks kept as sound files.
 /// </summary>
 internal sealed class CueSheet
 {
@@ -26,6 +26,7 @@ internal sealed class CueSheet
         var tracks = new List<CueTrack>();
         string? currentFile = null;
         long currentFileLength = 0;
+        var sectors = true;
         int? trackNumber = null;
         string? trackType = null;
         long index01 = 0;
@@ -44,7 +45,8 @@ internal sealed class CueSheet
                 currentFile,
                 currentFileLength,
                 SectorSizeFor(trackType),
-                haveIndex01 ? index01 : 0));
+                haveIndex01 ? index01 : 0,
+                sectors));
             trackNumber = null;
             trackType = null;
             index01 = 0;
@@ -73,6 +75,7 @@ internal sealed class CueSheet
                 name ??= fileStatement.Split(' ')[0];
                 currentFile = Path.Combine(baseDirectory, name);
                 currentFileLength = File.Exists(currentFile) ? new FileInfo(currentFile).Length : 0;
+                sectors = !IsSoundFile(fileStatement);
             }
             else if (line.StartsWith("TRACK ", StringComparison.OrdinalIgnoreCase))
             {
@@ -106,28 +109,51 @@ internal sealed class CueSheet
     }
 
     /// <summary>
-    ///     Track regions for the sector source. Files stack sequentially in LBA space (redump
-    ///     layout); the first data track starts at LBA 0. A single-file cue (one .bin shared by
-    ///     every track) contributes ONE region spanning the file.
+    ///     Each track's region for the sector source, with its number. Files stack sequentially in LBA space (redump
+    ///     layout); the first data track starts at LBA 0. Tracks that share one file (Redguard's
+    ///     <c>REDGUARD.bin</c>: the data track and six of music) divide it at their INDEX 01 times, the first from the
+    ///     file's first sector and the last to its end, so a pregap belongs to the track before it, where a CD player
+    ///     plays it. A track whose FILE is a sound file of its own (Battlespire's <c>Track02.ogg</c>) holds no
+    ///     sectors and has no region.
     /// </summary>
-    public List<DiscTrackRegion> BuildRegions()
+    /// <exception cref="InvalidDataException">A track starts before the one ahead of it or past the file.</exception>
+    public List<(int Number, DiscTrackRegion Region)> BuildRegions()
     {
-        var regions = new List<DiscTrackRegion>();
-        var emittedFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var regions = new List<(int Number, DiscTrackRegion Region)>();
         long lba = 0;
-        foreach (var track in Tracks)
+        foreach (var file in Tracks.Where(track => track.IsSectorData && track.FileLength > 0)
+                     .GroupBy(track => track.FilePath, StringComparer.OrdinalIgnoreCase))
         {
-            if (track.FileLength <= 0 || !emittedFiles.Add(track.FilePath))
+            var tracks = file.ToList();
+            long offset = 0;
+            for (var index = 0; index < tracks.Count; index++)
             {
-                continue;
-            }
+                var track = tracks[index];
+                var left = (track.FileLength - offset) / track.SectorSize;
+                var count = index + 1 == tracks.Count
+                    ? left
+                    : tracks[index + 1].Index01Frames - (index == 0 ? 0 : track.Index01Frames);
+                if (count < 0 || count > left)
+                {
+                    throw new InvalidDataException(
+                        $"Cue track {track.Number} spans {count} sectors where its file holds {left}.");
+                }
 
-            regions.Add(new DiscTrackRegion(lba, track.SectorCount, track.FilePath, 0, track.SectorSize,
-                track.IsAudio));
-            lba += track.SectorCount;
+                regions.Add((track.Number, new DiscTrackRegion(lba, count, track.FilePath, offset, track.SectorSize,
+                    track.IsAudio)));
+                lba += count;
+                offset += count * track.SectorSize;
+            }
         }
 
         return regions;
+    }
+
+    /// <summary>Whether a FILE statement's type, its last word, names a sound file and not sectors.</summary>
+    private static bool IsSoundFile(string fileStatement)
+    {
+        var type = fileStatement[(fileStatement.LastIndexOfAny([' ', '\t', '"']) + 1)..];
+        return type.ToUpperInvariant() is "MP3" or "WAVE" or "AIFF" or "FLAC" or "OGG";
     }
 
     private static int SectorSizeFor(string trackType)

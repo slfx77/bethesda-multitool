@@ -3,9 +3,11 @@ using System.Runtime.InteropServices;
 using BethesdaMultitool.Core.Formats.Audio;
 using BethesdaMultitool.Core.Formats.Audio.Wwise;
 using BethesdaMultitool.Core.Formats.BrotherhoodOfSteel;
+using BethesdaMultitool.Core.Formats.Daggerfall;
 using BethesdaMultitool.Core.Formats.Interplay;
 using BethesdaMultitool.Core.Formats.Xma;
 using BethesdaMultitool.Core.Media.Audio.Fuz;
+using BethesdaMultitool.Core.Media.Music;
 
 namespace BethesdaMultitool.Core.AssetBrowse;
 
@@ -34,18 +36,20 @@ internal readonly record struct PlayableAudio(byte[] Riff, int SampleRate, int B
 ///         container the system understands passes straight through.
 ///     </para>
 ///     <para>
-///         ⚠ Scope, stated honestly: this handles formats where ONE FILE IS ONE SOUND. Most classic
-///         audio is not like that — Daggerfall's DAGGER.SND holds 459 sounds, Redguard's MAIN.SFX
-///         118, and ENGLISH.RTX 3,933 voice lines. Those are databases addressed by index or tag,
-///         so they belong to the record surfaces that can name an entry, not to a file preview that
-///         can only point at the whole bank. They are listed and extractable meanwhile. ENGLISH.RTX's voice lines
-///         play from their RTXT records in Explore &gt; Data &gt; Records (<see cref="RedguardVoiceSource" />), and
-///         DAGGER.SND's sounds from their DSND records there (<see cref="DaggerfallSoundSource" />).
+///         ⚠ Scope, stated honestly: this plays ONE SOUND, and a classic sound bank holds many. A bank opens as an
+///         archive whose entries are the sounds: Battlespire's SPIRE.SND (370, each a RIFF WAVE of its own),
+///         Redguard's MAIN.SFX (118, handed over as WAVs, <see cref="Formats.Archives.RedguardSfxBackend" />) and
+///         Daggerfall's DAGGER.SND (459, samples without a header, which the tree marks by the bank's name,
+///         <see cref="AssetNode.IsDaggerfallSound" />; one is empty). DAGGER.SND's sounds also play from their DSND
+///         records in Explore &gt; Data &gt; Records (<see cref="DaggerfallSoundSource" />), and ENGLISH.RTX's 3,933
+///         voice lines from their RTXT records alone (<see cref="RedguardVoiceSource" />).
 ///     </para>
 ///     <para>
 ///         A Daggerfall song (<c>.HMI</c>) plays too, but not through <see cref="TryLoad" />: it is a sequence, not a
 ///         sound, so <see cref="AssetMusicSource" /> classifies it by the device FALL.EXE's tables give it and renders a
 ///         General MIDI song on the General MIDI renderer (slice S2), and the pane says why an FM song does not play.
+///         An Arena song (<c>.XMI</c>) has one arrangement a file, so <see cref="LoadAsync" /> renders it as a sound
+///         (<see cref="XmidiMusicPreview" />); its <c>.XFM</c> arrangement for FM cards is not played.
 ///     </para>
 ///     <para>
 ///         The Morrowind Xbox discs name three kinds of sound the platform player cannot open on its own. Their effects
@@ -70,7 +74,8 @@ internal readonly record struct PlayableAudio(byte[] Riff, int SampleRate, int B
 ///         platform player to try.
 ///     </para>
 ///     <para>
-///         Two containers hold PCM RIFF WAVE sounds under names no extension table reads: the Van Buren prototype's
+///         Three containers hold PCM RIFF WAVE sounds under names no extension table reads: Battlespire's SPIRE.SND
+///         (370 numbered sounds), the Van Buren prototype's
 ///         Sounds.grp (113 members, listed <c>NNNNN.RIFF</c> where no <c>resource.rht</c> names them and as
 ///         <c>.wav</c> where it does) and the Brotherhood of Steel Xbox clumps (3,521 sections listed by tag or by a
 ///         PS2 <c>.vag</c> name). The tree's content sniff marks the ones the player reads
@@ -109,6 +114,9 @@ internal static class AssetAudioSource
     // The largest New Vegas PS3 sound is 1,770,668 bytes stored (about 7 MB decoded); the bound is the XMA preview's.
     private const int ImaAdpcmDecodedBudget = XmaDecodedBudget;
 
+    // Arena's largest song file is under 64 KB.
+    private const int XmidiPreviewBudget = 4 * 1024 * 1024;
+
     // Starfield's largest .wem is 57,960,064 bytes (PCM); the longest Vorbis one decodes to 62,798,400.
     internal const int WwisePreviewBudget = 64 * 1024 * 1024;
 
@@ -128,6 +136,10 @@ internal static class AssetAudioSource
     /// <summary>A New Vegas PlayStation 3 voice line: RIFF WAVE in Microsoft IMA ADPCM (<see cref="ImaAdpcmWave" />).</summary>
     internal static bool IsAdp(string path) => Path.GetExtension(path).Equals(".adp", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>An Arena song in its General MIDI arrangement (<see cref="XmidiMusicPreview" />).</summary>
+    internal static bool IsXmi(string path) =>
+        Path.GetExtension(path).Equals(".xmi", StringComparison.OrdinalIgnoreCase);
+
     /// <summary>A Wwise media file: every sound and voice line of Starfield (<see cref="WwiseAudio" />).</summary>
     internal static bool IsWem(string path) =>
         Path.GetExtension(path).Equals(".wem", StringComparison.OrdinalIgnoreCase);
@@ -137,9 +149,9 @@ internal static class AssetAudioSource
 
     /// <summary>
     ///     True when this build can hand the node's bytes to a player: a sound it converts or passes through, a RIFF
-    ///     WAVE or clump sound the tree's content sniff marked (<see cref="AssetNode.IsPlayableRiffWave" />,
-    ///     <see cref="AssetNode.IsClumpSound" />), or a Daggerfall
-    ///     song (<see cref="AssetMusicSource.IsSong" />), whose preparation is the song's own.
+    ///     WAVE, clump sound or numbered Daggerfall sound the tree marked (<see cref="AssetNode.IsPlayableRiffWave" />,
+    ///     <see cref="AssetNode.IsClumpSound" />, <see cref="AssetNode.IsDaggerfallSound" />), an Arena song, or a
+    ///     Daggerfall song (<see cref="AssetMusicSource.IsSong" />), whose preparation is the song's own.
     /// </summary>
     public static bool CanPlay(AssetNode node)
     {
@@ -149,7 +161,7 @@ internal static class AssetAudioSource
             return false;
         }
 
-        if (node.IsPlayableRiffWave || node.IsClumpSound)
+        if (node.IsPlayableRiffWave || node.IsClumpSound || node.IsDaggerfallSound)
         {
             return true;
         }
@@ -158,14 +170,15 @@ internal static class AssetAudioSource
         return extension.Equals(".voc", StringComparison.OrdinalIgnoreCase)
                || extension.Equals(".acm", StringComparison.OrdinalIgnoreCase)
                || IsRws(node.Name) || IsXma(node.Name) || IsXwma(node.Name) || IsFuz(node.Name) || IsAdp(node.Name)
-               || IsWem(node.Name)
+               || IsWem(node.Name) || IsXmi(node.Name)
                || PassThroughExtensions.Contains(extension, StringComparer.OrdinalIgnoreCase)
                || AssetMusicSource.IsSong(node);
     }
 
     /// <summary>
     ///     Prepares a native-playable sound off the UI thread, including Xbox 360 XMA, Skyrim's XWMA music and FUZ voice
-    ///     lines, PSP ATRAC3, the New Vegas PlayStation 3 IMA ADPCM sounds and Starfield's Wwise Vorbis via FFmpeg.
+    ///     lines, PSP ATRAC3, the New Vegas PlayStation 3 IMA ADPCM sounds and Starfield's Wwise Vorbis via FFmpeg, and
+    ///     Arena's songs on the General MIDI renderer.
     /// </summary>
     internal static async Task<PlayableAudio?> LoadAsync(AssetBrowseSession session, AssetNode node,
         CancellationToken cancellationToken)
@@ -176,6 +189,12 @@ internal static class AssetAudioSource
         var xma = IsXma(node.Name);
         var xwma = IsXwma(node.Name) || IsFuz(node.Name);
         var wwise = IsWem(node.Name);
+        if (IsXmi(node.Name))
+        {
+            return await Task.Run(() => RenderXmidi(session, node, ShippedGmRenderer.Get, cancellationToken),
+                cancellationToken).ConfigureAwait(false);
+        }
+
         if (!xma && !xwma && !wwise && !IsRws(node.Name))
         {
             var loaded = await Task.Run(() => TryLoad(session, node, cancellationToken), cancellationToken)
@@ -259,6 +278,39 @@ internal static class AssetAudioSource
     }
 
     /// <summary>
+    ///     Renders an Arena song: the first of its file, which is the only one in every file of the games. Null when
+    ///     the file is no XMIDI or cannot be played; a missing General MIDI bank is an error of its own.
+    /// </summary>
+    /// <param name="session">The opened source.</param>
+    /// <param name="node">The song.</param>
+    /// <param name="renderer">Gives the renderer, asked only for a song that reads.</param>
+    /// <param name="token">Cancels the read and the render.</param>
+    /// <returns>The song, or null.</returns>
+    internal static PlayableAudio? RenderXmidi(AssetBrowseSession session, AssetNode node, Func<GmRenderer> renderer,
+        CancellationToken token)
+    {
+        var read = session.FileSystem.TryReadAllBytesBounded(node.VirtualPath, XmidiPreviewBudget);
+        if (read is null || !string.Equals(read.Entry.Source, node.Source, StringComparison.Ordinal) ||
+            !XmidiFile.IsXmidi(read.Data))
+        {
+            return null;
+        }
+
+        XmidiFile song;
+        try
+        {
+            song = XmidiFile.Parse(read.Data, node.Name);
+        }
+        catch (InvalidDataException)
+        {
+            return null;
+        }
+
+        var wave = XmidiMusicPreview.Render(song, 0, renderer(), token).Riff;
+        return new PlayableAudio(wave, GmRenderer.SampleRate, 16, GmRenderer.Channels);
+    }
+
+    /// <summary>
     ///     The XWMA stream a member holds: an <c>.xwm</c> file itself, or the RIFF audio of a FUZ voice container.
     ///     <paramref name="lip" /> receives a FUZ's lip data (null when it has none). Null when the bytes hold no
     ///     XWMA stream or the FUZ container is damaged; a damaged RIFF inside is left to the decoder to refuse.
@@ -323,7 +375,7 @@ internal static class AssetAudioSource
         ArgumentNullException.ThrowIfNull(node);
 
         if (!CanPlay(node) || IsRws(node.Name) || IsXma(node.Name) || IsXwma(node.Name) || IsFuz(node.Name) ||
-            IsWem(node.Name) || AssetMusicSource.IsSong(node))
+            IsWem(node.Name) || IsXmi(node.Name) || AssetMusicSource.IsSong(node))
         {
             return null;
         }
@@ -342,6 +394,13 @@ internal static class AssetAudioSource
             {
                 // Parse refuses anything but PCM (NotSupportedException) and a file without a fmt chunk.
                 return CanonicalPcm(RiffWaveFile.Parse(bytes, node.Name));
+            }
+
+            if (node.IsDaggerfallSound)
+            {
+                return new PlayableAudio(WavWriter.BuildPcm(bytes, DaggerfallSoundFile.SampleRate,
+                        DaggerfallSoundFile.BitsPerSample, DaggerfallSoundFile.Channels),
+                    DaggerfallSoundFile.SampleRate, DaggerfallSoundFile.BitsPerSample, DaggerfallSoundFile.Channels);
             }
 
             if (node.IsClumpSound)

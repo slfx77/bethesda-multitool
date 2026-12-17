@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using BethesdaMultitool.Core.Formats.Archives;
 using BethesdaMultitool.Core.Formats.Audio;
 using BethesdaMultitool.Core.Formats.BrotherhoodOfSteel;
+using BethesdaMultitool.Core.Formats.Daggerfall;
 using BethesdaMultitool.Core.Formats.Fallout;
 using BethesdaMultitool.Core.Formats.Mpeg2;
 using BethesdaMultitool.Core.Formats.VanBuren;
@@ -156,6 +157,8 @@ public static class AssetTreeBuilder
         else if (kind == AssetNodeKind.Raw && headReader is not null && Path.GetExtension(name).Length == 0)
         {
             kind = ClassifyNameless(entry, headReader, cancellationToken);
+            playableRiffWave = kind == AssetNodeKind.Audio && !IsDaggerfallBank(entry.Source) &&
+                               RiffWaveFile.IsPcm(headReader(entry).Span);
         }
 
         else if (kind == AssetNodeKind.Audio && headReader is not null && IsContentNamedRiff(name, entry.Source))
@@ -176,6 +179,8 @@ public static class AssetTreeBuilder
         {
             IsRecoveredRuntimeMesh = recoveredMesh,
             IsPlayableRiffWave = playableRiffWave,
+            IsDaggerfallSound = kind == AssetNodeKind.Audio && entry.Size > 0 && Path.GetExtension(name).Length == 0 &&
+                                IsDaggerfallBank(entry.Source),
             IsClumpSound = clumpSound,
             IsClumpTexture = sniffed && IsClumpSource(entry.Source) && kind == AssetNodeKind.Texture,
             IsClumpMesh = sniffed && IsClumpSource(entry.Source) && kind == AssetNodeKind.Model
@@ -296,6 +301,16 @@ public static class AssetTreeBuilder
         return IsClumpSource(source) ? ClumpHeadBytes : SniffHeadBytes;
     }
 
+    /// <summary>
+    ///     Whether a layer label names Daggerfall's sound bank, loose or inside the 1.0 CD's PACKED.DAT. Its records
+    ///     are samples without a header, so nothing in them is read to say so.
+    /// </summary>
+    private static bool IsDaggerfallBank(string source)
+    {
+        return Path.GetFileName(source.AsSpan())
+            .Equals(DaggerfallSoundFile.FileName, StringComparison.OrdinalIgnoreCase);
+    }
+
     /// <summary>Whether a layer label names a Brotherhood of Steel clump (<c>.clp</c>).</summary>
     private static bool IsClumpSource(string source)
     {
@@ -356,7 +371,8 @@ public static class AssetTreeBuilder
     ///     The kind of a leaf whose name has no extension, from where it lives and what it holds. Only the containers
     ///     that list entries without names are asked, so nothing else is read: an XnGine sound bank (<c>.SND</c>:
     ///     Daggerfall's DAGGER.SND, whose records carry no magic, and Battlespire's SPIRE.SND, RIFF WAVEs) is audio by
-    ///     its archive; an entry of a BSA (Daggerfall's numbered ARCH3D.BSA, and the few entries other BSAs list
+    ///     its archive (the caller asks a RIFF WAVE for its format); an entry of a BSA (Daggerfall's numbered
+    ///     ARCH3D.BSA, and the few entries other BSAs list
     ///     without an extension) is named by its first bytes (<see cref="SniffKind" />). Any other nameless leaf stays
     ///     Raw.
     /// </summary>
@@ -538,6 +554,17 @@ public static class AssetTreeBuilder
             fileName.AsSpan(5, 3).IndexOfAnyExceptInRange('0', '9') < 0)
             return AssetNodeKind.Archive;
 
+        // The sound banks, and the cue sheets of the CD images Steam ships with Redguard and Battlespire. Any other
+        // .ins is an InstallShield script.
+        if (fileName.Equals("DAGGER.SND", StringComparison.OrdinalIgnoreCase) ||
+            fileName.Equals("SPIRE.SND", StringComparison.OrdinalIgnoreCase) ||
+            fileName.Equals("MAIN.SFX", StringComparison.OrdinalIgnoreCase) ||
+            fileName.Equals("REDGUARD.INS", StringComparison.OrdinalIgnoreCase) ||
+            fileName.Equals("BATTLESPIRE.INS", StringComparison.OrdinalIgnoreCase))
+        {
+            return AssetNodeKind.Archive;
+        }
+
         // The Arena v1.04 floppy installer opens from its directory's first volume (ArchiveProbe's name-gated step);
         // its other volumes (ARENA.H2 to ARENA.H8, ARENA.1 to ARENA.8) and ARENA.TDS stay plain files.
         if (fileName.Equals("ARENA.H1", StringComparison.OrdinalIgnoreCase))
@@ -585,7 +612,7 @@ public static class AssetTreeBuilder
             // Redguard's variant.
             // HUGE is Shadowkey's models.huge.
             "nif" or "glb" or "gltf" or "3d" or "3dc" or "b3d" or "huge" => AssetNodeKind.Model,
-            // .SND is a numbered XnGine BSA of samples (DAGGER.SND, SPIRE.SND); HMI/XMI/MID are
+            // .SND is a sound bank (the two games' banks take the name rule above); HMI/XMI/MID are
             // sequenced music; WMA is the Morrowind Xbox discs' music (ASF, which Media Foundation plays).
             // XWM is XWMA music and FUZ a voice line (lip data, then an XWMA stream): Skyrim on PC and Xbox 360,
             // measured; the later Creation Engine games use the same extensions (not measured). ADP is a New Vegas

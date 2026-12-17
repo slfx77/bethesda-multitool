@@ -190,9 +190,8 @@ public sealed class DiscImageBackendTests : IDisposable
         File.WriteAllBytes(notIso, new byte[40 * Sector]);
         Assert.False(DiscImageBackend.TryProbe(notIso));
 
-        // Redguard's own REDGUARD.bin (an installer payload) has no sync pattern and must not
-        // be mistaken for a raw sector image.
-        var notBin = Path.Combine(_dir, "REDGUARD.bin");
+        // A .bin without the sync pattern (a program, an installer's payload) is no raw sector image.
+        var notBin = Path.Combine(_dir, "PAYLOAD.bin");
         File.WriteAllBytes(notBin, Encoding.ASCII.GetBytes(new string('x', 5000)));
         Assert.False(DiscImageBackend.TryProbe(notBin));
 
@@ -200,6 +199,98 @@ public sealed class DiscImageBackendTests : IDisposable
         File.WriteAllLines(cueWithMissingFile,
             ["FILE \"missing.bin\" BINARY", "  TRACK 01 MODE1/2352", "    INDEX 01 00:00:00"]);
         Assert.False(DiscImageBackend.TryProbe(cueWithMissingFile));
+    }
+
+    /// <summary>
+    ///     One file holding three tracks: 23 sectors of data and 2 of pregap, 3 of music from sector 25 (INDEX 01 at
+    ///     frame 25; its INDEX 00 at 23 does not start it) and 2 from sector 28, as Steam's <c>REDGUARD.bin</c> holds
+    ///     the Play disc.
+    /// </summary>
+    private (string Bin, byte[] Second, byte[] Third) WriteOneFileDisc(out byte[] worldIni)
+    {
+        var second = Enumerable.Range(0, 3 * 2352).Select(i => (byte)(i % 251)).ToArray();
+        var third = Enumerable.Range(0, 2 * 2352).Select(i => (byte)(i % 241)).ToArray();
+        var bin = Path.Combine(_dir, "GAME.bin");
+        File.WriteAllBytes(bin,
+            [.. ToRawMode1(BuildLogicalImage(out worldIni, out _)), .. new byte[2 * 2352], .. second, .. third]);
+        return (bin, second, third);
+    }
+
+    private static readonly string[] OneFileSheet =
+    [
+        "FILE \"GAME.bin\" BINARY", "  TRACK 01 MODE1/2352", "    INDEX 01 00:00:00", "  TRACK 02 AUDIO",
+        "    INDEX 00 00:00:23", "    INDEX 01 00:00:25", "  TRACK 03 AUDIO", "    INDEX 01 00:00:28"
+    ];
+
+    /// <summary>
+    ///     A sheet whose tracks share one file divides it at their INDEX 01 times, under the sheet's usual name and
+    ///     under Steam's, and from the <c>.bin</c> itself. Near misses: each track given the whole file, and the
+    ///     pregap given to the music.
+    /// </summary>
+    [Theory]
+    [InlineData("GAME.cue", "GAME.cue")]
+    [InlineData("GAME.ins", "GAME.ins")]
+    [InlineData("GAME.ins", "GAME.bin")]
+    public void OneFileSheet_DividesTheFileAtItsTracks(string sheet, string opened)
+    {
+        var (_, second, third) = WriteOneFileDisc(out var worldIni);
+        File.WriteAllLines(Path.Combine(_dir, sheet), OneFileSheet);
+
+        using var reader = ArchiveReader.Open(Path.Combine(_dir, opened));
+
+        Assert.Equal("CD image (CUE/BIN)", reader.FormatName);
+        Assert.Equal(["DATA/TEXBSI.000", "WORLD.INI", "audio/track02.wav", "audio/track03.wav"],
+            reader.ListFiles().Select(e => e.FullPath).OrderBy(p => p, StringComparer.Ordinal));
+        Assert.Equal(worldIni, reader.ReadFile("WORLD.INI"));
+        Assert.Equal(second, reader.ReadFile("audio/track02.wav")![44..]);
+        Assert.Equal(third, reader.ReadFile("audio/track03.wav")![44..]);
+    }
+
+    /// <summary>
+    ///     Tracks kept as sound files of their own (Steam's <c>Battlespire.ins</c> names <c>music\Track02.ogg</c>)
+    ///     are no sectors of the image: it opens with its data alone, whether or not those files are there.
+    /// </summary>
+    [Fact]
+    public void SoundFileTracks_AreLeftToTheirFiles()
+    {
+        var (_, _, _) = WriteOneFileDisc(out var worldIni);
+        var sheet = Path.Combine(_dir, "GAME.ins");
+        File.WriteAllLines(sheet,
+        [
+            "FILE \"GAME.bin\" BINARY", "  TRACK 01 MODE1/2352", "    INDEX 01 00:00:00",
+            "FILE \"music\\Track02.ogg\" MP3", "  TRACK 02 AUDIO", "    INDEX 01 00:00:00"
+        ]);
+
+        using var reader = ArchiveReader.Open(sheet);
+
+        Assert.Equal(["DATA/TEXBSI.000", "WORLD.INI"],
+            reader.ListFiles().Select(e => e.FullPath).OrderBy(p => p, StringComparer.Ordinal));
+        Assert.Equal(worldIni, reader.ReadFile("WORLD.INI"));
+        Assert.Null(DiscImageBackend.MissingCueFile(sheet));
+    }
+
+    /// <summary>
+    ///     A sheet that places a track past its file's end, or before the one ahead of it, is refused, and the
+    ///     <c>.bin</c> beside it opens as bare sectors. An InstallShield <c>.ins</c> script is no sheet.
+    /// </summary>
+    [Fact]
+    public void SheetThatDoesNotFitItsFile_IsRefused()
+    {
+        var (bin, _, _) = WriteOneFileDisc(out _);
+        var sheet = Path.Combine(_dir, "GAME.cue");
+        File.WriteAllLines(sheet, [.. OneFileSheet[..^1], "    INDEX 01 00:01:28"]);
+        Assert.False(DiscImageBackend.TryProbe(sheet));
+        File.WriteAllLines(sheet, [.. OneFileSheet[..^1], "    INDEX 01 00:00:24"]);
+        Assert.False(DiscImageBackend.TryProbe(sheet));
+
+        using (var reader = ArchiveReader.Open(bin))
+        {
+            Assert.Equal("CD image (raw BIN)", reader.FormatName);
+        }
+
+        var script = Path.Combine(_dir, "SETUP.INS");
+        File.WriteAllBytes(script, [0xB8, 0xC9, 0x0C, 0x00, .. new byte[500]]);
+        Assert.False(DiscImageBackend.TryProbe(script));
     }
 
     [Fact]

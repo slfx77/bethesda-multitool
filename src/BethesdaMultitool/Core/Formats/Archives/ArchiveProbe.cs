@@ -52,6 +52,13 @@ internal static class ArchiveProbe
             return new RedguardRobBackend(RedguardRobParser.Parse(path));
         }
 
+        // 3-bis. Strong magic: Redguard's effect bank (sound\MAIN.SFX, "FXHD"). Its parser checks that the sounds
+        //     fill the "FXDT" chunk exactly and owns the informative failure.
+        if (RedguardSfxBackend.TryProbe(path))
+        {
+            return RedguardSfxBackend.Open(path);
+        }
+
         // 3a-bis. Strong magic at a fixed offset: XDVDFS, the original Xbox's disc filesystem
         //     ("MICROSOFT*XBOX*MEDIA" at 0x10000 of the game partition, and again at the end of
         //     that sector). This MUST precede the ISO9660 probe below and not the other way round:

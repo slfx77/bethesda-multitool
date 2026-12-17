@@ -148,7 +148,8 @@ Two plugins' archives keep the name order between them, whatever the load order 
 #     0x1C229, and the v1.1 patch (measured by the package's review); none of them is read.
 #   CONTAINERS IN A FOLDER'S TREE (`005a27486`): a container in an opened folder opens from Explore's asset
 #     tree, selected and Open archive or a double-click on its row. Containers are decided by NAME, no file is read:
-#     BSA, BA2, the classic archives, .cab, JAR, disc images (.iso, .chd, .cue, .xiso), floppy images (.ima), an
+#     BSA, BA2, the classic archives, the sound banks DAGGER.SND, SPIRE.SND and MAIN.SFX, .cab, JAR, disc images
+#     (.iso, .chd, .cue, .xiso, REDGUARD.ins, Battlespire.ins), floppy images (.ima), an
 #     InstallShield set's header (<stem>1.hdr, such as data1.hdr) and the Arena floppy installer's ARENA.H1
 #     (AssetTreeBuilder). An InstallShield set opens from its header or from any of its .cab volumes, each the whole
 #     set: the volumes are containers as before, the header one more (the probe finds the header from a volume). A CUE's
@@ -206,7 +207,7 @@ Two plugins' archives keep the name order between them, whatever the load order 
 #     read here gets the general sentence, because its probe returns false on damage and drops its reader's reason (a
 #     truncated ZIP or JAR whose directory does not read, a .chd the sniff cannot open, a Dawnstar .lmp, an Arena or
 #     XnGine BSA, DAT1 or DAT2, GR.ARC, a Van Buren .grp, a ROB or a BoS clump whose arithmetic or CRC fails); a sheet
-#     missing several files names the first only; the disc step reads a .cue whole, with no bound, before the last word.
+#     missing several files names the first only.
 #     Tested by ArchiveProbeLastWordTests, FatImageBackendTests and ArchiveCommandFailureTests (default suite). Measured
 #     without a window (TestOutput/evidence-20261116/21-open-words-cli, out-before23 on build 23 against
 #     out-b26): `archive list` on a game.cue whose game.bin is missing said
@@ -237,6 +238,12 @@ Two plugins' archives keep the name order between them, whatever the load order 
 #     MorrowindInstallerFileSystemTests and the opt-in MorrowindInstallerRetailTests; no GUI run is implied.
 #   CD images too: .iso (ISO9660), .cue + .bin (redump raw 2352). Data files list under their
 #   ISO9660 paths; Redbook tracks list as audio/trackNN.wav and extract as 44.1 kHz stereo WAV.
+#   ⚠ Tracks that SHARE one .bin are divided at their INDEX 01 times: a pregap (INDEX 00) stays with the track before
+#     it. Steam names a sheet .ins (Redguard's REDGUARD.ins, Battlespire's Battlespire.ins); an InstallShield script
+#     has that extension too, so the content decides, and only those two names are containers in a folder's tree. A
+#     .bin opened by itself uses the .cue or .ins of its own name when that sheet starts in it, else it is one data
+#     track. A track whose FILE is a sound file (MP3, WAVE, AIFF, FLAC, OGG) holds no sectors and is not listed. A
+#     sheet is at most 1 MiB, and one whose times its file cannot hold is refused.
 #   ⚠ ISO 9660 extents are checked against the image (the sector source's SectorCount; an extent ending ON the last
 #     sector is inside, as on the six Oblivion PSP UMDs): a file past it stays listed but carries
 #     DiscFileEntry.ExtentPastImage, and Extract, OpenRead and ExtractToDiskAsync refuse it unread (flagged, not

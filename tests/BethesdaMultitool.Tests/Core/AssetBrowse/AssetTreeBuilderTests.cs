@@ -120,7 +120,15 @@ public sealed class AssetTreeBuilderTests
     // them fell to Raw until 2026-09-04.
     [InlineData("MONSTER.3D", AssetNodeKind.Model)]
     [InlineData("ROB.3DC", AssetNodeKind.Model)]
-    [InlineData("DAGGER.SND", AssetNodeKind.Audio)]
+    // The sound banks, and the sheets of the two CD images Steam ships, open as archives; another .SND stays a sound
+    // and another .INS an InstallShield script.
+    [InlineData("DAGGER.SND", AssetNodeKind.Archive)]
+    [InlineData("spire.snd", AssetNodeKind.Archive)]
+    [InlineData("MAIN.SFX", AssetNodeKind.Archive)]
+    [InlineData("REDGUARD.ins", AssetNodeKind.Archive)]
+    [InlineData("Battlespire.ins", AssetNodeKind.Archive)]
+    [InlineData("OTHER.SND", AssetNodeKind.Audio)]
+    [InlineData("SETUP.INS", AssetNodeKind.Raw)]
     [InlineData("SONG.HMI", AssetNodeKind.Audio)]
     [InlineData("MUSIC.XMI", AssetNodeKind.Audio)]
     [InlineData("ANIM.CEL", AssetNodeKind.Video)]

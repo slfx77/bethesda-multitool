@@ -158,26 +158,37 @@ public sealed class ContentNamedRiffAudioTests : IDisposable
     }
 
     /// <summary>
-    ///     The rule is the two containers': a nameless entry of an XnGine sound bank stays audio by its archive, unread and
-    ///     not offered, though its bytes are a PCM RIFF WAVE here (Daggerfall's DAGGER.SND records are headerless samples
-    ///     the record player reads). A loose <c>.riff</c> is asked as a <c>.grp</c> member is, read whole where the file
-    ///     system has no prefix read; a loose nameless file is not read at all.
+    ///     Daggerfall's DAGGER.SND is samples by its name: its entry stays unread and plays as 8-bit samples at
+    ///     11,025 Hz, whatever its bytes say (a PCM RIFF WAVE here); its empty record is not offered. A nameless
+    ///     entry of Battlespire's SPIRE.SND is asked: a PCM RIFF WAVE plays as the canonical WAV of its data, a
+    ///     compressed one stays audio without a player. A loose <c>.riff</c> is asked as a <c>.grp</c> member is,
+    ///     read whole where the file system has no prefix read; a loose nameless file is not read at all.
     /// </summary>
     [Fact]
     public void OtherSources_KeepTheirRules()
     {
         var token = TestContext.Current.CancellationToken;
         var pcm = Riff(("fmt ", Fmt(1, 1, 11025, 8, 1)), ("data", [0x80, 0x81]));
-        using var bank = new MemoryGameFileSystem(@"C:\fixture\ARENA2\DAGGER.SND", ("220", pcm));
+        using var bank = new MemoryGameFileSystem(@"C:\fixture\ARENA2\DAGGER.SND", ("220", pcm), ("8", []));
+        using var spire = new MemoryGameFileSystem(@"C:\fixture\GAMEDATA\SPIRE.SND", ("2", pcm),
+            ("505", Riff(("fmt ", Fmt(0x11, 1, 11025, 4, 256)), ("data", new byte[256]))));
         using var loose = new MemoryGameFileSystem(@"C:\fixture\data", ("voice.riff", pcm), ("nameless", pcm),
             ("movie.riff", Encoding.ASCII.GetBytes("RIFF\u0004\0\0\0AVI ")));
 
-        var bankEntry = Assert.Single(AssetTreeBuilder.Build(bank, "bank", AssetTreeBuilder.HeadReader(bank), token)
-            .Children);
+        var bankRoot = AssetTreeBuilder.Build(bank, "bank", AssetTreeBuilder.HeadReader(bank), token);
+        var bankEntry = Leaf(bankRoot, "220");
+        var spireRoot = AssetTreeBuilder.Build(spire, "bank", AssetTreeBuilder.HeadReader(spire), token);
         var looseRoot = AssetTreeBuilder.Build(loose, "loose", AssetTreeBuilder.HeadReader(loose), token);
 
-        Assert.Equal((AssetNodeKind.Audio, false, false, 0),
+        Assert.Equal((AssetNodeKind.Audio, false, true, 0),
             (bankEntry.Kind, bankEntry.IsPlayableRiffWave, AssetAudioSource.CanPlay(bankEntry), bank.Reads));
+        Assert.Equal((AssetNodeKind.Audio, false), (Leaf(bankRoot, "8").Kind,
+            AssetAudioSource.CanPlay(Leaf(bankRoot, "8"))));
+        Assert.Equal((AssetNodeKind.Audio, true, false, true), (Leaf(spireRoot, "2").Kind,
+            Leaf(spireRoot, "2").IsPlayableRiffWave, Leaf(spireRoot, "2").IsDaggerfallSound,
+            AssetAudioSource.CanPlay(Leaf(spireRoot, "2"))));
+        Assert.Equal((AssetNodeKind.Audio, false), (Leaf(spireRoot, "505").Kind,
+            AssetAudioSource.CanPlay(Leaf(spireRoot, "505"))));
         Assert.Equal((AssetNodeKind.Audio, true), (Leaf(looseRoot, "voice.riff").Kind,
             AssetAudioSource.CanPlay(Leaf(looseRoot, "voice.riff"))));
         Assert.Equal(AssetNodeKind.Raw, Leaf(looseRoot, "movie.riff").Kind);

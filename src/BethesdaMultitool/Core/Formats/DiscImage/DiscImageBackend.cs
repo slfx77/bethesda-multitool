@@ -10,7 +10,8 @@ namespace BethesdaMultitool.Core.Formats.DiscImage;
 
 /// <summary>
 ///     CD images behind the archive seam: plain <c>.iso</c> (ISO9660), <c>.cue</c> +
-///     <c>.bin</c> (redump raw 2352-byte sectors, single- or multi-file), and <c>.chd</c> (MAME's
+///     <c>.bin</c> (redump raw 2352-byte sectors, single- or multi-file; the Steam releases of Redguard and
+///     Battlespire name the sheet <c>.ins</c>), and <c>.chd</c> (MAME's
 ///     compressed container, CD- or DVD-shaped, read natively by <see cref="ChdFile" /> — the
 ///     form every optical original in the corpus is stored in). Data files list under
 ///     their ISO9660 paths and extract through the filesystem; a file that turns out to hold
@@ -19,8 +20,9 @@ namespace BethesdaMultitool.Core.Formats.DiscImage;
 ///     16-bit stereo WAV — which is how Redguard's and Battlespire's Redbook music reaches disk.
 ///     <para>
 ///         The classic-game CD media this serves: Redguard Disc 1 (the install tree, including
-///         the 3dfx <c>fxart</c> the Steam build omits), Disc 2 (the Smacker movies plus seven
-///         audio tracks) and the Battlespire disc (eight audio tracks).
+///         the 3dfx <c>fxart</c> the Steam build omits), Disc 2 (the Smacker movies plus six
+///         audio tracks) and the Battlespire disc (seven audio tracks). Steam's Redguard holds Disc 2 again as
+///         <c>REDGUARD.bin</c>, one file whose seven tracks its sheet <c>REDGUARD.ins</c> divides.
 ///     </para>
 /// </summary>
 internal sealed class DiscImageBackend : IArchiveBackend
@@ -28,11 +30,12 @@ internal sealed class DiscImageBackend : IArchiveBackend
     private const int SectorSize = 2048;
     private const int XaSectorSize = 2336;
     private const string AudioFolder = "audio";
+    private const string SheetFormatName = "CD image (CUE/BIN)";
 
     /// <summary>
-    ///     The longest file <see cref="MissingCueFile" /> reads a second time, 1 MiB: a real cue sheet is a few KB (one
-    ///     FILE, TRACK and INDEX block per track, at most 99 tracks), so a longer ".cue" is no sheet worth a reason and
-    ///     is not read whole again on the failing path.
+    ///     The longest file read as a cue sheet, 1 MiB: a real one is a few KB (one FILE, TRACK and INDEX block per
+    ///     track, at most 99 tracks), so a longer ".cue" or ".ins" (InstallShield names its compiled scripts so) is no
+    ///     sheet and is not read whole.
     /// </summary>
     private const long MaxCueSheetBytes = 1L << 20;
 
@@ -217,11 +220,10 @@ internal sealed class DiscImageBackend : IArchiveBackend
     }
 
     /// <summary>
-    ///     Extension + content gate. <c>.bin</c> needs a raw-sector sync pattern (bare .bin files
-    ///     elsewhere are Dreamcast executables and Redguard's own <c>REDGUARD.bin</c> installer
-    ///     payload), <c>.cue</c> must parse with every referenced file present, <c>.iso</c> must
-    ///     carry a volume descriptor, <c>.chd</c> must be a v5 container that is CD-shaped or
-    ///     carries a volume descriptor in its 2048-byte units.
+    ///     Extension + content gate. <c>.bin</c> needs a raw-sector sync pattern (most .bin files
+    ///     are no disc image), <c>.cue</c> and <c>.ins</c> must parse as a sheet with a data track and every file of
+    ///     sectors present, <c>.iso</c> must carry a volume descriptor, <c>.chd</c> must be a v5 container that is
+    ///     CD-shaped or carries a volume descriptor in its 2048-byte units.
     /// </summary>
     public static bool TryProbe(string path)
     {
@@ -230,7 +232,7 @@ internal sealed class DiscImageBackend : IArchiveBackend
             return Path.GetExtension(path).ToLowerInvariant() switch
             {
                 ".iso" => SniffIso(path),
-                ".cue" => TryParseCue(path) != null,
+                ".cue" or ".ins" => TryReadSheet(path) != null,
                 ".bin" => HasSyncPattern(path),
                 ".chd" => SniffChd(path),
                 _ => false
@@ -255,22 +257,12 @@ internal sealed class DiscImageBackend : IArchiveBackend
             switch (Path.GetExtension(path).ToLowerInvariant())
             {
                 case ".cue":
+                case ".ins":
                 {
-                    var cue = TryParseCue(path) ?? throw new InvalidDataException(
+                    var tracks = TryReadSheet(path) ?? throw new InvalidDataException(
                         $"'{name}' is not a usable cue sheet (a data track and every referenced file are required).");
-                    var regions = cue.BuildRegions();
-                    source = new RawSectorSource(regions);
-                    formatName = "CD image (CUE/BIN)";
-                    var number = 0;
-                    foreach (var region in regions)
-                    {
-                        number++;
-                        if (region.IsAudio)
-                        {
-                            audioTracks.Add((number, region));
-                        }
-                    }
-
+                    source = OpenSheet(tracks, audioTracks);
+                    formatName = SheetFormatName;
                     break;
                 }
 
@@ -306,6 +298,13 @@ internal sealed class DiscImageBackend : IArchiveBackend
                     if (!HasSyncPattern(path))
                     {
                         throw new InvalidDataException($"'{name}' has no raw CD sector sync pattern.");
+                    }
+
+                    if (SheetBeside(path) is { } tracks)
+                    {
+                        source = OpenSheet(tracks, audioTracks);
+                        formatName = SheetFormatName;
+                        break;
                     }
 
                     var length = new FileInfo(path).Length;
@@ -506,12 +505,26 @@ internal sealed class DiscImageBackend : IArchiveBackend
         return Iso9660FileSystem.HasVolumeDescriptor(source);
     }
 
-    private static CueSheet? TryParseCue(string path)
+    /// <summary>
+    ///     The numbered tracks a cue sheet places on the disc, or null when the file is no usable sheet: longer than
+    ///     one (<see cref="MaxCueSheetBytes" />), without a data track, with a file of sectors missing, or with track
+    ///     times its file cannot hold. A track kept as a sound file of its own need not be there.
+    /// </summary>
+    private static List<(int Number, DiscTrackRegion Region)>? TryReadSheet(string path)
     {
         try
         {
-            var cue = CueSheet.Parse(path);
-            return cue.Tracks.Any(t => !t.IsAudio) && cue.Tracks.All(t => File.Exists(t.FilePath)) ? cue : null;
+            if (new FileInfo(path).Length > MaxCueSheetBytes)
+            {
+                return null;
+            }
+
+            var sheet = CueSheet.Parse(path);
+            var sectors = sheet.Tracks.Where(static track => track.IsSectorData).ToList();
+            return sectors.Exists(static track => !track.IsAudio) &&
+                   sectors.TrueForAll(static track => File.Exists(track.FilePath))
+                ? sheet.BuildRegions()
+                : null;
         }
         catch (Exception e) when (e is IOException or InvalidDataException)
         {
@@ -520,10 +533,40 @@ internal sealed class DiscImageBackend : IArchiveBackend
     }
 
     /// <summary>
-    ///     For the archive probe's last word (a <c>.cue</c> that <see cref="TryProbe" /> refused): the first file the
-    ///     sheet names, in its order, that does not exist, as the sheet names it (the name after the sheet's folder,
-    ///     which is where <see cref="CueSheet" /> looks for it); null when the path is no <c>.cue</c>, the sheet cannot
-    ///     be read or parsed, or every file it names exists (a sheet with no data track, say). The sheet is read again
+    ///     The tracks of the sheet beside a <c>.bin</c> opened by itself: the <c>.cue</c> or <c>.ins</c> of the same
+    ///     name whose first track lies in that file, else null. Without it the music after the data track of a
+    ///     one-file image (Steam's <c>REDGUARD.bin</c>) could not be told from data.
+    /// </summary>
+    private static List<(int Number, DiscTrackRegion Region)>? SheetBeside(string path)
+    {
+        foreach (var extension in (string[])[".cue", ".ins"])
+        {
+            var sheet = Path.ChangeExtension(path, extension);
+            if (File.Exists(sheet) && TryReadSheet(sheet) is [var first, ..] tracks &&
+                string.Equals(Path.GetFullPath(first.Region.FilePath), Path.GetFullPath(path),
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                return tracks;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>Opens a sheet's sectors and lists its audio tracks under their own numbers.</summary>
+    private static RawSectorSource OpenSheet(List<(int Number, DiscTrackRegion Region)> tracks,
+        List<(int Number, DiscTrackRegion Region)> audioTracks)
+    {
+        audioTracks.AddRange(tracks.Where(static track => track.Region.IsAudio));
+        return new RawSectorSource([.. tracks.Select(static track => track.Region)]);
+    }
+
+    /// <summary>
+    ///     For the archive probe's last word (a <c>.cue</c> or <c>.ins</c> that <see cref="TryProbe" /> refused): the
+    ///     first file of sectors the sheet names, in its order, that does not exist, as the sheet names it (the name
+    ///     after the sheet's folder, which is where <see cref="CueSheet" /> looks for it); null when the path is
+    ///     neither, the sheet cannot be read or parsed, or every such file exists (a sheet with no data track, say).
+    ///     The sheet is read again
     ///     as text here, only on that failing path: a sheet the chain opens is parsed by <see cref="TryProbe" /> and
     ///     <see cref="Open" /> as before. Also null, so the chain says its general sentence, for a file longer than
     ///     <see cref="MaxCueSheetBytes" /> (not read a second time) and for a missing name holding U+FFFD: the sheet
@@ -535,7 +578,7 @@ internal sealed class DiscImageBackend : IArchiveBackend
     internal static string? MissingCueFile(string path)
     {
         ArgumentNullException.ThrowIfNull(path);
-        if (!Path.GetExtension(path).Equals(".cue", StringComparison.OrdinalIgnoreCase))
+        if (Path.GetExtension(path).ToLowerInvariant() is not (".cue" or ".ins"))
         {
             return null;
         }
@@ -547,7 +590,8 @@ internal sealed class DiscImageBackend : IArchiveBackend
                 return null;
             }
 
-            var missing = CueSheet.Parse(path).Tracks.FirstOrDefault(track => !File.Exists(track.FilePath));
+            var missing = CueSheet.Parse(path).Tracks
+                .FirstOrDefault(static track => track.IsSectorData && !File.Exists(track.FilePath));
             if (missing is null || missing.FilePath.Contains('\uFFFD', StringComparison.Ordinal))
             {
                 return null;

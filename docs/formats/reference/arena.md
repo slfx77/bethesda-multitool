@@ -69,6 +69,15 @@ ACD.EXE v1.07 selects EQUIP, MUGUILD, TAVERN, SELLING, ARTFACT1 and ARTFACT2 in 
 #     loopStart/loopEnd), or stream (stored events, raw FOR/NEXT controllers) explicitly select another export.
 #     A marker player must honor EVENT order: looping to the tick replays events ahead of FOR. FM synthesis and
 #     game arrangement selection are not implemented. Bounded input/output expansion is refused cleanly.
+#     Explore > Assets PLAYS an .XMI (XmidiMusicPreview): once through, the driver's channel messages at their ticks
+#     on the General MIDI bank and renderer of Daggerfall's songs, after the volume ACD.EXE sets before it starts a
+#     song: a loop over channels 1 to 16 puts controller 7 at 127 (v1.07, 0x2FB61 to 0x2FB7F in the unpacked program;
+#     the player's volume setting, 0 to 100 at [0D3A], is sent after the start and is not applied here). Extract > WAV
+#     writes that render; MIDI stays the conversion above. An .XFM is listed and not played: it is written for an FM
+#     card.
+#     The longest song runs 195 seconds (SHEET.XMI; 251 in the October 1995 Daggerfall demo, WALKING.XMI).
+#     StandardMidiWriterArenaRetailTests compares the messages the synthesizer is sent for the 33 songs with the
+#     verified driver schedule.
 #   audio info distinguishes stored length/duration, notes end, structural loops and the once-through export end.
 #     SUNNYDAY.XMI stores 1,199,309 ticks but default export ends at 5,789 (48.242 s); the 1,193,520-tick tail is
 #     unreachable in the game. OVERSNOW.XMI's first NEXT is 9,779, its last pending release 9,792. The CD's 107

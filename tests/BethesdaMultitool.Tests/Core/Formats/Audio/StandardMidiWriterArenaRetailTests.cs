@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Security.Cryptography;
 using BethesdaMultitool.Core.Formats.Audio;
 using BethesdaMultitool.Core.Formats.Bsa.Index;
+using BethesdaMultitool.Core.Media.Music;
 using BethesdaMultitool.Tests.Helpers;
 using Xunit;
 
@@ -255,6 +256,47 @@ public sealed class StandardMidiWriterArenaRetailTests
             Assert.Equal(new byte[] { 0xFF, 0x51, 3, 7, 0xA1, 0x20 },
                 Assert.Single(track, static item => item.Event is [0xFF, 0x51, ..]).Event);
             Assert.Single(track, static item => item.Event is [0xFF, 0x2F, 0]);
+        }
+
+        Assert.Empty(mismatches);
+    }
+
+    /// <summary>
+    ///     What the General MIDI renderer is sent for each of the 33 songs (<see cref="XmidiMusicPreview" />): after
+    ///     the 16 volumes, the verified driver's channel messages of one pass, every one at its tick. 33 songs of one
+    ///     sequence each.
+    /// </summary>
+    [Fact]
+    public void EveryGeneralMidiSong_IsRenderedFromTheVerifiedDriverSchedule()
+    {
+        BucketBTestGuard.SkipUnlessEnabled();
+        var root = RealAssetPaths.Classics.Arena();
+        Assert.SkipWhen(root is null, RealAssetPaths.SkipMessage("Arena"));
+        using var archive = ArchiveReader.Open(Path.Combine(root, "GLOBAL.BSA"));
+        var songs = Predictions.Where(static song => song.Passes == 1 &&
+                                                     song.Name.EndsWith(".XMI", StringComparison.Ordinal)).ToList();
+        var mismatches = new List<string>();
+        var tickBytes = new byte[8];
+
+        Assert.Equal(33, songs.Count);
+        foreach (var expected in songs)
+        {
+            var file = XmidiFile.Parse(archive.ReadFile(expected.Name)!, expected.Name);
+            var events = Assert.Single(file.Sequences).ReadEvents(file.Name);
+            var sent = XmidiMusicPreview.MessagesOf(XmidiPlayer.Play(events, XmidiLoopExport.Once, file.Name));
+            using var digest = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            foreach (var message in sent.Skip(16))
+            {
+                BinaryPrimitives.WriteInt64LittleEndian(tickBytes, message.Tick);
+                digest.AppendData(tickBytes);
+                digest.AppendData(message.Bytes);
+            }
+
+            if (sent.Count != 16 + expected.Messages ||
+                System.Convert.ToHexStringLower(digest.GetHashAndReset()) != expected.Digest)
+            {
+                mismatches.Add(expected.Name);
+            }
         }
 
         Assert.Empty(mismatches);

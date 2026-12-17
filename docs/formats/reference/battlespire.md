@@ -89,6 +89,16 @@ another reference file (the table in CLAUDE.md lists them).
 #     refuses with category `lighting` until a new baseline is accepted.
 ```
 
+## Sounds and music
+
+SPIRE.SND is an XnGine BSA of 370 numbered sounds, each a whole RIFF WAVE: 8-bit mono PCM at 8,114, 11,025 or
+32,000 Hz (517.5 seconds in all; Steam and the 1997 CD ship the same file). Explore > Assets opens the bank as an
+archive and plays each sound; selected inside an install it opens by itself, not the whole install
+(`ExploreSourcePlanner`). The music is the CD's audio tracks 2 to 8. Steam holds them as `MUSIC\Track02.ogg` to
+`Track08.ogg` beside `GAMEDATA`, which the install's tree lists, and names them as sound files in `Battlespire.ins`, the
+sheet of its image `Battlespire.bin`; that image therefore opens with its 121 data files alone.
+`ClassicSoundsRetailTests` (opt-in) compares the sounds with a Python reader.
+
 ## Notes that followed `classic mesh` in the command list
 
 ```text

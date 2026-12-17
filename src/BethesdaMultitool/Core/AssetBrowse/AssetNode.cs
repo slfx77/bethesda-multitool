@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using BethesdaMultitool.Core.Formats.BrotherhoodOfSteel;
+using BethesdaMultitool.Core.Formats.Daggerfall;
 
 namespace BethesdaMultitool.Core.AssetBrowse;
 
@@ -67,11 +68,20 @@ public sealed class AssetNode : INotifyPropertyChanged
     ///     A sound no name announces, which the tree's content sniff found to be a RIFF WAVE the player reads
     ///     (<see cref="AssetTreeBuilder.CreateLeaf" />): a <c>.wav</c> of a Van Buren <c>.grp</c>, or a member listed
     ///     <c>NNNNN.RIFF</c> (that backend's name without <c>resource.rht</c>), whose first <c>fmt </c> chunk declares
-    ///     PCM, or a Brotherhood of Steel clump section with the
+    ///     PCM, a numbered sound of Battlespire's <c>SPIRE.SND</c> (all 370 are PCM), or a Brotherhood of Steel clump
+    ///     section with the
     ///     canonical header the Xbox loader reads. Only <see cref="AssetNodeKind.Audio" /> leaves carry it;
     ///     <see cref="AssetAudioSource.CanPlay" /> offers them, and no other entry of those containers.
     /// </summary>
     internal bool IsPlayableRiffWave { get; init; }
+
+    /// <summary>
+    ///     A numbered sound of Daggerfall's <c>DAGGER.SND</c>: samples with no header, so the archive's name says what
+    ///     they are (<see cref="DaggerfallSoundFile" />: 11,025 Hz, 8 bits, mono). Only
+    ///     <see cref="AssetNodeKind.Audio" /> leaves with samples carry it; <see cref="AssetAudioSource.CanPlay" />
+    ///     offers them.
+    /// </summary>
+    internal bool IsDaggerfallSound { get; init; }
 
     /// <summary>
     ///     A section of a Brotherhood of Steel clump whose opening is that of a sound with no RIFF header

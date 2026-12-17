@@ -3,6 +3,7 @@ using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Games.Sources;
 using BethesdaMultitool.Core.Worlds;
+using BethesdaMultitool.Tests.Core.Formats.Daggerfall;
 using BethesdaMultitool.Tests.Core.Games.Sources;
 using BethesdaMultitool.Tests.Core.Modeling.Scene.BrotherhoodOfSteel;
 using Xunit;
@@ -28,6 +29,8 @@ public sealed class ExploreSourcePlannerTests : IDisposable
         var movies = Directory.CreateDirectory(Path.Combine(_directory, "ViDeOs"));
         File.WriteAllBytes(Path.Combine(movies.FullName, "ANCHORS.SMK"), [4]);
         File.WriteAllBytes(Path.Combine(_directory, "unrelated.txt"), [5]);
+        var music = Directory.CreateDirectory(Path.Combine(install, "MUSIC"));
+        File.WriteAllBytes(Path.Combine(music.FullName, "Track02.ogg"), [6]);
 
         var token = TestContext.Current.CancellationToken;
         var plan = ExploreSourcePlanner.Create(_directory, token);
@@ -40,6 +43,36 @@ public sealed class ExploreSourcePlannerTests : IDisposable
         Assert.False(source.Session.FileSystem.Exists("unrelated.txt"));
         var folder = Assert.Single(source.Session.Root.Children, node => node.Name == "videos");
         Assert.Equal(AssetNodeKind.Video, Assert.Single(folder.Children).Kind);
+        Assert.Equal([6], source.Session.FileSystem.TryReadAllBytes(@"music\Track02.ogg"));
+    }
+
+    /// <summary>
+    ///     A sound bank selected inside its install lists its own numbered sounds, not the install's tree, and the
+    ///     records stay the install's. Any other archive of the install still opens the whole install.
+    /// </summary>
+    [Fact]
+    public async Task SoundBankOpensByItselfAndKeepsTheInstallRecordSource()
+    {
+        var install = Path.Combine(_directory, "BATSpire");
+        var data = Directory.CreateDirectory(Path.Combine(install, "GameData"));
+        FakeInstall.Program(install, "GAME.EXE", ExecutableFormat.Mz);
+        var token = TestContext.Current.CancellationToken;
+        var bank = Path.Combine(data.FullName, "SPIRE.SND");
+        await File.WriteAllBytesAsync(Path.Combine(data.FullName, "3D.BS6"), [1], token);
+        await File.WriteAllBytesAsync(Path.Combine(data.FullName, "armor.3d"), [3], token);
+        await File.WriteAllBytesAsync(Path.Combine(data.FullName, "BSI.BSA"),
+            DaggerfallSoundFileTests.Archive((1, [7])), token);
+        await File.WriteAllBytesAsync(bank, DaggerfallSoundFileTests.Archive((2, [7]), (505, [8, 9])), token);
+
+        var plan = ExploreSourcePlanner.Create(bank, token);
+        Assert.Equal((ExploreAssetSourceKind.Archive, bank), (plan.AssetKind, plan.AssetPath));
+        Assert.Equal(BethesdaGame.Battlespire, plan.Resolution?.Game);
+        await using var selected = BethesdaBrowseSource.Open(plan, cancellationToken: token);
+        Assert.Equal([8, 9], selected.Session.FileSystem.TryReadAllBytes("505"));
+        Assert.False(selected.Session.FileSystem.Exists("armor.3d"));
+
+        Assert.Equal(ExploreAssetSourceKind.Folder,
+            ExploreSourcePlanner.Create(Path.Combine(data.FullName, "BSI.BSA"), token).AssetKind);
     }
 
     /// <summary>The explicitly opened Dawnstar container and the loose installation can hold different bytes with the same name.</summary>

@@ -12,6 +12,8 @@ another reference file (the table in CLAUDE.md lists them).
 #   RIFF/WAVE (Battlespire SPIRE.SND by NUMBER, a loose .WAV): `audio decode` passes it through (RIFF length
 #   corrected); `audio info` prints format, data bytes, frames, duration, chunks and declared vs present RIFF length.
 #   ⚠ The duration is the DATA chunk's (345 of SPIRE.SND's 370 entries carry LIST after it), not the file less 44.
+#   Explore > Assets opens a classic SOUND BANK as an archive and plays its entries: SPIRE.SND (battlespire.md),
+#   DAGGER.SND (daggerfall.md), MAIN.SFX (redguard.md). A nameless RIFF WAVE in any BSA plays when it is PCM.
 
 #   ⚠ A single-file `audio decode` whose WAV would land on its own input (-o naming the input's folder; full paths
 #     compared, case ignored on Windows) is refused with exit 1 before anything is written: the conversion would replace

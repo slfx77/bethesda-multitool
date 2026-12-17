@@ -56,6 +56,14 @@ another reference file (the table in CLAUDE.md lists them).
 #   FXHD = 32-char banner + LE u32 count (118), FXDT = records of a 27-byte header (rate at +8,
 #   length at the UNALIGNED +22, depth flag at +4) + samples. Mono; depth is PER RECORD — 105 are
 #   16-bit SIGNED (unlike every other DOS game here), 13 are 8-bit unsigned — at 11,025 or 22,050 Hz.
+#   The bank also opens as an archive (RedguardSfxBackend: Explore > Assets, `archive list` and `extract`): its sounds
+#   under those names, each handed over as a WAV of its own rate and depth. Steam, the 1998 disc and the demo ship the
+#   same file.
+#   Redguard's MUSIC is six Redbook tracks of the Play disc (Disc 2), 994 seconds. Steam ships that disc as
+#   REDGUARD.bin beside the cue sheet REDGUARD.ins: one file whose seven tracks begin at the sheet's INDEX 01 times.
+#   Opening either lists the 14 data files and audio/track02.wav to track07.wav (archives-and-disc-images.md). Compared
+#   with the redump image: tracks 3 to 7 are equally long, the redump's track 2 is longer by its two-second pregap, and
+#   Steam's samples lie 1,140 stereo samples away from the redump's.
 ```
 
 ## Notes that followed `classic mesh` in the command list
