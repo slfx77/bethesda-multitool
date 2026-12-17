@@ -29,6 +29,11 @@ internal static class LeveledListRecordScanner
         byte flags = 0;
         var entries = new List<LeveledEntry>();
         var sawLeveledMetadata = false;
+        // Fallout 76 keeps only the item in LVLO; the entry's chance none (LVOV), quantity (LVIV) and minimum level
+        // (LVLV) follow it as floats. Conditions on an entry (CTDA) are not read.
+        uint? item = null;
+        float? quantity = null, minimumLevel = null, entryChanceNone = null;
+        var chanceNoneValue = false;
 
         foreach (var subrecord in subrecords)
         {
@@ -45,6 +50,39 @@ internal static class LeveledListRecordScanner
                     flags = subrecord.Data[0];
                     sawLeveledMetadata = true;
                     break;
+                case "LVCV" when subrecord.Data.Length == 4:
+                    if (Whole(BinaryUtils.ReadFloat(subrecord.Data, 0, bigEndian)) is not { } percent || percent > 100)
+                    {
+                        return null;
+                    }
+                    chanceNone = (byte)percent;
+                    chanceNoneValue = true;
+                    sawLeveledMetadata = true;
+                    break;
+                case "LVCT" or "LVLG" when chanceNoneValue && subrecord.Data.AsSpan().ContainsAnyExcept((byte)0):
+                    // Fallout 76: the chance none is taken from a curve table or a global, not the value stored here.
+                    return null;
+                case "LVLO" when subrecord.Data.Length == 4:
+                    if (!AddSeventySixEntry())
+                    {
+                        return null;
+                    }
+                    item = BinaryUtils.ReadUInt32(subrecord.Data, 0, bigEndian);
+                    sawLeveledMetadata = true;
+                    break;
+                case "LVOV" when item is not null && subrecord.Data.Length == 4:
+                    entryChanceNone = BinaryUtils.ReadFloat(subrecord.Data, 0, bigEndian);
+                    break;
+                case "LVIV" when item is not null && subrecord.Data.Length == 4:
+                    quantity = BinaryUtils.ReadFloat(subrecord.Data, 0, bigEndian);
+                    break;
+                case "LVLV" when item is not null && subrecord.Data.Length == 4:
+                    minimumLevel = BinaryUtils.ReadFloat(subrecord.Data, 0, bigEndian);
+                    break;
+                case "LVOC" or "LVOT" or "LVIG" or "LVIT" or "LVOG" or "LVLT"
+                    when item is not null && subrecord.Data.AsSpan().ContainsAnyExcept((byte)0):
+                    // The entry's chance none, quantity or minimum level is taken from a global or a curve table.
+                    return null;
                 case "LVLO" when subrecord.Data.Length >= 8:
                 {
                     var level = BinaryUtils.ReadUInt16(subrecord.Data, 0, bigEndian);
@@ -63,6 +101,11 @@ internal static class LeveledListRecordScanner
             }
         }
 
+        if (!AddSeventySixEntry())
+        {
+            return null;
+        }
+
         return sawLeveledMetadata
             ? new LeveledListScanEntry
             {
@@ -72,5 +115,31 @@ internal static class LeveledListRecordScanner
                 Entries = entries
             }
             : null;
+
+        // A Fallout 76 entry is kept when its numbers are whole and it is never left out by chance; otherwise the list
+        // is refused rather than read as something else.
+        bool AddSeventySixEntry()
+        {
+            if (item is null)
+            {
+                return true;
+            }
+            if (Whole(quantity) is not { } count || Whole(minimumLevel) is not { } level || entryChanceNone is not (null or 0f))
+            {
+                return false;
+            }
+            if (item.Value != 0)
+            {
+                entries.Add(new LeveledEntry(level, item.Value, count));
+            }
+            item = null;
+            quantity = minimumLevel = entryChanceNone = null;
+            return true;
+        }
     }
+
+    private static ushort? Whole(float? value) =>
+        value is { } number && float.IsFinite(number) && number >= 0 && number <= ushort.MaxValue && number == MathF.Floor(number)
+            ? (ushort)number
+            : null;
 }
