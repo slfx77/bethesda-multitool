@@ -98,6 +98,9 @@ internal sealed class WorldRenderCache : ITrackableResource
 
     internal IReadOnlyDictionary<uint, TextureSetRecord>? TextureSetIndex { get; set; }
 
+    /// <summary>The objects of Starfield's pack-ins, set before the first cell is baked; null when there are none.</summary>
+    internal PackInCatalog? PackIns { get; set; }
+
     /// <summary>
     ///     Base-FormID → resolved alternate-texture set (the owning
     ///     <see cref="WorldViewData.AlternateTexturesByFormId" />). Set once at LoadData alongside
@@ -669,13 +672,13 @@ internal sealed class WorldRenderCache : ITrackableResource
         List<PlacedLight>? lights = null;
         if (lightIndex is not null)
         {
-            foreach (var placement in cell.PlacedObjects)
+            foreach (var (placement, group) in PackInCatalog.Pieces(cell, PackIns, XespDisabledRefs))
             {
                 if (lightIndex.TryGetValue(placement.BaseFormId, out var light) &&
                     PlacedLight.TryBuild(placement, light,
                         XespDisabledRefs?.Contains(placement.FormId) == true, Game) is { } emitter)
                 {
-                    (lights ??= []).Add(emitter);
+                    (lights ??= []).Add(emitter.In(group));
                 }
             }
         }
@@ -837,7 +840,7 @@ internal sealed class WorldRenderCache : ITrackableResource
             ? Fallout4CombinedObjectPolicy.BeginCell(cell, CombinedObjectItemBases, CombinedArt, CombinedArtCounters)
             : null;
         List<Vector3>? combinedHiddenCenters = null;
-        foreach (var p in cell.AllPlacements())
+        foreach (var (p, group) in PackInCatalog.Pieces(cell, PackIns, XespDisabledRefs))
         {
             var xespDisabled = XespDisabledRefs?.Contains(p.FormId) == true;
             var category = categoryIndex is not null && categoryIndex.TryGetValue(p.BaseFormId, out var c)
@@ -854,7 +857,7 @@ internal sealed class WorldRenderCache : ITrackableResource
                 {
                     if (RenderableReference.TryBuildActor(p, actor, category, xespDisabled, Game) is
                         { } actorReference)
-                        built.Add(actorReference);
+                        built.Add(actorReference.In(group));
                     continue;
                 }
 
@@ -893,7 +896,7 @@ internal sealed class WorldRenderCache : ITrackableResource
                     p, splineDefinition, splineTextureSet, category, xespDisabled);
                 if (splineRenderable.HasValue)
                 {
-                    built.Add(splineRenderable.Value);
+                    built.Add(splineRenderable.Value.In(group));
                 }
 
                 // XBSD identifies this as generated geometry. Falling through cannot recover a
@@ -945,7 +948,10 @@ internal sealed class WorldRenderCache : ITrackableResource
 
             var renderable = RenderableReference.TryBuild(
                 p, category, alternateTextures, xespDisabled, Game);
-            if (renderable.HasValue) built.Add(renderable.Value);
+            if (renderable.HasValue)
+            {
+                built.Add(renderable.Value.In(group));
+            }
         }
 
         // One renderable per drawn mesh key, at its mesh origin (R8); the sort below places them.

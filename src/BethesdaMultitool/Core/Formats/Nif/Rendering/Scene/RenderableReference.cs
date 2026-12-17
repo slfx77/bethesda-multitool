@@ -417,6 +417,22 @@ internal readonly record struct RenderableReference(
             BaseFormId: placement.BaseFormId);
     }
 
+    /// <summary>This object where its pack-in stands. It carries the FormID of the pack-in's reference.</summary>
+    /// <param name="group">The placed pack-in, or null for an object of the cell itself.</param>
+    internal RenderableReference In(PackInGroup? group)
+    {
+        return group is null
+            ? this
+            : this with
+            {
+                FormId = group.Reference.FormId,
+                WorldMatrix = WorldMatrix * group.World,
+                BoundsCenter = Vector3.Transform(BoundsCenter, group.World),
+                BoundsRadius = BoundsRadius * group.Scale,
+                IsInitiallyDisabled = IsInitiallyDisabled || group.IsInitiallyDisabled
+            };
+    }
+
     private static void DumpRefr(PlacedReference p, Matrix4x4 world)
     {
         lock (DumpLock)

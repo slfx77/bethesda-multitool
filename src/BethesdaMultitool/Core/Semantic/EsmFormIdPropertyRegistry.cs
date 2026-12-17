@@ -135,6 +135,7 @@ internal static class EsmFormIdPropertyRegistry
         "OptionalPhotoModeEffectFormId",
         "OwnerFormId",
         "OwnerQuestFormId",
+        "PackInCellFormIds",
         "Packages",
         "Parameter1FormId",
         "Parameter2FormId",
@@ -223,6 +224,7 @@ internal static class EsmFormIdPropertyRegistry
         "FormIdToDisplayName",
         "FormIdToEditorId",
         "ModelPathIndex",
+        "PackInCellFormIds",
         "QuestTrees",
         "RuntimeWorldspaceMaps"
     };

@@ -68,6 +68,7 @@ public sealed class EsmModelGraphPopulatorTests
         "TextureHashesByFormId[]",
         "BaseMaterialSwapFormIds[]",
         "BaseColorRemapIndices[]",
+        "PackInCellFormIds[]",
         "DecodedTreesByFormId[]"
     ];
 

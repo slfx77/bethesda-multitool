@@ -223,6 +223,7 @@ internal sealed class LoadOrderSelectionView
             TextureHashesByFormId = SelectDictionary(rebased.TextureHashesByFormId, entry.Name),
             BaseMaterialSwapFormIds = SelectDictionary(rebased.BaseMaterialSwapFormIds, entry.Name),
             BaseColorRemapIndices = SelectDictionary(rebased.BaseColorRemapIndices, entry.Name),
+            PackInCellFormIds = SelectDictionary(rebased.PackInCellFormIds, entry.Name),
             UnparsedTypeCounts = []
         };
         // Every retained top-level ID now occurs in only one source, so MergeWith cannot apply

@@ -288,6 +288,13 @@ internal sealed partial class WorldViewData
     public IReadOnlyDictionary<uint, TextureSetRecord> TextureSetsByFormId { get; init; } =
         new Dictionary<uint, TextureSetRecord>();
 
+    /// <summary>The objects of Starfield's pack-ins, or null when the load has none.</summary>
+    internal PackInCatalog? PackIns
+    {
+        get => _renderCache.PackIns;
+        init => _renderCache.PackIns = value;
+    }
+
     /// <summary>
     ///     Fallout 4-family BNDS definitions keyed by base FormID. A procedural spline renderer
     ///     resolves a placement's BaseFormId here, then its TNAM through <see cref="TextureSetsByFormId" />.

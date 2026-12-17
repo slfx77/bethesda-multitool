@@ -421,6 +421,12 @@ public record RecordCollection : IReflectedEsmModel
     public IReadOnlyDictionary<uint, float> BaseColorRemapIndices { get; init; } =
         new Dictionary<uint, float>();
 
+    /// <summary>
+    ///     Pack-in (PKIN) FormID → the FormID of the cell that stores its objects. Starfield alone places pack-ins;
+    ///     empty for the other games.
+    /// </summary>
+    public IReadOnlyDictionary<uint, uint> PackInCellFormIds { get; init; } = new Dictionary<uint, uint>();
+
     /// <summary>FormID to Editor ID mapping built during parsing.</summary>
     public Dictionary<uint, string> FormIdToEditorId { get; init; } = [];
 
@@ -700,6 +706,9 @@ public record RecordCollection : IReflectedEsmModel
             BaseMaterialSwapFormIds = MergeDictionary(
                 new Dictionary<uint, uint>(BaseMaterialSwapFormIds),
                 new Dictionary<uint, uint>(overlay.BaseMaterialSwapFormIds)),
+            PackInCellFormIds = MergeDictionary(
+                new Dictionary<uint, uint>(PackInCellFormIds),
+                new Dictionary<uint, uint>(overlay.PackInCellFormIds)),
             BaseColorRemapIndices = MergeDictionary(
                 new Dictionary<uint, float>(BaseColorRemapIndices),
                 new Dictionary<uint, float>(overlay.BaseColorRemapIndices)),

@@ -7,6 +7,7 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering.Scene;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Terrain;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Walk;
 using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Core.WorldData;
 using BethesdaMultitool.Core.WorldData.Detail;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
@@ -371,7 +372,8 @@ public sealed partial class WorldView3DControl
         _pickSphereFallbackScratch.Clear();
         foreach (var spatialCell in _pickCellScratch)
         {
-            foreach (var placement in spatialCell.Cell.AllPlacements())
+            foreach (var (placement, group) in PackInCatalog.Pieces(
+                         spatialCell.Cell, _data.PackIns, _data.XespDisabledRefs))
             {
                 var xespDisabled = _data.XespDisabledRefs.Contains(placement.FormId);
                 var category = _data.CategoryIndex.GetValueOrDefault(
@@ -380,8 +382,10 @@ public sealed partial class WorldView3DControl
                         placement,
                         category,
                         xespDisabled: xespDisabled,
-                        game: _data.Game, actorCatalog: _data.ActorCatalog) is not { } r)
+                        game: _data.Game, actorCatalog: _data.ActorCatalog) is not { } built)
                     continue;
+                var r = built.In(group);
+                var clicked = group?.Reference ?? placement;
                 if (!_referenceEnabledOverrides.IsVisible(r.FormId, r.IsInitiallyDisabled, _showDisabled)) continue;
                 // Markers are pickable when VISIBLE (the pickable set mirrors the visible set);
                 // imposters are render-only LOD stand-ins and never pickable.
@@ -406,7 +410,7 @@ public sealed partial class WorldView3DControl
                         && _references.TryGetMeshLocalRadius(r.MeshId, out var meshRadius) && meshRadius > 0f)
                     {
                         var s = placement.DrawnScale > 0f ? placement.DrawnScale : 1f;
-                        sphereRadius = meshRadius * s;
+                        sphereRadius = meshRadius * s * (group?.Scale ?? 1f);
                     }
                     else
                     {
@@ -438,7 +442,7 @@ public sealed partial class WorldView3DControl
                     if (!TerrainRaycaster.IsHitBehindTerrain(collisionT, terrainT))
                     {
                         _pickHitScratch.Add(
-                            new PickHit(placement, placement.FormId, collisionT, collisionInside));
+                            new PickHit(clicked, clicked.FormId, collisionT, collisionInside));
                     }
 
                     continue;
@@ -454,7 +458,7 @@ public sealed partial class WorldView3DControl
                     {
                         if (!TerrainRaycaster.IsHitBehindTerrain(obbT, terrainT))
                         {
-                            _pickHitScratch.Add(new PickHit(placement, placement.FormId, obbT, obbInside));
+                            _pickHitScratch.Add(new PickHit(clicked, clicked.FormId, obbT, obbInside));
                         }
                     }
                     else
@@ -465,7 +469,7 @@ public sealed partial class WorldView3DControl
                         if (!TerrainRaycaster.IsHitBehindTerrain(sphereT, terrainT))
                         {
                             _pickSphereFallbackScratch.Add(
-                                new PickHit(placement, placement.FormId, sphereT, sphereInside));
+                                new PickHit(clicked, clicked.FormId, sphereT, sphereInside));
                         }
                     }
                 }
@@ -474,7 +478,7 @@ public sealed partial class WorldView3DControl
                     // No OBND at all — the broadphase sphere is the only available signal.
                     if (!TerrainRaycaster.IsHitBehindTerrain(sphereT, terrainT))
                     {
-                        _pickHitScratch.Add(new PickHit(placement, placement.FormId, sphereT, sphereInside));
+                        _pickHitScratch.Add(new PickHit(clicked, clicked.FormId, sphereT, sphereInside));
                     }
                 }
             }

@@ -3,6 +3,7 @@ using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 using BethesdaMultitool.Core.Formats.Esm.Models.World;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Scene;
 using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Core.WorldData;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Lighting;
 
@@ -86,6 +87,21 @@ internal readonly record struct PlacedLight(
             intensity,
             light.Flags,
             initiallyDisabled) { MorrowindRecordRadius = game == BethesdaGame.Morrowind ? light.Radius : null };
+    }
+
+    /// <summary>This light where its pack-in stands. It carries the FormID of the pack-in's reference.</summary>
+    /// <param name="group">The placed pack-in, or null for a light of the cell itself.</param>
+    internal PlacedLight In(PackInGroup? group)
+    {
+        return group is null
+            ? this
+            : this with
+            {
+                FormId = group.Reference.FormId,
+                Position = Vector3.Transform(Position, group.World),
+                Radius = Radius * group.Scale,
+                IsInitiallyDisabled = IsInitiallyDisabled || group.IsInitiallyDisabled
+            };
     }
 
     /// <summary>
