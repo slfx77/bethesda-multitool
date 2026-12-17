@@ -10,10 +10,10 @@ namespace BethesdaMultitool.Core.Formats.Classic;
 ///         records; in 40 of the 42 the five records of every whole run have one frame count (not in TEXTURE.285, whose
 ///         run 1 holds 6, 5, 6, 6 and 6 frames, nor TEXTURE.288, run 0 4, 4, 4, 8, 4); TEXTURE.284 holds 24, its last
 ///         four (4, 8, 9 and 9 frames) like no run.
-///         FALL.EXE's draw of a monster (kind 0x12) picks the record and may set draw-entry bit 0x20, which reverses u
-///         (docs/formats/daggerfall-fall-exe-scene-placement-20261006.md, section 5); which record a state and an angle
-///         name, and when the bit is set, are not read. Until they are, a run's records are labeled as views by
-///         position, no view is mirrored, and no run is named.
+///         The actor view uses this grouping only where the install has no monster script (the 1995 demos have no
+///         MONSTER.BSA); elsewhere <see cref="BethesdaMultitool.Core.Formats.Daggerfall.DaggerfallMonsterScript" />
+///         names each state's records and FALL.EXE's draw gives the views, three of them mirrored. Here a run's
+///         records are labeled as views by position, no view is mirrored, and no run is named.
 ///     </para>
 /// </summary>
 internal static class DaggerfallCreatureRecordGroups

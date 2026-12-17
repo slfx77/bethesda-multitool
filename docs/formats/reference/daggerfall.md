@@ -327,6 +327,32 @@ another reference file (the table in CLAUDE.md lists them).
 #     frame of 302 or of the 3dart set; every alpha-0 pixel is black in a render of the same file copied outside any
 #     install, whose 286 PNGs are fully opaque.
 #     Nobody has looked at it in the app window.
+#   ⚑ MONSTER ANIMATION SCRIPTS (DF-MONSTERS, 2026-12-17; TestOutput/matrix-plan-20261116/DF-MONSTERS: NOTES.md,
+#     read/, oracle/anc_walk.py). The Actors view plays a creature as FALL.EXE 1.07 does (DaggerfallMonsterScript,
+#     DaggerfallCreatureSpriteSource). MONSTER.BSA (named BSA, 103 entries; the same 27,136 bytes in Steam's game and
+#     CD copy, both CDs and both 1996 demos; the 1995 demos have none) holds ASCRnnnn.ANC, nnn the creature id (archive
+#     TEXTURE.255 + nnn) or a class enemy's type + 0x55 (0x786CB: ASCR0128 to 0144). An ANC is u16 size, u16 start
+#     (6 + 3 x table bytes), u16 table bytes (98; 120 in ASCR0029), three u16 tables (each state's program offset,
+#     0x8000 none, where the runner plays state 0's; all zero; a record base per state) and the programs. The runner
+#     (object 2, handlers at 0xC0000 + 4 op) takes one step a tick of the drawn record's stored frame period: a byte
+#     0x80 or more draws frame 0xFF - b and ends the step; 0B b sets the record base; 02 w ORs flags (1 the melee
+#     strike, read at 0x621E9; 2 the missile, 0x62EBE); 03 f n draws f and holds n more ticks, forever at n = 0 (every
+#     retail n); 04 w goes to w; 07 p w goes to w when a random 0 to 100 is p or less. Ops 0, 1, 5, 6, 8, 9 and 10
+#     occur in no script and are refused. ⛔ The draw is record = base + view: views 0 to 4 stored (facing the viewer,
+#     then turned toward the viewer's left in 45-degree steps, measured on TEXTURE.255, 262 and 270), 5 to 7 drawn
+#     from 3, 2 and 1 with u reversed (0x17B62F; the draw passes bit 0x20 to 0x154D00). Never infer views from record
+#     counts where a script exists. States are named by who asks for them: 0 move, 8 melee attack, 16 hurt, 24 ranged
+#     attack (class enemies only), 32 spell, 40 the pose after an attack (never asked for; 123 attack paths go on into
+#     it), 48 idle; the Daedra Seducer (29) is asked 56 for 8 and 32, 59 for 0 and 48, 57 to transform, and once
+#     transformed is drawn at view 0 only (0x62855). Every path is walked, random branches both ways: 379 paths over
+#     60 scripts, 174 loop, 56 hold, 149 go on into another state's program, two draw nothing. ASCR0011 and ASCR0013
+#     state 40 name records 15 to 19, which TEXTURE.266 and .268 lack: the view leaves that clip out and says so.
+#     ASCR0029 state 57 runs records 23 then 22 (periods 71 and 100): two clips. A note names the records no state
+#     names (the rat's 15 to 19, one frame each). Without MONSTER.BSA the view keeps the inferred runs of five
+#     (DaggerfallCreatureRecordGroups) and says so. Tests: DaggerfallMonsterScriptTests and
+#     DaggerfallCreatureSpriteSourceTests (default suite); DaggerfallMonsterScriptRetailTests (opt-in: the six
+#     installs' walk against the independent reader's SHA-256, the rat's eight directions, the Slaughterfish and the
+#     Seducer, the October 1995 demo). Not opened in the app.
 ```
 
 ## Notes that followed `classic text` in the command list

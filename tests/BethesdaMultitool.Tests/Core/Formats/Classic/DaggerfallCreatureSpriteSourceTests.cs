@@ -3,15 +3,17 @@ using BethesdaMultitool.Core.Formats.Classic;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Imaging;
 using BethesdaMultitool.Core.Media.Sprite;
+using BethesdaMultitool.Tests.Core.Formats.Daggerfall;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.Formats.Classic;
 
 /// <summary>
 ///     A Daggerfall creature in the actor view: its archive decoded through the shared sprite pipeline (ART_PAL.COL,
-///     index 0 see-through because the game draws a creature as a flat), records grouped in runs of five views and a
-///     single record after the last whole run. Record r's second pixel holds palette index r + 1, and every index has
-///     its own color, so a record in the wrong view shows.
+///     index 0 see-through because the game draws a creature as a flat), played by its MONSTER.BSA script in eight
+///     directions where the install has one, else its records grouped in runs of five views and a single record after
+///     the last whole run. Record r's second pixel holds palette index r + 1, and indexes 1 to 7 each have their own
+///     color, so a record in the wrong view shows.
 /// </summary>
 public sealed class DaggerfallCreatureSpriteSourceTests : IDisposable
 {
@@ -33,7 +35,8 @@ public sealed class DaggerfallCreatureSpriteSourceTests : IDisposable
         Assert.Equal(Labels, catalog.Clips.Select(static clip => clip.Label));
         Assert.Equal(5, catalog.Directions.Count);
         Assert.Equal("View 1", catalog.Directions[0].Label);
-        Assert.Contains(catalog.Notes, static note => note.Contains("not read from FALL.EXE", StringComparison.Ordinal));
+        Assert.Contains(catalog.Notes,
+            static note => note.Contains("inferred from the record counts", StringComparison.Ordinal));
         var run = source.LoadClip(0, token);
         for (var view = 0; view < 5; view++)
         {
@@ -48,6 +51,41 @@ public sealed class DaggerfallCreatureSpriteSourceTests : IDisposable
         Assert.Equal("TEXTURE.255 record 5", single.Runs[0]!.Source);
         Assert.All(single.Runs.Skip(1), static view => Assert.Null(view));
         Assert.Equal(SpriteAnimation.OursUnread, single.Runs[0]!.Rate);
+    }
+
+    [Fact]
+    public void PlaysTheCreaturesScriptInEightDirectionsWhereTheInstallHasOne()
+    {
+        var data = DaggerfallCreatureFixture.WriteRat(_root.FullName);
+        File.WriteAllBytes(Path.Combine(data, "TEXTURE.255"), Texture(10));
+        File.WriteAllBytes(Path.Combine(data, "ART_PAL.COL"), Palette7());
+        File.WriteAllBytes(Path.Combine(data, "MONSTER.BSA"), DaggerfallMonsterScriptTests.Archive(
+            ("ASCR0001.ANC", DaggerfallMonsterScriptTests.Script()), ("ASCR0000.ANC", RatScript())));
+        var token = TestContext.Current.CancellationToken;
+
+        var source = DaggerfallCreatureSpriteSource.Open(data, "TEXTURE.255", token);
+
+        var catalog = source.Catalog;
+        Assert.Equal(["Move", "Melee attack", "Idle"], catalog.Clips.Select(static clip => clip.Label));
+        Assert.Equal(8, catalog.Directions.Count);
+        Assert.Equal("Facing you", catalog.Directions[0].Label);
+        Assert.Contains("Hurt is left out: TEXTURE.255 lacks records or frames its script names.", catalog.Notes);
+        var move = source.LoadClip(0, token);
+        int[] records = [0, 1, 2, 3, 4, 3, 2, 1];
+        for (var direction = 0; direction < 8; direction++)
+        {
+            var run = move.Runs[direction]!;
+            byte[] expected = [0, 0, 0, 0, (byte)(10 * (records[direction] + 1)), 20, 30, 255];
+            Assert.Equal(expected, Assert.Single(run.Frames).Rgba);
+            Assert.Equal($"TEXTURE.255 record {records[direction]}", run.Source);
+            Assert.Equal(direction > 4, run.Mirrored);
+        }
+
+        var attack = source.LoadClip(1, token);
+        Assert.Null(move.ActionFrame);
+        Assert.Equal(1, attack.ActionFrame);
+        Assert.Equal(2, attack.Runs[0]!.Frames.Count);
+        Assert.Equal("TEXTURE.255 record 8", attack.Runs[5]!.Source);
     }
 
     [Theory]
@@ -145,6 +183,33 @@ public sealed class DaggerfallCreatureSpriteSourceTests : IDisposable
             bytes[descriptor + 28 + 1] = (byte)(record + 1);
         }
 
+        return bytes;
+    }
+
+    /// <summary>
+    ///     ASCR0000.ANC: state 0 at 300 (record base 0, frame 0, a loop), 8 at 306 (base 5, frame 0 twice, the strike
+    ///     on the second, then state 48), 48 at 316 (base 5, held), 16 at 321 (base 10, which the archive lacks).
+    /// </summary>
+    private static byte[] RatScript()
+    {
+        var bytes = new byte[327];
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes, 327);
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(2), 300);
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(4), 98);
+        for (var state = 0; state < 49; state++)
+        {
+            var at = state switch { 0 => 300, 8 => 306, 16 => 321, 48 => 316, _ => 0x8000 };
+            BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(6 + 2 * state), (ushort)at);
+        }
+
+        byte[] programs =
+        [
+            0x0B, 0, 0xFF, 0x04, 0x2C, 0x01,
+            0x0B, 5, 0xFF, 0x02, 1, 0, 0xFF, 0x04, 0x3C, 0x01,
+            0x0B, 5, 0x03, 0, 0,
+            0x0B, 10, 0xFF, 0x04, 0x41, 0x01
+        ];
+        programs.CopyTo(bytes, 300);
         return bytes;
     }
 
