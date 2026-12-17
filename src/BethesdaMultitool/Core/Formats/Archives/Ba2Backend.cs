@@ -5,9 +5,11 @@ namespace BethesdaMultitool.Core.Formats.Archives;
 /// <summary>
 ///     Bethesda Archive 2 (<c>.ba2</c>, FO4/FO76/Starfield) behind the backend seam — an adapter
 ///     over <see cref="Ba2Extractor" />. BA2 is a flat list, so the folder histogram comes from the
-///     interface default's path derivation, matching the historical <c>ArchiveReader</c> behavior.
+///     interface default's path derivation, matching the historical <c>ArchiveReader</c> behavior. A head
+///     (<see cref="ReadPrefix" />) is read only from a general file stored unpacked, and costs only the bytes asked
+///     for; a packed or texture file refuses it, so a sniff reads it whole within its own limit as before.
 /// </summary>
-internal sealed class Ba2Backend : IArchiveBackend, IBa2ExtractorSource
+internal sealed class Ba2Backend : IPrefixArchiveBackend, IBa2ExtractorSource
 {
     private readonly Lazy<IReadOnlyList<ArchiveEntry>> _files;
 
@@ -54,6 +56,14 @@ internal sealed class Ba2Backend : IArchiveBackend, IBa2ExtractorSource
     {
         return entry.Record is Ba2FileRecord record
             ? Extractor.ExtractFile(record)
+            : throw new InvalidOperationException("ArchiveReader entry has an unrecognized record type.");
+    }
+
+    public byte[] ReadPrefix(ArchiveEntry entry, int count)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(count);
+        return entry.Record is Ba2FileRecord record
+            ? Extractor.ExtractPrefix(record, count)
             : throw new InvalidOperationException("ArchiveReader entry has an unrecognized record type.");
     }
 

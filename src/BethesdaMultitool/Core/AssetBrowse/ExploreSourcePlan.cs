@@ -34,6 +34,14 @@ internal sealed record ExploreSourcePlan(
     internal IReadOnlyList<InstallerPluginSource> MountedCandidates { get; init; } = [];
     internal InstallerPluginSource? MountedPrimary { get; private init; }
 
+    /// <summary>
+    ///     For a container copied out of the opening it was chosen in (Explore stages such a member in a temporary
+    ///     folder before it opens), the member's label: the path of the archive that holds it, then <c>!</c>, then the
+    ///     member (<see cref="NestedArchiveLabel" />). Null for every other opening. The session keeps it
+    ///     (<see cref="AssetBrowseSession.Origin" />).
+    /// </summary>
+    internal string? Origin { get; init; }
+
     /// <summary>Looks up the complete member identity in this opening, including its cabinet and descriptor.</summary>
     internal InstallerPluginSource? FindMountedCandidate(string identity) =>
         MountedCandidates.FirstOrDefault(entry => PathComparer.Equals(entry.Identity, identity));

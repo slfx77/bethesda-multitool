@@ -248,7 +248,12 @@ internal static class AssetAudioSource
                 return null;
             }
 
-            wave = await WwiseAudio.DecodeAsync(read.Data, node.Name, [read.Entry.Source, session.SourcePath],
+            // A bank opened out of an archive is a copy in a temporary folder: the codebooks are looked for above the
+            // member it was copied from too.
+            string[] sources = session.Origin is { } origin
+                ? [read.Entry.Source, session.SourcePath, origin]
+                : [read.Entry.Source, session.SourcePath];
+            wave = await WwiseAudio.DecodeAsync(read.Data, node.Name, sources,
                 cancellationToken, XmaDecodedBudget).ConfigureAwait(false);
         }
         else if (xma)

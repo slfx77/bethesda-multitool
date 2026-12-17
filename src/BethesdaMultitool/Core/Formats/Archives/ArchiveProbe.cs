@@ -59,6 +59,13 @@ internal static class ArchiveProbe
             return RedguardSfxBackend.Open(path);
         }
 
+        // 3-ter. Strong magic: a Wwise sound bank (Starfield's .bnk, "BKHD"). Its parser checks that the chunks fill
+        //     the file and that every medium lies inside its chunk, and owns the informative failure.
+        if (WwiseBankBackend.TryProbe(path))
+        {
+            return WwiseBankBackend.Open(path);
+        }
+
         // 3a-bis. Strong magic at a fixed offset: XDVDFS, the original Xbox's disc filesystem
         //     ("MICROSOFT*XBOX*MEDIA" at 0x10000 of the game partition, and again at the end of
         //     that sector). This MUST precede the ISO9660 probe below and not the other way round:

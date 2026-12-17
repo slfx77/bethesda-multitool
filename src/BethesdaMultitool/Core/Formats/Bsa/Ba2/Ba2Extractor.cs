@@ -89,6 +89,26 @@ public sealed class Ba2Extractor : IDisposable
             : ExtractGeneral(file);
     }
 
+    /// <summary>
+    ///     The first <paramref name="count" /> bytes of a general file stored unpacked (fewer when it is shorter), read
+    ///     where they lie. Thread-safe as <see cref="ExtractFile" />.
+    /// </summary>
+    /// <exception cref="NotSupportedException">
+    ///     The file is packed or a texture: its head cannot be read without the rest (the BSA prefix read refuses a
+    ///     whole LZ4 frame the same way).
+    /// </exception>
+    internal byte[] ExtractPrefix(Ba2FileRecord file, int count)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentOutOfRangeException.ThrowIfNegative(count);
+        if (file.Kind == Ba2HeaderType.Texture || file.Compressed)
+        {
+            throw new NotSupportedException("Only a BA2 general file stored unpacked can be read in part.");
+        }
+
+        return ReadRegion((long)file.Offset, (int)Math.Min(count, file.RealSize));
+    }
+
     private byte[] ExtractGeneral(Ba2FileRecord file)
     {
         if (!file.Compressed)

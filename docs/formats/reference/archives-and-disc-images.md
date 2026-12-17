@@ -151,7 +151,9 @@ Two plugins' archives keep the name order between them, whatever the load order 
 #     BSA, BA2, the classic archives, the sound banks DAGGER.SND, SPIRE.SND and MAIN.SFX, .cab, JAR, disc images
 #     (.iso, .chd, .cue, .xiso, REDGUARD.ins, Battlespire.ins), floppy images (.ima), an
 #     InstallShield set's header (<stem>1.hdr, such as data1.hdr) and the Arena floppy installer's ARENA.H1
-#     (AssetTreeBuilder). An InstallShield set opens from its header or from any of its .cab volumes, each the whole
+#     (AssetTreeBuilder). A Wwise sound bank (.bnk) alone is decided by its first 80 bytes too: a container when its
+#     second chunk is its media index (starfield.md). An InstallShield set opens from its header or from any of its
+#     .cab volumes, each the whole
 #     set: the volumes are containers as before, the header one more (the probe finds the header from a volume). A CUE's
 #     .bin tracks, the Arena installer's other volumes (ARENA.H2 to ARENA.H8, ARENA.1 to ARENA.8) and ARENA.TDS, and any
 #     other .hdr are plain files. The container then IS the source (search, the type filter, previews, thumbnails and

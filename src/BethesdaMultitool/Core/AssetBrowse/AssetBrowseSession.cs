@@ -62,6 +62,13 @@ public sealed class AssetBrowseSession : IDisposable
     public string SourcePath { get; }
 
     /// <summary>
+    ///     For a container copied out of the opening it was chosen in (<see cref="ExploreSourcePlan.Origin" />), the
+    ///     label of the member it was copied from; null otherwise. A reader that looks above its file for a companion
+    ///     (Starfield's codebooks in Starfield.exe) looks above this label too: the copy sits in a temporary folder.
+    /// </summary>
+    internal string? Origin { get; set; }
+
+    /// <summary>
     ///     The tree, building synchronously for direct callers when needed. UI consumers await
     ///     <see cref="EnsureTreeAsync" /> first. Its root is a folder named <see cref="SourceLabel" />.
     /// </summary>

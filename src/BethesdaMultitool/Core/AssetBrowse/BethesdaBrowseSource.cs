@@ -67,6 +67,7 @@ internal sealed class BethesdaBrowseSource : IAssetSource, IClassicContainerFact
             _ => AssetBrowseSession.TryOpenGameRoot(plan.AssetPath, sniffContent, cancellationToken)
                  ?? AssetBrowseSession.OpenFolder(plan.AssetPath, sniffContent, cancellationToken)
         };
+        session.Origin = plan.Origin;
         return new BethesdaBrowseSource(session);
     }
 

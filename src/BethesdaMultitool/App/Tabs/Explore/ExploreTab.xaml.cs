@@ -514,7 +514,9 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
             }
             var plan = staged is null
                 ? await Task.Run(() => ExploreSourcePlanner.Create(path, cancellation.Token), cancellation.Token)
-                : new ExploreSourcePlan(staged.Path, staged.Path, ExploreAssetSourceKind.Archive, null, AnalysisFileType.Unknown, []);
+                : new ExploreSourcePlan(staged.Path, staged.Path, ExploreAssetSourceKind.Archive, null,
+                    AnalysisFileType.Unknown, [])
+                { Origin = staged.DisplayPath };
             if (ExploreSourceNotice.OpensNothing(plan))
             {
                 // Its archive plan could only fail ("does not open as any archive ..."): nothing is replaced.

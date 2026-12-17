@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using System.Text;
+using BethesdaMultitool.Core.Formats.Archives;
 using BethesdaMultitool.Core.Formats.Bsa.Ba2;
 using Xunit;
 
@@ -151,6 +152,37 @@ public class Ba2ParserTests
         var dwWidth = BitConverter.ToUInt32(header, 4 + 12);
         Assert.Equal(64u, dwHeight);
         Assert.Equal(128u, dwWidth);
+    }
+
+    /// <summary>
+    ///     A head (what the asset tree sniffs a Starfield sound bank from) is a stored entry's first bytes, read in
+    ///     place, or the whole entry when it is shorter; a packed entry refuses it, and the file system's prefix read
+    ///     then answers null, as for a packed BSA v105 entry.
+    /// </summary>
+    [Fact]
+    public void ReadPrefix_GivesTheFirstBytesOfStoredAndPackedEntries()
+    {
+        var path = WriteGnrlBa2();
+        try
+        {
+            using var probed = ArchiveProbe.Open(path);
+            var backend = Assert.IsAssignableFrom<IPrefixArchiveBackend>(probed);
+            var entries = backend.ListFiles();
+            var plain = entries.Single(static entry =>
+                entry.FullPath.EndsWith("plain.txt", StringComparison.Ordinal));
+            var packed = entries.Single(static entry =>
+                entry.FullPath.EndsWith("packed.txt", StringComparison.Ordinal));
+
+            Assert.Equal(PlainData.AsSpan(0, 5).ToArray(), backend.ReadPrefix(plain, 5));
+            Assert.Equal(PlainData, backend.ReadPrefix(plain, 1000));
+            Assert.Empty(backend.ReadPrefix(plain, 0));
+            Assert.Throws<NotSupportedException>(() => backend.ReadPrefix(packed, 10));
+            Assert.Throws<ArgumentOutOfRangeException>(() => backend.ReadPrefix(plain, -1));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
     }
 
     [Fact]

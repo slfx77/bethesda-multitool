@@ -248,6 +248,15 @@ files and the Vorbis I specification.
   the byte.
 - **Voice lines** are `sound/voice/<plugin>/<voice type>/<media ID as 8 hex digits>.wem`; the media ID is the one the
   INFO's TRDA stores. The Dialogue tab does not play them yet.
-- **Not read:** the seek table, loops (a sound plays once), and the 38 sound banks (`.bnk`). One bank holds sounds:
-  2858723854, 97 in the Vorbis form above, none of them also loose; the patch archive repeats it with the same 97. Four
-  other bank files embed 178 entries that are effect data (not RIFF), and 32 embed nothing.
+- **Sound banks** (`.bnk`, all 38 of version 140): chunks of a four-byte tag and a u32 length that fill the file;
+  `DIDX` lists the embedded media (id, offset into the payload of `DATA`, length; u32 each). Five banks embed 372
+  media, no id twice in a bank. Bank 2858723854 holds 97 sounds in the Vorbis form above, none of them also loose; the
+  patch archive repeats it (another file with the same 97 ids). The other three (2286754810 in two archives and
+  3545111303) hold 178 entries of reverb plugin data, no RIFF file; the other 33 banks embed nothing (`HIRC` objects
+  and events alone). Explore > Assets opens a bank whose second chunk is `DIDX` as an archive of `<id>.wem` members,
+  and its sounds play. The tree reads a bank's first 80 bytes where they lie in the BA2 (all five are stored
+  unpacked; a packed BA2 file is still read whole within the 4 MiB sniff limit), so the 44,285,985-byte bank is offered
+  too. A bank opened out of an archive is a copy in a temporary
+  folder, so Starfield.exe is looked for above the member it came from too. `StarfieldSoundBankRetailTests` checks
+  every bank against SF-BANKS oracle/banks.py.
+- **Not read:** the seek table, loops (a sound plays once), and a bank's `HIRC` (which sounds an event plays).

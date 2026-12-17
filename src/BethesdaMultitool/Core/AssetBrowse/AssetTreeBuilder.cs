@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using BethesdaMultitool.Core.Formats.Archives;
 using BethesdaMultitool.Core.Formats.Audio;
+using BethesdaMultitool.Core.Formats.Audio.Wwise;
 using BethesdaMultitool.Core.Formats.BrotherhoodOfSteel;
 using BethesdaMultitool.Core.Formats.Daggerfall;
 using BethesdaMultitool.Core.Formats.Fallout;
@@ -160,6 +161,17 @@ public static class AssetTreeBuilder
             (kind, playableRiffWave, clumpSound) = ClassifyContentNamed(headReader(entry).Span, entry);
             sniffed = true;
         }
+        else if (kind == AssetNodeKind.Raw && headReader is not null &&
+                 Path.GetExtension(name).Equals(".bnk", StringComparison.OrdinalIgnoreCase))
+        {
+            // A Wwise sound bank is a container only when it embeds media: 5 of Starfield's 38 do, and their second
+            // chunk is the media index. The other 33 hold events and sound objects alone and stay plain files.
+            cancellationToken.ThrowIfCancellationRequested();
+            if (WwiseBank.HasMedia(headReader(entry).Span))
+            {
+                kind = AssetNodeKind.Archive;
+            }
+        }
         else if (kind == AssetNodeKind.Raw && headReader is not null && Path.GetExtension(name).Length == 0)
         {
             kind = ClassifyNameless(entry, headReader, cancellationToken);
@@ -287,12 +299,15 @@ public static class AssetTreeBuilder
     }
 
     /// <summary>
-    ///     The bytes a non-RWS leaf is sniffed from: a content-named leaf (<see cref="IsContentNamedRiff" />) through the
-    ///     file system's prefix read where its source has one, else whole under <see cref="MaximumSniffEntryBytes" />.
+    ///     The bytes a non-RWS leaf is sniffed from: a content-named leaf (<see cref="IsContentNamedRiff" />) or a
+    ///     Wwise sound bank through the file system's prefix read where its source has one, else whole under
+    ///     <see cref="MaximumSniffEntryBytes" />. Starfield's banks with media are up to 44,285,985 bytes, and their
+    ///     media index starts at byte 36 (measured in SF-BANKS oracle/bkhd.py).
     /// </summary>
     private static GameFileReadResult? ReadSniffHead(IGameFileSystem fs, GameFileEntry entry)
     {
-        if (IsContentNamedRiff(entry.Path, entry.Source))
+        if (IsContentNamedRiff(entry.Path, entry.Source) ||
+            Path.GetExtension(entry.Path).Equals(".bnk", StringComparison.OrdinalIgnoreCase))
         {
             return fs.TryReadPrefix(entry.Path, HeadBytes(entry.Source)) ??
                    fs.TryReadAllBytesBounded(entry.Path, MaximumSniffEntryBytes);
