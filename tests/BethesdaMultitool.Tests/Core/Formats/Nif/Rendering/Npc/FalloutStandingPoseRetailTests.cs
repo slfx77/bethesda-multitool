@@ -20,12 +20,19 @@ public sealed class FalloutStandingPoseRetailTests(ITestOutputHelper output)
     ///     the arms come down, so the person is less than half as wide as tall, where the skeleton's pose is wider.
     /// </summary>
     [Fact]
-    public async Task PiperAndNickStandInTheirIdles()
+    public Task PiperAndNickStandInTheirIdles() => StandInTheirIdles(RealAssetPaths.Masters.Fallout4(),
+        "Installed Fallout4.esm", [(0x00002F1Eu, @"\mt\confident\female\"), (0x00002F24u, @"\mt\neutral\")]);
+
+    /// <summary>Fallout 76 keeps its idles and rigs as Havok 2015.1 tag files: Duchess, a woman, stands in the player's female idle.</summary>
+    [Fact]
+    public Task DuchessStandsInHerIdle() => StandInTheirIdles(RealAssetPaths.Masters.SeventySix(),
+        "Installed SeventySix.esm", [(0x00405EA1u, @"\mt\player\female\")]);
+
+    private async Task StandInTheirIdles(string? master, string what, (uint FormId, string Folder)[] people)
     {
         BucketBTestGuard.SkipUnlessEnabled();
         var token = TestContext.Current.CancellationToken;
-        var master = RealAssetPaths.Masters.Fallout4();
-        Assert.SkipWhen(master is null, RealAssetPaths.SkipMessage("Installed Fallout4.esm"));
+        Assert.SkipWhen(master is null, RealAssetPaths.SkipMessage(what));
         var archives = BsaDiscovery.Discover(master!);
         var loaded = await RealAssetEsmCache.LoadAsync(master!, token);
         // The shared cache owns this result and its mapping: never disposed here.
@@ -36,7 +43,7 @@ public sealed class FalloutStandingPoseRetailTests(ITestOutputHelper output)
         resolver.DescribeSingleSource(master!);
         using var service = Assert.IsType<NpcBrowserService>(NpcBrowserService.TryCreateFromResolver(resolver,
             master!, archives, cancellationToken: token));
-        foreach (var (formId, folder) in new[] { (0x00002F1Eu, @"\mt\confident\female\"), (0x00002F24u, @"\mt\neutral\") })
+        foreach (var (formId, folder) in people)
         {
             foreach (var bindPose in new[] { true, false })
             {

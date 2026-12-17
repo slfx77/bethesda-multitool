@@ -28,7 +28,7 @@ internal static class Havok2010PackfileReader
         cancellationToken.ThrowIfCancellationRequested();
         // Byte 17 of the header is the packfile's own "little endian" flag.
         var bigEndian = bytes.Length > 17 && bytes[17] == 0;
-        return new Reader(bytes.ToArray(), bigEndian, false, cancellationToken).Read();
+        return new Reader(bytes.ToArray(), bigEndian, false, null, cancellationToken).Read();
     }
 
     /// <summary>
@@ -45,8 +45,31 @@ internal static class Havok2010PackfileReader
     internal static Havok2010Packfile Read2014(ReadOnlySpan<byte> bytes, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        return new Reader(bytes.ToArray(), false, true, cancellationToken).Read();
+        return new Reader(bytes.ToArray(), false, true, null, cancellationToken).Read();
     }
+
+    /// <summary>
+    ///     Reads a Havok 2015.1 tag file of Fallout 76 (see <see cref="Havok2015TagFile" />). Its animation classes keep
+    ///     the 2014.1 layouts: each is admitted by its pinned 2015.1 declaration hash and then read as the 2014.1 class.
+    /// </summary>
+    /// <param name="bytes">Complete encoded tag file; returned storage does not alias this span.</param>
+    /// <param name="cancellationToken">Cancellation checked before copying and during table and array traversal.</param>
+    /// <returns>Immutable original storage and the typed animation objects.</returns>
+    /// <exception cref="InvalidDataException">A section, table, index or structural invariant is malformed.</exception>
+    /// <exception cref="NotSupportedException">The file is another SDK version, or an animation class has another hash.</exception>
+    /// <exception cref="OperationCanceledException">Cancellation was requested.</exception>
+    internal static Havok2010Packfile ReadTag2015(ReadOnlySpan<byte> bytes, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var copy = bytes.ToArray();
+        return new Reader(copy, false, true, Havok2015TagFile.Read(copy, cancellationToken), cancellationToken).Read();
+    }
+
+    /// <summary>Reads a Fallout 4 or Fallout 76 animation file: a 2014.1 packfile or a 2015.1 tag file.</summary>
+    /// <param name="bytes">Complete encoded file; returned storage does not alias this span.</param>
+    /// <param name="cancellationToken">Cancellation checked during traversal.</param>
+    internal static Havok2010Packfile ReadModern(ReadOnlySpan<byte> bytes, CancellationToken cancellationToken = default) =>
+        Havok2015TagFile.Recognizes(bytes) ? ReadTag2015(bytes, cancellationToken) : Read2014(bytes, cancellationToken);
 
     /// <summary>Reads an Assets animation or skeleton; the file must be of the release the caller names.</summary>
     internal static Havok2010Packfile ReadAssetAnimation(ReadOnlySpan<byte> bytes, bool xbox, CancellationToken cancellationToken)
@@ -56,20 +79,34 @@ internal static class Havok2010PackfileReader
             throw new InvalidDataException("Truncated original Skyrim Havok header.");
         if (bytes[16] != 4)
             throw new NotSupportedException("Original Skyrim Assets use the 32-bit Havok layout.");
-        return new Reader(bytes.ToArray(), xbox, false, cancellationToken).Read();
+        return new Reader(bytes.ToArray(), xbox, false, null, cancellationToken).Read();
     }
 
     /// <summary>One-call state over a private input copy; no pointers are written into the payload.</summary>
     /// <param name="bytes">Exclusively owned source copy.</param>
     /// <param name="bigEndian">Whether the selected asset uses the Xbox 360 packfile envelope.</param>
     /// <param name="cancellationToken">Cancellation propagated through bounded traversals.</param>
-    /// <param name="release2014">Whether the file is a Havok 2014.1 one of Fallout 4 or Fallout 76.</param>
-    private sealed class Reader(byte[] bytes, bool bigEndian, bool release2014, CancellationToken cancellationToken)
+    /// <param name="release2014">Whether the file is a Havok 2014.1 one of Fallout 4 or Fallout 76, or a 2015.1 tag file.</param>
+    /// <param name="tag">The tag file's tables, when the input is one.</param>
+    private sealed class Reader(byte[] bytes, bool bigEndian, bool release2014, Havok2015TagFile? tag,
+        CancellationToken cancellationToken)
     {
+        /// <summary>The 2015.1 declaration hashes of the classes read here, each with the 2014.1 signature of the same layout.</summary>
+        private static readonly Dictionary<uint, uint> Tag2015Layouts = new()
+        {
+            [0x96071661] = 0x2772c11e, // hkRootLevelContainer
+            [0xc4632a19] = 0x26859f4c, // hkaAnimationContainer
+            [0x1bfb612e] = 0x8c3b5f7e, // hkaSplineCompressedAnimation
+            [0x5c52a66c] = 0x0faf9150, // hkaAnimationBinding
+            [0x174baeb5] = 0xfec1cedb, // hkaSkeleton
+            [0xa7e7fe91] = 0x60f8e0b8 // hkaDefaultAnimatedReferenceFrame
+        };
+
         private static readonly UTF8Encoding StrictUtf8 = new(false, true);
         private readonly List<Havok2010Section> sections = new();
         private readonly Dictionary<Havok2010Address, Havok2010Address> fixups = new();
         private readonly Dictionary<Havok2010Address, Havok2010Object> objects = new();
+        private readonly Dictionary<Havok2010Address, int> tagCounts = new();
         private int pointerSize;
         // Bound repeated expansion of aliased arrays/strings independently of their individually valid extents.
         // Small files receive 1 MiB; larger files receive eight times their encoded size, capped at 64 MiB.
@@ -79,87 +116,8 @@ internal static class Havok2010PackfileReader
         /// <summary>Validates file structure before decoding recognized objects and retaining unknown identities.</summary>
         public Havok2010Packfile Read()
         {
-            RequireFileRange(0, 64);
-            if (U32(0) != 0x57e0e057 || U32(4) != 0x10c0c010)
-            {
-                throw Invalid("Missing Havok packfile magic.");
-            }
-
-            var layoutMatches = bigEndian
-                ? bytes.AsSpan(16, 4).SequenceEqual(new byte[] { 4, 0, 0, 1 })
-                : bytes[16] is 4 or 8 && bytes.AsSpan(17, 3).SequenceEqual(new byte[] { 1, 0, 1 });
-            // A 2014.1 header ends with the predicate array, whose padded size is its last two bytes; its section
-            // headers then take 64 bytes each, the seven offsets at the same places followed by 16 padding bytes.
-            var headerSize = 48;
-            var headersStart = 64;
-            if (release2014)
-            {
-                if (U32(12) != 11 || !bytes.AsSpan(16, 4).SequenceEqual(new byte[] { 8, 1, 0, 1 }) ||
-                    ReadString(40, 56) != "hk_2014.1.0-r1")
-                {
-                    throw new NotSupportedException("Only Havok 2014.1 packfile v11 is supported, little-endian in the layout 08 01 00 01.");
-                }
-                headerSize = 64;
-                headersStart = 64 + Nonnegative(BinaryPrimitives.ReadInt16LittleEndian(bytes.AsSpan(62, 2)), "predicate size");
-                RequireFileRange(64, headersStart - 64);
-            }
-            else if (U32(12) != 8 || !layoutMatches ||
-                ReadString(40, 56) != "hk_2010.2.0-r1")
-            {
-                throw new NotSupportedException("Only Havok 2010.2 packfile v8 is supported, little-endian in the " +
-                    "layouts 04 01 00 01 and 08 01 00 01 or big-endian in the layout 04 00 00 01.");
-            }
-            pointerSize = bytes[16];
-
-            var sectionCount = Nonnegative(I32(20), "section count");
-            RequireFileRange(headersStart, (long)sectionCount * headerSize);
-            var headersEnd = headersStart + (long)sectionCount * headerSize;
-            for (var index = 0; index < sectionCount; index++)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                var header = headersStart + index * headerSize;
-                var tag = ReadString(header, header + 19);
-                var start = Size(U32(header + 20));
-                var local = Size(U32(header + 24));
-                var global = Size(U32(header + 28));
-                var virtualOffset = Size(U32(header + 32));
-                var exports = Size(U32(header + 36));
-                var imports = Size(U32(header + 40));
-                var end = Size(U32(header + 44));
-                if (start < headersEnd || local > global || global > virtualOffset ||
-                    virtualOffset > exports || exports > imports || imports > end)
-                {
-                    throw Invalid("Section bounds are unordered or overlap the headers.");
-                }
-
-                RequireFileRange(start, end);
-                // External symbol resolution is outside this deliberately narrow file-only reader.
-                if (exports != imports || imports != end)
-                {
-                    throw new NotSupportedException("Havok external imports/exports are not supported.");
-                }
-
-                sections.Add(new Havok2010Section(tag, start, local, global, virtualOffset, exports, imports, end));
-            }
-
-            ValidateSectionOverlap();
-
-            for (var index = 0; index < sections.Count; index++)
-            {
-                ReadFixupTable(index, sections[index].DataLength, sections[index].GlobalFixupsOffset, 8, false);
-                ReadFixupTable(index, sections[index].GlobalFixupsOffset, sections[index].VirtualFixupsOffset, 12, false);
-                ReadFixupTable(index, sections[index].VirtualFixupsOffset, sections[index].ExportsOffset, 12, true);
-            }
-
-            var root = new Havok2010Address(Size(U32(24)), Size(U32(28)));
-            var rootObject = RequireObject(root);
-            var rootClass = ReadClass(new Havok2010Address(Size(U32(32)), Size(U32(36))));
-            if (rootObject.ClassName != rootClass.Name || rootObject.Signature != rootClass.Signature)
-            {
-                throw Invalid("Root header class disagrees with the virtual fixup.");
-            }
-
-            RequireClass(rootObject, "hkRootLevelContainer", 0x2772c11e, Layout(12, 16));
+            var root = tag is null ? ReadPackfileLayout() : ReadTagLayout(tag);
+            RequireClass(RequireObject(root), "hkRootLevelContainer", 0x2772c11e, Layout(12, 16));
             var variants = ReadArray(root, Layout(12, 24), address => new Havok2010NamedVariant(
                 StringPointer(address), StringPointer(Add(address, pointerSize)),
                 ObjectPointer(Add(address, 2 * pointerSize))));
@@ -447,6 +405,120 @@ internal static class Havok2010PackfileReader
             };
         }
 
+        /// <summary>Reads a packfile's header, sections and fixup tables; returns its root object, checked against the header.</summary>
+        private Havok2010Address ReadPackfileLayout()
+        {
+            RequireFileRange(0, 64);
+            if (U32(0) != 0x57e0e057 || U32(4) != 0x10c0c010)
+            {
+                throw Invalid("Missing Havok packfile magic.");
+            }
+
+            var layoutMatches = bigEndian
+                ? bytes.AsSpan(16, 4).SequenceEqual(new byte[] { 4, 0, 0, 1 })
+                : bytes[16] is 4 or 8 && bytes.AsSpan(17, 3).SequenceEqual(new byte[] { 1, 0, 1 });
+            // A 2014.1 header ends with the predicate array, whose padded size is its last two bytes; its section
+            // headers then take 64 bytes each, the seven offsets at the same places followed by 16 padding bytes.
+            var headerSize = 48;
+            var headersStart = 64;
+            if (release2014)
+            {
+                if (U32(12) != 11 || !bytes.AsSpan(16, 4).SequenceEqual(new byte[] { 8, 1, 0, 1 }) ||
+                    ReadString(40, 56) != "hk_2014.1.0-r1")
+                {
+                    throw new NotSupportedException("Only Havok 2014.1 packfile v11 is supported, little-endian in the layout 08 01 00 01.");
+                }
+                headerSize = 64;
+                headersStart = 64 + Nonnegative(BinaryPrimitives.ReadInt16LittleEndian(bytes.AsSpan(62, 2)), "predicate size");
+                RequireFileRange(64, headersStart - 64);
+            }
+            else if (U32(12) != 8 || !layoutMatches ||
+                ReadString(40, 56) != "hk_2010.2.0-r1")
+            {
+                throw new NotSupportedException("Only Havok 2010.2 packfile v8 is supported, little-endian in the " +
+                    "layouts 04 01 00 01 and 08 01 00 01 or big-endian in the layout 04 00 00 01.");
+            }
+            pointerSize = bytes[16];
+
+            var sectionCount = Nonnegative(I32(20), "section count");
+            RequireFileRange(headersStart, (long)sectionCount * headerSize);
+            var headersEnd = headersStart + (long)sectionCount * headerSize;
+            for (var index = 0; index < sectionCount; index++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var header = headersStart + index * headerSize;
+                var tag = ReadString(header, header + 19);
+                var start = Size(U32(header + 20));
+                var local = Size(U32(header + 24));
+                var global = Size(U32(header + 28));
+                var virtualOffset = Size(U32(header + 32));
+                var exports = Size(U32(header + 36));
+                var imports = Size(U32(header + 40));
+                var end = Size(U32(header + 44));
+                if (start < headersEnd || local > global || global > virtualOffset ||
+                    virtualOffset > exports || exports > imports || imports > end)
+                {
+                    throw Invalid("Section bounds are unordered or overlap the headers.");
+                }
+
+                RequireFileRange(start, end);
+                // External symbol resolution is outside this deliberately narrow file-only reader.
+                if (exports != imports || imports != end)
+                {
+                    throw new NotSupportedException("Havok external imports/exports are not supported.");
+                }
+
+                sections.Add(new Havok2010Section(tag, start, local, global, virtualOffset, exports, imports, end));
+            }
+
+            ValidateSectionOverlap();
+
+            for (var index = 0; index < sections.Count; index++)
+            {
+                ReadFixupTable(index, sections[index].DataLength, sections[index].GlobalFixupsOffset, 8, false);
+                ReadFixupTable(index, sections[index].GlobalFixupsOffset, sections[index].VirtualFixupsOffset, 12, false);
+                ReadFixupTable(index, sections[index].VirtualFixupsOffset, sections[index].ExportsOffset, 12, true);
+            }
+
+            var root = new Havok2010Address(Size(U32(24)), Size(U32(28)));
+            var rootObject = RequireObject(root);
+            var rootClass = ReadClass(new Havok2010Address(Size(U32(32)), Size(U32(36))));
+            if (rootObject.ClassName != rootClass.Name || rootObject.Signature != rootClass.Signature)
+            {
+                throw Invalid("Root header class disagrees with the virtual fixup.");
+            }
+            return root;
+        }
+
+        /// <summary>
+        ///     Lays a tag file's DATA out as one section: each patched field points at its item, whose count an array
+        ///     takes, and each object is checked as the 2014.1 class whose layout its pinned hash declares. The first
+        ///     object is the root.
+        /// </summary>
+        private Havok2010Address ReadTagLayout(Havok2015TagFile tagFile)
+        {
+            pointerSize = 8;
+            var length = tagFile.DataLength;
+            sections.Add(new Havok2010Section("DATA", tagFile.DataStart, length, length, length, length, length, length));
+            foreach (var (field, (offset, count)) in tagFile.Fields)
+            {
+                var source = new Havok2010Address(0, field);
+                fixups.Add(source, new Havok2010Address(0, offset));
+                tagCounts.Add(source, count);
+            }
+            foreach (var (offset, className, hash) in tagFile.Objects)
+            {
+                var address = new Havok2010Address(0, offset);
+                if (!objects.TryAdd(address, new Havok2010Object(address, className, Tag2015Layouts.GetValueOrDefault(hash, hash))))
+                {
+                    throw Invalid("Two Havok tag objects share a place.");
+                }
+            }
+            return tagFile.Objects.Count != 0
+                ? new Havok2010Address(0, tagFile.Objects[0].Offset)
+                : throw Invalid("The Havok tag file has no objects.");
+        }
+
         /// <summary>
         ///     Reads one object of a 2014.1 file. The container and the spline animation keep the 64-bit 2010 layout; the
         ///     binding gains its partition indices before the blend hint (88 bytes), the skeleton its partitions (136).
@@ -689,9 +761,11 @@ internal static class Havok2010PackfileReader
         private ImmutableArray<T> ReadArray<T>(Havok2010Address field, int stride, Func<Havok2010Address, T> read)
         {
             var absolute = Absolute(field, pointerSize + 8);
-            var count = Nonnegative(I32(absolute + pointerSize), "array element count");
-            var capacity = U32(absolute + pointerSize + 4) & 0x3fffffff;
-            if ((uint)count > capacity)
+            // A tag file keeps an array's count with its item, not in the field.
+            var count = tag is not null
+                ? tagCounts.GetValueOrDefault(field)
+                : Nonnegative(I32(absolute + pointerSize), "array element count");
+            if (tag is null && (uint)count > (U32(absolute + pointerSize + 4) & 0x3fffffff))
             {
                 throw Invalid("Array element count exceeds its serialized capacity.");
             }

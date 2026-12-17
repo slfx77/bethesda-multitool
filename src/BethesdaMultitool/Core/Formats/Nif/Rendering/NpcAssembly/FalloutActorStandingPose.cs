@@ -11,8 +11,8 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
 ///     Stands a Fallout 4 or 76 person in the idle the movement behavior starts in (MTBehavior.hkx: MTIdleState, the
 ///     MTIdles selector, Animations\PoseA_Idle1.hkt), taken from the first of the person's body subgraph folders that
 ///     holds it. The idle's first frame is laid on the race skeleton before any model is skinned to it, so every model
-///     is baked standing. Without one the person keeps the skeleton's pose, and the scene's notes say why: Fallout 76
-///     keeps its clips as Havok 2015 tag files, which are not read yet.
+///     is baked standing. Fallout 4 keeps its clips as Havok 2014.1 packfiles, Fallout 76 as 2015.1 tag files. Without
+///     one the person keeps the skeleton's pose, and the scene's notes say why.
 /// </summary>
 internal static class FalloutActorStandingPose
 {
@@ -64,14 +64,14 @@ internal static class FalloutActorStandingPose
             throw new InvalidDataException("The person has no skeleton.");
         }
         Havok2010Packfile? Read(string file) => archives.Selection.Read(file,
-            bytes => Havok2010PackfileReader.Read2014(bytes, cancellationToken), MaximumFileBytes, cancellationToken).Value;
+            bytes => Havok2010PackfileReader.ReadModern(bytes, cancellationToken), MaximumFileBytes, cancellationToken).Value;
         foreach (var path in ClipPaths(appearance.FalloutMotionFolders))
         {
             if (Read(path) is not { } clip)
             {
                 continue;
             }
-            // Every Fallout 4 skeleton keeps its animation rig beside it, as CharacterAssets\skeleton.hkx.
+            // Every Fallout 4 and 76 skeleton keeps its animation rig beside it, as CharacterAssets\skeleton.hkx.
             var rigPath = Path.ChangeExtension(appearance.SkeletonNifPath, ".hkx");
             var rig = Read(rigPath) ?? throw new InvalidDataException($"The file is missing: {rigPath}");
             Lay(scene, clip, rig, path, cancellationToken);
