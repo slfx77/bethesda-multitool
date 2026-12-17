@@ -21,7 +21,7 @@ public record LightRecord : IReflectedEsmModel
     /// <summary>Object bounds (OBND subrecord).</summary>
     public ObjectBounds? Bounds { get; init; }
 
-    // DATA subrecord (32 bytes)
+    // DATA subrecord, see LightData
     /// <summary>Duration in seconds (0 = infinite).</summary>
     public int Duration { get; init; }
 
@@ -39,6 +39,18 @@ public record LightRecord : IReflectedEsmModel
 
     /// <summary>Field of View angle.</summary>
     public float Fov { get; init; }
+
+    /// <summary>Distance below which a shadow or spot light draws nothing. Skyrim and later.</summary>
+    public float NearDistance { get; init; }
+
+    /// <summary>One divided by the flicker period the editor shows. Skyrim and later.</summary>
+    public float FlickerSpeed { get; init; }
+
+    /// <summary>The share of the brightness that flickers or pulses, from 0 to 1. Skyrim and later.</summary>
+    public float FlickerAmount { get; init; }
+
+    /// <summary>How far a flickering or pulsing light moves, in game units. Skyrim and later.</summary>
+    public float FlickerMovement { get; init; }
 
     /// <summary>Base value in caps.</summary>
     public int Value { get; init; }

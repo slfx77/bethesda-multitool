@@ -27,6 +27,15 @@ internal readonly record struct PlacedLight(
     // The TES3 coefficient constructor takes the base record radius, before placement scale.
     internal uint? MorrowindRecordRadius { get; init; }
 
+    /// <summary>The lamp's own flicker and pulse numbers (Skyrim and later); the older games use one set for every lamp.</summary>
+    internal LampFlickerNumbers Lamp { get; init; }
+
+    /// <summary>
+    ///     The rotation and scale of the node that holds the light, without its position: a flickering lamp moves along
+    ///     these axes (<see cref="LampMoment.Offset" />). Zero leaves it in place.
+    /// </summary>
+    internal Matrix4x4 Axes { get; init; }
+
     internal const uint NegativeFlag = 0x0000_0004;
     internal const uint OffByDefaultFlag = 0x0000_0020;
     internal const uint SpotLightFlag = 0x0000_0200;
@@ -86,7 +95,13 @@ internal readonly record struct PlacedLight(
             fieldOfView,
             intensity,
             light.Flags,
-            initiallyDisabled) { MorrowindRecordRadius = game == BethesdaGame.Morrowind ? light.Radius : null };
+            initiallyDisabled)
+        {
+            MorrowindRecordRadius = game == BethesdaGame.Morrowind ? light.Radius : null,
+            Lamp = new LampFlickerNumbers(light.FlickerSpeed, light.FlickerAmount, light.FlickerMovement),
+            Axes = PlacedReferenceTransform.ComposeWorldMatrix(0f, 0f, 0f, placement.RotX, placement.RotY, placement.RotZ,
+                placement.DrawnScale)
+        };
     }
 
     /// <summary>This light where its pack-in stands. It carries the FormID of the pack-in's reference.</summary>
@@ -100,8 +115,34 @@ internal readonly record struct PlacedLight(
                 FormId = group.Reference.FormId,
                 Position = Vector3.Transform(Position, group.World),
                 Radius = Radius * group.Scale,
+                Axes = Axes * group.World,
                 IsInitiallyDisabled = IsInitiallyDisabled || group.IsInitiallyDisabled
             };
+    }
+
+    /// <summary>
+    ///     This light at one moment of its flicker or pulse (<see cref="LampFlicker" />): its brightness scaled and its
+    ///     place moved along <see cref="Axes" />. A steady lamp comes back unchanged.
+    /// </summary>
+    /// <param name="game">The game whose program is followed.</param>
+    /// <param name="seconds">The view's animation clock.</param>
+    /// <returns>The light as it shines at that moment.</returns>
+    internal PlacedLight At(BethesdaGame game, double seconds)
+    {
+        if (!LampFlicker.Changes(game, Flags))
+        {
+            return this;
+        }
+
+        var moment = LampFlicker.At(game, Flags, Lamp, Intensity, FormId, seconds);
+        var offset = Vector3.TransformNormal(moment.Offset, Axes);
+        return this with
+        {
+            Position = float.IsFinite(offset.X) && float.IsFinite(offset.Y) && float.IsFinite(offset.Z)
+                ? Position + offset
+                : Position,
+            Intensity = Intensity * moment.Brightness
+        };
     }
 
     /// <summary>

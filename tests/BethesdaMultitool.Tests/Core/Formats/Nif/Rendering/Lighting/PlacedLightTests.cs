@@ -272,6 +272,40 @@ public sealed class PlacedLightTests
             destination.Any(static light => light.FormId == authoredSibling));
     }
 
+    /// <summary>
+    ///     A flickering New Vegas lamp moves along its placement's turned and scaled axes and scales its brightness; a
+    ///     steady lamp, and a game whose lamps were not read, keep the light as it is.
+    /// </summary>
+    [Fact]
+    public void FlickeringLampMovesAlongItsAxesAndScalesItsBrightness()
+    {
+        var placement = new PlacedReference { FormId = 0x1234, X = 10f, Y = 20f, Z = 30f, RotZ = MathF.PI / 2f, Scale = 2f };
+        var record = new LightRecord { FormId = 2, Radius = 100, Flags = LampFlicker.FlickerFlag, Fade = 0.8f };
+        var light = PlacedLight.TryBuild(placement, record, game: BethesdaGame.FalloutNewVegas)!.Value;
+        var moved = false;
+        var dimmed = false;
+
+        for (var seconds = 0d; seconds < 4d; seconds += 0.25d)
+        {
+            var moment = LampFlicker.At(BethesdaGame.FalloutNewVegas, record.Flags, light.Lamp, 0.8f, 0x1234, seconds);
+            var now = light.At(BethesdaGame.FalloutNewVegas, seconds);
+            var offset = now.Position - light.Position;
+
+            Assert.Equal(0.8f * moment.Brightness, now.Intensity, 5);
+            Assert.True(MathF.Abs(2f * moment.Offset.Length() - offset.Length()) < 1e-3f);
+            Assert.Equal(light.Radius, now.Radius);
+            moved |= offset.Length() > 0.01f;
+            dimmed |= MathF.Abs(moment.Brightness - 1f) > 0.01f;
+        }
+
+        Assert.True(moved);
+        Assert.True(dimmed);
+        var steady = PlacedLight.TryBuild(placement, new LightRecord { FormId = 2, Radius = 100, Fade = 0.8f },
+            game: BethesdaGame.FalloutNewVegas)!.Value;
+        Assert.Equal(steady, steady.At(BethesdaGame.FalloutNewVegas, 1.5d));
+        Assert.Equal(light, light.At(BethesdaGame.Morrowind, 1.5d));
+    }
+
     [Fact]
     public void GpuPointLight_HasFourContiguousFloat4Fields()
     {

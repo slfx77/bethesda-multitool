@@ -47,6 +47,17 @@ internal sealed class LightShowRenderer : IRecordDisplayRenderer
             lines.Add($"[cyan]Flags:[/]       0x{light.Flags:X8}");
         }
 
+        if (light.NearDistance is not 0f)
+        {
+            lines.Add($"[cyan]Near:[/]        {light.NearDistance:0.##}");
+        }
+
+        if (light.FlickerSpeed is not 0f)
+        {
+            lines.Add($"[cyan]Flicker:[/]     period {1f / light.FlickerSpeed:0.##}, amount {light.FlickerAmount:0.##}, " +
+                      $"movement {light.FlickerMovement:0.##}");
+        }
+
         if (light.Value != 0)
         {
             lines.Add($"[cyan]Value:[/]       {light.Value}");
