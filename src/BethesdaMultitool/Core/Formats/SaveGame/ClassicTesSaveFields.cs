@@ -3,6 +3,7 @@ using System.Globalization;
 using BethesdaMultitool.Core.Formats.Arena;
 using BethesdaMultitool.Core.Formats.Battlespire;
 using BethesdaMultitool.Core.Formats.Daggerfall;
+using BethesdaMultitool.Core.Formats.SaveGame.Models;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Games.Sources;
 using BethesdaMultitool.Core.Utils;
@@ -151,6 +152,7 @@ internal static class ClassicTesSaveFields
         }
 
         var fields = new List<ClassicSaveField> { new("Save", "Slot", suffix[1..]) };
+        SaveScreenshot? picture = null;
         if (game is not null)
         {
             // Named retail city slots can have no .MIF string; the anonymous content probe requires one.
@@ -160,6 +162,10 @@ internal static class ClassicTesSaveFields
             {
                 throw new InvalidDataException($"'{game}' has invalid Arena map dimensions or palette values.");
             }
+
+            // The screen as the game saved it (its save menu over the view), through the palette stored beside it.
+            picture = SaveScreenshot.FromIndices(ArenaSaveGame.ScreenshotWidth, ArenaSaveGame.ScreenshotHeight,
+                save.Screenshot.Indices, ArenaSaveGame.ScreenshotWidth, save.PromotedPalette);
 
             fields.Add(new("Location", "Level", save.LevelName));
             if (save.MifName.EndsWith(".mif", StringComparison.OrdinalIgnoreCase))
@@ -177,7 +183,7 @@ internal static class ClassicTesSaveFields
             fields.Add(new("Engine", "Populated records", Number(state.Records.Count(record => record.IsPopulated))));
         }
 
-        return new ClassicSaveDetails(BethesdaGame.Arena, game ?? engine!, fields);
+        return new ClassicSaveDetails(BethesdaGame.Arena, game ?? engine!, fields) { Picture = picture };
     }
 
     private static ClassicSaveDetails ReadDaggerfall(string path, DaggerfallSaveSlot slot)
@@ -243,7 +249,30 @@ internal static class ClassicTesSaveFields
             }
         }
 
-        return new ClassicSaveDetails(BethesdaGame.Daggerfall, path, fields);
+        var picture = DaggerfallPicture(slot, fields);
+        return new ClassicSaveDetails(BethesdaGame.Daggerfall, path, fields) { Picture = picture };
+    }
+
+    /// <summary>
+    ///     IMAGE.RAW as FALL.EXE's load screen shows it: blitted 80 x 50 onto LOAD00I0.IMG, which carries no palette,
+    ///     under the palette the program loads at start (PAL.RAW, equal to ART_PAL.COL &gt;&gt; 2 on every entry), so
+    ///     through ART_PAL.COL. Null, with a reader field, when the slot's parent holds no ARENA2 palette.
+    /// </summary>
+    private static SaveScreenshot? DaggerfallPicture(DaggerfallSaveSlot slot, List<ClassicSaveField> fields)
+    {
+        if (slot.Image is not { } image)
+        {
+            return null;
+        }
+
+        if (slot.TryLoadPalette() is { } palette)
+        {
+            return SaveScreenshot.FromIndices(image.Width, image.Height, image.Indices, image.Width, palette);
+        }
+
+        fields.Add(new("Reader", "Picture",
+            @"No ARENA2\ART_PAL.COL beside the slot, so its picture is not drawn."));
+        return null;
     }
 
     /// <summary>
@@ -309,7 +338,11 @@ internal static class ClassicTesSaveFields
             }
         }
 
-        return new ClassicSaveDetails(BethesdaGame.Battlespire, path, fields);
+        // IMAGE.RAW holds its colors: 80 x 50 x555 words.
+        var picture = slot.Image is { } image
+            ? SaveScreenshot.FromRgba(BattlespireSaveImage.Width, BattlespireSaveImage.Height, image.ToRgba())
+            : null;
+        return new ClassicSaveDetails(BethesdaGame.Battlespire, path, fields) { Picture = picture };
     }
 
     private static string Number<T>(T value) where T : IFormattable => value.ToString(null, CultureInfo.InvariantCulture);

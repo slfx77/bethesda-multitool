@@ -521,6 +521,16 @@ themselves still open with the plugin commands and in Explore.
 
 Measured on the two saves of this machine.
 
+## Classic save pictures: `save report` (2026-12-17)
+
+`save report` writes screenshot.png for every classic save that holds a picture, drawn as its game draws it: Arena's
+SAVEGAME.nn screen (320 by 200, the save menu over the view, through the palette stored beside it), Daggerfall's and
+Battlespire's IMAGE.RAW (80 by 50), and the Fallout 1 and 2 SAVE.DAT thumbnail (224 by 133; 223 by 132 in Fallout 2,
+the part fallout2.exe draws). Daggerfall and Fallout take the palette from the install the save sits in: without one,
+the save's fields gain a Reader row "Picture" that says so, and no picture is written. The program reads behind each
+rule are in arena.md, daggerfall.md, battlespire.md and fallout-classic.md. Checked against a separate Python reading
+of every such save on this machine (ClassicSavePicturesRetailTests, opt-in) and by FalloutScreenPaletteTests.
+
 ## New Vegas saves: the player's reference (2026-12-16)
 
 `save report` writes actor_values.csv, inventory.csv, perks.csv, active_effects.csv, notes.csv, quest_log.csv and

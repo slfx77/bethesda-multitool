@@ -88,7 +88,9 @@ ACD.EXE v1.07 selects EQUIP, MUGUILD, TAVERN, SELLING, ARTFACT1 and ARTFACT2 in 
 
 ```text
 #   Retail A.EXE: 174,021 -> 304,624 bytes. Holds province/race names, item + city tables.
-#   Arena saves (`Core/Formats/Arena/ArenaSaveGame` + `ArenaSaveEngine`; no CLI route yet; fixtures are the
+#   Arena saves (`Core/Formats/Arena/ArenaSaveGame` + `ArenaSaveEngine`; read by `save decode`, `save report` and
+#     Explore's Saved games, and `save report` writes the screenshot block as screenshot.png through the stored
+#     palette, 2026-12-17; fixtures are the
 #     real SAVEGAME/SAVEENGN.00/.01/.02 in the data root — one playthrough, .00/.01 in START.MIF, .02 in MAGE6.MIF).
 #     SAVEGAME.NN = 166,631 B of six PLAINTEXT blocks tiling exactly, each anchored by an EXTERNAL oracle:
 #     0x00000 64,000 screenshot (320x200 8-bit, the save-slot menu; retail P1.IMG at rows 147-199 at 94.298%) ·

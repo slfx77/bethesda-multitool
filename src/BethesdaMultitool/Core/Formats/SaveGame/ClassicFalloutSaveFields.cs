@@ -243,16 +243,30 @@ internal static class ClassicFalloutSaveFields
             fields.Add(new("Character", "Max action points", player.MaxActionPoints.ToString(CultureInfo.InvariantCulture)));
         }
 
-        AddGlobals(path, game, bytes, fields);
-        return new ClassicSaveDetails(game, path, fields);
+        using var files = ClassicGameLocator.DetectRootForFile(path) is { } install && install.Profile.Game == game
+            ? GameFileSystem.OpenGameRoot(install.Profile, install.Root)
+            : null;
+        AddGlobals(path, files, bytes, fields);
+
+        // The thumbnail as the game's load and save screens draw it, through COLOR.PAL as the program loads it.
+        var picture = files?.TryReadAllBytes(FalloutPalette.FileName) is { } colorPal
+            ? save.DrawPreview(FalloutScreenPalette.FromColorPal(colorPal))
+            : null;
+        if (picture is null)
+        {
+            fields.Add(new("Reader", "Picture",
+                "Matching install's COLOR.PAL unavailable, so the picture is not drawn."));
+        }
+
+        return new ClassicSaveDetails(game, path, fields) { Picture = picture };
     }
 
-    private static void AddGlobals(string path, BethesdaGame game, byte[] bytes, List<ClassicSaveField> fields)
+    private static void AddGlobals(string path, LayeredGameFileSystem? files, byte[] bytes,
+        List<ClassicSaveField> fields)
     {
         const string declaration = FalloutScriptNames.GlobalsPath;
-        if (ClassicGameLocator.DetectRootForFile(path) is { } install && install.Profile.Game == game)
+        if (files is not null)
         {
-            using var files = GameFileSystem.OpenGameRoot(install.Profile, install.Root);
             if (files.TryReadAllBytes(declaration) is { } data)
             {
                 var globals = FalloutGameVariables.Parse(Encoding.Latin1.GetString(data), declaration);

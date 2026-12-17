@@ -267,6 +267,7 @@ classic level export <BS6.BSA|.BS6|dir> -e NAME -o <dir>  # Assemble one level i
 #     "the HUD is brass" selects BGR. What settles it is the SCENE: ΣR 21,750 vs ΣB 14,522, R>B on
 #     2,913 pixels vs 273, floor row 35 R>B 76/80 and B>R 0, and the brightest pixel (75,3) =
 #     (31,31,14), a warm lamp BGR turns cyan over a floor it turns blue.
+#   `save report` writes IMAGE.RAW as screenshot.png, each 5-bit part shown as (c << 3) | (c >> 2) (2026-12-17).
 #   ⛔ Daggerfall Unity's SaveTree framing is REFUTED for Battlespire: this file's version word is
 #     0x100 where DFU demands 0x126, and read DFU's way the first "record" at 0x13 has length 0, so
 #     a length-driven walk dies on its own first record. Only the record ENVELOPE and most type

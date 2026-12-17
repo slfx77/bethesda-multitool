@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Formats.SaveGame.Models;
 using BethesdaMultitool.Core.Formats.SaveGame.Oblivion;
 using BethesdaMultitool.Core.Formats.SaveGame.Plugin;
 using BethesdaMultitool.Core.Games;
@@ -13,6 +14,12 @@ internal sealed record ClassicSaveField(string Section, string Name, string Valu
 /// </summary>
 internal sealed record ClassicSaveDetails(BethesdaGame Game, string SourcePath, IReadOnlyList<ClassicSaveField> Fields)
 {
+    /// <summary>
+    ///     The save's picture as the game shows it, or null when the save holds none or it cannot be drawn (then a
+    ///     "Reader" field says why). Arena, Daggerfall, Battlespire and Fallout 1 and 2 saves carry one.
+    /// </summary>
+    public SaveScreenshot? Picture { get; init; }
+
     public static string DisplayFieldName(ClassicSaveField field, Func<string, string> localize) =>
         field.IsSourceName ? field.Name : DisplayLabel(field.Name, localize);
 

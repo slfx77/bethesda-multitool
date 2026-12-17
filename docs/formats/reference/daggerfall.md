@@ -789,6 +789,10 @@ classic dungeon export <ARENA2|dir> -e NAME -o <dir>  # Assemble a WHOLE dungeon
 #     (the file's last byte is a NUL, so a naive split leaves two empties). `IMAGE.RAW` is 4,000 B =
 #     80x50 8-bit indices through ARENA2\ART_PAL.COL (776 B: 8-byte header + 768 palette bytes, max
 #     component 255, so FULL-RANGE 8-bit — promoting it as 6-bit VGA makes it four times too dark).
+#     ⚑ FALL.EXE 1.07 bears the palette out (2026-12-17): its load screen blits each IMAGE.RAW 80 x 50 onto
+#     LOAD00I0.IMG (64,000 B, no palette) under the palette loaded at start, PAL.RAW, which equals ART_PAL.COL >> 2 on
+#     all 256 entries in the Steam build and the October 1996 demo; FALL.EXE never names ART_PAL.COL. `save report`
+#     writes the picture as screenshot.png; a slot with no ARENA2 beside it gets a Reader row instead.
 #     ⛔⛔ A HEADERLESS image's STRIDE cannot be settled by "the HUD strip is brighter than the view":
 #     measured 76 -> 2.042, 78 -> 2.187, 79 -> 2.201, 80 -> 2.199, so the NEAR MISS SCORES HIGHER than
 #     the truth and every stride from 76 up passes a 1.8 gate (only 40/50/64/72 -> 0.87/0.92/1.24/1.78

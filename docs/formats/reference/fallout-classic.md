@@ -197,6 +197,14 @@ another reference file (the table in CLAUDE.md lists them).
 #   Preview thumbnail: 224 x 133 8-bit COLOR.PAL indices at +0x83, ending 0x74E3 in both games —
 #     fixed by the file, not by arithmetic: exactly 131 NULs follow, ending one byte before the
 #     globals array. ⚠ FO1's last 224-byte row is not picture (its last byte is 0); FO2's is.
+#     ⚑ Read in the programs (2026-12-17, CLASSIC-SAVE-PICTURES): both read and write it as ONE 29,792-byte block
+#     (0x7460). FALLOUTW.EXE's load and save screens draw all 224 x 133, so FO1's odd last row shows as a band;
+#     fallout2.exe's draw the top-left 223 x 132 at a pitch of 224; the high-resolution patch builds the same. The
+#     palette is COLOR.PAL as the loader (0x4c046c) leaves it: an entry with any part over 63 is 0, 0, 0 (index 0 and
+#     229..255 in retail), NOT the sprite rule's transparent 0 and white sentinels. The cycle then fills 229..253 from
+#     its tables (8-bit at FALLOUTW.EXE 0x504e40 and fallout2.exe 0x518440, kept >> 2, every phase starting at 0) and
+#     254 with red 4 of 63; a still shows that first step (FalloutScreenPalette). `save report` writes it as
+#     screenshot.png (ClassicSavePicturesRetailTests, FalloutScreenPaletteTests).
 #   ⚑⚑ Globals at 0x7567: N big-endian int32 in VAULT13.GAM declaration order, N = the .GAM's own
 #     count (618 in FO1, from MASTER.DAT — not stated in the save). 618/618 equal its initials.
 #   ⚠⚠ EXACTNESS is what pins that, NOT a score: 586 of the 618 initials are ZERO and zero is

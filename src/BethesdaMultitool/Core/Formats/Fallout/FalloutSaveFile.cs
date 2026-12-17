@@ -1,6 +1,8 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Text;
+using BethesdaMultitool.Core.Formats.SaveGame.Models;
+using BethesdaMultitool.Core.Imaging;
 
 namespace BethesdaMultitool.Core.Formats.Fallout;
 
@@ -49,11 +51,15 @@ namespace BethesdaMultitool.Core.Formats.Fallout;
 ///         through the game's <c>COLOR.PAL</c>. Width 224 is what row autocorrelation picks
 ///         (0.324 at 224 against 0.311 for the runner-up), and the picture the Fallout 1 save
 ///         yields is the Vault 13 entrance cave — the map its own header names. The field ends at
-///         <c>0x74E3</c> in BOTH games' saves, where a long zero run begins. ⚠ In the Fallout 1
-///         save the last 224-byte row is NOT picture (it reads as small signed 16-bit pairs and
-///         renders as a colour band) while in the Fallout 2 save it is continuous with the image;
-///         one save per game cannot say whether Fallout 1 stores 132 rows plus a 224-byte field or
-///         133 rows whose last is left uninitialised, so the field is exposed whole.
+///         <c>0x74E3</c> in BOTH games' saves, where a long zero run begins. Both programs read and
+///         write it as one block of 29,792 bytes (<c>0x7460</c>; FALLOUTW.EXE 0x4702ce, 0x47056c and
+///         0x470d0b), made by scaling the 640 x 380 game view into 224 x 133. FALLOUTW.EXE's load and
+///         save screens draw all 133 rows (eleven blits of 224 x 133 at a pitch of 224); fallout2.exe's
+///         draw only the top-left 223 x 132 (eleven blits of 223 x 132 at a pitch of 224); the
+///         high-resolution patch builds do the same. ⚠ In the Fallout 1 save the last row is not scene
+///         (it reads as small signed 16-bit pairs), and the game shows it so, as a band of colors.
+///         <see cref="DrawPreview" /> draws what each game shows, through
+///         <see cref="FalloutScreenPalette" />.
 ///     </para>
 ///     <para>
 ///         ⛔ The two undecoded dwords, and what has actually been checked. <c>+0x61</c> reads 14
@@ -124,6 +130,12 @@ internal sealed class FalloutSaveFile
 
     /// <summary>Bytes the preview thumbnail occupies — one palette index per pixel.</summary>
     public const int PreviewLength = PreviewWidth * PreviewHeight;
+
+    /// <summary>Pixels across the part of the thumbnail fallout2.exe's load and save screens draw.</summary>
+    public const int Fallout2ShownPreviewWidth = 223;
+
+    /// <summary>Rows of the thumbnail fallout2.exe's load and save screens draw.</summary>
+    public const int Fallout2ShownPreviewHeight = 132;
 
     /// <summary>The version a retail Fallout 1 save declares.</summary>
     public const uint Fallout1Version = 0x0001_0001;
@@ -213,6 +225,25 @@ internal sealed class FalloutSaveFile
         Bytes.Length >= PreviewOffset + PreviewLength
             ? Bytes.Slice(PreviewOffset, PreviewLength)
             : ReadOnlyMemory<byte>.Empty;
+
+    /// <summary>
+    ///     The thumbnail as the game's load and save screens draw it through <paramref name="palette" />: all
+    ///     224 x 133 for Fallout 1, the top-left 223 x 132 for a Fallout 2 save (by <see cref="Version" />). Null when
+    ///     the save ends before the thumbnail does.
+    /// </summary>
+    public SaveScreenshot? DrawPreview(Palette palette)
+    {
+        ArgumentNullException.ThrowIfNull(palette);
+        if (Preview.IsEmpty)
+        {
+            return null;
+        }
+
+        var (width, height) = Version == Fallout2Version
+            ? (Fallout2ShownPreviewWidth, Fallout2ShownPreviewHeight)
+            : (PreviewWidth, PreviewHeight);
+        return SaveScreenshot.FromIndices(width, height, Preview.Span, PreviewWidth, palette);
+    }
 
     /// <summary>Everything after the thumbnail: the saved game state, undecoded here.</summary>
     public ReadOnlyMemory<byte> Body =>

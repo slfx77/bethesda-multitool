@@ -218,7 +218,8 @@ internal static class SaveReportCommand
 
             if (ClassicSaveDetails.TryRead(path, gameRoot) is { } classic)
             {
-                return WriteReports(ClassicSaveReport.Generate(classic), outputDir, classic.SourcePath);
+                return WriteReports(ClassicSaveReport.Generate(classic), outputDir, classic.SourcePath,
+                    (ScreenshotName, classic.Picture));
             }
 
             if (Directory.Exists(path))
