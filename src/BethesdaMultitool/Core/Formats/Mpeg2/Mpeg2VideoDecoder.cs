@@ -1,4 +1,5 @@
 using BethesdaMultitool.Core.Media;
+using BethesdaMultitool.Core.Media.Video;
 using BethesdaMultitool.Core.Utils;
 
 namespace BethesdaMultitool.Core.Formats.Mpeg2;
@@ -18,7 +19,7 @@ internal sealed class Mpeg2VideoDecoder : IDisposable
     private readonly string _ffmpegPath;
     private readonly byte[] _planar;
     private readonly byte[] _rgba;
-    private Mpeg2FrameReader? _reader;
+    private FfmpegPictureReader? _reader;
     private bool _disposed;
 
     /// <summary>Prepares a decoder; no process starts before the first frame is asked for.</summary>
@@ -109,7 +110,7 @@ internal sealed class Mpeg2VideoDecoder : IDisposable
     ///     The running process when it can reach the frame by reading on within the frame's segment, else a new one
     ///     started at that segment.
     /// </summary>
-    private Mpeg2FrameReader ReaderAt(int frame)
+    private FfmpegPictureReader ReaderAt(int frame)
     {
         var segment = _file.SegmentOf(frame);
         if (_reader is { } running && running.NextFrame <= frame && running.NextFrame >= segment.FirstFrame)

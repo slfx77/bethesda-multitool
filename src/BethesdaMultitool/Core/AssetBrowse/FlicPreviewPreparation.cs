@@ -84,8 +84,8 @@ internal sealed class FlicPreviewPreparation : IAsyncDisposable
     /// <param name="snapshot">The source opening that owns the selected tree.</param>
     /// <param name="node">The selected tree node.</param>
     /// <returns>True for a non-folder leaf of a Bethesda source a movie adapter claims
-    /// (<see cref="ClassicDecodedMediaDecoders.IsMovie" />: FLC, CEL, VID, SMK, BIK, MVE, M2V or SMG, compared without
-    /// case, or a leaf without an extension the tree listed as a movie by its first bytes).</returns>
+    /// (<see cref="ClassicDecodedMediaDecoders.IsMovie" />: FLC, CEL, VID, SMK, BIK, BK2, MVE, M2V, SMG or AVI,
+    /// compared without case, or a leaf without an extension the tree listed as a movie by its first bytes).</returns>
     internal static bool IsCandidate(BrowserSnapshot snapshot, AssetNode node)
     {
         ArgumentNullException.ThrowIfNull(snapshot);

@@ -91,7 +91,8 @@ public sealed record GameProfile
     /// <summary>
     ///     Root-relative directories OUTSIDE <see cref="ClassicLooseRoot" /> that still hold game
     ///     assets and are mounted as further loose layers. Each is mounted under its own name.
-    ///     The Battlespire CD keeps <c>videos</c> beside its <c>batspire</c> install directory.
+    ///     The Battlespire CD keeps <c>videos</c> beside its <c>batspire</c> install directory, and both
+    ///     Daggerfall CDs keep their trailers in <c>DEMOS</c> beside <c>DAGGER</c>.
     ///     Missing directories are skipped.
     /// </summary>
     public IReadOnlyList<string> ClassicExtraLooseDirectories { get; init; } = [];

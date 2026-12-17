@@ -26,6 +26,9 @@ public sealed class PrefixedFileSystem : IGameFileSystem
 
     public string Label { get; }
 
+    /// <summary>The file system exposed under the prefix.</summary>
+    internal IGameFileSystem Inner => _inner;
+
     public bool Exists(string path)
     {
         return Strip(path) is { } innerPath && _inner.Exists(innerPath);

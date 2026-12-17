@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Formats.Avi;
 using BethesdaMultitool.Core.Formats.Bink;
 using BethesdaMultitool.Core.Formats.Bink2;
 using BethesdaMultitool.Core.Formats.Daggerfall;
@@ -33,6 +34,10 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 ///             <c>.m2v</c> and <c>.smg</c>: an MPEG-2 video stream (Brotherhood of Steel's PlayStation 2 movies),
 ///             decoded by FFmpeg. A clump section without a name is one when its bytes say so.
 ///         </item>
+///         <item>
+///             <c>.avi</c>: an AVI file (the Daggerfall CDs' trailers), its pictures decoded by FFmpeg and its PCM
+///             sound played as stored.
+///         </item>
 ///     </list>
 ///     A strict decline is an <see cref="InvalidDataException" /> (the bytes are not the format) or a
 ///     <see cref="NotSupportedException" /> (the movie is outside the adapter's strict profile), and its message is the
@@ -47,14 +52,15 @@ internal static class ClassicDecodedMediaDecoders
     /// <param name="name">A leaf name; only its extension is read.</param>
     /// <returns>
     ///     True for <c>.flc</c>, <c>.cel</c>, <c>.vid</c>, <c>.smk</c>, <c>.bik</c>, <c>.bk2</c>, <c>.mve</c>,
-    ///     <c>.m2v</c> and <c>.smg</c>.
+    ///     <c>.m2v</c>, <c>.smg</c> and <c>.avi</c>.
     /// </returns>
     internal static bool IsMovieName(string name)
     {
         ArgumentNullException.ThrowIfNull(name);
         var extension = Path.GetExtension(name);
         return Is(extension, ".flc") || Is(extension, ".cel") || Is(extension, ".vid") || Is(extension, ".smk") ||
-               Is(extension, ".bik") || Is(extension, ".bk2") || Is(extension, ".mve") || IsMpeg2Extension(extension);
+               Is(extension, ".bik") || Is(extension, ".bk2") || Is(extension, ".mve") || IsMpeg2Extension(extension) ||
+               Is(extension, ".avi");
     }
 
     /// <summary>
@@ -208,6 +214,12 @@ internal static class ClassicDecodedMediaDecoders
         if (Is(extension, ".mve"))
         {
             return new InterplayMveDecodedMediaDecoder(encoded, name, occurrenceId, retainedInput: retainedInput,
+                cancellationToken: cancellationToken);
+        }
+
+        if (Is(extension, ".avi"))
+        {
+            return new AviDecodedMediaDecoder(encoded, name, occurrenceId, retainedInput: retainedInput,
                 cancellationToken: cancellationToken);
         }
 

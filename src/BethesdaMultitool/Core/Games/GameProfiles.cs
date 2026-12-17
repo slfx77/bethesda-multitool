@@ -431,6 +431,9 @@ public static class GameProfiles
                 ],
                 ClassicMarkerOnlyFiles = [@"ARENA2\TEXT.RSC", "FALL.EXE"],
                 ClassicLooseRoot = "ARENA2",
+                // Both CDs keep their AVI trailers in DEMOS, beside DAGGER (SKYNET.AVI; the 1997 re-press adds
+                // DAGGER.AVI and xcar.avi). Steam's DFCD copy has none.
+                ClassicExtraLooseDirectories = ["DEMOS"],
                 ClassicArchiveGlobs = [@"ARENA2\*.BSA", @"ARENA2\DAGGER.SND"],
                 ClassicPackedFiles =
                 [

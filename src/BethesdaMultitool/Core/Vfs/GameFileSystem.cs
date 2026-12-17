@@ -212,6 +212,14 @@ public static class GameFileSystem
         return new LayeredGameFileSystem(layers);
     }
 
+    /// <summary>A CD's install directory and the program in it: the anchor of the extras beside it.</summary>
+    private static (string Directory, string Program)? CdInstallLayout(BethesdaGame game) => game switch
+    {
+        BethesdaGame.Battlespire => ("batspire", "GAME.EXE"),
+        BethesdaGame.Daggerfall => ("DAGGER", "FALL.EXE"),
+        _ => null
+    };
+
     private static string? FindClassicExtraLooseDirectory(GameProfile profile, string installRoot, string extra)
     {
         var directory = HostPath.ResolveDirectory(installRoot, extra);
@@ -220,11 +228,12 @@ public static class GameFileSystem
             return directory;
         }
 
-        // The CD puts videos beside batspire. Restrict the parent probe to that executable layout.
+        // A CD puts the directory beside the install directory: Battlespire's videos beside batspire, Daggerfall's
+        // DEMOS beside DAGGER. Restrict the parent probe to those executable layouts.
         var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(installRoot));
-        if (profile.Game != BethesdaGame.Battlespire ||
-            !Path.GetFileName(root).Equals("batspire", StringComparison.OrdinalIgnoreCase) ||
-            !HostPath.FileExists(root, "GAME.EXE") ||
+        if (CdInstallLayout(profile.Game) is not { } layout ||
+            !Path.GetFileName(root).Equals(layout.Directory, StringComparison.OrdinalIgnoreCase) ||
+            !HostPath.FileExists(root, layout.Program) ||
             Path.GetDirectoryName(root) is not { } discRoot)
         {
             return null;

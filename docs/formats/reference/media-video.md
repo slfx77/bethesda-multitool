@@ -136,3 +136,34 @@ Measured 2026-12-15 over the 2003-10-1 disc's `DATA/MOVIES.CLP` (1,101,510,656 B
   pieces have no `.smg`: these stay silent.
 - A `.clp` inside a disc image does not expand in the Assets tree; open the game folder or the `.clp`.
   `video info` and `video export` take `MOVIES.CLP -e <name>`.
+
+## AVI files (Daggerfall's CD trailers)
+
+Measured 2026-12-17; scripts and outputs in `TestOutput/matrix-plan-20261116/AVI-MOVIES/oracle`. Made for Video for
+Windows and played by the CD's media player, not by the game.
+
+| CD | File | Video | Rate | Frames | Pictures | Keys | 8-bit PCM sound |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1.0 (1996-9-6) | `DEMOS\SKYNET.AVI` | Indeo 3, 320 x 200 | 1000/57 | 1,646 | 1,646 | 1,646 | stereo, 22,050 Hz |
+| 1997-6-26 | `DEMOS\DAGGER.AVI` | Indeo 3, 320 x 200 | 1000000/83333 | 859 | 859 | 123 | stereo, 44,100 Hz |
+| 1997-6-26 | `DEMOS\SKYNET.AVI` | Indeo 3, 320 x 200 | 1000/57 | 1,612 | 1,612 | 231 | stereo, 22,050 Hz |
+| 1997-6-26 | `DEMOS\xcar.avi` | Cinepak, 320 x 240 | 15/1 | 657 | 635 | 635 | mono, 22,050 Hz |
+
+- Indeo 3 is `IV32` and Cinepak `cvid` in the bitmap header. `AviFile` indexes the file by the public RIFF AVI
+  layout: the first `vids` and `auds` streams of `hdrl`, the chunks of `movi` (inside its `rec ` lists too), and key
+  flags from `idx1` when its video entries match the chunks one for one. ⚠ The 1.0 CD's file has a third stream
+  (`txts`, `02db`) whose 1,646 index entries do not point at their chunks.
+- ⚠ A video chunk of no bytes is a frame that repeats the picture before it. `xcar.avi` has 22: frames 1 to 14 hold
+  its first picture, 649 to 656 its last. FFmpeg drops them under `-fps_mode passthrough` (635 pictures) and fills
+  some under `cfr` (649), so the frame-to-picture map is BMT's, not FFmpeg's.
+- FFmpeg decodes the pictures (`FfmpegPictureReader`, shared with MPEG-2): a jump hands it the stored header list and
+  the video chunks from the key picture before the wanted one, with the sizes made to fit and no index. That file
+  decodes to the same pictures as the whole file at every key picture tried (four a trailer, `segments.py`). Pixels
+  are FFmpeg's `rgba`; Unverified: Indeo 3's color conversion under Video for Windows.
+- The sound is the `01wb` chunks joined, played as stored. Where it outlasts the pictures (the 1.0 CD's `SKYNET.AVI`,
+  97.97 s against 93.82 s) the last picture stays.
+- A CD opened in Explore lists `DEMOS` beside the game's files: an extra loose folder found beside `DAGGER` when that
+  folder holds `FALL.EXE`, as Battlespire's CD lists `videos` beside `batspire`. ⚠ A quest page proves a missing QRC
+  or QBN only by observing every layer whole: a prefixed loose folder is observed, any other prefixed layer is opaque
+  (without that rule five CD quest pages lost their proof). `video info` and `video export` read the trailers too;
+  export also writes the sound as a WAV file.

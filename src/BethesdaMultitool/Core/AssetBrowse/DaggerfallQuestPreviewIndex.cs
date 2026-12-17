@@ -109,7 +109,9 @@ internal static class DaggerfallQuestPreviewIndex
                     Walk(child, depth + 1);
                 }
             }
-            else if (current is ArchiveFileSystem or LooseFileSystem)
+            // A loose directory under a prefix (the CDs' DEMOS beside DAGGER) lists every entry under its own name, so
+            // its bounded page observes it whole; another prefixed layer stays opaque.
+            else if (current is ArchiveFileSystem or LooseFileSystem or PrefixedFileSystem { Inner: LooseFileSystem })
             {
                 if (result.Count == DaggerfallQuestPreviewLimits.ConcreteLayers)
                 {

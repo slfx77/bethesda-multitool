@@ -643,7 +643,9 @@ public static class AssetTreeBuilder
                 or "xwm" or "fuz" or "adp" or "wem" => AssetNodeKind.Audio,
             // BK2 is Bink 2: Fallout 4, Fallout 76, Starfield and Oblivion Remastered.
             // M2V and SMG are MPEG-2 video streams: Brotherhood of Steel's PlayStation 2 movies.
-            "bik" or "mve" or "flc" or "vid" or "smk" or "cel" or "bk2" or "m2v" or "smg" => AssetNodeKind.Video,
+            // AVI is the Daggerfall CDs' trailers (Indeo 3 and Cinepak with PCM sound).
+            "bik" or "mve" or "flc" or "vid" or "smk" or "cel" or "bk2" or "m2v" or "smg" or "avi"
+                => AssetNodeKind.Video,
             // IMG/MNU/SET are Arena's image families; BSI is Battlespire's; GXA is Redguard's. FRM and its
             // direction files take the name rule above.
             "cif" or "cfa" or "dfa" or "zar" or "til" or "spr" or "rci"

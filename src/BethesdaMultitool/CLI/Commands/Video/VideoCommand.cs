@@ -4,6 +4,7 @@ using BethesdaMultitool.CLI.Shared;
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.FileFormat;
 using BethesdaMultitool.Core.Formats.Audio;
+using BethesdaMultitool.Core.Formats.Avi;
 using BethesdaMultitool.Core.Formats.Bink;
 using BethesdaMultitool.Core.Formats.Bink2;
 using BethesdaMultitool.Core.Formats.Bsa.Index;
@@ -333,6 +334,12 @@ public static class VideoCommand
         if (DaggerfallVidFile.IsVid(bytes))
         {
             ShowVid(DaggerfallVidFile.Parse(bytes, name));
+            return;
+        }
+
+        if (AviFile.IsAvi(bytes))
+        {
+            AviMovieOutput.Show(AviFile.Parse(bytes, name));
             return;
         }
 
@@ -869,6 +876,12 @@ public static class VideoCommand
         if (DaggerfallVidFile.IsVid(bytes))
         {
             ExportVid(DaggerfallVidFile.Parse(bytes, name), outputDir, every, start, end);
+            return;
+        }
+
+        if (AviFile.IsAvi(bytes))
+        {
+            AviMovieOutput.Export(AviFile.Parse(bytes, name), outputDir, every, start, end);
             return;
         }
 
