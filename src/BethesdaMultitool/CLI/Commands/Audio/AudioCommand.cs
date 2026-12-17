@@ -1107,6 +1107,51 @@ public static class AudioCommand
     }
 
     /// <summary>
+    ///     Reports an ATRAC3 sound (the Oblivion PSP music, named .RWS) through <see cref="Atrac3Wave.Read" />, with no
+    ///     FFmpeg: its format and blocks, the fact chunk's frames and offset beside the frames the blocks decode to,
+    ///     and its <c>smpl</c> loops.
+    /// </summary>
+    private static void ShowAtrac3(string name, Atrac3Wave.Info wave)
+    {
+        var culture = CultureInfo.InvariantCulture;
+        AnsiConsole.MarkupLine("[bold cyan]{0}[/] [grey]RIFF/WAVE, ATRAC3 (decode writes a 16-bit PCM .wav through " +
+            "FFmpeg)[/]", Markup.Escape(name));
+
+        var table = new Table { Border = TableBorder.Rounded };
+        table.AddColumn("Property");
+        table.AddColumn("Value");
+        table.AddRow("Format", "ATRAC3 (0x0270)");
+        table.AddRow("Sample rate", $"{wave.SampleRate.ToString(culture)} Hz");
+        table.AddRow("Channels", wave.Channels.ToString(culture));
+        var rate = wave.KilobitsPerSecond.ToString("F1", culture);
+        table.AddRow("Block", string.Create(culture,
+            $"{wave.BlockAlign:N0} bytes, {Atrac3Wave.Info.FramesPerBlock:N0} frames ({rate} kbit/s)"));
+        table.AddRow("Data bytes", wave.DataLength.ToString("N0", culture));
+        table.AddRow("Blocks", wave.Blocks.ToString("N0", culture));
+        table.AddRow("Frames", wave.FactFrames is { } fact
+            ? string.Create(culture, $"{fact:N0} (fact; the blocks decode to {wave.DecodedFrames:N0})")
+            : string.Create(culture, $"{wave.DecodedFrames:N0} (the blocks; no fact chunk)"));
+        if (wave.FactOffset is { } offset)
+        {
+            table.AddRow("Fact offset", string.Create(culture, $"{offset:N0} frames"));
+        }
+
+        foreach (var loop in wave.Loops)
+        {
+            var kind = loop.Type == 0 ? "forward" : "type " + loop.Type.ToString(culture);
+            table.AddRow("Loop", string.Create(culture, $"frames {loop.Start:N0} to {loop.End:N0}, {kind}"));
+        }
+
+        table.AddRow("Duration", $"{wave.DurationSeconds.ToString("F3", culture)} s");
+        if (wave.TrailingBytes > 0)
+        {
+            table.AddRow("After the RIFF", string.Create(culture, $"{wave.TrailingBytes:N0} byte(s), not decoded"));
+        }
+
+        AnsiConsole.Write(table);
+    }
+
+    /// <summary>
     ///     Reports a Microsoft IMA ADPCM sound (the New Vegas PS3 voice lines and effects) through the reader
     ///     <c>audio decode</c> decodes it with (<see cref="ImaAdpcmWave" />): its format and block, the frames its blocks
     ///     decode to beside the <c>fact</c> count the decode is cut to, and any bytes after the RIFF's declared end.
@@ -2018,6 +2063,12 @@ public static class AudioCommand
         if (RiffWaveFile.IsImaAdpcm(bytes))
         {
             ShowImaAdpcm(name, ImaAdpcmWave.Read(bytes, name));
+            return;
+        }
+
+        if (Atrac3Wave.IsAtrac3(bytes))
+        {
+            ShowAtrac3(name, Atrac3Wave.Read(bytes, name));
             return;
         }
 

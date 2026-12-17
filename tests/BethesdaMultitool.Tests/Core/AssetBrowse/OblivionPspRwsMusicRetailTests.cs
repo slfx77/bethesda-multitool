@@ -1,4 +1,8 @@
 using System.Buffers.Binary;
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Formats.Audio;
 using BethesdaMultitool.Tests.Helpers;
@@ -78,6 +82,58 @@ public sealed class OblivionPspRwsMusicRetailTests
         Assert.Equal((44_100, 16, 2), (audio.SampleRate, audio.BitsPerSample, audio.Channels));
         using var wave = new MemoryStream(audio.Riff, writable: false);
         await AssertStereoPcmAsync(wave, factFrames, token);
+    }
+
+    /// <summary>
+    ///     Every track of the six builds reads through <see cref="Atrac3Wave.Read" />, what <c>audio info</c> shows,
+    ///     as an independent Python reader reads it (PSP-AT3-INFO oracle/at3.py, December 17, 2026): size, rate,
+    ///     channels, block, data, the fact chunk's two numbers and the smpl loops of 62 tracks. The command shows the
+    ///     2006-11-21 title track's rows.
+    /// </summary>
+    /// <returns>A task that completes when every track was read.</returns>
+    [Fact]
+    public async Task AudioInfoReadsEveryTrackAsAnIndependentReaderDoes()
+    {
+        BucketBTestGuard.SkipUnlessEnabled();
+        var builds = RealAssetPaths.Travels.OblivionPspBuilds();
+        Assert.SkipWhen(builds.Count == 0, RealAssetPaths.SkipMessage("TES Travels: Oblivion PSP"));
+        var token = TestContext.Current.CancellationToken;
+        var lines = new List<string>();
+        foreach (var build in builds)
+        {
+            var parent = Path.GetDirectoryName(build)!;
+            var music = Path.Combine(build, "PSP_GAME", "USRDIR", "DATA", "MUSIC");
+            foreach (var file in Directory.EnumerateFiles(music, "*", SearchOption.AllDirectories)
+                         .Where(static path => path.EndsWith(".rws", StringComparison.OrdinalIgnoreCase)))
+            {
+                var bytes = await File.ReadAllBytesAsync(file, token);
+                var wave = Atrac3Wave.Read(bytes, Path.GetFileName(file));
+                Assert.Equal(0, wave.TrailingBytes);
+                var loops = string.Join(';', wave.Loops.Select(static loop =>
+                    string.Create(CultureInfo.InvariantCulture, $"{loop.Start}-{loop.End}")));
+                lines.Add(string.Format(CultureInfo.InvariantCulture, "{0}|{1}|{2}|{3}|{4}|{5}|{6},{7}|{8}",
+                    Path.GetRelativePath(parent, file).Replace('\\', '/'), bytes.Length, wave.SampleRate,
+                    wave.Channels, wave.BlockAlign, wave.DataLength, wave.FactFrames, wave.FactOffset, loops));
+            }
+        }
+
+        lines.Sort(StringComparer.Ordinal);
+        Assert.Equal(62, lines.Count);
+        Assert.Equal("2b7b5fd8cc325efe098c6d705f96a3214bcfd995071a57c6d645ae8b9e7794a1", Convert.ToHexStringLower(
+            SHA256.HashData(Encoding.UTF8.GetBytes(string.Concat(lines.Select(static line => line + "\n"))))));
+
+        var run = await CliExeRunner.RunAsync(["audio", "info", Path.Combine(MusicDirectory("2006-11-21"),
+            "MUSTITLE.RWS")], token);
+        Assert.True(run.ExitCode == 0, run.Describe());
+        foreach (var (property, value) in new[]
+                 {
+                     ("Block", "384 bytes, 1,024 frames (132.3 kbit/s)"),
+                     ("Frames", "4,892,544 (fact; the blocks decode to 4,893,696)"), ("Fact offset", "1,083 frames"),
+                     ("Loop", "frames 1,083 to 4,893,626, forward"), ("Duration", "110.942 s")
+                 })
+        {
+            Assert.Matches(Regex.Escape(property) + @"\s+\S\s+" + Regex.Escape(value) + @"\s+\S", run.StandardOutput);
+        }
     }
 
     private static string MusicDirectory(string build)

@@ -27,6 +27,15 @@ The six PSP prototypes store ATRAC3 tracks under `PSP_GAME/USRDIR/DATA/MUSIC`, i
 
 Select a music track in Explore > Assets to play it, or run `audio decode "<path to MUSTITLE.RWS>" -o "<output directory>"` to write a 16-bit PCM WAV. Both require a discoverable FFmpeg executable. The application reports a missing FFmpeg installation when opening a track. On the 2006-11-21 title track the WAVE fact chunk specifies 110.942 seconds. FFmpeg 9.1 emitted 4,893,696 stereo frames at 44,100 Hz, or 110.968 seconds.
 
+`audio info` reads a track without FFmpeg (PSP-AT3-INFO, 2026-12-17): its block (all 62 tracks: 384 bytes of 1,024
+stereo frames at 44,100 Hz, 132.3 kbit/s), the fact chunk's frames beside the frames the blocks decode to (the title
+track's 4,779 blocks decode to 4,893,696 frames; its fact states 4,892,544), the fact chunk's second number and the
+`smpl` loops. 54 tracks loop, each once, forward, from the fact's second number to the frame before that number plus the
+fact's frames: the whole stated sound. The 8 that do not are SPELLLNK and SPELLPEN of the four builds from 2006-11-21
+to 2007-2-1 (second number 1,024).
+OblivionPspRwsMusicRetailTests checks all 62 against an independent Python reader
+(TestOutput/matrix-plan-20261116/PSP-AT3-INFO/oracle/at3.py).
+
 ## Skyrim XWMA music and FUZ voice lines in Explore > Assets
 
 Skyrim's music (`.xwm`) and voice lines (`.fuz`) are RIFF/XWMA, WMA v2 packets with a `dpds` table of decoded

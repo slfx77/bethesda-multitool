@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Collections.Immutable;
 using System.Diagnostics;
 using BethesdaMultitool.Core.Media;
 using BethesdaMultitool.Core.Utils;
@@ -10,6 +11,21 @@ internal static class Atrac3Wave
 {
     internal const string MissingFfmpegMessage = FfmpegRunner.MissingFfmpegMessage;
     internal static bool IsDecoderAvailable => FfmpegLocator.IsAvailable;
+
+    /// <summary>
+    ///     Reads what <c>audio info</c> reports of an ATRAC3 RIFF/WAVE without decoding it: the format and blocks, the
+    ///     fact chunk's two numbers and the <c>smpl</c> loops. The whole file must be present, as for a decode.
+    /// </summary>
+    internal static Info Read(ReadOnlySpan<byte> bytes, string name)
+    {
+        if (!TryRead(bytes, prefixOnly: false, out var layout))
+        {
+            throw new InvalidDataException($"'{name}' is an incomplete or invalid ATRAC3 RIFF/WAVE.");
+        }
+
+        return new Info(layout.SampleRate, layout.Channels, layout.BlockAlign, layout.DataLength, layout.FactFrames,
+            layout.FactOffset, layout.Loops, bytes.Length - layout.RiffLength);
+    }
 
     /// <summary>Identifies an ATRAC3 fmt tag in a full file or a browser's bounded prefix.</summary>
     internal static bool IsAtrac3(ReadOnlySpan<byte> bytes) => TryRead(bytes, prefixOnly: true, out _);
@@ -67,6 +83,9 @@ internal static class Atrac3Wave
         var rate = 0;
         var blockAlign = 0;
         long dataSize = -1;
+        long? factFrames = null;
+        long? factOffset = null;
+        var loops = ImmutableArray<Loop>.Empty;
         long offset = 12;
         while (offset + 8 <= end && offset + 8 <= bytes.Length)
         {
@@ -96,6 +115,18 @@ internal static class Atrac3Wave
                     return false;
                 }
             }
+            else if (chunk.StartsWith("fact"u8) && size >= 4 && chunk.Length >= 12)
+            {
+                factFrames = BinaryPrimitives.ReadUInt32LittleEndian(chunk[8..]);
+                if (size >= 8 && chunk.Length >= 16)
+                {
+                    factOffset = BinaryPrimitives.ReadUInt32LittleEndian(chunk[12..]);
+                }
+            }
+            else if (chunk.StartsWith("smpl"u8) && chunk.Length >= 8 + size)
+            {
+                loops = ReadLoops(chunk.Slice(8, (int)size));
+            }
             else if (chunk.StartsWith("data"u8))
             {
                 if (dataSize >= 0)
@@ -117,9 +148,74 @@ internal static class Atrac3Wave
         {
             return false;
         }
-        layout = new Layout((int)end, rate, channels, (int)maximumPcmBytes);
+        layout = new Layout((int)end, rate, channels, (int)maximumPcmBytes, blockAlign, dataSize, factFrames,
+            factOffset, loops);
         return true;
     }
 
-    private readonly record struct Layout(int RiffLength, int SampleRate, int Channels, int MaximumPcmBytes);
+    /// <summary>The loops of a <c>smpl</c> body: a 36-byte header (loop count at 28), then 24 bytes a loop.</summary>
+    private static ImmutableArray<Loop> ReadLoops(ReadOnlySpan<byte> body)
+    {
+        if (body.Length < 36)
+        {
+            return [];
+        }
+
+        var count = BinaryPrimitives.ReadUInt32LittleEndian(body[28..]);
+        if (count > (body.Length - 36) / 24)
+        {
+            return [];
+        }
+
+        var loops = ImmutableArray.CreateBuilder<Loop>((int)count);
+        for (var i = 0; i < (int)count; i++)
+        {
+            var loop = body[(36 + 24 * i)..];
+            loops.Add(new Loop(BinaryPrimitives.ReadUInt32LittleEndian(loop[4..]),
+                BinaryPrimitives.ReadUInt32LittleEndian(loop[8..]),
+                BinaryPrimitives.ReadUInt32LittleEndian(loop[12..])));
+        }
+
+        return loops.MoveToImmutable();
+    }
+
+    private readonly record struct Layout(int RiffLength, int SampleRate, int Channels, int MaximumPcmBytes,
+        int BlockAlign, long DataLength, long? FactFrames, long? FactOffset, ImmutableArray<Loop> Loops);
+
+    /// <summary>An ATRAC3 RIFF/WAVE as <see cref="Read" /> finds it.</summary>
+    /// <param name="SampleRate">The fmt chunk's sample rate.</param>
+    /// <param name="Channels">The fmt chunk's channel count.</param>
+    /// <param name="BlockAlign">The bytes of one coded block, every channel's.</param>
+    /// <param name="DataLength">The data chunk's bytes, whole blocks.</param>
+    /// <param name="FactFrames">The fact chunk's first number, the frames it states; null with no fact chunk.</param>
+    /// <param name="FactOffset">
+    ///     The fact chunk's second number, or null. In all 54 Oblivion PSP tracks that loop, the loop starts on this
+    ///     frame and ends FactFrames later, less one.
+    /// </param>
+    /// <param name="Loops">The <c>smpl</c> chunk's loops, in stored order.</param>
+    /// <param name="TrailingBytes">Bytes after the RIFF's declared end, which no decode reads.</param>
+    internal sealed record Info(int SampleRate, int Channels, int BlockAlign, long DataLength, long? FactFrames,
+        long? FactOffset, ImmutableArray<Loop> Loops, long TrailingBytes)
+    {
+        /// <summary>The frames one block decodes to (FFmpeg gave 4,779 x 1,024 for the 2006-11-21 title).</summary>
+        public const int FramesPerBlock = 1024;
+
+        /// <summary>The whole blocks of the data chunk.</summary>
+        public long Blocks => DataLength / BlockAlign;
+
+        /// <summary>The frames the blocks decode to.</summary>
+        public long DecodedFrames => Blocks * FramesPerBlock;
+
+        /// <summary>The fact chunk's frames, else the blocks'.</summary>
+        public long Frames => FactFrames ?? DecodedFrames;
+
+        /// <summary>The duration of <see cref="Frames" />.</summary>
+        public double DurationSeconds => (double)Frames / SampleRate;
+
+        /// <summary>The coded rate: one block every 1,024 frames.</summary>
+        public double KilobitsPerSecond => BlockAlign * 8.0 * SampleRate / FramesPerBlock / 1000;
+    }
+
+    /// <summary>A <c>smpl</c> loop: its type (0 forward) and its first and last frame.</summary>
+    internal readonly record struct Loop(uint Type, uint Start, uint End);
 }
