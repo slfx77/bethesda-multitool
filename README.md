@@ -151,7 +151,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 - **PC (CD 1.0):** CD 1.0, 1996-9-6 (Build #165).
   - Records (◐): 29,230 records; quest page, labeled views; seen
   - Dialogue (◐): Quest pages with faces and sounds; faces not yet seen
-  - Audio (◐): SOUND19 played from PACKED.DAT; songs not opened
+  - Audio (◐): SOUND19 played from PACKED.DAT; songs render as Steam's (tests)
   - Video (◐): Same 36 movies as Steam and the AVI trailer play from the CD (tests)
   - Mesh (✓): Models from PACKED.DAT; animated textures play
   - World (◐): CD's own maps open (tests); unseen
@@ -300,13 +300,13 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - NPC construction (◐): FaceGen, gear, thumbnails; wrist seam, colors unverified
   - Saves (?): Untested: CLI reader built on the remaster's saves
 - **PC (install discs):** PC DVD 2006-5-4; Game of the Year Edition 2007-8-21; Shivering Isles 2007-3-5; Knights of the Nine 2006-9-26.
-  - Records (◐): 2006 DVD master read in place; records seen
-  - Dialogue (◐): 2006 DVD master read in place; dialogue seen
+  - Records (◐): Four discs' masters read in place (tests); the DVD's records seen
+  - Dialogue (◐): Four discs' masters read in place (tests); the DVD's dialogue seen
   - Audio (◐): Disc sounds reach the player (tests); unheard
   - Video (◐): 18 cabinet Bink movies decode, with sound (tests)
-  - Mesh (◐): Model previewed from the DVD cabinets (tests)
-  - World (◐): 2006 DVD land read in place (tests)
-  - NPC construction (◐): 2006 DVD actors built in place (tests)
+  - Mesh (◐): Models previewed from four discs' cabinets (tests)
+  - World (◐): Four discs' land read in place (tests)
+  - NPC construction (◐): Four discs' actors built in place (tests)
   - Saves (?): Untested: CLI reader built on the remaster's saves
 - **Xbox 360:** Xbox 360 2006-2-13.
   - Records (◐): As Steam; exterior cells in their worlds (code)
