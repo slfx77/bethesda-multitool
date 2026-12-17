@@ -98,6 +98,10 @@ internal sealed class WorldRenderCache : ITrackableResource
 
     internal IReadOnlyDictionary<uint, TextureSetRecord>? TextureSetIndex { get; set; }
 
+    // The decals of each cell that came near the camera. Unlike the placements they do not depend on combined art.
+    private readonly ConcurrentDictionary<CellRecord, PlacedDecal[]> _placedDecals =
+        new(ReferenceEqualityComparer.Instance);
+
     /// <summary>The objects of Starfield's pack-ins, set before the first cell is baked; null when there are none.</summary>
     internal PackInCatalog? PackIns { get; set; }
 
@@ -607,6 +611,15 @@ internal sealed class WorldRenderCache : ITrackableResource
             MergeMeshBoundsTerms(built);
             return built;
         }
+    }
+
+    /// <summary>The cell's decals, found when they are first asked for.</summary>
+    /// <param name="cell">A cell of this world.</param>
+    /// <returns>The decals, including those that start disabled.</returns>
+    internal PlacedDecal[] GetPlacedDecals(CellRecord cell)
+    {
+        return _placedDecals.GetOrAdd(cell, static (found, cache) => PlacedDecalReader.Read(
+            found, cache.TextureSetIndex, cache.CategoryIndex, cache.PackIns, cache.XespDisabledRefs), this);
     }
 
     /// <summary>

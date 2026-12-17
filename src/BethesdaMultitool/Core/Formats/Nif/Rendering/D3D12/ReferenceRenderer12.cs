@@ -91,6 +91,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
     private readonly ReferenceMeshCache12 _meshCache;
     private readonly ReferenceEnabledOverrideStore _enabledOverrides;
     private readonly ReferencePipelineFactory12 _pipelines;
+    private readonly PlacedDecalPass12 _placedDecals;
     private readonly ID3D12CommandSignature? _opaqueIndirectSignature;
     private readonly BlendedIndirectSubmission12? _blendedIndirect;
     private readonly BlendedStaticConstants12? _blendedStatic;
@@ -1164,6 +1165,8 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
             Stopwatch.GetTimestamp);
 
         _pipelines = new ReferencePipelineFactory12(gpu, rootSignature, game);
+        _placedDecals = new PlacedDecalPass12(meshCache, _pipelines, ringBuffer,
+            batch => BuildOpaqueInstanceDrawConstants(batch, 0, out _));
         ShadowCasterReachRule = SunShadowCasterReachRule.For(game);
         if (game == BethesdaGame.Fallout4)
         {
@@ -1323,6 +1326,54 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         _deferredSceneDepthSampleCount = sampleCount;
     }
 
+    /// <summary>How many placed decals the last frame drew.</summary>
+    internal int PlacedDecalsDrawn => _placedDecals.Drawn;
+
+    /// <summary>How many placed decals still look for the surface they lie on.</summary>
+    internal int PlacedDecalsSearching => _placedDecals.Searching;
+
+    /// <summary>How many placed decals have no surface in front of them.</summary>
+    internal int PlacedDecalsWithoutSurface => _placedDecals.WithoutSurface;
+
+    /// <summary>
+    ///     Collects the placed decals that the frame drawn last by
+    ///     <see cref="Render(Matrix4x4, VisibilityCylinder, bool, Matrix4x4?, Vector3, CullCameraPose?, Vector3?, Vector3?, bool, bool)" />
+    ///     shows.
+    /// </summary>
+    /// <param name="cylinder">What the viewer draws.</param>
+    /// <returns>Whether <see cref="RenderPlacedDecals" /> has anything to draw.</returns>
+    internal bool CollectPlacedDecals(VisibilityCylinder cylinder)
+    {
+        if (_cells is null || _renderCache is not { TextureSetIndex.Count: > 0 } cache || _deferredPerFrameCbvAddress == 0)
+        {
+            return false;
+        }
+
+        var visibility = VisibilityKey;
+        return _placedDecals.Collect(EnumerateVisibleCells(cylinder), _cells, cache, cylinder.Position,
+            _frameRenderOrigin, in _frameFrustum, _spatialIndex?.CellSize ?? WorldGridConstants.CellSize,
+            decal => visibility.IsVisible(decal, _enabledOverrides, DayNightStates));
+    }
+
+    /// <summary>
+    ///     Draws what <see cref="CollectPlacedDecals" /> collected. The host has made the depth readable, bound its
+    ///     read-only view and passed it to <see cref="SetSceneDepth" />.
+    /// </summary>
+    internal void RenderPlacedDecals()
+    {
+        if (_deferredPerFrameCbvAddress == 0 || _deferredSceneDepthIndex == NoSceneDepth || _renderCache is not { } cache)
+        {
+            return;
+        }
+
+        var commands = _recorder.CommandList;
+        commands.IASetPrimitiveTopology(PrimitiveTopology.TriangleList);
+        commands.SetGraphicsRootConstantBufferView(GpuRootSignature12.Slots.PerFrameCbv, _deferredPerFrameCbvAddress);
+        GpuRootSignature12.SetGraphicsBindlessTables(commands, _cbvSrvUavHeap.BindlessHeapStartGpu);
+        _placedDecals.Draw(commands, _deferredFrameIndex, cache, new NifSceneDepthView(
+            _deferredSceneDepthIndex, _deferredSceneDepthSampleCount, _deferredSceneDepthNear, _deferredSceneDepthFar));
+    }
+
     /// <summary>
     ///     When <c>false</c> (default), engine "marker" objects (XMarker/heading, map/travel/door
     ///     markers, encounter/idle markers) are culled — matching the game, which never renders them
@@ -1461,6 +1512,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         _renderCache = renderCache;
         _cells = cells;
         _spatialIndex = spatialIndex;
+        _placedDecals.Clear();
         _tallGrassWindSupported = FnvTallGrassWind.IsSupported(renderCache.Game);
         _instancedBlendGrassSupported = GrassShaderProfile.InstancedBlendForGame(renderCache.Game).Enabled;
         _grassDistanceEnvelope = GrassScatterProfile.ForGame(renderCache.Game).DistanceEnvelope;

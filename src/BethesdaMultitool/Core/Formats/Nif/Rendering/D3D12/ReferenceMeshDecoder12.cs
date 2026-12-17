@@ -48,6 +48,10 @@ internal sealed class ReferenceMeshDecoder12
     private readonly MeshArchiveSet _meshArchives;
     private readonly NifTextureResolver _textureResolver;
 
+    /// <summary>Reads a Fallout 4 or Fallout 76 material file, or returns null.</summary>
+    /// <param name="path">Its path below the data folder.</param>
+    internal BgsmMaterial? TryGetMaterial(string path) => _textureResolver.TryGetMaterial(path);
+
     // archive-path (trees\<name>.spt) → recorded tree height (TREE OBND Z-extent), so the procedural
     // SpeedTree generator can size each tree from the ESM data rather than a magic constant.
     private readonly IReadOnlyDictionary<string, float>? _speedTreeHeights;

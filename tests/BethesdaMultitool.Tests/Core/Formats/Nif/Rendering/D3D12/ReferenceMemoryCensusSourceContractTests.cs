@@ -113,17 +113,23 @@ public sealed class ReferenceMemoryCensusSourceContractTests
             "_meshLru.TryGet(cacheKey");
         Assert.DoesNotContain("if (_liveMemoryPolicy && !collisionOnly)", resolve, StringComparison.Ordinal);
 
-        // The generated-mesh path notes once, before its lookup, so its hit and miss paths are both covered.
+        // Generated meshes (splines, decal boxes) share one lookup, which notes once, before the lookup, so its hit
+        // and miss paths are both covered.
         var generated = SourceContract.Extract(
             source,
             "public CachedNifMesh12? GetOrUploadGenerated(",
+            "private CachedNifMesh12? GetOrUploadMade<T>(");
+        Assert.Contains("GetOrUploadMade(commandList, generated.CacheKey,", generated, StringComparison.Ordinal);
+        var made = SourceContract.Extract(
+            source,
+            "private CachedNifMesh12? GetOrUploadMade<T>(",
             "private static DecodedNifMesh12 WrapGeneratedSpline(");
         SourceContract.AssertOrder(
-            generated,
-            "var cacheKey = generated.CacheKey;",
+            made,
+            "if (_liveMemoryPolicy)",
             "_liveDemand.NoteRequest(cacheKey)",
             "_meshLru.TryGet(cacheKey");
-        Assert.Equal(1, SourceContract.CountOccurrences(generated, "_liveDemand.NoteRequest("));
+        Assert.Equal(1, SourceContract.CountOccurrences(made, "_liveDemand.NoteRequest("));
     }
 
     /// <summary>

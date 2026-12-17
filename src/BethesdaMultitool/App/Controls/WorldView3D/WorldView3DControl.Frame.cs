@@ -2079,6 +2079,25 @@ public sealed partial class WorldView3DControl
             surface.Height,
             sceneMirrorMatrix);
 
+        // The placed decals lie on the finished opaque surfaces, under the water and everything one can see through.
+        // They need the perspective camera's depth, like the water's edge below.
+        if (!projectionActive && inputs.ShowReferences && _references is not null && _depthSrv is { } decalDepth &&
+            surface.DepthResource is { } opaqueDepth && _references.CollectPlacedDecals(cylinder))
+        {
+            const Vortice.Direct3D12.ResourceStates readable = Vortice.Direct3D12.ResourceStates.DepthRead |
+                                                               Vortice.Direct3D12.ResourceStates.PixelShaderResource;
+            _references.SetSceneDepth(
+                decalDepth.BindlessIndex, inputs.CameraNearPlane, _camera.FarPlane, surface.SampleCount);
+            cmd.OMSetRenderTargets(sceneRtv, surface.ReadOnlyDepthStencilView);
+            cmd.ResourceBarrierTransition(
+                opaqueDepth, Vortice.Direct3D12.ResourceStates.DepthWrite, readable);
+            _references.RenderPlacedDecals();
+            cmd.OMSetRenderTargets(sceneRtv);
+            cmd.ResourceBarrierTransition(
+                opaqueDepth, readable, Vortice.Direct3D12.ResourceStates.DepthWrite);
+            cmd.OMSetRenderTargets(sceneRtv, sceneDsv);
+        }
+
         segmentStarted = StartProfileTimestamp();
         _gpuTimestampProfiler12?.Write(cmd, GpuTimestampRegion.WaterStart);
         // Feed water/effects the real scene depth (terrain + opaque references already wrote it).

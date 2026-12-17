@@ -491,6 +491,12 @@ internal static class EsmDescriptorScanner
             case "XBSD" when subData.Length >= 20:
                 state.BendableSpline = BendableSplineDataReader.ReadPlacement(subData, record.IsBigEndian);
                 break;
+            case "XPRM":
+                state.DecalBox = PlacedDecalBox.WithBox(state.DecalBox, subData, record.IsBigEndian);
+                break;
+            case "XPDD":
+                state.DecalBox = PlacedDecalBox.WithFactors(state.DecalBox, subData, record.IsBigEndian);
+                break;
             case "XMRK":
                 state.IsMapMarker = true;
                 break;
@@ -554,7 +560,8 @@ internal static class EsmDescriptorScanner
                 EditorId = state.EditorId,
                 LinkedRefKeywordFormId = state.LinkedRefKeywordFormId,
                 LinkedRefFormId = state.LinkedRefFormId,
-                BendableSpline = state.BendableSpline
+                BendableSpline = state.BendableSpline,
+                DecalBox = state.DecalBox
             });
         }
 
@@ -670,6 +677,7 @@ internal static class EsmDescriptorScanner
         public uint? LinkedRefKeywordFormId { get; set; }
         public uint? LinkedRefFormId { get; set; }
         public BendableSplinePlacementData? BendableSpline { get; set; }
+        public PlacedDecalBox? DecalBox { get; set; }
         public bool IsMapMarker { get; set; }
         public ushort? MarkerType { get; set; }
         public string? MarkerName { get; set; }

@@ -11,6 +11,8 @@ namespace BethesdaMultitool.Core.Formats.Esm.Parsing.Handlers;
 /// </summary>
 internal sealed class TerrainTextureRecordHandler(RecordParserContext context) : RecordHandlerBase(context)
 {
+    private const int Fallout76DecalBytes = 28;
+
     private static float ReadFloat(ReadOnlySpan<byte> data, int offset, bool isBigEndian)
     {
         return isBigEndian
@@ -55,6 +57,7 @@ internal sealed class TerrainTextureRecordHandler(RecordParserContext context) :
         string? editorId = null;
         ObjectBounds? bounds = null;
         string? tx00 = null, tx01 = null, tx02 = null, tx03 = null, tx04 = null, tx05 = null;
+        string? tx06 = null, tx07 = null, tx08 = null, tx09 = null;
         string? materialPath = null;
         TxstDecalData? decalData = null;
         ushort txstFlags = 0;
@@ -94,12 +97,27 @@ internal sealed class TerrainTextureRecordHandler(RecordParserContext context) :
                 case "TX05":
                     tx05 = EsmStringUtils.ReadNullTermString(subData);
                     break;
+                case "TX06":
+                    tx06 = EsmStringUtils.ReadNullTermString(subData);
+                    break;
+                case "TX07":
+                    tx07 = EsmStringUtils.ReadNullTermString(subData);
+                    break;
+                case "TX08":
+                    tx08 = EsmStringUtils.ReadNullTermString(subData);
+                    break;
+                case "TX09":
+                    tx09 = EsmStringUtils.ReadNullTermString(subData);
+                    break;
                 case "MNAM":
                     // FO4 / FO76 TXST material; unlike LTEX.MNAM, this is a path, not a MATT FormID.
                     materialPath = EsmStringUtils.ReadNullTermString(subData);
                     break;
                 case "DODT" when sub.DataLength == 36:
                     decalData = ReadTxstDecalData(subData, record.IsBigEndian);
+                    break;
+                case "DODT" when sub.DataLength == Fallout76DecalBytes:
+                    decalData = ReadFallout76DecalData(subData, record.IsBigEndian);
                     break;
                 case "DNAM" when sub.DataLength >= 2:
                     txstFlags = record.IsBigEndian
@@ -121,10 +139,34 @@ internal sealed class TerrainTextureRecordHandler(RecordParserContext context) :
             GlowTexture = tx03,
             ParallaxTexture = tx04,
             EnvironmentMapTexture = tx05,
+            Texture06 = tx06,
+            Texture07 = tx07,
+            Texture08 = tx08,
+            Texture09 = tx09,
             DecalData = decalData,
             Flags = txstFlags,
             Offset = record.Offset,
             IsBigEndian = record.IsBigEndian
+        };
+    }
+
+    // The 28 bytes of Fallout 76: the sizes, depth and parallax scale, then bits. 207 of its decals are Fallout 4's, and
+    // their values say which bits are which: 0 is parallax and 1 stands for a decal that takes its whole texture.
+    private static TxstDecalData ReadFallout76DecalData(ReadOnlySpan<byte> data, bool isBigEndian)
+    {
+        var bits = data[24];
+        return new TxstDecalData
+        {
+            MinWidth = ReadFloat(data, 0, isBigEndian),
+            MaxWidth = ReadFloat(data, 4, isBigEndian),
+            MinHeight = ReadFloat(data, 8, isBigEndian),
+            MaxHeight = ReadFloat(data, 12, isBigEndian),
+            Depth = ReadFloat(data, 16, isBigEndian),
+            ParallaxScale = ReadFloat(data, 20, isBigEndian),
+            Flags = (byte)(TxstDecalData.AlphaBlending |
+                           ((bits & 1) != 0 ? TxstDecalData.Parallax : 0) |
+                           ((bits & 2) != 0 ? TxstDecalData.WholeTexture : 0)),
+            ColorArgb = uint.MaxValue
         };
     }
 

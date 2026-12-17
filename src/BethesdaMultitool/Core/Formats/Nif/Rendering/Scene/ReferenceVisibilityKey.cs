@@ -1,4 +1,5 @@
 using BethesdaMultitool.Core.Formats.Esm.Models;
+using BethesdaMultitool.Core.WorldData;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Scene;
 
@@ -61,6 +62,20 @@ internal readonly record struct ReferenceVisibilityKey(
                && (ShowMarkers || !reference.IsMarker)
                && (ShowImposters || !reference.IsImposter)
                && !IsCategoryHidden(reference.Category);
+    }
+
+    /// <summary>Whether a placed decal is shown: an override or its own start state, and its category.</summary>
+    /// <param name="decal">The decal.</param>
+    /// <param name="enabledOverrides">What the user switched on or off.</param>
+    /// <param name="dayNightStates">What the hour switches on or off, or null.</param>
+    internal bool IsVisible(
+        PlacedDecal decal, ReferenceEnabledOverrideStore enabledOverrides, DayNightRefStateStore? dayNightStates)
+    {
+        return enabledOverrides.IsVisible(
+                   decal.FormId,
+                   dayNightStates?.EffectiveDisabled(decal.FormId, decal.IsInitiallyDisabled) ?? decal.IsInitiallyDisabled,
+                   ShowInitiallyDisabled)
+               && !IsCategoryHidden(decal.Category);
     }
 
     private bool IsCategoryHidden(PlacedObjectCategory category)

@@ -2046,6 +2046,17 @@ internal static class CellLinkageHandler
         return PersistentRefRedistributor.RedistributePersistentRefs(existingCells, context);
     }
 
+    /// <summary>
+    ///     Whether a reference's box belongs to a decal. Triggers, rooms and sounds have one too, which nothing reads and
+    ///     which would cost memory. A base record of another file is not known here, so its box stays.
+    /// </summary>
+    private static bool KeepsDecalBox(ExtractedRefrRecord reference, RecordParserContext context)
+    {
+        return reference.DecalBox is not null &&
+               (!context.RecordsByFormId.TryGetValue(reference.BaseFormId, out var record) ||
+                record.RecordType is "TXST" or "PDCL");
+    }
+
     internal static PlacedReference ToPlacedReference(
         ExtractedRefrRecord r, RecordParserContext context, string? assignmentSource = null)
     {
@@ -2123,6 +2134,7 @@ internal static class CellLinkageHandler
             LinkedRefFormId = r.LinkedRefFormId,
             LinkedRefChildrenFormIds = r.LinkedRefChildrenFormIds,
             BendableSpline = r.BendableSpline,
+            DecalBox = KeepsDecalBox(r, context) ? r.DecalBox : null,
             StructuralData = r.StructuralData,
             EditorId = r.EditorId,
             Offset = r.Header.Offset,

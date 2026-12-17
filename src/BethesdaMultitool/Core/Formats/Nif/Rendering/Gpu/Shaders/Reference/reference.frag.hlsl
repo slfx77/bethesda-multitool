@@ -330,6 +330,13 @@ float ResolveSceneDepthFeather(PSInput input)
         : 1.0;
 }
 
+#if REFERENCE_PROJECTED_DECAL
+#include "projected_decal.hlsli"
+#define MaterialSample(map, state, uv) map.SampleGrad(state, uv, gDecalUvDx, gDecalUvDy)
+#else
+#define MaterialSample(map, state, uv) map.Sample(state, uv)
+#endif
+
 bool PassAlphaTest(float alpha, float threshold, float functionId)
 {
     if (functionId < 0.0) return true;
@@ -503,24 +510,24 @@ float4 SampleMaterialTexture(uint slot, float2 uv, float packedState)
 {
     uint addressing = (MaterialTextureFlags(packedState) >> 1u) & 3u;
     if (addressing == 1u)
-        return textures[NonUniformResourceIndex(slot)].Sample(sClampUWrapV, uv);
+        return MaterialSample(textures[NonUniformResourceIndex(slot)], sClampUWrapV, uv);
     if (addressing == 2u)
-        return textures[NonUniformResourceIndex(slot)].Sample(sWrapUClampV, uv);
+        return MaterialSample(textures[NonUniformResourceIndex(slot)], sWrapUClampV, uv);
     if (addressing == 3u)
-        return textures[NonUniformResourceIndex(slot)].Sample(sClampUV, uv);
-    return textures[NonUniformResourceIndex(slot)].Sample(sDiffuse, uv);
+        return MaterialSample(textures[NonUniformResourceIndex(slot)], sClampUV, uv);
+    return MaterialSample(textures[NonUniformResourceIndex(slot)], sDiffuse, uv);
 }
 
 float4 SampleMaterialNormal(uint slot, float2 uv, float packedState)
 {
     uint addressing = (MaterialTextureFlags(packedState) >> 1u) & 3u;
     if (addressing == 1u)
-        return textures[NonUniformResourceIndex(slot)].Sample(sClampUWrapV, uv);
+        return MaterialSample(textures[NonUniformResourceIndex(slot)], sClampUWrapV, uv);
     if (addressing == 2u)
-        return textures[NonUniformResourceIndex(slot)].Sample(sWrapUClampV, uv);
+        return MaterialSample(textures[NonUniformResourceIndex(slot)], sWrapUClampV, uv);
     if (addressing == 3u)
-        return textures[NonUniformResourceIndex(slot)].Sample(sClampUV, uv);
-    return textures[NonUniformResourceIndex(slot)].Sample(sNormalMap, uv);
+        return MaterialSample(textures[NonUniformResourceIndex(slot)], sClampUV, uv);
+    return MaterialSample(textures[NonUniformResourceIndex(slot)], sNormalMap, uv);
 }
 
 // FO3/FNV SM3003 AnisoMap lookup (textures\effects\aniso.dds, Fallout3.exe fo3_decomp2.txt:1794-1797): the alpha at
@@ -832,6 +839,8 @@ float4 main(StarfieldDiffuseLitPSInput input) : SV_Target
 #else
 #if REFERENCE_CAPTURE_COVERAGE
 float4 ShadeReferenceCapture(PSInput input)
+#elif REFERENCE_PROJECTED_DECAL
+float4 ShadeProjectedDecal(PSInput input)
 #else
 float4 main(PSInput input) : SV_Target
 #endif
@@ -1885,6 +1894,45 @@ ReferenceCaptureOutput main(PSInput input)
     ReferenceCaptureOutput output;
     output.Coverage = float4(0.0, 0.0, 0.0, shaded.a);
     output.Color = float4(shaded.rgb, 1.0);
+    return output;
+}
+#endif
+#if REFERENCE_PROJECTED_DECAL
+struct ProjectedDecalOutput
+{
+    float4 Color : SV_Target0;
+    uint Coverage : SV_Coverage;
+};
+
+// The vertex stage gives the box's point and its axes: across in the tangent, down in the bitangent, into the surface in
+// the normal, each as long as the box. The point's place in the box is in the coordinates and the red of the color, the
+// quarter of the texture in the green.
+ProjectedDecalOutput main(PSInput input)
+{
+    gDecalAcross = input.vTangent;
+    gDecalDown = input.vBitangent;
+    gDecalInto = input.vWorldNormal;
+    DecalSurface surface = FindDecalSurface(input.Position, input.vWorldPos,
+        float3(input.vTexCoord, input.vVertexColor.r), input.vSoftParticle);
+
+    uint quarter = (uint)round(input.vVertexColor.g * 255.0);
+    float2 step = (quarter == 0u ? 1.0 : 0.5) / float2(dot(gDecalAcross, gDecalAcross), dot(gDecalDown, gDecalDown));
+    gDecalUvDx = float2(dot(surface.StepX, gDecalAcross), dot(surface.StepX, gDecalDown)) * step;
+    gDecalUvDy = float2(dot(surface.StepY, gDecalAcross), dot(surface.StepY, gDecalDown)) * step;
+
+    input.vWorldPos = surface.Position;
+    input.vWorldNormal = surface.Normal;
+    input.vTangent = normalize(gDecalAcross - surface.Normal * dot(gDecalAcross, surface.Normal));
+    input.vBitangent = normalize(gDecalDown);
+    input.vTexCoord = DecalTextureUv(surface.Uvw.xy, quarter);
+    input.vVertexColor = 1.0;
+    input.vSoftParticle = 0.0;
+    input.IsFrontFace = true;
+
+    ProjectedDecalOutput output;
+    output.Color = ShadeProjectedDecal(input);
+    clip(output.Color.a - 4.0 / 255.0);
+    output.Coverage = surface.Coverage;
     return output;
 }
 #endif

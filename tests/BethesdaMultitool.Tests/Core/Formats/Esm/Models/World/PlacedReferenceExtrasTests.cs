@@ -105,6 +105,11 @@ public sealed class PlacedReferenceExtrasTests
                 HalfExtents = new Vector3(1f, 2f, 3f),
                 WindDetachedEndRaw = 1
             },
+            DecalBox = new PlacedDecalBox
+            {
+                HalfExtents = new Vector3(4f, 5f, 6f),
+                SizeFactors = new Vector2(0.5f, 2f)
+            },
             DestinationDoorFormId = 0xDDDDDDDD,
             DestinationCellFormId = 0xEEEEEEEE,
             TeleportPosRot = new PositionSubrecord(9, 8, 7, 6, 5, 4, 3L, false),

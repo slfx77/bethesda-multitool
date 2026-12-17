@@ -148,6 +148,7 @@ internal static class EsmWorldExtractor
         uint? linkedRefKeywordFormId = null;
         uint? linkedRefFormId = null;
         BendableSplinePlacementData? bendableSpline = null;
+        PlacedDecalBox? decalBox = null;
         var isMapMarker = false;
         ushort? markerType = null;
         string? markerName = null;
@@ -320,6 +321,14 @@ internal static class EsmWorldExtractor
                     bendableSpline = BendableSplineDataReader.ReadPlacement(subData, header.IsBigEndian);
                     break;
 
+                case "XPRM":
+                    decalBox = PlacedDecalBox.WithBox(decalBox, subData, header.IsBigEndian);
+                    break;
+
+                case "XPDD":
+                    decalBox = PlacedDecalBox.WithFactors(decalBox, subData, header.IsBigEndian);
+                    break;
+
                 case "XMRK": // Map marker presence flag (0 bytes)
                     isMapMarker = true;
                     break;
@@ -391,6 +400,7 @@ internal static class EsmWorldExtractor
             LinkedRefKeywordFormId = linkedRefKeywordFormId,
             LinkedRefFormId = linkedRefFormId,
             BendableSpline = bendableSpline,
+            DecalBox = decalBox,
             StructuralData = structuralSubrecords is { Count: > 0 }
                 ? new PlacedReferenceStructuralData { Subrecords = structuralSubrecords }
                 : null

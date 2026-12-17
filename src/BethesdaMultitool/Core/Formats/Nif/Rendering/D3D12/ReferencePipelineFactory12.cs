@@ -84,6 +84,7 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
     private readonly ShaderPipelineCache<(bool DoubleSided, bool Decal, bool DepthTestOff)> _captureCoveragePipelines;
     private readonly ShaderPipelineCache<(ReferenceBlendPipelineKey Blend, bool DepthWrite)> _captureBlendPipelines;
     private readonly ShaderPipelineCache<(byte Source, byte Destination, bool Capture)> _bodyGlowPipelines;
+    private readonly ShaderPipelineCache<bool> _projectedDecalPipeline;
     private ID3D12PipelineState? _oblivionEyePso;
 
     // Borrowed PSO fields may alias; only the retained Shared families own native handles.
@@ -135,6 +136,7 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
             rootSignature.CreatePipelineCache<(ReferenceBlendPipelineKey Blend, bool DepthWrite)>());
         _bodyGlowPipelines = TrackConstructionResource(
             rootSignature.CreatePipelineCache<(byte Source, byte Destination, bool Capture)>());
+        _projectedDecalPipeline = TrackConstructionResource(rootSignature.CreatePipelineCache<bool>());
         var fixedPipelineResources = RetainPipelineFamily(27);
         var shaderOverride =
             EnvironmentVariables.Get(EnvironmentVariables.Viewer.ReferenceModernStandardShader);
@@ -544,6 +546,31 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
                 return state.self.CreatePipelineState(family, 0, vertexShader, pixelShader,
                     new ReferencePipelineRenderState12(DoubleSided: false, attachment, DepthWriteEnabled: false, Decal: true));
             });
+    }
+
+    /// <summary>
+    ///     Returns the pipeline of the placed decals. It draws the far sides of their boxes, and only where they lie behind
+    ///     the scene: where a far side is in front, nothing can be inside the box. Depth is read, never written.
+    /// </summary>
+    /// <returns>A borrowed cached pipeline.</returns>
+    internal ID3D12PipelineState GetProjectedDecalPipeline()
+    {
+        VerifyAccess();
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        return _projectedDecalPipeline.GetOrCreate(true, this, static (factory, family) =>
+        {
+            var vertexShader = CompileEmbeddedShader("reference_instanced.vert.hlsl", "main", "vs_5_1");
+            var pixelShader = CompileEmbeddedShader("reference.frag.hlsl", "main", "ps_5_1",
+                new ShaderMacro("REFERENCE_PROJECTED_DECAL", "1"));
+            var description = ReferencePipelineRecipe12.CreateGraphicsDescription(family.RootSignature,
+                factory._gpu.SceneSampleCount, vertexShader, pixelShader,
+                new ReferencePipelineRenderState12(DoubleSided: false,
+                    ReferencePipelineRecipe12.CreateBlendAttachment(6, 7), DepthWriteEnabled: false, MirrorWinding: true));
+            var depth = description.DepthStencilState;
+            depth.DepthFunc = D12.ComparisonFunction.LessEqual;
+            description.DepthStencilState = depth;
+            return factory.CreateNativePipeline(description, family);
+        });
     }
 
     internal ID3D12PipelineState GetWireframePipeline()
@@ -1636,6 +1663,7 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
         retired.Add(_captureCoveragePipelines, "capture coverage pipelines");
         retired.Add(_captureBlendPipelines, "capture normal-over pipelines");
         retired.Add(_bodyGlowPipelines, "body glow pipelines");
+        retired.Add(_projectedDecalPipeline, "placed decal pipeline");
         for (var index = _pipelineFamilies.Count - 1; index >= 0; index--)
         {
             retired.Add(_pipelineFamilies[index], "reference pipeline family");

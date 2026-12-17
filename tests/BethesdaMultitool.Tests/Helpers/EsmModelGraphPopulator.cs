@@ -392,6 +392,11 @@ internal sealed class EsmModelGraphPopulator
             return CreateComposite(type, name, owner, nesting, treeLevel);
         }
 
+        if (type == typeof(Vector2))
+        {
+            return new Vector2(NextFloat(), NextFloat());
+        }
+
         if (type == typeof(Vector3))
         {
             return new Vector3(NextFloat(), NextFloat(), NextFloat());

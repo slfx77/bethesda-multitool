@@ -15,6 +15,7 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering.Scene;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Walk;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Water;
 using BethesdaMultitool.Core.Formats.SpeedTree;
+using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Effects;
@@ -1128,13 +1129,44 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
         BendableSplineRenderMesh generated,
         ref int uploadBudget)
     {
-        ArgumentNullException.ThrowIfNull(commandList);
         ArgumentNullException.ThrowIfNull(generated);
+        return GetOrUploadMade(commandList, generated.CacheKey, generated, WrapGeneratedSpline, ref uploadBudget);
+    }
+
+    /// <summary>Resolves the box that the placed decals of one texture set are drawn with.</summary>
+    /// <param name="commandList">The open direct command list.</param>
+    /// <param name="set">The texture set.</param>
+    /// <param name="quarter">The quarter of the texture the decals show, or 0 for all of it.</param>
+    /// <param name="game">The game of the load.</param>
+    /// <param name="uploadBudget">The remaining upload allowance.</param>
+    /// <returns>The box when it is on the GPU; otherwise null.</returns>
+    internal CachedNifMesh12? GetOrUploadDecal(
+        ID3D12GraphicsCommandList commandList,
+        TextureSetRecord set,
+        int quarter,
+        BethesdaGame game,
+        ref int uploadBudget)
+    {
+        return GetOrUploadMade(
+            commandList,
+            PlacedDecalMesh12.CacheKey(set.FormId, quarter),
+            (set, quarter, game, _decoder),
+            static made => PlacedDecalMesh12.Build(made.set, made.quarter, made.game, made._decoder.TryGetMaterial),
+            ref uploadBudget);
+    }
+
+    private CachedNifMesh12? GetOrUploadMade<T>(
+        ID3D12GraphicsCommandList commandList,
+        string cacheKey,
+        T source,
+        Func<T, DecodedNifMesh12> make,
+        ref int uploadBudget)
+    {
+        ArgumentNullException.ThrowIfNull(commandList);
         if (_disposed) return null;
 
         StartQueuedDecodes();
 
-        var cacheKey = generated.CacheKey;
         if (_liveMemoryPolicy)
         {
             // Noted before the lookup so both the hit and the miss path are covered (C.2).
@@ -1148,7 +1180,7 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
             if (existing.Mesh is null && existing.Residency is null &&
                 !TryGetDecodedCache(cacheKey, out _))
             {
-                StoreDecodedCache(cacheKey, WrapGeneratedSpline(generated));
+                StoreDecodedCache(cacheKey, make(source));
                 existing.DecodedCacheAvailable = true;
                 existing.DecodedCacheMissRecorded = false;
             }
@@ -1166,7 +1198,7 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
             DecodePath = cacheKey,
             DecodedCacheAvailable = true
         };
-        StoreDecodedCache(cacheKey, WrapGeneratedSpline(generated));
+        StoreDecodedCache(cacheKey, make(source));
         if (!TryAddDemandNode(cacheKey, node))
         {
             return null;

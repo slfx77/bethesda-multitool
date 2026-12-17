@@ -76,6 +76,15 @@ public record TextureSetRecord : IReflectedEsmModel
 /// </summary>
 public record TxstDecalData : IReflectedEsmModel
 {
+    /// <summary>Flag: the decal has a height map.</summary>
+    internal const byte Parallax = 1;
+
+    /// <summary>Flag: the decal blends over the surface.</summary>
+    internal const byte AlphaBlending = 2;
+
+    /// <summary>Flag: the decal shows its whole texture. Without it, it shows one quarter.</summary>
+    internal const byte WholeTexture = 8;
+
     public float MinWidth { get; init; }
     public float MaxWidth { get; init; }
     public float MinHeight { get; init; }

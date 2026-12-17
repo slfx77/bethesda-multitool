@@ -481,6 +481,16 @@ public record PlacedReference : IReflectedEsmModel
         }
     }
 
+    /// <summary>The box (XPRM) or size factors (XPDD) of a reference to a decal; null for every other reference.</summary>
+    public PlacedDecalBox? DecalBox
+    {
+        get => _extras?.DecalBox;
+        init
+        {
+            if (value is not null || _extras is not null) _extras = Seed with { DecalBox = value };
+        }
+    }
+
     /// <summary>Room/portal/occlusion structural subrecords carried by this placed marker reference.</summary>
     public PlacedReferenceStructuralData? StructuralData
     {

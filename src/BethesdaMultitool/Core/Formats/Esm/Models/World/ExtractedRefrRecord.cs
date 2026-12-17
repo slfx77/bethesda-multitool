@@ -149,6 +149,9 @@ public record ExtractedRefrRecord : IReflectedEsmModel
     /// <summary>XBSD - Fallout 4-family procedural bendable-spline parameters.</summary>
     public BendableSplinePlacementData? BendableSpline { get; init; }
 
+    /// <summary>XPRM and XPDD, the box and size factors of a placed decal; a trigger's box is here too.</summary>
+    public PlacedDecalBox? DecalBox { get; init; }
+
     /// <summary>Room/portal/occlusion structural subrecords carried by this placed marker reference.</summary>
     public PlacedReferenceStructuralData? StructuralData { get; init; }
 }

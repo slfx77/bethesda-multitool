@@ -37,6 +37,8 @@
     <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\NavMeshRenderer12.cs" />
     <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\OpaqueBatchRegistry12.cs" />
     <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\OpaqueSubmissionPacket12.cs" />
+    <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\PlacedDecalGroup12.cs" />
+    <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\PlacedDecalPass12.cs" />
     <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\ReferenceBatchSet.cs" />
     <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\ReferenceBlendedStaticDraws.cs" />
     <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\ReferenceMeshCache12.cs" />

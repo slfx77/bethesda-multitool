@@ -1013,6 +1013,23 @@ public sealed partial class WorldView3DControl
                     target.TryRecordDepthMaxResolve(cmd);
                 }
 
+                // As in the live frame: the placed decals lie on the finished opaque surfaces.
+                if (captureReferencesUseDepth && _references!.CollectPlacedDecals(cylinder))
+                {
+                    target.BindColorReadOnlyDepth(cmd);
+                    cmd.ResourceBarrierTransition(target.DepthResource,
+                        Vortice.Direct3D12.ResourceStates.DepthWrite,
+                        sampledDepthState);
+                    captureDepthSampled = true;
+                    _references.RenderPlacedDecals();
+                    target.BindColorOnly(cmd);
+                    cmd.ResourceBarrierTransition(target.DepthResource,
+                        sampledDepthState,
+                        Vortice.Direct3D12.ResourceStates.DepthWrite);
+                    captureDepthSampled = false;
+                    target.Rebind(cmd);
+                }
+
                 if (captureStreamTransparency)
                 {
                     // ── UNIFIED TRANSPARENCY STREAM (capture) ──────────────────────────────────
@@ -3248,7 +3265,9 @@ public sealed partial class WorldView3DControl
             "residency=q{18}/truncated{19}/texPend{20}/meshMissing{21} " +
             // fog: the terrain converges to fogColor with fogAtFar coverage at the fog far plane,
             // so |skyHorizon - fogColor| * fogAtFar is the horizon-seam magnitude in the log.
-            "fogColor={26} fogNear={27} fogFar={28} fogPower={29} fogAtFar={30}",
+            "fogColor={26} fogNear={27} fogFar={28} fogPower={29} fogAtFar={30} " +
+            // decals: drawn / still looking for their surface / looked and met nothing.
+            "decals={31}/{32}/{33}",
             fields["particleCount"], fields["particleAuthoredCapacity"],
             fields["particleUvFrame"], fields["particleAtlasFrames"],
             fields["particleDraws"], fields["particleFallbacks"], fields["particleUploadBytes"],
@@ -3275,6 +3294,7 @@ public sealed partial class WorldView3DControl
             atmo.FogNear.ToString("0.#", CultureInfo.InvariantCulture),
             atmo.FogFar.ToString("0.#", CultureInfo.InvariantCulture),
             atmo.FogPower.ToString("0.##", CultureInfo.InvariantCulture),
-            fogAtFar.ToString("0.###", CultureInfo.InvariantCulture));
+            fogAtFar.ToString("0.###", CultureInfo.InvariantCulture),
+            _references?.PlacedDecalsDrawn, _references?.PlacedDecalsSearching, _references?.PlacedDecalsWithoutSurface);
     }
 }
