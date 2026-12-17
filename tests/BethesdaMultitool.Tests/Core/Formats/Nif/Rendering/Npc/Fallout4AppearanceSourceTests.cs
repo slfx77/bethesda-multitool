@@ -321,17 +321,42 @@ public sealed class Fallout4AppearanceSourceTests
     }
 
     [Theory]
-    [InlineData(0x20u, "at random")]
     [InlineData(0x21u, "unavailable")]
     [InlineData(10u, "no usable person")]
     [InlineData(0u, "no usable person")]
     public void ATemplateWithoutOnePersonStaysExplicit(uint template, string reason)
     {
         var index = Actor();
-        index.LeveledNpcs[0x20] = [1];
         Read(index, "NPC_", 10, ("ACBS", Acbs(1)), ("RNAM", U32(2)), ("DOFT", U32(4)), ("TPLT", U32(template)));
         var appearance = new NpcAppearanceFactory(index).Build(10, index.Npcs[10], "Fallout4.esm");
         Assert.Contains(reason, Assert.Single(appearance.SourcePreparationIssues), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     A leveled list of people as a template gives one of them at the player's level, the same one for the face and
+    ///     the outfit (TESActorBaseData::CalcTemplateForRef).
+    /// </summary>
+    [Theory]
+    [InlineData((ushort)1, (ushort)5, 11u)]
+    [InlineData((ushort)5, (ushort)5, 12u)]
+    [InlineData((ushort)1, (ushort)1, 0u)]
+    public void ALeveledTemplateGivesOnePersonForEveryGroup(ushort playerLevel, ushort secondLevel, uint chosen)
+    {
+        var index = Actor();
+        Read(index, "OTFT", 9, ("INAM", U32(3)));
+        Read(index, "NPC_", 11, ("ACBS", Acbs(0, 1)), ("RNAM", U32(2)), ("DOFT", U32(4)));
+        Read(index, "NPC_", 12, ("ACBS", Acbs(0, 1)), ("RNAM", U32(2)), ("DOFT", U32(9)));
+        index.LeveledNpcRecords[0x20] = new LeveledListScanEntry
+        {
+            Entries = [new LeveledEntry(1, 11, 1), new LeveledEntry(secondLevel, 12, 1)]
+        };
+        Read(index, "NPC_", 10, ("ACBS", Acbs(0x101)), ("RNAM", U32(98)), ("TPLT", U32(0x20)));
+        var appearance = new NpcAppearanceFactory(index).Build(10, index.Npcs[10], "Fallout4.esm", playerLevel);
+        Assert.Empty(appearance.SourcePreparationIssues);
+        var outfits = new Dictionary<uint, uint> { [11] = 4, [12] = 9 };
+        var face = appearance.FaceGenNifPath!.EndsWith("0000000B.nif", StringComparison.Ordinal) ? 11u : 12u;
+        Assert.True(chosen == 0 || chosen == face);
+        Assert.Equal(outfits[face], appearance.DefaultOutfitFormId);
     }
 
     [Fact]
@@ -379,7 +404,8 @@ public sealed class Fallout4AppearanceSourceTests
         Read(index, "NPC_", 12, ("ACBS", Stats(0, 10, 0, 0)), ("RNAM", U32(2)));
         Read(index, "NPC_", 10, ("ACBS", Stats(1, 1, 0, 0, templateFlags: 0x2)), ("RNAM", U32(2)), ("WNAM", U32(3)),
             ("DOFT", U32(4)), ("TPLT", U32(12)));
-        Assert.Equal(10, Fallout4TemplateSource.Level(index, 10, index.Npcs[10], 1));
+        Assert.Equal(10, Fallout4TemplateSource.Level(index, 10, index.Npcs[10],
+            Fallout4TemplateSource.People(index, 10, 1), 1));
         var appearance = new NpcAppearanceFactory(index).Build(10, index.Npcs[10], "Fallout4.esm");
         Assert.Empty(appearance.SourcePreparationIssues);
         Assert.Equal(@"meshes\female-coat.nif", Assert.Single(appearance.EquippedItems!).MeshPath);

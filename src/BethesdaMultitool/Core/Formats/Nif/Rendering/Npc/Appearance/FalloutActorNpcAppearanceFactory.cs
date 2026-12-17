@@ -8,8 +8,8 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Appearance;
 
 /// <summary>
 /// Resolves an explicit Fallout 4 / Fallout 76 actor's authored base outfit, skin and baked FaceGen identity.
-/// A Fallout 4 person takes the look and the outfit from its templates where the record says so. A leveled list in the
-/// outfit gives one fixed pick at the person's level; a leveled template and runtime object modifications are not
+/// A Fallout 4 person takes the look and the outfit from its templates where the record says so. A leveled list of
+/// people as a template, and a leveled list in the outfit, each give one fixed pick; runtime object modifications are not
 /// simulated.
 /// </summary>
 internal static class FalloutActorNpcAppearanceFactory
@@ -19,8 +19,10 @@ internal static class FalloutActorNpcAppearanceFactory
     {
         var issues = new List<string>();
         AddIssues(index, formId, issues);
-        var (lookId, look) = Fallout4TemplateSource.Find(index, formId, npc, Fallout4TemplateSource.Traits, issues);
-        var (gearId, gear) = Fallout4TemplateSource.Find(index, formId, npc, Fallout4TemplateSource.Inventory, issues);
+        var people = Fallout4TemplateSource.People(index, formId, playerLevel);
+        var (lookId, look) = Fallout4TemplateSource.Find(index, formId, npc, Fallout4TemplateSource.Traits, people, issues);
+        var (gearId, gear) = Fallout4TemplateSource.Find(index, formId, npc, Fallout4TemplateSource.Inventory, people,
+            issues);
         AddIssues(index, lookId, issues);
         AddIssues(index, gearId, issues);
         var race = look.RaceFormId is { } raceId ? index.Races.GetValueOrDefault(raceId) : null;
@@ -34,7 +36,7 @@ internal static class FalloutActorNpcAppearanceFactory
         }
         var motionNotes = new List<string>();
         var (_, keywordSource) = Fallout4TemplateSource.Find(index, formId, npc, Fallout4TemplateSource.Keywords,
-            motionNotes);
+            people, motionNotes);
         var motionFolders = FalloutSubgraphSelection.Folders(index, race, keywordSource.KeywordFormIds,
             look.IsFemale ^ look.UsesOppositeGenderAnimations, motionNotes);
         var skeleton = MeshPath(look.IsFemale ? race?.FemaleSkeletonModelPath : race?.MaleSkeletonModelPath);
@@ -95,7 +97,8 @@ internal static class FalloutActorNpcAppearanceFactory
                 // Each leveled list in the outfit is rolled once at the person's level: Actor::InitDefaultWornImpl
                 // hands TESActorBaseData::GetLevel to AddOutfitFunctor, which asks
                 // TESLeveledList::CalculateCurrentFormList for one item. Fallout 76 is read the same way.
-                var picks = new LeveledPicks(index, formId, Fallout4TemplateSource.Level(index, formId, npc, playerLevel));
+                var picks = new LeveledPicks(index, formId,
+                    Fallout4TemplateSource.Level(index, formId, npc, people, playerLevel));
                 var armorIds = picks.Items(outfitItems.Select(static id => new InventoryItem(id, 1)))
                     .Select(static item => item.ItemFormId).ToList();
                 var worn = index.Game == BethesdaGame.Fallout4

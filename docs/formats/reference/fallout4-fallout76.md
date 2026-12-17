@@ -769,6 +769,19 @@ another reference file (the table in CLAUDE.md lists them).
   3,015, Fallout 76 2,650 → 3,509 of 6,810. ⚠ Not done: a chance of nothing that a global sets (LVLG) is not read, and
   918 Fallout 76 people stay refused for one of 84 lists in which an entry has a chance of its own to be left out
   (LVOV) or takes one from a global (LVOC); how the game rolls those lies in its encrypted code.
+- **Fallout 4 and 76 leveled templates** (2026-12-17; Read in Fallout4.exe 1.10.155 with its PDB; Counted over every
+  person of Fallout4.esm and SeventySix.esm; pictures of nine people looked at by the integrator). A person's template
+  (TPLT, or a group's own in TPTA) may be a leveled list of people (LVLN). The game chooses one person from it for each
+  placed person and keeps that choice for every group it takes from the list (TESActorBaseData::CalcTemplateForRef
+  keeps one choice per list), at the level of the place: its encounter zone's, else the world's level for the cell,
+  else the player's, and at least 1 (TESLeveledList::CalculateCurrentFormListForRef, TESObjectREFR::GetCalcLevel).
+  BMT chooses with LeveledPicks at the player's level (1 unless a level is given), the same person for the face, the
+  level and the outfit; before, it refused every such person. People drawn without a refusal: Fallout 4 1,846 → 2,751
+  of 3,015, Fallout 76 3,509 → 4,591 of 6,810. A worn piece with no shapes of its own, such as a power armor helmet
+  (ArmorPAHead.nif) that a raider's list can give, is refused rather than drawn without its look. Fallout 76's program
+  is encrypted there, so for Fallout 76 the rule is Inferred. ⚠ Not done: 218 Fallout 76 people stay refused only for
+  a template list that BMT does not read, of 33 such lists, whose entries take their level from a global (LVOG) or a
+  curve table (LVLT), or that names nobody usable.
 - **Fallout 76 surface light** (2026-12-15; Read in the shipped shaders012.fxp, the census Counted over the 26,284 .bgsm
   of the archives). A surface is lit by two textures, not by the numbers of its .bgsm. `_r` (file string 6, texture slot
   8; inline slot 9) is the reflectance F0, decoded by its stored format: BC1 sRGB in 8,778 files, BC4 in 16,665, where the

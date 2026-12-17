@@ -5,7 +5,8 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Appearance;
 /// <summary>
 ///     Finds the NPC_ record that supplies a group of a Fallout 4 or 76 person's data. Every flagged group has a template
 ///     of its own (TPTA), or else the common one (TPLT), and a template may take the same group from another
-///     (TESActorBaseData::GetTemplateForm and TESNPC::CopyFromTemplateForms, Fallout 4 1.10.155).
+///     (TESActorBaseData::GetTemplateForm and TESNPC::CopyFromTemplateForms, Fallout 4 1.10.155). A template may also be a
+///     leveled list of people; then one of them is chosen, the same one for every group.
 /// </summary>
 /// <remarks>
 ///     Fallout 76's program is not read. Its records have the same thirteen groups and one more behind them, and its
@@ -25,9 +26,19 @@ internal static class Fallout4TemplateSource
     /// <summary>The keywords.</summary>
     internal const int Keywords = 12;
 
-    /// <summary>Returns the supplying record, or the person itself with an issue when the game has to choose one.</summary>
+    /// <summary>
+    ///     Chooses from the leveled lists of people for one person. The game chooses once for each list and placed person
+    ///     and keeps that choice for every group (TESActorBaseData::CalcTemplateForRef), at the level of the place: its
+    ///     encounter zone, else the world's level for the cell, else the player's, at least 1
+    ///     (TESLeveledList::CalculateCurrentFormListForRef, TESObjectREFR::GetCalcLevel). A person seen without a place
+    ///     is chosen at the player's level.
+    /// </summary>
+    internal static LeveledPicks People(NpcAppearanceIndex index, uint formId, ushort playerLevel) =>
+        new(index, formId, Math.Max((ushort)1, playerLevel));
+
+    /// <summary>Returns the supplying record, or the person itself with an issue when the chain names no usable person.</summary>
     internal static (uint FormId, NpcScanEntry Npc) Find(NpcAppearanceIndex index, uint formId, NpcScanEntry npc,
-        int group, List<string> issues)
+        int group, LeveledPicks people, List<string> issues)
     {
         var (sourceId, source) = (formId, npc);
         var seen = new HashSet<uint> { formId };
@@ -36,6 +47,10 @@ internal static class Fallout4TemplateSource
             var own = source.TemplateGroupFormIds is { } groups && group < groups.Count ? groups[group] : 0;
             var next = own != 0 ? own : source.TemplateFormId ?? 0;
             var what = group switch { Traits => "face and body", Stats => "level", Keywords => "keywords", _ => "outfit" };
+            if (index.LeveledNpcRecords.ContainsKey(next))
+            {
+                next = people.Person(next) ?? 0;
+            }
             if (next == 0 || !seen.Add(next))
             {
                 issues.Add($"Fallout 4 NPC {sourceId:X8} takes its {what} from a template that names no usable person.");
@@ -43,9 +58,7 @@ internal static class Fallout4TemplateSource
             }
             if (!index.Npcs.TryGetValue(next, out var template))
             {
-                issues.Add(index.LeveledNpcs.ContainsKey(next)
-                    ? $"The game picks this person's {what} at random from the leveled list {next:X8}."
-                    : $"Fallout 4 template {next:X8} for the {what} is unavailable.");
+                issues.Add($"Fallout 4 template {next:X8} for the {what} is unavailable.");
                 return (formId, npc);
             }
             (sourceId, source) = (next, template);
@@ -58,9 +71,10 @@ internal static class Fallout4TemplateSource
     ///     level times the stored thousandths, held at the lowest and highest values where those are not zero. The stats
     ///     template supplies all four (TESNPC::CopyFromTemplateForms).
     /// </summary>
-    internal static ushort Level(NpcAppearanceIndex index, uint formId, NpcScanEntry npc, ushort playerLevel)
+    internal static ushort Level(NpcAppearanceIndex index, uint formId, NpcScanEntry npc, LeveledPicks people,
+        ushort playerLevel)
     {
-        var (_, source) = Find(index, formId, npc, Stats, []);
+        var (_, source) = Find(index, formId, npc, Stats, people, []);
         if ((source.AcbsFlags & FollowsThePlayer) == 0)
         {
             return source.Level;

@@ -119,8 +119,15 @@ internal static class FalloutActorSceneBuilder
             throw new NotSupportedException("The baked Fallout head does not expose every selected hair part by its original identity.");
         }
         var materialModel = NifGeometryExtractor.Extract(raw.Data, raw.Info, textures, skipSkinning: true,
-                materialSwaps: source?.FalloutArmature?.MaterialSwap)
-            ?? throw new InvalidDataException($"Fallout actor mesh has no renderable material geometry: {path}");
+                materialSwaps: source?.FalloutArmature?.MaterialSwap);
+        if (materialModel is null)
+        {
+            // A worn piece may be empty by itself, such as a power armor helmet (ArmorPAHead.nif), whose look its
+            // object modifications give; those are not applied.
+            throw source is not null
+                ? new NotSupportedException($"The worn piece {path} has no shapes of its own; object modifications are not applied.")
+                : new InvalidDataException($"Fallout actor mesh has no renderable material geometry: {path}");
+        }
         var texture = source?.FalloutArmature?.TextureSet;
         IReadOnlyList<string?>? skinTextures = null;
         if (texture is not null)
