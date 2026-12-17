@@ -45,7 +45,11 @@ public sealed class OblivionSaveTests
         Assert.Equal([(0x35u, 433f), (0x36u, 7f), (0x37u, 27f)], contents.Variables);
         Assert.Equal([(Guard, (ushort)3)], contents.Deaths);
         Assert.Equal([World], contents.VisitedWorldspaces);
-        Assert.Equal(["NPC_", "ACHR", "QUST", "REFR", "REFR", "REFR", "ACRE", "REFR"],
+        Assert.Equal(
+            [
+                "NPC_", "ACHR", "QUST", "REFR", "REFR", "REFR", "ACRE",
+                "REFR", "REFR", "REFR", "REFR", "REFR", "REFR", "ACHR", "ACHR", "ACHR"
+            ],
             contents.Changes.Select(change => change.TypeName));
     }
 
@@ -160,14 +164,65 @@ public sealed class OblivionSaveTests
     [Fact]
     public void Reference_SaysWhatItCouldNotRead()
     {
-        var arrow = Reference(Arrow);
-        Assert.Equal((World, Sword), (arrow.Place!.WorldOrCell, arrow.Place.Base));
-        Assert.Equal("116 bytes at the end are not read.", arrow.Unread);
-
         // What stands in front of an unknown kind of extra data is kept.
         var unknown = Reference(UnknownObject);
         Assert.Equal(new Vector3(1, 2, 3), unknown.Place!.Position);
         Assert.Equal("Unknown extra data F7.", unknown.Unread);
+    }
+
+    [Theory]
+    [InlineData(Arrow, true)]
+    [InlineData(FlyingArrow, false)]
+    public void Arrow_SaysWhoShotItAndWhetherItHasHit(uint formId, bool hasHit)
+    {
+        var arrow = Reference(formId);
+
+        Assert.Null(arrow.Unread);
+        Assert.Equal((OblivionObjectKind.Arrow, World, Sword),
+            (arrow.Place!.Kind, arrow.Place.WorldOrCell, arrow.Place.Base));
+        Assert.Equal(new OblivionFlight(Guard, HasHit: hasHit), arrow.Flight);
+    }
+
+    [Theory]
+    [InlineData(Ball, 0u)]
+    [InlineData(Bolt, 1u)]
+    [InlineData(Fog, 3u)]
+    public void Spell_SaysWhoCastIt(uint formId, uint shape)
+    {
+        var spell = Reference(formId);
+
+        Assert.Null(spell.Unread);
+        Assert.Equal((OblivionObjectKind.Spell, (OblivionSpellShape)shape, 0u),
+            (spell.Place!.Kind, spell.Place.Shape, spell.Place.Base));
+        Assert.Equal(new OblivionFlight(Guard, Spell), spell.Flight);
+    }
+
+    [Fact]
+    public void SpellWithoutCaster_IsItsPlaceAlone()
+    {
+        var spell = Reference(SpellWithoutCaster);
+
+        Assert.Equal((null, null, OblivionObjectKind.Spell), (spell.Unread, spell.Flight, spell.Place!.Kind));
+    }
+
+    /// <summary>A package that is measured wrong leaves bytes over or runs past the record's end.</summary>
+    [Theory]
+    [InlineData(Fighter)]
+    [InlineData(Talker)]
+    public void Person_IsReadThroughThePackageTheGameMade(uint formId) => Assert.Null(Reference(formId).Unread);
+
+    [Fact]
+    public void PlayerState_IsNoPerson()
+    {
+        var contents = Read(Original());
+        var state = contents.Changes.Single(change => change.FormId == PlayerState);
+        var table = OblivionSaveReport.Generate(contents, new OblivionSaveNames(contents))["changed_forms.csv"];
+        var rows = table.Split('\n', StringSplitOptions.TrimEntries);
+
+        Assert.False(state.IsPlaced);
+        Assert.Equal("", rows.Single(row => row.Contains("FEFFFFFF", StringComparison.Ordinal)).Split(',')[^1]);
+        Assert.Equal(["Arrow that has hit", "Arrow in flight", "Spell (Ball)"], new[] { Arrow, FlyingArrow, SpellWithoutCaster }
+            .Select(id => rows.Single(row => row.Contains($"{id:X8}", StringComparison.Ordinal)).Split(',')[^3]));
     }
 
     [Fact]
@@ -265,7 +320,7 @@ public sealed class OblivionSaveTests
         Assert.Contains("0x0001D15A,Oblivion.esm,,3", Lines("deaths.csv"));
         Assert.Contains("0xFF000801,,Fizz,2", Lines("active_effects.csv"));
         Assert.Contains("Save,Game date,\"27 Last Seed, 3E433\"", Lines("save_fields.csv"));
-        Assert.Equal(9, Lines("changed_forms.csv").Length);
+        Assert.Equal(17, Lines("changed_forms.csv").Length);
         Assert.DoesNotContain("look.csv", reports.Keys);
 
         string[] Lines(string name) => reports[name].Split(["\r\n", "\n"], StringSplitOptions.RemoveEmptyEntries);

@@ -39,6 +39,9 @@ internal sealed class OblivionSavedReference
     /// <summary>The changes of an actor's values that stay, by the value's number.</summary>
     public List<(byte Value, float Amount)> Modifiers { get; private set; } = [];
 
+    /// <summary>What an arrow or a spell in flight adds; null for anything else and for a spell nobody casts any more.</summary>
+    public OblivionFlight? Flight { get; private set; }
+
     /// <summary>Why the reading stopped before the record's end, or null.</summary>
     public string? Unread { get; private set; }
 
@@ -57,14 +60,18 @@ internal sealed class OblivionSavedReference
             {
                 reference.ReadActor(reader, flags, isHorse);
             }
+            else if (reference.Place is { Kind: OblivionObjectKind.Arrow or OblivionObjectKind.Spell } place)
+            {
+                reference.ReadFlight(reader, flags, place);
+            }
             else if (reader.Left > 0)
             {
                 reference.ReadObject(reader, flags);
             }
 
-            // One object in a hundred has two zero bytes more. What an arrow in flight adds is not read.
+            // One object in a hundred has two zero bytes more.
             var rest = reader.Take(reader.Left);
-            if (isActor ? rest.Length > 0 : rest.ContainsAnyExcept((byte)0))
+            if (isActor || reference.Flight is not null ? rest.Length > 0 : rest.ContainsAnyExcept((byte)0))
             {
                 reference.Unread = FormattableString.Invariant($"{rest.Length} bytes at the end are not read.");
             }
@@ -99,6 +106,26 @@ internal sealed class OblivionSavedReference
         }
 
         ReadHavokAndScale(reader, flags);
+    }
+
+    private void ReadFlight(OblivionSaveReader reader, uint flags, OblivionPlace place)
+    {
+        // A spell without a caster is saved as its place alone.
+        if (reader.Left == 0 && place.Kind == OblivionObjectKind.Spell)
+        {
+            return;
+        }
+
+        var level = reader.Byte();
+        ReadObject(reader, flags);
+        if (level != OblivionProcessReader.None)
+        {
+            OblivionProcessReader.Skip(reader, level, flags);
+        }
+
+        Flight = place.Kind == OblivionObjectKind.Arrow
+            ? OblivionFlight.ReadArrow(reader)
+            : OblivionFlight.ReadSpell(reader, place.Shape);
     }
 
     private void ReadActor(OblivionSaveReader reader, uint flags, bool isHorse)

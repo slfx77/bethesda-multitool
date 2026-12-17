@@ -10,6 +10,11 @@ internal readonly record struct OblivionChange(uint FormId, byte Type, uint Flag
     public const byte PlacedCreature = 51;
     public const byte Quest = 59;
 
+    /// <summary>
+    ///     The ID under which the game files two of the player's own states, a byte and a number, as if they were a person.
+    /// </summary>
+    public const uint PlayerState = 0xFEFFFFFF;
+
     /// <summary>The program's numbers for record types, from 4 on.</summary>
     private static readonly string[] TypeNames =
     [
@@ -20,7 +25,8 @@ internal readonly record struct OblivionChange(uint FormId, byte Type, uint Flag
         "IDLE", "PACK", "CSTY", "LSCR", "LVSP", "ANIO", "WATR", "EFSH"
     ];
 
-    public bool IsPlaced => Type is PlacedObject or PlacedPerson or PlacedCreature;
+    public bool IsPlaced =>
+        Type is PlacedObject or PlacedPerson or PlacedCreature && FormId != PlayerState;
 
     public string TypeName => Type - 4 is >= 0 and var index && index < TypeNames.Length ? TypeNames[index] : $"{Type}";
 }

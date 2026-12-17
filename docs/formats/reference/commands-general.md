@@ -416,10 +416,12 @@ changed_forms.csv and screenshot.png; from the remaster also look.csv (face slid
 `--esm <Oblivion.esm>` names the records and adds journal.txt.
 
 Measured on the 61 remaster saves of this machine: every player and picture is read whole. Of 5,455,202 changed
-records, all 127,987 quests, people and creatures and all but 822 of 4,770,715 placed references (REFR, ACHR, ACRE)
-end on their last byte. changed_forms.csv names the rest: projectiles in flight, other kinds of AI packages. The data
-of other record types (cells, topics, items) is not read, only listed with type and flags. NO SAVE OF THE ORIGINAL
-GAME was on hand: its picture and its older version follow the remaster's program and invented test saves.
+records, all 127,987 quests, people and creatures and all 4,770,654 placed references (REFR, ACHR, ACRE) end on their
+last byte. changed_forms.csv says in Flight whether a placed object is an arrow in flight, an arrow that has hit or a
+spell, and in ShotOrCastBy who sent it; the spells of these saves hold their place only, what a cast spell adds follows
+the remaster's program and invented test saves. FEFFFFFF is no person: it holds two states of the player. The data of
+other record types (cells, topics, items) is not read, only listed with type and flags. NO SAVE OF THE ORIGINAL GAME
+was on hand: its picture and its older version follow the remaster's program and invented test saves.
 
 - The remaster's file is an Unreal GVAS file. Property `AltarSaveData` holds compressed chunks (tag 9E2A83C1, 131,072
   bytes each, method 2) of Oodle Kraken, unpacked by `KrakenDecoder` (Core/Formats/Oodle), which was written from the

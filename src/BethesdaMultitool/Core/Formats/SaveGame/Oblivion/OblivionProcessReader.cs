@@ -62,7 +62,10 @@ internal static class OblivionProcessReader
         }
     }
 
-    /// <summary>The definition of a package: flags, kind, where and at whom, when, then what its kind adds.</summary>
+    /// <summary>
+    ///     The definition of a package: flags, kind, where and at whom, when, then what its kind adds. Five kinds that the
+    ///     game makes during play add something; the game reads every other kind as a plain package.
+    /// </summary>
     public static void SkipPackage(OblivionSaveReader reader)
     {
         reader.UInt32();
@@ -82,7 +85,8 @@ internal static class OblivionProcessReader
         reader.Take(4);
         switch (kind)
         {
-            case < 12:
+            case 12:
+                SkipCombat(reader);
                 break;
             case 15:
                 reader.Take(3 * reader.UInt16());
@@ -93,8 +97,54 @@ internal static class OblivionProcessReader
             case 17:
                 reader.Take(28);
                 break;
-            default:
-                throw new InvalidDataException($"Packages of kind {kind} are not read.");
+            case 18:
+                SkipConversation(reader);
+                break;
+        }
+    }
+
+    /// <summary>A fight: the targets, the state of the fight, then the spells and potions the fighter can use.</summary>
+    private static void SkipCombat(OblivionSaveReader reader)
+    {
+        reader.Take(17 * reader.UInt16());
+        reader.Take(132);
+        for (var list = 0; list < 3; list++)
+        {
+            reader.ShortList(SkipMagic);
+        }
+
+        // The records of the chosen magic, then the chosen magic with the items it comes from.
+        reader.Take(5 * sizeof(uint));
+        for (var choice = 0; choice < 5; choice++)
+        {
+            if (reader.Byte() != 0)
+            {
+                SkipMagic(reader);
+            }
+        }
+
+        reader.ShortList(SkipMagic);
+    }
+
+    /// <summary>Magic that a fighter can use, behind the item it comes from if it comes from one.</summary>
+    private static uint SkipMagic(OblivionSaveReader reader)
+    {
+        if (reader.Byte() != 0)
+        {
+            OblivionSavedItem.Read(reader);
+        }
+
+        return reader.Id();
+    }
+
+    private static void SkipConversation(OblivionSaveReader reader)
+    {
+        reader.Take(5 + 4 * sizeof(uint));
+        var length = reader.UInt16();
+        if (length != 0)
+        {
+            // What was said, then where the speaker stands in it.
+            reader.Take(length + 4);
         }
     }
 

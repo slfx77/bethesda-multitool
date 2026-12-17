@@ -6,6 +6,8 @@ namespace BethesdaMultitool.Core.Formats.SaveGame.Oblivion;
 /// </summary>
 internal sealed record OblivionSavedItem(uint Record, int Count, List<List<OblivionExtra>> Stacks)
 {
-    public static List<OblivionSavedItem> ReadList(OblivionSaveReader reader) => reader.ShortList(item =>
-        new OblivionSavedItem(item.Id(), item.Int32(), item.LongList(_ => OblivionExtra.ReadList(item))));
+    public static List<OblivionSavedItem> ReadList(OblivionSaveReader reader) => reader.ShortList(Read);
+
+    public static OblivionSavedItem Read(OblivionSaveReader reader) =>
+        new(reader.Id(), reader.Int32(), reader.LongList(_ => OblivionExtra.ReadList(reader)));
 }

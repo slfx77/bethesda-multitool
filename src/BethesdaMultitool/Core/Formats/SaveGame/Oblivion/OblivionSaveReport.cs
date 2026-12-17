@@ -205,7 +205,7 @@ internal sealed class OblivionSaveReport
 
     private string ChangedRecords() =>
         Table("FormID,Plugin,Name,Type,Flags,DataSize,CellOrWorldspace,PosX,PosY,PosZ,RotX,RotY,RotZ,Base,Scale," +
-              "Extras,Items,Unread", _contents.Changes, change =>
+              "Extras,Items,Flight,ShotOrCastBy,Unread", _contents.Changes, change =>
         {
             var reference = ReadReference(change);
             return
@@ -214,9 +214,18 @@ internal sealed class OblivionSaveReport
                 _names.Describe(reference?.Place?.WorldOrCell ?? 0), .. Place(reference?.Place?.Position),
                 .. Place(reference?.Place?.Rotation), _names.Describe(reference?.Place?.Base ?? 0),
                 Text(reference?.Scale), string.Join(' ', reference?.Extras.Select(extra => extra.Name) ?? []),
-                Text(reference?.Items?.Count), reference?.Unread
+                Text(reference?.Items?.Count), Flight(reference), _names.Describe(reference?.Flight?.Source ?? 0),
+                reference?.Unread
             ];
         });
+
+    private string Flight(OblivionSavedReference? reference) => reference?.Place switch
+    {
+        { Kind: OblivionObjectKind.Arrow } => reference.Flight is { HasHit: true } ? "Arrow that has hit" : "Arrow in flight",
+        { Kind: OblivionObjectKind.Spell, Shape: var shape } =>
+            $"Spell ({shape}) {_names.Describe(reference.Flight?.Spell ?? 0)}".TrimEnd(),
+        _ => ""
+    };
 
     private OblivionSavedReference? ReadReference(OblivionChange change)
     {

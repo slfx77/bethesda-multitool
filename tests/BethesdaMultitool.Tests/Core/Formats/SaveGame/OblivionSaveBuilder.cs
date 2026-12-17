@@ -30,11 +30,22 @@ internal static class OblivionSaveBuilder
     public const uint Horse = 0x00033333;
     public const uint UnknownObject = 0x00034444;
     public const uint Arrow = 0xFF000900;
+    public const uint FlyingArrow = 0xFF000901;
+    public const uint SpellWithoutCaster = 0xFF000902;
+    public const uint Ball = 0xFF000903;
+    public const uint Bolt = 0xFF000904;
+    public const uint Fog = 0xFF000905;
+    public const uint Fighter = 0x00035555;
+    public const uint Talker = 0x00036666;
+    public const uint PlayerState = 0xFEFFFFFF;
 
     /// <summary>The save's list of records. Most IDs in the save are places in it.</summary>
     private static readonly uint[] Records =
     [
-        0, 0x35, 0x36, 0x37, World, Cave, Sword, Quest, Spell, Race, Hair, Eyes, Birthsign, CustomClass, Topic, Guard
+        0, 0x35, 0x36, 0x37, World, Cave, Sword, Quest, Spell, Race, Hair, Eyes, Birthsign, CustomClass, Topic, Guard,
+
+        // The shapes of spells are filed as if they were records.
+        1, 3
     ];
 
     /// <summary>A save of the original game, or with <paramref name="isRemaster" /> the part the remaster holds.</summary>
@@ -113,7 +124,22 @@ internal static class OblivionSaveBuilder
             (UnknownObject, 49, 0x00000024, new SaveWriter().Id(World).Singles(1, 2, 3, 0, 0, 0).UInt16(1).Byte(0xF7)),
             (Horse, 51, 0x00000008, new SaveWriter().Id(Cave).Singles(4, 5, 6, 0, 0, 1).Byte(0xFF).UInt16(0)
                 .UInt16(3).Fill(3).Fill(7).Byte(1).Id(Guard).UInt16(0).Fill(8).Fill(29)),
-            (Arrow, 49, 0x00000002, new SaveWriter().UInt32(1).Id(Sword).Id(World).Singles(7, 8, 9, 0, 0, 0).Fill(116))
+            (Arrow, 49, 0x40000003, InPlay(1, Sword).Byte(0xFF).Fill(4).Fill(36).Id(Guard).Id(0).Id(0)
+                .Byte(1).UInt32(0).Fill(52).Id(Guard).Fill(4).Fill(2)),
+            (FlyingArrow, 49, 0x00000002, InPlay(1, Sword).Byte(1).MiddleHigh().Fill(36).Id(Guard).Id(0).Id(0).Byte(0).Fill(2)),
+            (SpellWithoutCaster, 49, 0x42000003, InPlay(2, 0)),
+            (Ball, 49, 0x00000002, InPlay(2, 0).Byte(0xFF).Id(Guard).Id(Spell).Fill(12).Fill(8).UInt32(2).Fill(8)),
+            (Bolt, 49, 0x00000002, InPlay(2, 1).Byte(0xFF).Id(Guard).Id(Spell).Fill(12).Fill(40).Id(Guard)
+                .UInt16(2).Id(Guard).Id(0).Fill(4)),
+            (Fog, 49, 0x00000002, InPlay(2, 3).Byte(0xFF).Id(Guard).Id(Spell).Fill(12).Fill(12).UInt32(0).Fill(4).Fill(4)
+                .UInt16(1).Id(Guard).Byte(0)),
+            (Fighter, 50, 0x00080008, Actor(Package(12)
+                .UInt16(1).Fill(17).Fill(132)
+                .UInt16(1).Byte(0).Id(Spell).UInt16(1).Byte(1).Magic().UInt16(0)
+                .Fill(20).Bytes(0, 0).Byte(1).Byte(0).Id(Spell).Byte(1).Byte(1).Magic().Byte(0)
+                .UInt16(1).Byte(0).Id(Spell))),
+            (Talker, 50, 0x00080008, Actor(Package(18).Fill(5).Fill(16).Short(9).Fill(4))),
+            (PlayerState, 50, 0x2A048084, new SaveWriter().Byte(1).UInt32(0))
         ];
         var contents = new SaveWriter().UInt32((uint)changes.Length).UInt32(0xFF001000)
             .UInt32(World).Int32(4).Int32(-3).UInt32(0).Singles(16500, -12000, 250)
@@ -136,6 +162,33 @@ internal static class OblivionSaveBuilder
 
         return contents.UInt32(9).Fill(9).ToArray();
     }
+
+    /// <summary>The place of an object that the game made, behind its kind and what it shows.</summary>
+    private static SaveWriter InPlay(uint kind, uint shown) =>
+        new SaveWriter().UInt32(kind).Id(shown).Id(World).Singles(7, 8, 9, 0, 0, 0);
+
+    /// <summary>A person whose AI runs a package that the game made.</summary>
+    private static SaveWriter Actor(SaveWriter package) => new SaveWriter()
+        .Id(Cave).Singles(1, 2, 3, 0, 0, 0).Byte(1).UInt16(0).Short(2).MiddleHigh(package)
+        .Fill(7).UInt16(0).Fill(8).Fill(29);
+
+    private static SaveWriter Package(uint kind) => new SaveWriter().Fill(4).UInt32(kind).Byte(0).Fill(4);
+
+    /// <summary>An AI process of the second highest level, with the package it runs if there is one.</summary>
+    private static SaveWriter MiddleHigh(this SaveWriter writer, SaveWriter? package = null)
+    {
+        writer.Id(0).Fill(45).Fill(5).Fill(4).Fill(11);
+        if (package is not null)
+        {
+            writer.UInt32(0xFF000777).Fill(1).Bytes(package.ToArray()).Fill(4);
+        }
+
+        return writer.Fill(51).Fill(8).UInt16(0).Fill(11).UInt16(0).Fill(5);
+    }
+
+    /// <summary>An item and the magic it gives.</summary>
+    private static SaveWriter Magic(this SaveWriter writer) =>
+        writer.Id(Sword).Int32(1).UInt32(1).UInt16(1).Byte(0x1B).Id(Spell);
 
     private static SaveWriter PlayerBase(bool isRemaster) => new SaveWriter()
         .Bytes(40, 41, 42, 43, 44, 45, 46, 50)
