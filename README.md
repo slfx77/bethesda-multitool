@@ -113,7 +113,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 - **PC (CD v1.07; also Steam):** CD v1.07, 1994-10-18 (also the Steam release).
   - Records (◐): About 1,186 records, labeled with links; no scripts
   - Dialogue (◐): Template strings as flat records; no tree
-  - Audio (◐): VOC effects, speech play; MIDI music CLI only
+  - Audio (◐): Effects, speech and music play (tests), not yet heard
   - Video (◐): FLC movies play in Assets; seen, not yet accepted
   - Mesh (n/a): No 3D models; sprites get thumbnails
   - World (✓): Textured 2D and 3D, cities, sky, light
@@ -122,7 +122,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 - **PC (floppy v1.04):** Floppy v1.04, 1994-3-9.
   - Records (◐): Installer read as an install: records (tests)
   - Dialogue (◐): Shop and informant talk from Disk 1 (tests)
-  - Audio (◐): Effects play in Assets (tests); songs CLI only
+  - Audio (◐): Effects and music play in Assets (tests), not yet heard
   - Video (◐): 14 movies play with Arena's fill (tests); unseen
   - Mesh (n/a): No 3D models
   - World (◐): Installer opens as an install: world (tests)
@@ -160,7 +160,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 - **PC demos (1996):** Demos 1996-10-21 (Betony) and 1996-11-27 (DAGLITE).
   - Records (◐): 12,713 and 2,285 records; quest page, labeled views; seen
   - Dialogue (◐): Betony quest pages; faces untried; DAGLITE text only
-  - Audio (◐): Tested via Steam files; none played in app
+  - Audio (◐): DAGGER.SND plays in Assets (tests); none heard in app
   - Video (◐): Steam's movies, byte identical; untried in demos
   - Mesh (✓): Both demos: textured models, thumbnails, animated texture
   - World (◐): 28 x 25 world, places; wilderness refused
@@ -169,7 +169,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 - **PC demos (1995):** Demos 1995-10 and 1995-11-9.
   - Records (◐): 2,121 and 2,204 records; labeled views
   - Dialogue (◐): Dialogue tab: October question, guild topics; QBN programs decoded
-  - Audio (◐): DAGGER.SND sounds play from records (tests)
+  - Audio (◐): Sounds and XMI songs play (tests), not yet heard
   - Video (◐): 13 movies decode as FFmpeg does (tests); unseen
   - Mesh (✓): Both demos: models textured through PAL.RAW
   - World (◐): Overlays; region 58; Jagadha in 2D and 3D
@@ -186,7 +186,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 - **PC:** Steam (2026-8-31 update); CD 1997-11-13 (open `batspire`).
   - Records (✓): Labeled views with links; talk rows as the game reads them
   - Dialogue (✓): Dialogue tab steps talk tables as GAME.EXE does
-  - Audio (◐): Talk voices play; SPIRE.SND effects CLI only
+  - Audio (◐): Talk voices, effects and music play; not yet heard
   - Video (◐): Two CD-root Smacker movies seen in Explore
   - Mesh (✓): Textured previews; thumbnails in view all drawn
   - World (✓): 48 lit, hazed levels, sky and water
@@ -203,8 +203,8 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 
 - **PC:** Steam (2026-8-31 update, open `Redguard`); CD 1998-7-24 (extract DATA1.CAB from Disc 1 first).
   - Records (◐): Summary fields; every script as text (tests), not yet seen
-  - Dialogue (◐): 4,866 text records; 142 conversation menus
-  - Audio (◐): Voice lines play; effects CLI; Steam music unreachable
+  - Dialogue (◐): All 150 conversation menus, each answer to its end (tests), not yet seen
+  - Audio (◐): Voice lines, effects and music play; not yet heard
   - Video (◐): Smacker cutscenes play, interlaced; seen, not yet accepted
   - Mesh (◐): Textured meshes and .3DC stacks
   - World (✓): 27 maps: shaded terrain, sky, textured actors
@@ -212,8 +212,8 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Saves (◐): Saves read in CLI, Explore: items, flags (tests)
 - **PC demo:** Demo 1998-11-25.
   - Records (◐): Records as on Steam, every script as text (tests)
-  - Dialogue (◐): 172 voiced records; 43 conversation menus
-  - Audio (◐): 172 voice lines play; effects CLI only
+  - Dialogue (◐): All 46 conversation menus, each answer to its end; 172 voiced records (tests)
+  - Audio (◐): 172 voice lines and 118 effects play (tests)
   - Video (n/a): Demo ships no movies
   - Mesh (◐): 3dfx meshes preview textured (tests)
   - World (◐): ISLAND in 2D (diagnostic hues) and in 3D with its 3dfx art (tests)
@@ -503,7 +503,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 | PC (original CDs) | ◐       | ◐        | ◐     | ◐     | n/a  | ✓     | ◐                | ✗     |
 
 - **PC:** Steam (2023-6-13 and 2022-7-1 updates).
-  - Records (◐): Prototypes, scripts and message files as records (code); stats missing
+  - Records (◐): Prototypes with their statistics, scripts and message files as records (tests)
   - Dialogue (◐): Script conversations, checked by tests; not yet seen
   - Audio (◐): Assets plays ACM sounds; not yet listened to
   - Video (◐): MVE movies play in Assets; seen, not yet accepted
@@ -512,7 +512,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - NPC construction (◐): Every critter listed; portraits draw (tests)
   - Saves (◐): SAVE.DAT read in CLI and Explore: player, map, date (tests)
 - **PC (original CDs):** Original CDs 1997-9-30 and 1998-10-22.
-  - Records (◐): Prototypes, scripts and message files as records (code); stats missing
+  - Records (◐): Prototypes with their statistics, scripts and message files as records (tests)
   - Dialogue (◐): Dialogue view steps script conversations; seen, and tested
   - Audio (◐): Assets played ACM speech; not yet listened to
   - Video (◐): MVE movies identical to Steam's; tested
@@ -784,7 +784,7 @@ Ranked by how much of the list they block.
 6. **Record views for Skyrim, Fallout 4 and Fallout 76.** Blocks: Since November 30 Skyrim's weapons, armor, AI packages and topics read Skyrim's own fields instead of New Vegas's views and its NPC\_ view its level rows and hair color, and since November 21 its quests their own priority, flags, type, stages and objective text (Skyrim has no CREA record); these views were accepted in the app on December 2 for the original release on PC and Xbox 360, and Special Edition has them in tests only. Oblivion's NPC\_, CREA, WEAP, ARMO, QUST, PACK and DIAL views read Oblivion's own fields since November 20, and Morrowind's characters, creatures, weapons, armor and topics their own since November 16, both accepted in the app on November 23; Fallout 4 and Fallout 76 read their own QUST, WEAP, ARMO and NPC\_ fields since November 11 and their own PACK and DIAL fields since November 20 (neither game has a CREA record). Since November 30 the decoder walks the arrays nested in a record, so the quest log entries (QUST CNAM) of Skyrim, Fallout 4 and Fallout 76 show their text: seen in the app on December 2 on the original Skyrim (PC and Xbox 360) and on Fallout 4, and on December 11 for Skyrim Special Edition Unbound and Fallout 76 Early Warnings. VMAD script data shows since November 17, and since November 29 its script and fragment rows open the decompiled script. Starfield decodes 115 record types; its views are not written. Takes: The original Skyrim Special Edition Unbound quest log passed in Records at Bethesda `268f3509` on Shared `3a54ec79`. Check the other Skyrim Special Edition record views, the corrected edition label and Fallout 4 weapon and armor names. The exact Bethesda `92036b4a` package on Shared `009448eb` matched all 15 original Fallout 76 Early Warnings objectives and all 13 stage log entries in native Records and the CLI. [Fallout 76 native Records receipt](TestOutput/viewer-revision2-20261210/shared-explore-adoption/combined-92036b4a/fallout76-native/RESULT.md).
 7. **Console builds beyond New Vegas on Xbox 360.** Blocks: Fallout 3 Xbox 360 and New Vegas PS3 account for two of the Unknown cells. Both still need original saves. Textured actor GLB exports passed for the tested Oblivion and Fallout 3 Xbox 360 actors and New Vegas PS3 actor. Oblivion Xbox 360 produced a static export with zero skin bindings. The original Steam PC control exported the same actor with eight skin bindings. Adding the original New Vegas PS3 FaceGen archive supplied all ten EGM companions requested by Boone's assembly. All three builds still need native Actors checks. The Xbox-only models and baked maps of the Morrowind Xbox releases are not read yet. Takes: For Xbox 360: a reader for the packed skin streams of Oblivion's skinned models, and Skyrim's objects checked up close (since November 29 Skyrim's and Oblivion's split dialogue records merge and Oblivion's exterior cells sit in their worlds; since December 1 Oblivion's XDDO/XDDC textures are rebuilt into PC DDS and since December 2 its static packed models are read, both seen in the app on December 2 and 3; since December 3 and 4 Skyrim's version five DDX textures and packed geometry are read, and on December 9 its land was seen textured in the 3D view); for Morrowind on Xbox, its Xbox-only models and baked maps; for New Vegas on PS3, checking its models and its 3D world in the app (its 2D map was seen on December 3) (its 3PZO textures are rebuilt since November 20, and since November 29 its vertex colors are read in the PS3 order).
 8. **World fidelity.** Blocks: Keeps the Skyrim, Fallout 3, Fallout 4, Daggerfall and Fallout: Brotherhood of Steel World cells at Partial (Oblivion's are Yes where its data is read, though its fire particles are not drawn yet). Takes: The flat plane beyond the display bound and on CELL-less grids, Daggerfall's wilderness away from locations, memory budgets for two Brotherhood of Steel levels, Oblivion's fire particles, and Fallout 4 materials and collision.
-9. **Several classic games still have gaps in dialogue navigation.** Blocks: Redguard shows dialogue choices and conditions in 142 retail menus and 43 demo menus. Of the 799 retail choices, 422 return to a menu, 46 end the conversation and 331 have an unresolved next step. Brotherhood of Steel shows flat lines. In Shadowkey, Dialogue follows exact callbacks inside a menu script and shows page variants, conditions and stored actions. Cross-script transitions remain source statements. Oblivion PSP's Dialogue tab can follow stored choices in the post-alpha source. Fallout Tactics shows mission speech in order. Fallout and Fallout 2 link script records, their authored MSG files and scripted conversations. Battlespire can step through its talk tables. Takes: Resolve the remaining Redguard branches and replay the PSP choices on the combined Shared Explore pin. Qualify Shadowkey on the combined pin after its adapter lands there.
+9. **Several classic games still have gaps in dialogue navigation.** Blocks: Redguard shows every menu of the game (150, and 46 in the demo) with each answer followed to its end under its conditions, not yet looked at in the app; lines its scripts speak outside a menu are only in the scripts. Brotherhood of Steel shows flat lines. In Shadowkey, Dialogue follows exact callbacks inside a menu script and shows page variants, conditions and stored actions. Cross-script transitions remain source statements. Oblivion PSP's Dialogue tab can follow stored choices in the post-alpha source. Fallout Tactics shows mission speech in order. Fallout and Fallout 2 link script records, their authored MSG files and scripted conversations. Battlespire can step through its talk tables. Takes: Look at the Redguard conversations in the app and replay the PSP choices on the combined Shared Explore pin. Qualify Shadowkey on the combined pin after its adapter lands there.
 10. **Animation formats and playback.** Blocks: Original-release Skyrim .hkx plays only on actors in the actor viewer; Special Edition .hkx plays only from two qualified actor starts, with the actor's inputs frozen (one ten-second sequence captured from the command line, not compared with the game); Fallout 4 and Fallout 76 .hkx and Starfield .af are not read; Oblivion, Fallout 3 and New Vegas actors play their base idle in Data > Actors with the root held, since November 16 (seen in the app on the original data of Oblivion Remastered, whose NPC construction cell is Yes since November 24), since November 23 Redguard's Actors tab plays a chosen authored animation group (in code; its playback has not been checked in the app), and other games' actor previews hold one static pose; classic sprite animations play since November 16, Fallout FRMs and Battlespire BSI images at the rate their files store, since November 17 Daggerfall's animated textures and riding pictures at the rates FALL.EXE gives them, and the others at our rate, because those games' timers are not read (seen in the app for Battlespire's BSI images on November 17 and Daggerfall's TEXTURE.176 on November 23 and 24, each accepted with its Mesh cell; the others not yet looked at in the app). Takes: Full playback for Special Edition .hkx, readers for Fallout 4 and Fallout 76 .hkx and for Starfield .af, Havok playback in Model Tools, animated actor previews for the other games, and checking classic sprite playback in the app.
 11. **Installer disc coverage.** Blocks: The original Fallout Tactics CD set mounts in place through Disc 1. Records, Dialogue and the mission01 2D map opened in the exact Windows build. For the ten other PC installer discs, the app reads nine sets of cabinets. The Knights of the Nine disc uses self-extracting installers the app cannot read. The Redguard demo and Arena floppy install paths have code and test coverage. Takes: Open the remaining original builds in Explore and verify their available workflows. For the cabinet-based discs, compare the extracted installs with their retail counterparts. Add a reader for the Knights of the Nine installers.
 
