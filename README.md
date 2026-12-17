@@ -649,7 +649,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Mesh (✓): Preview, thumbnail, animation; one model seen
   - World (✓): As PC; small DDX texture losses
   - NPC construction (◐): As PC; final build not tested in GUI
-  - Saves (◐): Prototype save opens in Explore with its STFS wrapper identified
+  - Saves (◐): Eight prototype saves read whole (tests); one opened in Explore
 - **PS3:** PS3 2010-9-5 (open `PS3_GAME\USRDIR\DATA`).
   - Records (✓): Browsable like PC: quests, conditions, links
   - Dialogue (✓): Xbox 360 layout; lines seen
