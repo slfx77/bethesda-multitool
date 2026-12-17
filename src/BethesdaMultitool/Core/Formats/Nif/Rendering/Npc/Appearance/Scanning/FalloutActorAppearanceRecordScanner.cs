@@ -272,13 +272,10 @@ internal static class FalloutActorAppearanceRecordScanner
         {
             issues.Add("Fallout 76 ARMO has an unsupported FNAM extension.");
         }
-        var baseIndex = fnam is null ? 0 : BinaryUtils.ReadUInt16(fnam.Data, 2, bigEndian);
-        if (baseIndex != 0)
-        {
-            issues.Add("Fallout 4 nonzero base armature variants are not prepared.");
-        }
+        var baseIndex = fnam is null ? (ushort)0 : BinaryUtils.ReadUInt16(fnam.Data, 2, bigEndian);
         ushort? addonIndex = null;
         var addons = new List<uint>();
+        var indices = new List<ushort>();
         foreach (var field in fields)
         {
             if (field.Signature == "INDX")
@@ -295,21 +292,22 @@ internal static class FalloutActorAppearanceRecordScanner
                 {
                     issues.Add("Fallout 4 ARMO requires paired INDX/MODL armature references.");
                 }
-                else if (addonIndex.Value == baseIndex)
+                else
                 {
                     addons.Add(BinaryUtils.ReadUInt32(field.Data, 0, bigEndian));
+                    indices.Add(addonIndex.Value);
                 }
                 addonIndex = null;
             }
         }
         if (addonIndex.HasValue || addons.Count == 0)
         {
-            issues.Add("Fallout 4 ARMO has no complete base-index armature list.");
+            issues.Add("Fallout 4 ARMO has no complete armature list.");
         }
         return new ArmoScanEntry
         {
             EditorId = Text(fields, "EDID"), BipedFlags = Form(fields, "BOD2", bigEndian) ?? 0,
-            AddonFormIds = addons.AsReadOnly(),
+            AddonFormIds = addons.AsReadOnly(), AddonIndices = indices.AsReadOnly(), BaseAddonIndex = baseIndex,
             MaterialSwapFormIds = game == BethesdaGame.Fallout4
                 ? Fallout4ArmorSetReader.ReadMaterialSwaps(fields, bigEndian)
                 : []

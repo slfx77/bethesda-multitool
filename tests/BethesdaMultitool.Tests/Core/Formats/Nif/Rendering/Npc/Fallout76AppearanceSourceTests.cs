@@ -28,6 +28,19 @@ public sealed class Fallout76AppearanceSourceTests
         Assert.Null(appearance.Fallout4HairColor);
     }
 
+    /// <summary>A woman wears the male model where the armature has no female one, as Fallout76.exe chooses.</summary>
+    [Fact]
+    public void AWomanWearsTheMaleModelWhereThereIsNoFemaleOne()
+    {
+        var index = Actor(BethesdaGame.Fallout76);
+        Read(index, "ARMA", 6, ("BOD2", U32(8)), ("RNAM", U32(2)), ("DNAM", new byte[12]), ("MOD2", Text("male-clothes.nif")));
+        var appearance = Build(index);
+        Assert.Empty(appearance.SourcePreparationIssues);
+        var clothes = Assert.Single(appearance.EquippedItems!);
+        Assert.Equal(@"meshes\male-clothes.nif", clothes.MeshPath);
+        Assert.False(clothes.FalloutArmature!.IsFemaleModel);
+    }
+
     [Theory]
     [InlineData(8)]
     [InlineData(11)]

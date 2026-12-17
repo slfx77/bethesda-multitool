@@ -22,6 +22,10 @@ internal sealed class ArmoScanEntry
     public string? FemaleBipedModelPath { get; init; }
     public uint? BipedModelListFormId { get; init; }
     public IReadOnlyList<uint> AddonFormIds { get; init; } = [];
+    /// <summary>Fallout 4 / 76: the index (INDX) of each armature of <see cref="AddonFormIds" />, in the same order.</summary>
+    public IReadOnlyList<ushort> AddonIndices { get; init; } = [];
+    /// <summary>Fallout 4 / 76: the armor's own armature index (FNAM), which picks the armatures it is worn with.</summary>
+    public ushort BaseAddonIndex { get; init; }
     public uint? TemplateArmorFormId { get; init; }
     /// <summary>Fallout 4: the material swaps of the armor's own set, put on after those of its armatures.</summary>
     public IReadOnlyList<uint> MaterialSwapFormIds { get; init; } = [];

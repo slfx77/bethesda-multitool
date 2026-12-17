@@ -145,27 +145,13 @@ internal static class FalloutActorNpcAppearanceFactory
         {
             issues.Add($"Fallout 4 armor {armorId:X8} has no explicit base armature.");
         }
-        foreach (var addonId in armor.AddonFormIds.Distinct())
+        foreach (var (addonId, addon) in Worn(index, armor, npc.RaceFormId, issues))
         {
             AddIssues(index, addonId, issues);
-            if (!index.ArmorAddons.TryGetValue(addonId, out var addon))
-            {
-                issues.Add($"Fallout 4 armature {addonId:X8} is unavailable.");
-                continue;
-            }
-            if (!Fits(index, addon, npc.RaceFormId))
-            {
-                // Fallout 4 leaves such a piece off (TESObjectARMO::AddToBiped).
-                if (index.Game != BethesdaGame.Fallout4)
-                {
-                    issues.Add($"Fallout 4 armature {addonId:X8} does not explicitly support this actor's race.");
-                }
-                continue;
-            }
             // A woman wears the male model, with its texture set and material swap, where an armature has no female
-            // one (TESObjectARMA::AddToBiped).
-            var female = npc.IsFemale &&
-                         (index.Game != BethesdaGame.Fallout4 || MeshPath(addon.FemaleModelPath) is not null);
+            // one (TESObjectARMA::AddToBiped in Fallout4.exe; in Fallout76.exe the armature's model for a sex, read at
+            // 0x1407F4D80, makes the same choice).
+            var female = npc.IsFemale && MeshPath(addon.FemaleModelPath) is not null;
             var model = MeshPath(female ? addon.FemaleModelPath : addon.MaleModelPath);
             if (model is null || addon.BipedFlags == 0)
             {
@@ -220,7 +206,48 @@ internal static class FalloutActorNpcAppearanceFactory
         }
     }
 
-    /// <summary>Whether an armature names the race or, in Fallout 4, a race whose clothes that race wears.</summary>
+    /// <summary>
+    ///     The armatures an armor is worn with (TESObjectARMO::AddToBiped in Fallout4.exe): of those that fit the race,
+    ///     the ones of index 0 and of the armor's own index (FNAM, as no object modification sets another); where none
+    ///     fits at that index, also the ones of the highest index below it. An armature of another index that is
+    ///     missing or does not fit is passed over, as the game never puts it on.
+    /// </summary>
+    private static List<(uint Id, ArmaAddonScanEntry Addon)> Worn(NpcAppearanceIndex index, ArmoScanEntry armor,
+        uint? race, List<string> issues)
+    {
+        var own = armor.BaseAddonIndex;
+        var fitting = new List<(ushort Index, uint Id, ArmaAddonScanEntry Addon)>();
+        var seen = new HashSet<(ushort, uint)>();
+        for (var at = 0; at < armor.AddonFormIds.Count; at++)
+        {
+            var id = armor.AddonFormIds[at];
+            var addonIndex = at < armor.AddonIndices.Count ? armor.AddonIndices[at] : (ushort)0;
+            if (!seen.Add((addonIndex, id)))
+            {
+                continue;
+            }
+            var always = addonIndex == 0 || addonIndex == own;
+            if (!index.ArmorAddons.TryGetValue(id, out var addon))
+            {
+                if (always)
+                {
+                    issues.Add($"Fallout 4 armature {id:X8} is unavailable.");
+                }
+                continue;
+            }
+            if (Fits(index, addon, race))
+            {
+                fitting.Add((addonIndex, id, addon));
+            }
+        }
+        var below = fitting.Where(addon => addon.Index <= own).Select(static addon => addon.Index)
+            .DefaultIfEmpty((ushort)0).Max();
+        return fitting.Where(addon => addon.Index == 0 || addon.Index == own)
+            .Concat(below != 0 && below != own ? fitting.Where(addon => addon.Index == below) : [])
+            .DistinctBy(static addon => addon.Id).Select(static addon => (addon.Id, addon.Addon)).ToList();
+    }
+
+    /// <summary>Whether an armature names the race or a race whose clothes that race wears (TESObjectARMA::UseModel).</summary>
     private static bool Fits(NpcAppearanceIndex index, ArmaAddonScanEntry addon, uint? race)
     {
         var seen = new HashSet<uint>();
@@ -230,7 +257,7 @@ internal static class FalloutActorNpcAppearanceFactory
             {
                 return true;
             }
-            race = index.Game == BethesdaGame.Fallout4 ? index.Races.GetValueOrDefault(id)?.ArmorRaceFormId : null;
+            race = index.Races.GetValueOrDefault(id)?.ArmorRaceFormId;
         }
         return false;
     }

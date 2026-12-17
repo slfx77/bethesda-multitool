@@ -718,12 +718,23 @@ another reference file (the table in CLAUDE.md lists them).
   was given (NAM0 / NAM1) when its piece is taken off (BipedAnim::RemovePart), so clothes without a set of their own
   show the skin of their wearer: ghoul, child, old or dirty. After the swap the set replaces the textures of the
   surfaces whose material has the skin tint bit, and nothing else of them (DoAdjustSkinComplexion); a set that names a
-  material file takes the first eight textures of that file only (BGSTextureSet::GetTexturesFromMaterial). ⚠ Not done:
-  armor with a base addon index other than 0 and outfits from leveled lists stay refused, and the game's one exception
+  material file takes the first eight textures of that file only (BGSTextureSet::GetTexturesFromMaterial). An armor is
+  worn with its armatures (MODL after INDX) of index 0 and of its own index (FNAM bytes 2-3), of those that fit the race;
+  where none of its own index fits, also with those of the highest index below it (TESObjectARMO::AddToBiped; the
+  index is the armor's own where no object modification gives another, InitWornFunctor; 2026-12-17). ⚠ Not done:
+  outfits from leveled lists stay refused, object modifications are not applied, and the game's one exception
   to the equal-priority rule (the earlier ARMA has a skin swap list, NAM2 / NAM3) is left out: only three arms of the
   synth armor have such a list.
-- **Fallout 76 clothes on people** (2026-12-15; Counted in SeventySix.esm and its meshes; the program is not read, so
-  the rules are Inferred). The dressing of Fallout 4 does not carry over as it is: an outfit's ARMO has only slot 57
+- **Fallout 76 clothes on people** (2026-12-15; Counted in SeventySix.esm and its meshes; the program is mostly not
+  read, so the rules are Inferred). A woman wears the male model, with the male texture set and swap, where MOD3 is
+  empty (2026-12-17, Read in Fallout76.exe: the armature's model for a sex at 0x1407F4D80, the same code as
+  TESObjectARMA::GetBipedTESModel of Fallout4.exe with its models 0x58 bytes apart; TESObjectARMO::AddToBiped and
+  TESObjectARMA::UseModel lie in code the program decrypts when it runs and are not read). The armatures an armor is
+  worn with are chosen as in Fallout 4 (2026-12-17, Inferred from Fallout 4's program and the shared record layout): of
+  those that fit the race, directly or through its armor race (RNAM), the ones of index 0 and of the armor's own
+  index; an armature for another race is passed over, so a person whose goggles also have an armature for dogs
+  (AA_Dog_Goggles) is dressed (before, 453 of 6,810 people were refused for such an armature alone). The dressing of Fallout 4 does not carry over as
+  it is: an outfit's ARMO has only slot 57
   (BOD2 0x08000000) and lists the naked hands as a piece of its own, which share no slot with it. BMT therefore keeps
   its older choice of pieces (a piece hides the body part whose ARMA slots it covers; overlapping clothes refused). The
   skin does carry over: 65 of 3,110 ARMA have a skin texture set, and the ghouls, the children and the Lost each wear

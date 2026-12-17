@@ -79,21 +79,49 @@ public sealed class Fallout4AppearanceSourceTests
             ("INDX", new byte[2]), ("MODL", U32(6)), ("FNAM", new byte[8]));
         var armor = index.Armors[3];
         Assert.Equal(new uint[] { 5, 6 }, armor.AddonFormIds);
+        Assert.Equal(new ushort[] { 0, 0 }, armor.AddonIndices);
         Assert.Null(armor.MaleBipedModelPath);
         Assert.Null(armor.FemaleBipedModelPath);
         Assert.Empty(index.FalloutActorIssues);
     }
 
     [Fact]
-    public void UnpairedArmatureAndNonzeroVariantRemainExplicit()
+    public void UnpairedArmatureRemainsExplicitAndTheArmorKeepsItsOwnIndex()
     {
         var index = CreateIndex();
         var fnam = new byte[8];
         fnam[2] = 1;
         Read(index, "ARMO", 3, ("BOD2", U32(8)), ("MODL", U32(5)), ("FNAM", fnam));
         Assert.Empty(index.Armors[3].AddonFormIds);
+        Assert.Equal(1, index.Armors[3].BaseAddonIndex);
         Assert.Contains(index.FalloutActorIssues[3], issue => issue.Contains("paired INDX/MODL", StringComparison.Ordinal));
-        Assert.Contains(index.FalloutActorIssues[3], issue => issue.Contains("nonzero", StringComparison.Ordinal));
+        Assert.DoesNotContain(index.FalloutActorIssues[3], issue => issue.Contains("nonzero", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    ///     An armor of index 2 is worn with its armatures of index 0 and, while none of index 2 fits the race, with those
+    ///     of the highest index below it; one of index 3 never goes on (TESObjectARMO::AddToBiped).
+    /// </summary>
+    [Fact]
+    public void AnArmorIsWornWithTheArmaturesOfItsOwnIndex()
+    {
+        var index = Actor();
+        var fnam = new byte[8];
+        fnam[2] = 2;
+        Read(index, "ARMO", 7, ("BOD2", U32(0xFFF8)), ("INDX", U16(0)), ("MODL", U32(6)), ("INDX", U16(1)),
+            ("MODL", U32(8)), ("INDX", U16(3)), ("MODL", U32(9)), ("INDX", U16(2)), ("MODL", U32(10)), ("FNAM", fnam));
+        foreach (var (id, slot, race) in new[] { (8u, 0x10u, 2u), (9u, 0x20u, 2u), (10u, 0x40u, 99u) })
+        {
+            Read(index, "ARMA", id, ("BOD2", U32(slot)), ("RNAM", U32(race)), ("DNAM", new byte[12]),
+                ("MOD2", Text($"male-{id}.nif")), ("MOD3", Text($"female-{id}.nif")));
+        }
+        var below = new NpcAppearanceFactory(index).Build(1, index.Npcs[1], "Fallout4.esm");
+        Assert.Empty(below.SourcePreparationIssues);
+        Assert.Equal(new uint[] { 6, 8 }, below.EquippedItems!.Select(static part => part.FalloutArmature!.AddonFormId));
+        Read(index, "ARMA", 10, ("BOD2", U32(0x40)), ("RNAM", U32(2)), ("DNAM", new byte[12]),
+            ("MOD2", Text("male-10.nif")), ("MOD3", Text("female-10.nif")));
+        var own = new NpcAppearanceFactory(index).Build(1, index.Npcs[1], "Fallout4.esm");
+        Assert.Equal(new uint[] { 6, 10 }, own.EquippedItems!.Select(static part => part.FalloutArmature!.AddonFormId));
     }
 
     [Fact]
@@ -519,6 +547,8 @@ public sealed class Fallout4AppearanceSourceTests
     private static NpcAppearanceIndex CreateIndex() => new() { Game = BethesdaGame.Fallout4 };
 
     private static byte[] Text(string value) => Encoding.ASCII.GetBytes(value + '\0');
+
+    private static byte[] U16(ushort value) => BitConverter.GetBytes(value);
 
     private static byte[] U32(uint value)
     {

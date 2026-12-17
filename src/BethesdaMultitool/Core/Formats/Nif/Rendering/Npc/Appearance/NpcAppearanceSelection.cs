@@ -399,6 +399,8 @@ internal static class NpcAppearanceSelection
         FemaleBipedModelPath = value.FemaleBipedModelPath,
         BipedModelListFormId = MapOptional(value.BipedModelListFormId, map),
         AddonFormIds = value.AddonFormIds.Select(map).ToArray(),
+        AddonIndices = value.AddonIndices,
+        BaseAddonIndex = value.BaseAddonIndex,
         TemplateArmorFormId = MapOptional(value.TemplateArmorFormId, map),
         MaterialSwapFormIds = value.MaterialSwapFormIds.Select(map).ToArray(),
         EquipmentType = value.EquipmentType is { } type
