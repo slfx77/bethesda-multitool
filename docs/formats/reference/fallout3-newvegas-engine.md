@@ -205,6 +205,27 @@ another reference file (the table in CLAUDE.md lists them).
   it: `OffBlinkingNeon` (reference 00129688, 29 units away), whose LIGH flags hold 0x8 (Flicker). The other two signs
   have no such lamp near them and waver by less than 1 %. BMT draws every lamp steady: `PlacedLight` reads only the flag
   0x20 (Off by Default) and not Flicker (0x8), Flicker Slow (0x40), Pulse (0x80) or Pulse Slow (0x100).
+- **The rule of flickering and pulsing lamps** (Read from `TESObjectLIGH::Update`, MemDebug 2010-8-22 VA 0x8234C708,
+  its movement in `GenDynamic` 0x8234C288; Fallout3.exe 0x0072D8C0 is the same; Oblivion.exe around 0x004B1A77;
+  TESV.exe 2013 0x004DF1A0; SkyrimSE.exe RVA 0x274BF0; Fallout4.exe RVA 0x3216A0). It runs for every lamp of a loaded
+  cell each frame, dt the frame time. The light's three attenuation fields hold three phases. With u a new even random
+  number from 0 to 1 each time: a += dt (1.1 + 12 u), b += dt (1.2 + 12 u), c += dt (1.3 + 18 u); Oblivion has 6, 6
+  and 9 in place of 12, 12 and 18; Flicker Slow halves dt. A phase above 2 pi loses 2 pi, so the sines below jump
+  there. A = a + 1.7, B = b + 0.5, C = c + 0.3.
+- **Flicker, brightness**: v = clamp((sin 1.1A + 1)(sin 1.3B + 1) / 12 + 0.2 sin 3C, -1, 1), brightness = fade x (0.8
+  + 0.2 v), which stays between 0.76 and 0.907 of the fade. **Movement**: (x, y, z) = (sin 2A, sin 1.7B, sin 2.6C), s
+  = 8 x y / 2 (0 when 8 + s <= 0), offset = s (x, y, z) in the light node's own space; the 8 is the INI's
+  `fFlickerMovement:bLightAttenuation`. Skyrim SE and Fallout 4 use the lamp's own numbers (LIGH DATA: speed +28,
+  stored as 1 / period; amount K +32; movement M +36): dt x speed, brightness = fade x (1 - K/2 + K/2 v), (x, y, z) =
+  (sin A, sin B, sin C), M in place of 8; they never test Flicker Slow.
+- **Pulse** (only without Flicker). Oblivion to New Vegas: the brightness walks 0.1 a second (Pulse Slow 0.05) toward
+  a target; within one step of it the next target is fade / 4 if the last was above 0.5, else fade. So a fade of 0.5
+  or less stays at the fade, one above 2 stays at a quarter, and no light moves. Skyrim SE and Fallout 4: p += dt x
+  speed, brightness = fade x (1 - K/2 + K/2 cos p), offset = M (cos p, sin p, sin p cos p). TESV.exe of 2013
+  multiplies p's step by 2 pi / 1000, so it barely pulses.
+- Checked against the recording: the formula's fastest wave turns 4.9 times a second and swings 17 %, the card behind
+  the C was measured at 4.8 and 17 %. Not read: Morrowind, Fallout 76, Starfield. Placed lamps with one of the four
+  flags: 925 of 8,376 in FalloutNV.esm, 444 of 12,162 in Fallout3.esm.
 - **Which placed objects New Vegas animates, and on what time** (2026-12-15; read in the X360 MemDebug 2010-8-22, names
   from its PDB): `TESObjectCELL::AttachReference3D` (0x823970C0) puts a placed object on the cell's animated list when
   its model has a `BSXFlags` block with the Animated bit and `TESObjectREFR::HasTimeControllers` (0x823A1A50) finds a
