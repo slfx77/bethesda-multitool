@@ -185,18 +185,39 @@ internal static class FalloutActorAppearanceRecordScanner
         List<string> issues)
     {
         CheckUnique(fields, "WNAM", 4, issues);
-        bool? female = null;
-        string? maleSkeleton = null, femaleSkeleton = null;
+        bool? female = null, projectFemale = null;
+        string? maleSkeleton = null, femaleSkeleton = null, maleProject = null, femaleProject = null, section = null;
         var (maleHead, femaleHead) = (new List<RaceHeadPartReference>(), new List<RaceHeadPartReference>());
         List<RaceHeadPartReference>? head = null;
         uint? headIndex = null;
         var inSkeleton = true;
         foreach (var field in fields)
         {
-            if (field.Signature is "NAM0" or "NAM1" or "NAM3")
+            if (field.Signature is "NAM0" or "NAM1" or "NAM3" or "NAM4")
             {
                 inSkeleton = false;
                 head = null;
+                section = field.Signature;
+                projectFemale = null;
+            }
+            if (section == "NAM3")
+            {
+                // The behavior projects: NAM3, then MNAM and FNAM each followed by its MODL, closed by NAM4.
+                if (field.Signature is "MNAM" or "FNAM" && field.Data.Length == 0)
+                {
+                    projectFemale = field.Signature == "FNAM";
+                }
+                else if (field.Signature == "MODL" && projectFemale == true)
+                {
+                    femaleProject = ReadPath(field, issues);
+                    projectFemale = null;
+                }
+                else if (field.Signature == "MODL" && projectFemale == false)
+                {
+                    maleProject = ReadPath(field, issues);
+                    projectFemale = null;
+                }
+                continue;
             }
             if (!inSkeleton)
             {
@@ -247,6 +268,9 @@ internal static class FalloutActorAppearanceRecordScanner
                 BinaryUtils.ReadInt32(slots, 48, bigEndian), BinaryUtils.ReadInt32(slots, 52, bigEndian),
                 BinaryUtils.ReadInt32(slots, 64, bigEndian)),
             FaceGenHead = slots is null ? null : (BinaryUtils.ReadUInt32(slots, 32, bigEndian) & 0x2) != 0,
+            UngenderedAnimations = slots is { Length: >= 92 } && (BinaryUtils.ReadUInt32(slots, 88, bigEndian) & 0x200) != 0,
+            MaleBehaviorProjectPath = maleProject,
+            FemaleBehaviorProjectPath = femaleProject,
             EditorId = Text(fields, "EDID"), SkinFormId = Form(fields, "WNAM", bigEndian),
             ArmorRaceFormId = Form(fields, "RNAM", bigEndian),
             SubgraphTemplateRaceFormId = Form(fields, "SRAC", bigEndian),

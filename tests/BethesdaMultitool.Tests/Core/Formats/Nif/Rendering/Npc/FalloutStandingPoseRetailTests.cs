@@ -28,7 +28,18 @@ public sealed class FalloutStandingPoseRetailTests(ITestOutputHelper output)
     public Task DuchessStandsInHerIdle() => StandInTheirIdles(RealAssetPaths.Masters.SeventySix(),
         "Installed SeventySix.esm", [(0x00405EA1u, @"\mt\player\female\")]);
 
-    private async Task StandInTheirIdles(string? master, string what, (uint FormId, string Folder)[] people)
+    /// <summary>
+    ///     Fallout 76's Scorched keep no rig beside their skeleton; their character borrows the human one, so a Scorched
+    ///     with a pistol stands in the Scorched idle on the human rig. That idle is a crouch with the hands held forward:
+    ///     narrower than the skeleton's pose, but not by as much as an upright idle.
+    /// </summary>
+    [Fact]
+    public Task AScorchedStandsOnTheHumanRig() => StandInTheirIdles(RealAssetPaths.Masters.SeventySix(),
+        "Installed SeventySix.esm", [(0x003D0065u, @"\scorched\animations\h2h\")],
+        @" on the rig meshes\actors\character\characterassets\skeleton.hkx.", 0.6f);
+
+    private async Task StandInTheirIdles(string? master, string what, (uint FormId, string Folder)[] people,
+        string rig = "", float widest = 0.45f)
     {
         BucketBTestGuard.SkipUnlessEnabled();
         var token = TestContext.Current.CancellationToken;
@@ -64,9 +75,10 @@ public sealed class FalloutStandingPoseRetailTests(ITestOutputHelper output)
                 }
                 else
                 {
-                    Assert.Contains(folder + FalloutActorStandingPose.StandingClip, Assert.Single(posed),
-                        StringComparison.OrdinalIgnoreCase);
-                    Assert.True(size.X < size.Z * 0.45f);
+                    var note = Assert.Single(posed);
+                    Assert.Contains(folder + FalloutActorStandingPose.StandingClip, note, StringComparison.OrdinalIgnoreCase);
+                    Assert.EndsWith(rig, note, StringComparison.OrdinalIgnoreCase);
+                    Assert.True(size.X < size.Z * widest);
                 }
             }
         }

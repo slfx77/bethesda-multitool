@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: 0BSD
 using System.Text;
 using BethesdaMultitool.Core.Formats.Esm.Conversion.Models;
+using BethesdaMultitool.Core.Formats.Havok;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Appearance;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Appearance.Scanning;
@@ -94,11 +95,55 @@ public sealed class FalloutStandingMotionTests
         Assert.Contains(issues, static issue => issue.Contains("ends inside an entry", StringComparison.Ordinal));
     }
 
+    /// <summary>
+    ///     The rig comes from the project's one character, each path written from the project's folder: the Scorched's
+    ///     character steps up to the human rig, whose authored ".HKT" is kept as ".hkx".
+    /// </summary>
+    [Fact]
+    public void TheRigIsTheOneTheProjectsCharacterNames()
+    {
+        var files = new Dictionary<string, Havok2010Packfile>(StringComparer.OrdinalIgnoreCase)
+        {
+            [@"meshes\actors\scorched\scorchedproject.hkx"] = Project(@"Characters\ScorchedCharacter.hkx"),
+            [@"meshes\actors\scorched\Characters\ScorchedCharacter.hkx"] = Character(@"..\Character\CharacterAssets\skeleton.HKT")
+        };
+        Assert.Equal(@"meshes\actors\Character\CharacterAssets\skeleton.hkx",
+            FalloutActorRig.Find(@"meshes\actors\scorched\scorchedproject.hkx", path => files.GetValueOrDefault(path)));
+        Assert.Throws<InvalidDataException>(() => FalloutActorRig.Find(@"meshes\actors\other\project.hkx",
+            path => files.GetValueOrDefault(path)));
+    }
+
+    /// <summary>A project with no character or two, one that moves its characters, and a path out of meshes are refused.</summary>
+    [Fact]
+    public void AProjectWithoutOneCharacterOrLeavingMeshesIsRefused()
+    {
+        Assert.Throws<InvalidDataException>(() => FalloutActorRig.Find("p.hkx", _ => Project()));
+        Assert.Throws<InvalidDataException>(() => FalloutActorRig.Find("p.hkx", _ => Project("a.hkx", "b.hkx")));
+        Assert.Throws<NotSupportedException>(() => FalloutActorRig.Find("p.hkx", _ => Project("a.hkx") with
+        {
+            ProjectStrings = [new Havok2010ProjectStringData(default, [], [], ["a.hkx"], [], null, null, "Elsewhere", null, null)]
+        }));
+        Assert.Throws<InvalidDataException>(() => FalloutActorRig.Join(@"meshes\p.hkx", @"..\skeleton.hkt"));
+        Assert.Equal(@"meshes\a\c.hkx", FalloutActorRig.Join(@"meshes\a\b\p.hkx", @".\..\c.hkx"));
+    }
+
     /// <summary>The standing idle is looked for in each folder in turn, below the meshes folder.</summary>
     [Fact]
     public void TheStandingClipIsSoughtInEachFolderInTurn() =>
         Assert.Equal([@"meshes\" + Neutral + @"\Female\PoseA_Idle1.hkx", @"meshes\a\b\PoseA_Idle1.hkx"],
             FalloutActorStandingPose.ClipPaths([Neutral + @"\Female\", "a/b", " "]).ToArray());
+
+    private static Havok2010Packfile Project(params string?[] characters) => Empty() with
+    {
+        ProjectStrings = [new Havok2010ProjectStringData(default, [], [], [.. characters], [], null, null, null, null, null)]
+    };
+
+    private static Havok2010Packfile Character(string rig) => Empty() with
+    {
+        CharacterStrings = [new Havok2010CharacterStringData(default, [], [], "Character", rig, rig, "Behaviors\\Root.hkx")]
+    };
+
+    private static Havok2010Packfile Empty() => new([], [], [], [], default, [], [], [], [], []);
 
     private static string[] Folders(uint[] keywords, bool female, List<string> notes, bool combined = true,
         bool femaleObject = true)

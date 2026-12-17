@@ -44,7 +44,37 @@ public sealed class Fallout4AppearanceSourceTests
         Assert.Equal("female.nif", race.FemaleSkeletonModelPath);
         Assert.Equal(3u, race.SkinFormId);
         Assert.Null(race.MaleUpperBodyPath);
+        Assert.Null(race.MaleBehaviorProjectPath);
+        Assert.Equal("project.hkx", race.FemaleBehaviorProjectPath);
         Assert.Empty(index.FalloutActorIssues);
+    }
+
+    /// <summary>
+    ///     The race's behavior project (NAM3) follows the animation sex: the person's sex, flipped by the opposite-gender
+    ///     flag (ACBS 0x80000), and always the man's in an ungendered race (DATA offset 88, flag 0x200).
+    /// </summary>
+    [Theory]
+    [InlineData(0u, 0u, "Male")]
+    [InlineData(1u, 0u, "Female")]
+    [InlineData(0x80001u, 0u, "Male")]
+    [InlineData(0x80000u, 0u, "Female")]
+    [InlineData(1u, 0x200u, "Male")]
+    public void TheBehaviorProjectFollowsTheAnimationSex(uint flags, uint flags2, string project)
+    {
+        var index = Actor();
+        var acbs = new byte[20];
+        BinaryPrimitives.WriteUInt32LittleEndian(acbs, flags);
+        Read(index, "NPC_", 1, ("ACBS", acbs), ("RNAM", U32(2)), ("WNAM", U32(3)), ("DOFT", U32(4)));
+        var data = new byte[128];
+        BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(32), 0x2);
+        BinaryPrimitives.WriteUInt32LittleEndian(data.AsSpan(88), flags2);
+        Read(index, "RACE", 2, ("WNAM", U32(3)), ("DATA", data), ("MNAM", []), ("ANAM", Text("male-skeleton.nif")),
+            ("FNAM", []), ("ANAM", Text("female-skeleton.nif")), ("NAM1", []), ("MNAM", []), ("MODL", Text("body.nif")),
+            ("NAM3", []), ("MNAM", []), ("MODL", Text(@"Actors\Male\MaleProject.hkx")), ("FNAM", []),
+            ("MODL", Text(@"Actors\Female\FemaleProject.hkx")), ("NAM4", U32(5)));
+        var appearance = new NpcAppearanceFactory(index).Build(1, index.Npcs[1], "Fallout4.esm");
+        Assert.Empty(appearance.SourcePreparationIssues);
+        Assert.Equal($@"meshes\Actors\{project}\{project}Project.hkx", appearance.BehaviorProjectPath);
     }
 
     [Fact]

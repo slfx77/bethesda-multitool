@@ -99,8 +99,12 @@ internal static class Havok2010PackfileReader
             [0x1bfb612e] = 0x8c3b5f7e, // hkaSplineCompressedAnimation
             [0x5c52a66c] = 0x0faf9150, // hkaAnimationBinding
             [0x174baeb5] = 0xfec1cedb, // hkaSkeleton
-            [0xa7e7fe91] = 0x60f8e0b8 // hkaDefaultAnimatedReferenceFrame
+            [0xa7e7fe91] = 0x60f8e0b8, // hkaDefaultAnimatedReferenceFrame
+            [0x6eac0af7] = 0x0b9d8a52 // hkbCharacterStringData
         };
+
+        /// <summary>The 2015.1 declaration hash of a project's string data, whose layout differs from the 2014.1 one.</summary>
+        private const uint ProjectStrings2015 = 0xa064df47;
 
         private static readonly UTF8Encoding StrictUtf8 = new(false, true);
         private readonly List<Havok2010Section> sections = new();
@@ -157,7 +161,8 @@ internal static class Havok2010PackfileReader
                 cancellationToken.ThrowIfCancellationRequested();
                 if (release2014)
                 {
-                    Read2014Object(item, containers, animations, bindings, skeletons, referenceFrames);
+                    Read2014Object(item, containers, animations, bindings, skeletons, referenceFrames, projectStrings,
+                        characterStrings);
                     continue;
                 }
                 switch (item.ClassName)
@@ -522,17 +527,43 @@ internal static class Havok2010PackfileReader
         /// <summary>
         ///     Reads one object of a 2014.1 file. The container and the spline animation keep the 64-bit 2010 layout; the
         ///     binding gains its partition indices before the blend hint (88 bytes), the skeleton its partitions (136).
+        ///     A project's string data keeps the 2010 lists and gains a scripts path (128 bytes); Fallout 76's 2015.1 one
+        ///     drops the animation list (112). A character's string data is 224 bytes in both, its name and rig at 160 and
+        ///     168. These layouts are read from the files themselves: the 2015.1 type bodies name each member and its
+        ///     offset, and the 2014.1 fixups of Fallout 4's RaiderProject.hkx and RaiderCharacter.hkx fall on the same
+        ///     strings.
         /// </summary>
         private void Read2014Object(Havok2010Object item,
             ImmutableArray<Havok2010AnimationContainer>.Builder containers,
             ImmutableArray<Havok2010SplineAnimation>.Builder animations,
             ImmutableArray<Havok2010AnimationBinding>.Builder bindings,
             ImmutableArray<Havok2010Skeleton>.Builder skeletons,
-            ImmutableArray<Havok2010AnimatedReferenceFrame>.Builder referenceFrames)
+            ImmutableArray<Havok2010AnimatedReferenceFrame>.Builder referenceFrames,
+            ImmutableArray<Havok2010ProjectStringData>.Builder projectStrings,
+            ImmutableArray<Havok2010CharacterStringData>.Builder characterStrings)
         {
             var a = item.Address;
+            ImmutableArray<string?> Strings(int offset) => ReadArray(Add(a, offset), 8, StringPointer);
             switch (item.ClassName)
             {
+                case "hkbProjectStringData" when item.Signature == ProjectStrings2015:
+                    RequireClass(item, item.ClassName, ProjectStrings2015, 112);
+                    projectStrings.Add(new Havok2010ProjectStringData(a, [], Strings(16), Strings(32), Strings(48),
+                        StringPointer(Add(a, 64)), StringPointer(Add(a, 72)), StringPointer(Add(a, 80)),
+                        StringPointer(Add(a, 96)), StringPointer(Add(a, 104))));
+                    break;
+                case "hkbProjectStringData":
+                    RequireClass(item, item.ClassName, 0xca08c2ba, 128);
+                    projectStrings.Add(new Havok2010ProjectStringData(a, Strings(16), Strings(32), Strings(48), Strings(64),
+                        StringPointer(Add(a, 80)), StringPointer(Add(a, 88)), StringPointer(Add(a, 96)),
+                        StringPointer(Add(a, 112)), StringPointer(Add(a, 120))));
+                    break;
+                case "hkbCharacterStringData":
+                    // The clips are named in bundles here, not in the 2010 lists, which stay empty.
+                    RequireClass(item, item.ClassName, 0x0b9d8a52, 224);
+                    characterStrings.Add(new Havok2010CharacterStringData(a, [], [], StringPointer(Add(a, 160)),
+                        StringPointer(Add(a, 168)), StringPointer(Add(a, 176)), StringPointer(Add(a, 184))));
+                    break;
                 case "hkaAnimationContainer":
                     RequireClass(item, item.ClassName, 0x26859f4c, 96);
                     containers.Add(ReadContainer(item));

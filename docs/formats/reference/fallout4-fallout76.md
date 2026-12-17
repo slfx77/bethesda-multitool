@@ -782,6 +782,20 @@ another reference file (the table in CLAUDE.md lists them).
   is encrypted there, so for Fallout 76 the rule is Inferred. ⚠ Not done: 218 Fallout 76 people stay refused only for
   a template list that BMT does not read, of 33 such lists, whose entries take their level from a global (LVOG) or a
   curve table (LVLT), or that names nobody usable.
+- **Fallout 4 and 76 rigs** (2026-12-17; Read in Fallout4.exe 1.10.155 with its PDB and in the Havok files of both
+  games; Counted over the archives of both games). A person's standing idle is bound to the rig the game loads. The
+  race's behavior project (RACE NAM3, the MODL after MNAM or FNAM) is chosen by the animation sex
+  (BGSAnimationSystemUtils::GetProjectForActor, Actor::GetAnimationSex): the person's sex, flipped by ACBS flag
+  0x80000, and always the man's where RACE DATA offset 88 has flag 0x200 (TESRace::QIsUngendered, set for the robots).
+  The project names one character file (hkbProjectStringData characterFilenames), and that file names the rig
+  (hkbCharacterStringData rigName), each written relative to the project's folder; the files write ".HKT" where the
+  archives hold ".hkx". Before, BMT took the skeleton.hkx beside the race's skeleton. That is the same file for every
+  Fallout 4 skeleton, but eight Fallout 76 skeletons have none beside them; the Scorched's character names the human
+  rig (..\Character\CharacterAssets\skeleton.HKT), so the Scorched now stand in their idle instead of the skeleton's
+  pose. The tables: Fallout 4's 2014.1 project table is 128 bytes (four lists, then six paths), Fallout 76's 2015.1 one
+  112 (no animation list); the character table is 224 bytes in both, its rig name at 168. They were read from the
+  2015.1 type bodies, which name each member and its offset, and from the 2014.1 fixups of RaiderProject.hkx and
+  RaiderCharacter.hkx. Fallout 76's program is encrypted there, so for Fallout 76 the choice of project is Inferred.
 - **Fallout 76 surface light** (2026-12-15; Read in the shipped shaders012.fxp, the census Counted over the 26,284 .bgsm
   of the archives). A surface is lit by two textures, not by the numbers of its .bgsm. `_r` (file string 6, texture slot
   8; inline slot 9) is the reflectance F0, decoded by its stored format: BC1 sRGB in 8,778 files, BC4 in 16,665, where the

@@ -286,6 +286,7 @@ internal static class NpcAppearanceSelection
         FemaleSkeletonModelPath = value.FemaleSkeletonModelPath,
         MaleBehaviorProjectPath = value.MaleBehaviorProjectPath,
         FemaleBehaviorProjectPath = value.FemaleBehaviorProjectPath,
+        UngenderedAnimations = value.UngenderedAnimations,
         BehaviorProjectIssues = value.BehaviorProjectIssues,
         Fallout4HeadSlots = value.Fallout4HeadSlots,
         FaceGenHead = value.FaceGenHead,

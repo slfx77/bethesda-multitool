@@ -39,6 +39,10 @@ internal static class FalloutActorNpcAppearanceFactory
             people, motionNotes);
         var motionFolders = FalloutSubgraphSelection.Folders(index, race, keywordSource.KeywordFormIds,
             look.IsFemale ^ look.UsesOppositeGenderAnimations, motionNotes);
+        // BGSAnimationSystemUtils::GetProjectForActor takes the race's project by Actor::GetAnimationSex: the person's
+        // sex, flipped by the opposite-gender flag, and always the man's in an ungendered race.
+        var femaleProject = race?.UngenderedAnimations != true && look.IsFemale ^ look.UsesOppositeGenderAnimations;
+        var behaviorProject = MeshPath(femaleProject ? race?.FemaleBehaviorProjectPath : race?.MaleBehaviorProjectPath);
         var skeleton = MeshPath(look.IsFemale ? race?.FemaleSkeletonModelPath : race?.MaleSkeletonModelPath);
         if (skeleton is null)
         {
@@ -135,6 +139,7 @@ internal static class FalloutActorNpcAppearanceFactory
             Fallout4Face = look.Fallout4Face,
             Fallout4FaceRangePath = Fallout4FaceBones.RangePath(race?.EditorId, look.IsFemale),
             FalloutMotionFolders = motionFolders,
+            BehaviorProjectPath = behaviorProject,
             FalloutMotionNotes = motionNotes.Select(note => index.Game == BethesdaGame.Fallout76
                 ? note.Replace("Fallout 4", "Fallout 76", StringComparison.Ordinal) : note).ToArray(),
             DefaultOutfitFormId = gear.DefaultOutfitFormId, SkinParts = skin.AsReadOnly(), EquippedItems = outfit,
