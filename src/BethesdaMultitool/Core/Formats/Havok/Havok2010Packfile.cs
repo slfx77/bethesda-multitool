@@ -3,6 +3,7 @@
 // See repository THIRD_PARTY_LICENSES for pinned source references and the MIT notice.
 
 using System.Collections.Immutable;
+using BethesdaMultitool.Core.Formats.Havok.Cloth;
 
 namespace BethesdaMultitool.Core.Formats.Havok;
 
@@ -34,6 +35,9 @@ internal sealed record Havok2010Packfile(
 
     /// <summary>Default reference frames: the motion a clip extracts from its root, one sample per frame.</summary>
     public ImmutableArray<Havok2010AnimatedReferenceFrame> ReferenceFrames { get; init; } = [];
+
+    /// <summary>The cloths of a Fallout 4 or 76 model's cloth data, each as its Animate state moves it.</summary>
+    public ImmutableArray<HavokCloth> Cloths { get; init; } = [];
 
     /// <summary>Authored behavior projects, retained independently of animation sampling.</summary>
     public ImmutableArray<Havok2010ProjectData> Projects { get; init; } = [];

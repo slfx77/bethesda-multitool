@@ -8,7 +8,8 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
 ///     Carries the loose bones of a model with a posed skeleton. A Fallout 4 head or outfit can hang bones that reach no
 ///     bone of the race skeleton straight on its root, such as the cloth bones of long hair; in the game the cloth
 ///     simulation keeps them on the body. Standing still, each moves rigidly with the skeleton bone it shares the most
-///     vertex weight with, directly or through the loose bones it shares weight with.
+///     vertex weight with, directly or through the loose bones it shares weight with; the bones a cloth sets are then
+///     placed by it (<see cref="FalloutClothBones" />).
 /// </summary>
 internal static class FalloutLooseBones
 {

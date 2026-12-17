@@ -6,6 +6,7 @@ using System.Collections.Immutable;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Text;
+using BethesdaMultitool.Core.Formats.Havok.Cloth;
 
 namespace BethesdaMultitool.Core.Formats.Havok;
 
@@ -89,7 +90,7 @@ internal static class Havok2010PackfileReader
     /// <param name="release2014">Whether the file is a Havok 2014.1 one of Fallout 4 or Fallout 76, or a 2015.1 tag file.</param>
     /// <param name="tag">The tag file's tables, when the input is one.</param>
     private sealed class Reader(byte[] bytes, bool bigEndian, bool release2014, Havok2015TagFile? tag,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken) : IHavok2010Fields
     {
         /// <summary>The 2015.1 declaration hashes of the classes read here, each with the 2014.1 signature of the same layout.</summary>
         private static readonly Dictionary<uint, uint> Tag2015Layouts = new()
@@ -156,9 +157,15 @@ internal static class Havok2010PackfileReader
             var boneSwitchChildren = ImmutableArray.CreateBuilder<Havok2010BoneSwitchGeneratorBoneData>();
             var modifierLists = ImmutableArray.CreateBuilder<Havok2010ModifierList>();
             var referenceFrames = ImmutableArray.CreateBuilder<Havok2010AnimatedReferenceFrame>();
+            var clothItems = new List<Havok2010Object>();
             foreach (var item in objects.Values)
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                if (release2014 && item.ClassName == "hclClothData")
+                {
+                    clothItems.Add(item);
+                    continue;
+                }
                 if (release2014)
                 {
                     Read2014Object(item, containers, animations, bindings, skeletons, referenceFrames, projectStrings,
@@ -387,6 +394,10 @@ internal static class Havok2010PackfileReader
                 }
             }
 
+            // A model's cloth data holds one skeleton, whose bones the cloths move; it may follow them in the file.
+            var cloths = clothItems.Count == 0 ? ImmutableArray<HavokCloth>.Empty : clothItems.Select(item =>
+                HavokClothReader.Read(this, item, skeletons.Count == 1
+                    ? skeletons[0] : throw Invalid("Cloth data must hold one skeleton."))).ToImmutableArray();
             return new Havok2010Packfile(ImmutableArray.CreateRange(bytes), sections.ToImmutableArray(),
                 fixups.Select(pair => new Havok2010PointerFixup(pair.Key, pair.Value)).ToImmutableArray(),
                 objects.Values.ToImmutableArray(), root, variants, containers.ToImmutable(),
@@ -406,7 +417,8 @@ internal static class Havok2010PackfileReader
                 StateMachineStates = states.ToImmutable(), ManualSelectors = selectors.ToImmutable(),
                 OffsetGenerators = offsets.ToImmutable(), ModifierLists = modifierLists.ToImmutable(),
                 BoneSwitchGenerators = boneSwitches.ToImmutable(), BoneSwitchChildren = boneSwitchChildren.ToImmutable(),
-                ReferenceFrames = referenceFrames.ToImmutable()
+                ReferenceFrames = referenceFrames.ToImmutable(),
+                Cloths = cloths
             };
         }
 
@@ -945,5 +957,27 @@ internal static class Havok2010PackfileReader
 
         /// <summary>Creates a consistent malformed-input exception.</summary>
         private static InvalidDataException Invalid(string message) => new(message);
+
+        bool IHavok2010Fields.IsTagFile => tag is not null;
+
+        Havok2010Object IHavok2010Fields.Object(Havok2010Address address) => RequireObject(address);
+
+        void IHavok2010Fields.RequireClass(Havok2010Object item, string className, uint signature, int size) =>
+            RequireClass(item, className, signature, size);
+
+        Havok2010Address? IHavok2010Fields.ObjectPointer(Havok2010Address field) => ObjectPointer(field);
+
+        string? IHavok2010Fields.StringPointer(Havok2010Address field) => StringPointer(field);
+
+        ImmutableArray<T> IHavok2010Fields.ReadArray<T>(Havok2010Address field, int stride, Func<Havok2010Address, T> read) =>
+            ReadArray(field, stride, read);
+
+        uint IHavok2010Fields.U32At(Havok2010Address address) => U32At(address);
+
+        short IHavok2010Fields.I16At(Havok2010Address address) => I16At(address);
+
+        byte IHavok2010Fields.U8At(Havok2010Address address) => bytes[Absolute(address, 1)];
+
+        float IHavok2010Fields.FloatAt(Havok2010Address address) => FloatAt(address);
     }
 }

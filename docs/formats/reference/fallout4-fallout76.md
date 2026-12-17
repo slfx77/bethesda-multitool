@@ -796,6 +796,24 @@ another reference file (the table in CLAUDE.md lists them).
   112 (no animation list); the character table is 224 bytes in both, its rig name at 168. They were read from the
   2015.1 type bodies, which name each member and its offset, and from the 2014.1 fixups of RaiderProject.hkx and
   RaiderCharacter.hkx. Fallout 76's program is encrypted there, so for Fallout 76 the choice of project is Inferred.
+- **Fallout 4 and 76 cloth on a standing person** (2026-12-17; Read in the Havok files of both games, Counted over
+  their archives; the game's choice of state is Inferred). A model's BSClothExtraData holds a u32 length and a Havok
+  file: a 2014.1 64-bit packfile in Fallout 4, a 2015.1 tag file in Fallout 76, each with one skeleton and one or more
+  hclClothData. Every cloth has a "Simulate" and an "Animate" state; Animate is the one that does not simulate: it
+  skins the cloth's mesh to the body (object-space or, in Fallout 76 only, bone-space SkinPN), copies or gathers it
+  into the simulated cloth's buffer, and sets each cloth bone from one triangle of it (SimpleMeshBoneDeform: the frame
+  is the first two corners less the centroid, their cross product and the centroid; bone = local × frame). Of 145
+  Fallout 4 cloths 143 have such a state (the two Far Harbor TrapperHunter outfits have only "Default"); of 533
+  Fallout 76 cloths 521 do (12 simulate inside Animate: the July 4th flag dress, vintage coat, scout girl and
+  Valentine's Day dress). Valorous Alistair's outfit sets its bones before it copies their buffer, so the state runs
+  twice. Run on each file's skeleton at its reference pose, the bones land on their reference transforms: Mrs. Claus's
+  apron within 0.002 units and skirt within 0.08, Nick Valentine's duster within 0.001, the lab coat 0.004, long hair
+  0.0002; Valentine's belt sits 0.9 off because its stored pose sits a uniform 1.01 off its skinned mesh. Before, BMT
+  moved each cloth bone rigidly with the body bone it shares the most weight with (FalloutLooseBones), so a crouching
+  Scorched's knee came through Mrs. Claus's skirt. BMT: HavokClothReader (the 2014.1 layouts were read from the fixups
+  of Fallout 4's packfiles: operator members start at 32, not 64; four object-space block kinds, not eight; simulated
+  triangles at 88, not 352), HavokClothPose, FalloutClothBones; a cloth it cannot run keeps the carry, with a note.
+  Tests: HavokClothPoseTests (default suite), HavokClothRetailTests, FalloutClothBonesRetailTests.
 - **Fallout 76 surface light** (2026-12-15; Read in the shipped shaders012.fxp, the census Counted over the 26,284 .bgsm
   of the archives). A surface is lit by two textures, not by the numbers of its .bgsm. `_r` (file string 6, texture slot
   8; inline slot 9) is the reflectance F0, decoded by its stored format: BC1 sRGB in 8,778 files, BC4 in 16,665, where the

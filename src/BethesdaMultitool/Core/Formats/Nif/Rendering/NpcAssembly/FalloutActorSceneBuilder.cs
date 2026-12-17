@@ -160,6 +160,7 @@ internal static class FalloutActorSceneBuilder
             {
                 scene.SourceNotes.Add($"{held.Count} loose bones of {path} share no weight with the skeleton and keep its rest pose.");
             }
+            worlds = FalloutClothBones.Place(raw.Data, raw.Info, worlds, path, scene.SourceNotes, token);
         }
         foreach (var (part, skin) in parts)
         {
