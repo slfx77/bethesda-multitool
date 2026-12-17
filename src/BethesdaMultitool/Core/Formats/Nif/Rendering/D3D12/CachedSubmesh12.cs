@@ -387,13 +387,14 @@ internal sealed class CachedSubmesh12
     ///     What EnvMapState.z says about a Skyrim surface: 1 for a reflection that takes the surface's light, 2 for that of an
     ///     eye, plus 4 times the slot + 1 of its back light. 0 for the surfaces of other games.
     /// </summary>
-    private float SkyrimLane => (ReflectsAroundEyeball, ClassicEnvMap is not null && ClassicEnvMapTakesLight) switch
-                                {
-                                    (true, _) => 2f,
-                                    (_, true) => 1f,
-                                    _ => 0f
-                                } +
-                                (SkyrimBackLight is { } back ? 4f * (back.BindlessIndex + 1f) : 0f);
+    private float SkyrimLane => SkyrimReflection + (SkyrimBackLight is { } back ? 4f * (back.BindlessIndex + 1f) : 0f);
+
+    private float SkyrimReflection => (ReflectsAroundEyeball, ClassicEnvMap is not null && ClassicEnvMapTakesLight) switch
+    {
+        (true, _) => 2f,
+        (_, true) => 1f,
+        _ => 0f
+    };
 
     /// <summary>
     ///     Destination blend factor ONE (NIF blend byte 0; 10 = GL src-alpha-saturate approximates
