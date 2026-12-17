@@ -62,7 +62,8 @@ internal static class ExploreSourcePlanner
         var type = FileTypeDetector.Detect(fullPath);
         if (type == AnalysisFileType.ClassicGameData)
         {
-            if (!isDirectory && ClassicTravelsSaveFields.TryDescribeFreeJ2meSaveFile(fullPath) is { } save)
+            if (!isDirectory && (ClassicTravelsSaveFields.TryDescribeFreeJ2meSaveFile(fullPath) ??
+                                 ClassicOblivionMobileSaveFields.TryDescribeFreeJ2meSaveFile(fullPath)) is { } save)
             {
                 return new ExploreSourcePlan(fullPath, Path.GetDirectoryName(save.PrimaryPath)!,
                     ExploreAssetSourceKind.Folder, fullPath, type, []);

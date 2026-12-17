@@ -770,6 +770,27 @@ internal static class OblivionMobileRecordSource
         return size;
     }
 
+    /// <summary>
+    ///     What a saved game's numbers are named by: the build and <c>startup.scr</c> with its own text, resolved as the
+    ///     OMAC records and the listings resolve them. Null when the install holds no <c>startup.scr</c>.
+    /// </summary>
+    /// <exception cref="InvalidDataException">A script or text table does not decode.</exception>
+    internal static OblivionMobileListingContext? TryReadStartupContext(
+        IGameFileSystem install, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(install);
+        cancellationToken.ThrowIfCancellationRequested();
+        var assets = IndexAssets(install);
+        var scripts = ReadScripts(install, assets, cancellationToken);
+        if (FindStartup(scripts) is null)
+        {
+            return null;
+        }
+
+        var langs = ReadLangTables(install, assets, cancellationToken);
+        return CreateScriptContext(scripts, langs)(OblivionMobileActorTemplates.StartupScript).Context;
+    }
+
     /// <summary>Lists the selected script with its own directory's text overlays, templates and conversations.</summary>
     internal static string? TryReadScriptListing(IGameFileSystem install, string virtualPath, CancellationToken cancellationToken)
     {

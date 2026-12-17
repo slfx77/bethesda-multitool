@@ -52,6 +52,15 @@ internal static class ClassicGameAnalyzer
             return Task.FromResult(CreateResult(store.PrimaryPath, filePath, new RecordCollection { Game = save.Game }));
         }
 
+        if (ClassicOblivionMobileSaveFields.TryDescribeFreeJ2meSaveFile(filePath) is { } esoStore)
+        {
+            // Decoded once here so that a save the game would fail to load fails the open, as a Travels save does.
+            _ = OblivionMobileSave.Parse(J2meRecordStoreFiles.Load(esoStore));
+            cancellationToken.ThrowIfCancellationRequested();
+            return Task.FromResult(CreateResult(esoStore.PrimaryPath, filePath,
+                new RecordCollection { Game = BethesdaGame.OblivionMobile }));
+        }
+
         (GameProfile Profile, string Root)? located;
         string? discRefusal = null;
         if (Directory.Exists(filePath))

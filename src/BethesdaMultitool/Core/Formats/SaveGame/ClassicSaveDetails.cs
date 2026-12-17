@@ -26,7 +26,7 @@ internal sealed record ClassicSaveDetails(BethesdaGame Game, string SourcePath, 
     /// <summary>The fields of the save at <paramref name="path" />, or null when no classic reader claims it.</summary>
     /// <param name="path">A save file, slot folder or record store.</param>
     /// <param name="installRoot">
-    ///     The game's install (a J2ME game's JAR or its folder), or null. Only the Travels reader uses it, for the
+    ///     The game's install (a J2ME game's JAR or its folder), or null. Only the J2ME readers use it, for the
     ///     game's own names; the Fallout and TES readers never see it.
     /// </param>
     public static ClassicSaveDetails? TryRead(string path, string? installRoot = null)
@@ -66,7 +66,8 @@ internal sealed record ClassicSaveDetails(BethesdaGame Game, string SourcePath, 
         }
 
         return ClassicFalloutSaveFields.TryRead(path) ?? ClassicRedguardSaveFields.TryRead(path) ??
-               ClassicTesSaveFields.TryRead(path) ?? ClassicTravelsSaveFields.TryRead(path, installRoot);
+               ClassicTesSaveFields.TryRead(path) ?? ClassicTravelsSaveFields.TryRead(path, installRoot) ??
+               ClassicOblivionMobileSaveFields.TryRead(path, installRoot);
     }
 
     public static IEnumerable<string> EnumeratePaths(BethesdaGame game, string installRoot) => game switch
@@ -81,6 +82,7 @@ internal sealed record ClassicSaveDetails(BethesdaGame Game, string SourcePath, 
         BethesdaGame.Stormhold or BethesdaGame.Dawnstar => ClassicTravelsSaveFields.EnumeratePaths(game, installRoot),
         // The Van Buren demo, too, writes outside its install: the caller passes its Characters folder.
         BethesdaGame.VanBuren => ClassicVanBurenSaveFields.EnumeratePaths(installRoot),
+        BethesdaGame.OblivionMobile => ClassicOblivionMobileSaveFields.EnumeratePaths(installRoot),
         _ => []
     };
 }

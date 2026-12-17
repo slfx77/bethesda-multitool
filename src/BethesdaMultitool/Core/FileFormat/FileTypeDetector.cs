@@ -48,7 +48,8 @@ public static class FileTypeDetector
             }
 
             if (result == AnalysisFileType.Unknown &&
-                ClassicTravelsSaveFields.TryDescribeFreeJ2meSaveFile(filePath) is not null)
+                (ClassicTravelsSaveFields.TryDescribeFreeJ2meSaveFile(filePath) ??
+                 ClassicOblivionMobileSaveFields.TryDescribeFreeJ2meSaveFile(filePath)) is not null)
             {
                 return AnalysisFileType.ClassicGameData;
             }

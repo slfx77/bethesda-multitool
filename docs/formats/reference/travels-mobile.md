@@ -990,6 +990,54 @@ retained a replacement save in both titles on Windows and in the windowless
 runner. The saved samples from the unmodified emulator were copied before
 cleanup.
 
+## Oblivion mobile saved games
+
+Oblivion mobile keeps one save slot: record 1 of the MIDP record store `ESO`, big-endian. The game adds record 1 to
+an empty store, overwrites it after that, and never reads another record. All five builds (2006-7-14, 2006-9-8 and the
+China builds of 2007-9-10, 2007-9-20 and 2007-12-4) write the same layout. The layout comes from a written reading of
+the save and load paths of every build; a header-only record that FreeJ2ME-Plus 1.52 wrote for the 2006-7-14 JAR
+(`37 39 33 00 00`) matches it byte for byte. No in-game record has been captured yet.
+
+| Offset | Bytes | Field |
+| --- | --- | --- |
+| 0 | 3 | Key bindings for Quick Health, Quick Magicka and Toggle Attack, signed (defaults 55, 57, 51: the keys 7, 9, 3) |
+| 3 | 1 | Sound. English builds: 1 is on (they offer no sound setting and write 0). China builds: 0 is on |
+| 4 | 1 | 1 when a game follows. Any other value ends the record |
+| 5 | 1 + n | The script that was current, as a signed length byte and n bytes (for example `/l03_3.scr`) |
+| A = 6 + n | 1 | Actor slot plus one (1 for the player) |
+| A + 1 | 1 | Class row 1 to 8. The stats screen names row r with text id 8 + r (Monk to Battlemage) |
+| A + 2 | 3 | Experience, unsigned 24-bit |
+| A + 5 | 2 | Level. The loader keeps only the low byte, signed |
+| A + 7 | 12 | Strength, Intelligence, Agility, movement speed, Endurance, Willpower: signed 16-bit each |
+| A + 19 | 2 | Equipped weapon row (0 is none). The loader keeps only the low byte, signed |
+| A + 21 | 4 | Detection range and attack range, signed 16-bit |
+| A + 25 | 1 | Team |
+| A + 26 | 2 | Gold, unsigned 16-bit |
+| A + 28 | 1 + m | The sprite set (`/oh_pc.cml`), as a signed length byte and m bytes |
+| A + 29 + m | 1 + 2k | Item count k, then per item a byte (bit 7 equipped, bits 0 to 6 the category: 0 weapon, 1 armor, 2 potion) and the row |
+
+A record is 5 bytes without a game, else 36 + n + m + 2k. The stats screen shows the five attributes at three times
+the stored value; movement speed is not its Speed. Weapon row r is named by key 1 of the row's weapon block in
+`startup.scr` (text id 180 + r in English), armor by its armor block (107 + r), potions by their potion block (148 + r).
+
+Not stored: the name (the loader sets "Champion", or U+52C7 U+8005 in the China builds), Personality (0 after a
+load), health and magicka (refilled), the position, the quick potions and the spells. A load replays the saved script
+from its first label. Three things write the record: Save Game in the shop and save menu (scripts from l02_2_1 on, not
+l01_1), Save Changes in Custom Controls (anywhere, from the main or the pause menu) and, in the China builds, the
+sound setting.
+
+The reader fails where the game fails: no record 1, a record cut short, or a length byte of 128 or more (negative as
+the game reads it). An item count of 128 or more is negative too, but then the game loads an empty inventory; the
+reader keeps the stored entries and says none load. Bytes after the last field and records other than 1 are
+reported. Path bytes outside printable ASCII show as `\xNN`: every path the game writes is ASCII.
+
+`save decode` and `save report` take the store's `.rms` index, one of its record files, the suite folder or a
+numbered folder named `ESO`; Explore lists the store under **Saved games** as for Stormhold. FreeJ2ME-Plus keeps it
+under `save/rms/Elder Scrolls/` for the English builds, `save/rms/上古卷轴IV湮灭/` for China 2007-9-10 and 2007-9-20
+and `save/rms/SGJZIVYM/` for China 2007-12-4. With the install (`--game`, or a JAR beside the save tree) the class and
+item names are the game's own and the build comes from its text tables; without it the build comes from the suite
+name, and an unknown suite shows both readings of the sound byte.
+
 ## Oblivion mobile: classic map info and classic map export
 
 - **`classic map export <JAR|folder> --world-entry oblivion-mobile/level/STEM -o <dir>`** (`8ceb7e939`) writes what the
@@ -1261,7 +1309,8 @@ cleanup.
   and camera of before, both Inferred). SAY: the text before its first colon, else no name; the text keeps its
   "Name: " prefix, as the game stores and shows it. The name and the text are joined by ": " (Inferred). The player's
   name: the FIRST SPAWN of slot 0 that label 1's walk of l01_1.scr executes (a new game loads /l01_1.scr): lang 414 in
-  every build: "Champion" in 2006-7-14, U+52C7 U+8005 in the two China builds (a China save carries the same text). An
+  every build: "Champion" in 2006-7-14, U+52C7 U+8005 in the two China builds (a save stores no name; the loader sets
+  the same text). An
   event start is walked from the slot table at the
   end of the level start's walk (at its stop when it stops, and the note says where).
 - What depends on play is said, never guessed (R8b, R12, R15, R19, R20). A slot empty at level start that other

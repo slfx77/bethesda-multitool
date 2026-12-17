@@ -4726,6 +4726,7 @@ Creature type: {3}</value></data>
   <data name="Cli_RuntimeLiveCommand_AddTo_request_Help" xml:space="preserve"><value>JSON request file; .gek file paths are relative to this file</value></data>
   <data name="Cli_RuntimeLiveCommand_AddTo_wait_Help" xml:space="preserve"><value>Print the initial result and wait for a long job's terminal result</value></data>
   <data name="ClassicSave_Field_Acrobatics" xml:space="preserve"><value>Acrobatics</value></data>
+  <data name="ClassicSave_Field_Actorslotplusone" xml:space="preserve"><value>Actor slot plus one</value></data>
   <data name="ClassicSave_Field_Appearance" xml:space="preserve"><value>Appearance</value></data>
   <data name="ClassicSave_Field_Back" xml:space="preserve"><value>Back</value></data>
   <data name="ClassicSave_Field_Barter" xml:space="preserve"><value>Barter</value></data>
@@ -4761,6 +4762,7 @@ Creature type: {3}</value></data>
   <data name="ClassicSave_Field_Archery" xml:space="preserve"><value>Archery</value></data>
   <data name="ClassicSave_Field_Armorer" xml:space="preserve"><value>Armorer</value></data>
   <data name="ClassicSave_Field_Athletics" xml:space="preserve"><value>Athletics</value></data>
+  <data name="ClassicSave_Field_Attackrange" xml:space="preserve"><value>Attack range</value></data>
   <data name="ClassicSave_Field_Attributes" xml:space="preserve"><value>Attributes</value></data>
   <data name="ClassicSave_Field_Axe" xml:space="preserve"><value>Axe</value></data>
   <data name="ClassicSave_Field_Backstabbing" xml:space="preserve"><value>Backstabbing</value></data>
@@ -4773,6 +4775,7 @@ Creature type: {3}</value></data>
   <data name="ClassicSave_Field_Bracelet2" xml:space="preserve"><value>Bracelet 2</value></data>
   <data name="ClassicSave_Field_Bracer1" xml:space="preserve"><value>Bracer 1</value></data>
   <data name="ClassicSave_Field_Bracer2" xml:space="preserve"><value>Bracer 2</value></data>
+  <data name="ClassicSave_Field_Build" xml:space="preserve"><value>Build</value></data>
   <data name="ClassicSave_Field_Camp" xml:space="preserve"><value>Camp</value></data>
   <data name="ClassicSave_Field_CampWard" xml:space="preserve"><value>Camp Ward</value></data>
   <data name="ClassicSave_Field_Campaign" xml:space="preserve"><value>Campaign</value></data>
@@ -4804,6 +4807,7 @@ Creature type: {3}</value></data>
   <data name="ClassicSave_Field_Date" xml:space="preserve"><value>Date</value></data>
   <data name="ClassicSave_Field_Deathresponsepending" xml:space="preserve"><value>Death response pending</value></data>
   <data name="ClassicSave_Field_Destruction" xml:space="preserve"><value>Destruction</value></data>
+  <data name="ClassicSave_Field_Detectionrange" xml:space="preserve"><value>Detection range</value></data>
   <data name="ClassicSave_Field_Diseases" xml:space="preserve"><value>Diseases</value></data>
   <data name="ClassicSave_Field_Dodging" xml:space="preserve"><value>Dodging</value></data>
   <data name="ClassicSave_Field_Dragonish" xml:space="preserve"><value>Dragonish</value></data>
@@ -4827,6 +4831,7 @@ Creature type: {3}</value></data>
   <data name="ClassicSave_Field_Gameclock" xml:space="preserve"><value>Game clock</value></data>
   <data name="ClassicSave_Field_Gameclockraw" xml:space="preserve"><value>Game clock (raw)</value></data>
   <data name="ClassicSave_Field_Gamedate" xml:space="preserve"><value>Game date</value></data>
+  <data name="ClassicSave_Field_Gameinprogress" xml:space="preserve"><value>Game in progress</value></data>
   <data name="ClassicSave_Field_Gameminutes" xml:space="preserve"><value>Game minutes</value></data>
   <data name="ClassicSave_Field_Gametime" xml:space="preserve"><value>Game time</value></data>
   <data name="ClassicSave_Field_Gametimestamp" xml:space="preserve"><value>Game timestamp</value></data>
@@ -4862,6 +4867,7 @@ Creature type: {3}</value></data>
   <data name="ClassicSave_Field_Inventoryingredients" xml:space="preserve"><value>Inventory: ingredients</value></data>
   <data name="ClassicSave_Field_Inventorymagicitems" xml:space="preserve"><value>Inventory: magic items</value></data>
   <data name="ClassicSave_Field_Inventoryweaponsandarmor" xml:space="preserve"><value>Inventory: weapons and armor</value></data>
+  <data name="ClassicSave_Field_Itemcount" xml:space="preserve"><value>Item count</value></data>
   <data name="ClassicSave_Field_Itemserialcounter" xml:space="preserve"><value>Item serial counter</value></data>
   <data name="ClassicSave_Field_Itemsleftforrepair" xml:space="preserve"><value>Items left for repair</value></data>
   <data name="ClassicSave_Field_Jumping" xml:space="preserve"><value>Jumping</value></data>
@@ -4874,6 +4880,7 @@ Creature type: {3}</value></data>
   <data name="ClassicSave_Field_Legarmor" xml:space="preserve"><value>Leg armor</value></data>
   <data name="ClassicSave_Field_Level" xml:space="preserve"><value>Level</value></data>
   <data name="ClassicSave_Field_LevelXP" xml:space="preserve"><value>Level XP</value></data>
+  <data name="ClassicSave_Field_Levelscript" xml:space="preserve"><value>Level script</value></data>
   <data name="ClassicSave_Field_LightArmor" xml:space="preserve"><value>Light Armor</value></data>
   <data name="ClassicSave_Field_Lightplugins" xml:space="preserve"><value>Light plugins</value></data>
   <data name="ClassicSave_Field_Localvariables" xml:space="preserve"><value>Local variables</value></data>
@@ -4909,6 +4916,7 @@ Creature type: {3}</value></data>
   <data name="ClassicSave_Field_Missionsnapshot" xml:space="preserve"><value>Mission snapshot</value></data>
   <data name="ClassicSave_Field_Monsters" xml:space="preserve"><value>Monsters</value></data>
   <data name="ClassicSave_Field_Monsterserialcounter" xml:space="preserve"><value>Monster serial counter</value></data>
+  <data name="ClassicSave_Field_Movementspeed" xml:space="preserve"><value>Movement speed</value></data>
   <data name="ClassicSave_Field_Mysticism" xml:space="preserve"><value>Mysticism</value></data>
   <data name="ClassicSave_Field_Name" xml:space="preserve"><value>Name</value></data>
   <data name="ClassicSave_Field_Nobility" xml:space="preserve"><value>Nobility</value></data>
@@ -4928,6 +4936,8 @@ Creature type: {3}</value></data>
   <data name="ClassicSave_Field_PositionXYZ" xml:space="preserve"><value>Position (X, Y, Z)</value></data>
   <data name="ClassicSave_Field_Primaryskills" xml:space="preserve"><value>Primary skills</value></data>
   <data name="ClassicSave_Field_Quests" xml:space="preserve"><value>Quests</value></data>
+  <data name="ClassicSave_Field_QuickHealthkey" xml:space="preserve"><value>Quick Health key</value></data>
+  <data name="ClassicSave_Field_QuickMagickakey" xml:space="preserve"><value>Quick Magicka key</value></data>
   <data name="ClassicSave_Field_Race" xml:space="preserve"><value>Race</value></data>
   <data name="ClassicSave_Field_Reader" xml:space="preserve"><value>Reader</value></data>
   <data name="ClassicSave_Field_Readiedspell" xml:space="preserve"><value>Readied spell</value></data>
@@ -4950,6 +4960,7 @@ Creature type: {3}</value></data>
   <data name="ClassicSave_Field_Screenshot" xml:space="preserve"><value>Screenshot</value></data>
   <data name="ClassicSave_Field_Security" xml:space="preserve"><value>Security</value></data>
   <data name="ClassicSave_Field_Selecteditem" xml:space="preserve"><value>Selected item</value></data>
+  <data name="ClassicSave_Field_Settings" xml:space="preserve"><value>Settings</value></data>
   <data name="ClassicSave_Field_Sex" xml:space="preserve"><value>Sex</value></data>
   <data name="ClassicSave_Field_Shield" xml:space="preserve"><value>Shield</value></data>
   <data name="ClassicSave_Field_Ship" xml:space="preserve"><value>Ship</value></data>
@@ -4958,6 +4969,7 @@ Creature type: {3}</value></data>
   <data name="ClassicSave_Field_Skills" xml:space="preserve"><value>Skills</value></data>
   <data name="ClassicSave_Field_Slot" xml:space="preserve"><value>Slot</value></data>
   <data name="ClassicSave_Field_Sneak" xml:space="preserve"><value>Sneak</value></data>
+  <data name="ClassicSave_Field_Sound" xml:space="preserve"><value>Sound</value></data>
   <data name="ClassicSave_Field_Source" xml:space="preserve"><value>Source</value></data>
   <data name="ClassicSave_Field_Spear" xml:space="preserve"><value>Spear</value></data>
   <data name="ClassicSave_Field_Speechcraft" xml:space="preserve"><value>Speechcraft</value></data>
@@ -4965,6 +4977,7 @@ Creature type: {3}</value></data>
   <data name="ClassicSave_Field_Spellpoints" xml:space="preserve"><value>Spell points</value></data>
   <data name="ClassicSave_Field_Spells" xml:space="preserve"><value>Spells</value></data>
   <data name="ClassicSave_Field_Spriggan" xml:space="preserve"><value>Spriggan</value></data>
+  <data name="ClassicSave_Field_Spriteset" xml:space="preserve"><value>Sprite set</value></data>
   <data name="ClassicSave_Field_Statuseffects" xml:space="preserve"><value>Status effects</value></data>
   <data name="ClassicSave_Field_Stealth" xml:space="preserve"><value>Stealth</value></data>
   <data name="ClassicSave_Field_Store" xml:space="preserve"><value>Store</value></data>
@@ -4974,9 +4987,11 @@ Creature type: {3}</value></data>
   <data name="ClassicSave_Field_Swimming" xml:space="preserve"><value>Swimming</value></data>
   <data name="ClassicSave_Field_Targetedmonsterserial" xml:space="preserve"><value>Targeted monster serial</value></data>
   <data name="ClassicSave_Field_Tavernrooms" xml:space="preserve"><value>Tavern rooms</value></data>
+  <data name="ClassicSave_Field_Team" xml:space="preserve"><value>Team</value></data>
   <data name="ClassicSave_Field_Thaumaturgy" xml:space="preserve"><value>Thaumaturgy</value></data>
   <data name="ClassicSave_Field_Time" xml:space="preserve"><value>Time</value></data>
   <data name="ClassicSave_Field_Title" xml:space="preserve"><value>Title</value></data>
+  <data name="ClassicSave_Field_ToggleAttackkey" xml:space="preserve"><value>Toggle Attack key</value></data>
   <data name="ClassicSave_Field_Town" xml:space="preserve"><value>Town</value></data>
   <data name="ClassicSave_Field_Traitor" xml:space="preserve"><value>Traitor</value></data>
   <data name="ClassicSave_Field_Traitoranswers" xml:space="preserve"><value>Traitor answers</value></data>
@@ -5544,7 +5559,7 @@ Creature type: {3}</value></data>
   <data name="ClassicSave_BrowserKind" xml:space="preserve"><value>Saved game</value></data>
   <data name="ClassicSave_BrowserUnreadable" xml:space="preserve"><value>This saved game could not be read.</value></data>
   <data name="Cli_SaveClassic_OutputCollision" xml:space="preserve"><value>The output would replace a copy of the input save. Choose another report directory.</value></data>
-  <data name="Cli_SaveCommand_GameOpt_Help" xml:space="preserve"><value>The game's JAR, or the folder it was unpacked into, whose own names a Stormhold or Dawnstar save shows. Without it, a JAR beside the emulator's save folder is used when there is one.</value></data>
+  <data name="Cli_SaveCommand_GameOpt_Help" xml:space="preserve"><value>The game's JAR, or the folder it was unpacked into, whose own names a Stormhold, Dawnstar or Oblivion mobile save shows. Without it, a JAR beside the emulator's save folder is used when there is one.</value></data>
   <data name="Cli_SaveClassic_GameNotFound" xml:space="preserve"><value>Game install not found: {0}</value></data>
   <!-- ===== XAML texts moved by tools/localization/xaml_text_extract.py: one key for each place, grouped by file ===== -->
   <!-- App/Controls/Actors/ClassicActorView.xaml -->

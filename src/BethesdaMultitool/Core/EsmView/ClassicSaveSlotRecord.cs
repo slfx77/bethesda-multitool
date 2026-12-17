@@ -43,8 +43,15 @@ internal sealed record ClassicSaveSlotRecord(BethesdaGame Game, string SavePath)
     internal static List<ClassicSaveSlotRecord> Find(BethesdaGame game, string installRoot)
     {
         // A J2ME source may be a JAR with neighboring saves or a selected save file.
-        var isTravels = game is BethesdaGame.Stormhold or BethesdaGame.Dawnstar;
-        if (isTravels && ClassicTravelsSaveFields.TryDescribeFreeJ2meSaveFile(installRoot) is { } save)
+        var isTravels = game is BethesdaGame.Stormhold or BethesdaGame.Dawnstar or BethesdaGame.OblivionMobile;
+        var direct = game switch
+        {
+            BethesdaGame.OblivionMobile => ClassicOblivionMobileSaveFields.TryDescribeFreeJ2meSaveFile(installRoot),
+            BethesdaGame.Stormhold or BethesdaGame.Dawnstar =>
+                ClassicTravelsSaveFields.TryDescribeFreeJ2meSaveFile(installRoot),
+            _ => null
+        };
+        if (direct is { } save)
         {
             var name = Path.GetFileName(save.PrimaryPath);
             return [new ClassicSaveSlotRecord(game, save.PrimaryPath)
