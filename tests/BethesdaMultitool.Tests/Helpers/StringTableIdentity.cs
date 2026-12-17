@@ -21,6 +21,15 @@ internal static class StringTableIdentity
         "2dcde8ac70c533fc147f2e6ff2a718c669f213578be1d894fabcedfc21a7191e",
         "fee1f4586b51071d5a99531a658109147b57a129d7d305577b8f2137bef1e727");
 
+    /// <summary>
+    ///     Skyrim Special Edition's Skyrim.esm English tables, in its Skyrim - Interface.bsa (no loose Data\Strings);
+    ///     other files than the original's (SE-QUEST-LOG oracle/tables.txt, December 17, 2026).
+    /// </summary>
+    internal static Tables SkyrimSpecialEdition { get; } = new(
+        "9eba6de4d1cf9f71816c0571b3d407f54b4251f91386233dff6b666420e17405",
+        "d0466dd4dda250cf04f32f3c2b0cb3156105c3b1a379c9e5934bd93b4c0c055f",
+        "61562ba3f902288ffc00d7c2234968a2fcc301894cb43dafa054eaab6904db3a");
+
     /// <summary>Fallout4.esm's English tables.</summary>
     internal static Tables Fallout4 { get; } = new(
         "03b8eb754db47383b8fa164bec5b70b2e11a4a6b9f89728562b7437b793ec8a5",

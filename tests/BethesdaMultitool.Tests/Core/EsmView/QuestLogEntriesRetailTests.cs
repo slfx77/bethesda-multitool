@@ -10,12 +10,13 @@ namespace BethesdaMultitool.Tests.Core.EsmView;
 
 /// <summary>
 ///     QUEST-LOG-NESTED, retail (RUN_BUCKET_B=1): every quest's Stages list on the original Skyrim.esm, its Xbox 360
-///     master, Fallout4.esm and Fallout 76's NW.esm, each loaded alone. One line per Stages row,
-///     "{FormID:X8}|{label}|{value}", quests by FormID ascending, and the SHA-256 of those lines is pinned with the row
-///     counts. The figures were predicted by an emulation of the decoder's new walk and of QuestProfile over the
-///     generated schemas and the plugins' own string tables (QUEST-LOG-NESTED tools/profile_rows.py,
-///     measure/rows-*.txt and rows-*.tsv, which hold every line), not from a run of BMT. The two Skyrim masters give
-///     the same lines (the Special Edition master too, measured, not loaded here).
+///     master, Special Edition's master, Fallout4.esm and Fallout 76's NW.esm, each loaded alone. One line per Stages
+///     row, "{FormID:X8}|{label}|{value}", quests by FormID ascending, and the SHA-256 of those lines is pinned with
+///     the row counts. The figures were predicted by an emulation of the decoder's new walk and of QuestProfile over
+///     the generated schemas and the plugins' own string tables (QUEST-LOG-NESTED tools/profile_rows.py,
+///     measure/rows-*.txt and rows-*.tsv, which hold every line), not from a run of BMT. The three Skyrim masters give
+///     the same lines (Special Edition's re-measured December 17, 2026: SE-QUEST-LOG/oracle), though Special
+///     Edition's string tables are other files.
 ///     <para>
 ///         Every log entry row is text read from the plugin's string tables, so each pin names the plugin and its
 ///         three tables by size and SHA-256 (the tables through <see cref="StringTableIdentity" />, the digests
@@ -86,6 +87,12 @@ public sealed class QuestLogEntriesRetailTests
         356_830_925, "726e4e760dcddf9a7e2abe8d6a5c0460da6648e9f449cf6e471c7f4bd20777b5", StringTableIdentity.Skyrim,
         1811, 5991, 771, 9, SkyrimDigest, SkyrimHeadDigest);
 
+    // Special Edition's tables, in its Skyrim - Interface.bsa, are other files than the original's; the rows are not.
+    private static readonly Pin SkyrimSpecialEdition = new("Skyrim.esm (Special Edition)",
+        () => RealAssetPaths.SteamGameFile("Skyrim Special Edition", Path.Combine("Data", "Skyrim.esm")), 249_752_131,
+        "e198c3b85e5e48e0c92a6580d8f66e644256b68d812ee32b61735cf9b753df73", StringTableIdentity.SkyrimSpecialEdition,
+        1811, 5991, 771, 9, SkyrimDigest, SkyrimHeadDigest);
+
     private static readonly Pin Fallout4 = new("Fallout4.esm", RealAssetPaths.Masters.Fallout4, 330_776_576,
         "a3fa1e66d75f80f33f864bf471d25b27f48c1cdbb97acb55c4df83b64ccee1d9", StringTableIdentity.Fallout4, 1336, 9601,
         921, 54,
@@ -116,6 +123,16 @@ public sealed class QuestLogEntriesRetailTests
         var rows = await RowsAsync(SkyrimXbox360);
 
         Assert.Equal(CwObjStages, Quest(rows, 0x00029940));
+    }
+
+    [Fact]
+    public async Task SkyrimSpecialEditionEsm_StagesShowTheSameLogEntries()
+    {
+        var rows = await RowsAsync(SkyrimSpecialEdition);
+
+        Assert.Equal(CwObjStages, Quest(rows, 0x00029940));
+        Assert.Equal(DbDestroyStage200, Quest(rows, 0x000934FB).Where(row => row.StartsWith("[200]",
+            StringComparison.Ordinal)));
     }
 
     [Fact]
