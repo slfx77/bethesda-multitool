@@ -112,7 +112,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 
 - **PC (CD v1.07; also Steam):** CD v1.07, 1994-10-18 (also the Steam release).
   - Records (◐): About 1,186 records, labeled with links; no scripts
-  - Dialogue (◐): Template strings as flat records; no tree
+  - Dialogue (◐): Town talk, shop and informant tables (tests)
   - Audio (◐): Effects, speech and music play (tests), not yet heard
   - Video (◐): FLC movies play in Assets; seen, not yet accepted
   - Mesh (n/a): No 3D models; sprites get thumbnails
@@ -121,7 +121,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Saves (◐): Arena's four played Steam slots read: level, map, engine state, screen (tests)
 - **PC (floppy v1.04):** Floppy v1.04, 1994-3-9.
   - Records (◐): Installer read as an install: records (tests)
-  - Dialogue (◐): Shop and informant talk from Disk 1 (tests)
+  - Dialogue (◐): Town, shop and informant talk from Disk 1 (tests)
   - Audio (◐): Effects and music play in Assets (tests), not yet heard
   - Video (◐): 14 movies play with Arena's fill (tests); unseen
   - Mesh (n/a): No 3D models
