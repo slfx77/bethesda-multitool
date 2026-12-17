@@ -7,6 +7,10 @@ namespace BethesdaMultitool.Core.Media.Audio.Dialogue;
 /// <summary>Indexes voice directories by plugin, original INFO, response, voice identity, and provenance.</summary>
 public sealed class DialogueAudioIndex
 {
+    /// <summary>The folders Oblivion Remastered keeps under a race and sex folder (measured in its archives).</summary>
+    private static readonly HashSet<string> RemasterVoiceFolders = new(["altvoice", "beggar"],
+        StringComparer.OrdinalIgnoreCase);
+
     private readonly Dictionary<string, List<DialogueAudioCandidate>> _entries;
     private readonly Dictionary<string, List<DialogueAudioCandidate>> _media;
 
@@ -54,13 +58,22 @@ public sealed class DialogueAudioIndex
             cancellationToken.ThrowIfCancellationRequested();
             var path = AssetPath.Normalize(entry.Path);
             var parts = path.Split('/');
-            if (parts.Length is not (5 or 6) || !parts[0].Equals("sound", StringComparison.OrdinalIgnoreCase) ||
+            if (parts.Length is not (5 or 6 or 7) || !parts[0].Equals("sound", StringComparison.OrdinalIgnoreCase) ||
                 !parts[1].Equals("voice", StringComparison.OrdinalIgnoreCase)) { continue; }
             // Oblivion stores race/sex, rather than a single voice-type directory. Keep both
             // components: choosing a race alone must never silently select a male or female voice.
-            if (parts.Length == 6 && !parts[4].Equals("m", StringComparison.OrdinalIgnoreCase) &&
+            if (parts.Length >= 6 && !parts[4].Equals("m", StringComparison.OrdinalIgnoreCase) &&
                 !parts[4].Equals("f", StringComparison.OrdinalIgnoreCase)) { continue; }
-            var voice = parts.Length == 6 ? parts[3] + "/" + parts[4] : parts[3];
+            // Oblivion Remastered adds one folder under race and sex: altvoice and beggar (43,463 lines; most also
+            // exist in the race/sex folder). The folder stays part of the voice, so race/sex alone never picks it;
+            // which NPC the remaster gives it is not read. Any other folder name there is refused.
+            if (parts.Length == 7 && !RemasterVoiceFolders.Contains(parts[5])) { continue; }
+            var voice = parts.Length switch
+            {
+                7 => parts[3] + "/" + parts[4] + "/" + parts[5],
+                6 => parts[3] + "/" + parts[4],
+                _ => parts[3]
+            };
             var extension = Path.GetExtension(parts[^1]);
             if (!IsAudioExtension(extension) && !extension.Equals(".lip", StringComparison.OrdinalIgnoreCase)) { continue; }
             var stem = Path.GetFileNameWithoutExtension(parts[^1]);

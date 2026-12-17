@@ -58,6 +58,10 @@ internal static class DialogueAudioSearch
     ///         instead, and none is chosen (<see cref="DialogueAudioSearchResult.VoiceFallback" />): the speaker rule
     ///         is ours, and the Voice type box that could correct it is gone.
     ///     </para>
+    ///     <para>
+    ///         Oblivion Remastered's altvoice and beggar copies of a voice given (race/sex/altvoice) follow its own
+    ///         files and are never chosen: which NPC the remaster gives them is not read.
+    ///     </para>
     ///     One file is chosen without asking only when it is the line's only file in the voice types given.
     /// </summary>
     /// <param name="index">The source's voice index.</param>
@@ -85,10 +89,14 @@ internal static class DialogueAudioSearch
         bool Spoken(DialogueAudioCandidate candidate) => voiceTypes.Count == 0 ||
             voiceTypes.Contains(candidate.VoiceType, StringComparer.OrdinalIgnoreCase);
 
+        bool Copy(DialogueAudioCandidate candidate) => voiceTypes.Count > 0 && voiceTypes.Any(voice =>
+            candidate.VoiceType.StartsWith(voice + "/", StringComparison.OrdinalIgnoreCase));
+
         var spoken = line.FindAll(Spoken);
-        if (spoken.Count > 0)
+        var copies = line.FindAll(Copy);
+        if (spoken.Count + copies.Count > 0)
         {
-            return new DialogueAudioSearchResult(spoken, spoken.Count == 1 ? 0 : -1, false, false);
+            return new DialogueAudioSearchResult([.. spoken, .. copies], spoken.Count == 1 ? 0 : -1, false, false);
         }
 
         if (line.Count > 0)

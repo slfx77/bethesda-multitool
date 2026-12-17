@@ -33,6 +33,30 @@ public sealed class DialogueAudioSearchTests
         Assert.Empty(DialogueAudioSearch.PluginChoices([], "capture.dmp"));
     }
 
+    /// <summary>
+    ///     Oblivion Remastered: for a speaker of imperial/m the race/sex file stays chosen and its altvoice copy
+    ///     follows it; a line recorded only in altvoice lists that copy, chosen by nobody, and is no voice fallback.
+    ///     Another sex's copy is not the speaker's.
+    /// </summary>
+    [Fact]
+    public void ARemasterAltvoiceCopyFollowsTheRaceAndSexFileAndIsNeverChosen()
+    {
+        var index = DialogueAudioIndex.Create([
+            new GameFileEntry("sound/voice/oblivion.esm/imperial/m/topic_0004216e_1.mp3", 12, "v2.bsa"),
+            new GameFileEntry("sound/voice/oblivion.esm/imperial/m/altvoice/topic_0004216e_1.mp3", 12, "v2.bsa"),
+            new GameFileEntry("sound/voice/oblivion.esm/imperial/m/altvoice/topic_0004216f_1.mp3", 12, "v2.bsa"),
+            new GameFileEntry("sound/voice/oblivion.esm/imperial/f/altvoice/topic_0004216e_1.mp3", 12, "v2.bsa")],
+            TestContext.Current.CancellationToken);
+
+        var both = DialogueAudioSearch.Find(index, 0x0004216E, 1, ["Oblivion.esm"], ["imperial/m"], "Oblivion.esm");
+        var altOnly = DialogueAudioSearch.Find(index, 0x0004216F, 1, ["Oblivion.esm"], ["imperial/m"], "Oblivion.esm");
+
+        Assert.Equal((0, false), (both.Selected, both.VoiceFallback));
+        Assert.Equal(["imperial/m", "imperial/m/altvoice"], both.Candidates.Select(candidate => candidate.VoiceType));
+        Assert.Equal((-1, false), (altOnly.Selected, altOnly.VoiceFallback));
+        Assert.Equal("imperial/m/altvoice", Assert.Single(altOnly.Candidates).VoiceType);
+    }
+
     /// <summary>With no voice type established, every voice folder's file of the response is found.</summary>
     [Fact]
     public void NoVoiceTypeKeepsEveryVoice()

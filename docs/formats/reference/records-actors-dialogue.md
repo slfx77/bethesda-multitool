@@ -126,6 +126,15 @@ resolves that original entry. Mod-plugin ownership uses Oblivion's 20-byte TES4 
 games' 24-byte header. Oblivion uses the existing audio transport; its facial animation is not implemented.
 The source/index checks are headless; this does not claim an observed Oblivion GUI playback run.
 
+Oblivion Remastered keeps 43,463 voice files one folder below race and sex (OBR-ALTVOICE, 2026-12-17): `altvoice`
+(35,151; 34,820 also in the race/sex folder) and `beggar` (8,312; 8,271 also there), none with a LIP. The folder is part
+of the voice: `--voice "imperial/m/altvoice"`. A speaker's race and sex never pick it: the Dialogue tab chooses the
+race/sex file and lists the speaker's altvoice and beggar copies after it, chosen by nobody, also when the line has no
+race/sex file. Which NPC the remaster gives either folder is not read. Any other folder name at that depth is refused,
+and 36 more altvoice files, named with an `_alt` suffix or with no INFO (`dremoraf93.mp3`), are not indexed.
+OblivionRemasteredVoiceFoldersRetailTests checks the index against an independent Python read of the BSA directories
+(TestOutput/matrix-plan-20261116/OBR-ALTVOICE/oracle/altvoice.py).
+
 Starfield names a voice file by a media number, not by INFO and response: `--media 0x005F6E59` takes the place of
 `--info` and `--response` and finds `sound/voice/starfield.esm/genericfemale02/005f6e59.wem`. The number is the WEM File
 ID in the response's TRDA. Its low 24 bits are the file's eight hexadecimal digits, and its high byte is a master slot,

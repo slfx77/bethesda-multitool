@@ -63,6 +63,32 @@ public sealed class DialogueAudioIndexTests
         Assert.Empty(index.Entries);
     }
 
+    /// <summary>
+    ///     Oblivion Remastered's altvoice and beggar folders under race and sex are voices of their own: race/sex alone
+    ///     never selects them, and any other third folder, or one under a folder that is not a sex, is refused.
+    /// </summary>
+    [Fact]
+    public void OblivionRemasteredAltvoiceAndBeggarFoldersAreVoicesOfTheirOwn()
+    {
+        const string file = "arenaannouncer_announcer_0004216e_1.mp3";
+        var index = DialogueAudioIndex.Create([
+            Entry("oblivion.esm", "imperial/m", file, "Oblivion - Voices2.bsa"),
+            Entry("oblivion.esm", "imperial/m/altvoice", file, "Oblivion - Voices2.bsa"),
+            Entry("oblivion.esm", "imperial/m/Beggar", file, "Oblivion - Voices2.bsa"),
+            Entry("oblivion.esm", "imperial/m/extra", file, "Oblivion - Voices2.bsa"),
+            Entry("oblivion.esm", "imperial/x/altvoice", file, "Oblivion - Voices2.bsa")],
+            TestContext.Current.CancellationToken);
+
+        var identity = new DialogueAudioIdentity("Oblivion.esm", 0x0004216E, 1);
+        // By path: "altvoice/" sorts before the race/sex file's "arenaannouncer_", and "Beggar/" after it.
+        Assert.Equal(["imperial/m/altvoice", "imperial/m", "imperial/m/Beggar"],
+            index.Resolve(identity).Candidates.Select(candidate => candidate.VoiceType));
+        Assert.Equal("imperial/m", Assert.Single(index.Resolve(identity with { VoiceType = "imperial/m" }).Candidates)
+            .VoiceType);
+        Assert.Equal("sound/voice/oblivion.esm/imperial/m/altvoice/" + file,
+            Assert.Single(index.Resolve(identity with { VoiceType = "IMPERIAL/M/ALTVOICE" }).Candidates).Audio.Path);
+    }
+
     /// <summary>Verifies equal local INFO IDs in different plugins never cross-match.</summary>
     [Fact]
     public void KeepsPluginIdentityWhenLocalFormIdsCollide()

@@ -4,7 +4,10 @@ namespace BethesdaMultitool.Core.Media.Audio.Dialogue;
 
 /// <summary>Retains an audio path, its actual catalog provenance, and available same-stem LIP companions.</summary>
 /// <param name="Plugin">The plugin directory identity.</param>
-/// <param name="VoiceType">The voice-type directory identity, or Oblivion's race/sex pair separated by a slash.</param>
+/// <param name="VoiceType">
+///     The voice-type directory identity, or Oblivion's race/sex pair separated by a slash, with Oblivion Remastered's
+///     third folder when it has one (<c>imperial/m/altvoice</c>, <c>imperial/m/beggar</c>).
+/// </param>
 /// <param name="OriginalInfoFormId">
 ///     The INFO identity encoded in the source filename; zero in <see cref="DialogueAudioIndex.MediaEntries" />, whose
 ///     names hold a media number instead.
