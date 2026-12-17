@@ -118,7 +118,8 @@ public sealed class ArenaTownTalkTests
         Assert.Equal(["Source", "Entry", "Asked", "When", "Variant", "Template code"],
             details.Select(detail => detail.Label));
         Assert.Equal(["TEMPLATE.DAT", "#0118", "Who are you?",
-                "When the block the person stands on is marked as met.", "1", "%n"],
+                "When the block the person stands on is marked as met.", "1",
+                "%n: the full name of the person spoken to"],
             details.Select(detail => detail.Value));
 
         // An entry no kind of person leads to keeps its rows, each marked unused.

@@ -185,8 +185,9 @@ apostrophe, a line end, '?', '&', '!', ':' or a digit); a digit follows on three
 ATPL view lists a code as '%', its letters, then its digits (ArenaRecordViews.TemplateCodes), each once in first-use
 order, and a '%' with no letter after it is no code. The view reads the values ArenaTemplateDat.ParseText keeps, which
 drop the text after an entry's last '&': there 512 entries carry a code (73 distinct; %cn2 66 times, %g2 32, %g3 20),
-while the raw text has 515 (#1359, #1386 and #1387 hold codes only in the dropped text) and %g3 21 times. What a code
-stands for is ACD.EXE's and was not read. The v1.04 floppy's TEMPLATE.DAT (inside the installer) was not measured.
+while the raw text has 515 (#1359, #1386 and #1387 hold codes only in the dropped text) and %g3 21 times. Each code is
+listed with what it stands for, matched as ACD.EXE v1.07's expander matches it (ArenaTemplateCodes; arena.md,
+"TEMPLATE.DAT % codes"). The v1.04 floppy's TEMPLATE.DAT (inside the installer) was not measured.
 
 `stats`, `list` and `show` resolve their input once, through CliHelpers.ResolveAnalysisInput(path, out analysisPath,
 cancellationToken), and analyze analysisPath; the heading names the selected input by its last path component

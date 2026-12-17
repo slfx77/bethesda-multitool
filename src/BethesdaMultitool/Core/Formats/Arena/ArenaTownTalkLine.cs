@@ -44,7 +44,9 @@ public sealed class ArenaTownTalkLine : ClassicDialogueLine
         rows.Add(new DetailRow(strings.GetString("ClassicRecord_Variant"), Label));
         foreach (var code in ArenaHaggleText.Codes(Text))
         {
-            rows.Add(new DetailRow(strings.GetString("Dialogue_Arena_TemplateCode"), code));
+            rows.Add(new DetailRow(strings.GetString("Dialogue_Arena_TemplateCode"),
+                strings.Format("ClassicRecord_PairValue", code,
+                    strings.GetString(ArenaTemplateCodes.MeaningKey(code, Topic.Entry.Key)))));
         }
 
         return rows;

@@ -36,6 +36,36 @@ byte-identical on the CD, Steam and the v1.04 floppy (SHA-256 dae070ed...); only
   does not hold) or #0185. Work: #0197 + job for the first open palace job of four (0E6E), else #0196.
 - "I don't deal in rumors..." (2194:E370) has no reference in the code.
 
+## TEMPLATE.DAT % codes (2026-12-17)
+
+ACD.EXE v1.07's template expander (image 2DA2:000A; Ghidra 3DA2:000A) replaces each % code of a TEMPLATE.DAT text with
+the text of a routine, then scans again from the '%', so codes in that text expand too. It matches a code in 26 lists,
+one per first letter (letter table at image 3276:7686; entries of four bytes: second letter, third letter or 0, the
+routine's offset; each list starts with the letter alone and ends with a catch-all, second letter 0xFF). The town
+conversation (2194:A643) and the informants (1194:84B3) go through it; the shops do not (1194:84F1 rewrites %n, %c,
+%mm and %i, then sprintf). ArenaTemplateCodes holds the 124 entries and labels each of the 76 routines they name (65
+used by TEMPLATE.DAT; every routine read, AR-TEMPLATE-CODES/read/CODES-draft.md): an ATPL record lists each code with
+what it stands for, a Dialogue "Template code" row reads "code: meaning". The matcher (2DA2:00EC..0178):
+
+- A following character is a letter only from 'a' to 'y': 'z' ends a code. With no second letter the list's first entry
+  is taken, so %g2 is %g and %cn2 is %cn: the routine reads the digit (%g2 him, her or it; %g3 his, her or its; %cn2
+  the nearest place of the same kind).
+- With no third letter the FIRST entry whose second letter matches is taken, whatever its third: "%ta gold" is %tan,
+  the quest dungeon's name. A third letter must match, else the search goes on (%nhd passes %nh); a fourth is never
+  read.
+- The catch-all takes every following letter from 'a' to 'z'. Its routine (103C) writes no text and ends the span one
+  character early: a letter alone that is no code loses only its '%' ("%s" shows "s"), an unknown run loses its '%'
+  and all its letters.
+- The repair talk never reaches the expander. #1419 to #1421 are printf texts (2194:C8FB..C9A2): %s the item's name,
+  %u the days left (#1420) or hours left (#1421, under 1440 minutes). For #1424 to #1426, 2194:CCFD turns %a into the
+  cost, %t into the days and %i into the item's name, then sprintf.
+
+TEMPLATE.DAT holds 73 distinct codes in 3,475 uses. ArenaTemplateCodesRetailTests compares the 124 entries with the CD's
+and Steam's ACD.EXE (Steam's A.EXE v1.06 holds the same lists, every routine 4 lower; the control, the same walk 4 bytes
+off, fails) and resolves every code of the file as an independent Python reader of the unpacked program does
+(AR-TEMPLATE-CODES/oracle/ar_template_codes.py). The v1.04 floppy's A.EXE was not read: four of its routines (%amn,
+%de, %du and %tl) have other lengths.
+
 ## Notes that opened the group "Archive commands"
 
 ```text

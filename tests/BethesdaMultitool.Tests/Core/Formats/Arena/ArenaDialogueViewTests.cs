@@ -117,7 +117,8 @@ public sealed class ArenaDialogueViewTests
         Assert.Equal(plan.Rows[1].TextNote, plan.Rows[2].TextNote);
         var details = quest.Topics[35].InfoChain[0].Info.Classic!.Details();
         Assert.Contains(details, detail => detail is { Label: "Artifact index", Value: "7" });
-        Assert.Equal(["%cn2", "%n"], details.Where(detail => detail.Label == "Template code").Select(d => d.Value));
+        Assert.Equal(["%cn2: the nearest place of the same kind", "%n: the full name of the person spoken to"],
+            details.Where(detail => detail.Label == "Template code").Select(d => d.Value));
         Assert.DoesNotContain(details, detail => detail.Label is "Merchant band" or "Name code");
     }
 

@@ -24,7 +24,8 @@ namespace BethesdaMultitool.Core.Formats.Classic;
 ///         </item>
 ///         <item>
 ///             <c>ATPL</c>, a TEMPLATE.DAT entry: its variant letter and tileset copy, the % codes its strings use in
-///             first-use order ('%' then letters, then digits: <see cref="TemplateCodes" />), its strings; its key
+///             first-use order ('%' then letters, then digits: <see cref="TemplateCodes" />), each with what it stands
+///             for as ACD.EXE v1.07 reads it (<see cref="ArenaTemplateCodes.MeaningKey" />), its strings; its key
 ///             (Advanced).
 ///         </item>
 ///     </list>
@@ -60,7 +61,7 @@ internal static class ArenaRecordViews
     ///     letters, then any ASCII digits ("%cn", "%cn2", "%g3"). The rule is ours, measured on the CD's and Steam's
     ///     TEMPLATE.DAT (byte-identical): every one of its 3,475 '%' signs is followed by a letter, every letter run
     ///     ends at a character that is no letter, and three codes carry a digit (%cn2 66 times, %g2 32, %g3 21). What
-    ///     a code stands for is ACD.EXE's, not read. A '%' followed by no letter is not a code.
+    ///     a code stands for: <see cref="ArenaTemplateCodes" />. A '%' followed by no letter is not a code.
     /// </summary>
     /// <param name="texts">The strings.</param>
     /// <returns>The codes.</returns>
@@ -214,8 +215,11 @@ internal static class ArenaRecordViews
         view.Text(ClassicRecordWords.Variant, "Variant");
         view.Number(ClassicRecordWords.TilesetCopy, "TilesetCopy");
         var strings = view.ReadNumbered("Value");
-        var codes = TemplateCodes(strings.Select(text => text.Text));
-        view.Row(ClassicRecordWords.Codes, codes.Count == 0 ? null : string.Join(", ", codes));
+        var entryKey = view.Read("Key") as int?;
+        view.List(ClassicRecordWords.Codes, TemplateCodes(strings.Select(text => text.Text))
+            .Select(code => ClassicRecordViewBuilder.Item(code,
+                ClassicRecordWords.Get(ArenaTemplateCodes.MeaningKey(code, entryKey))))
+            .ToList());
 
         view.Section(ClassicRecordWords.Strings);
         view.ListCount(ClassicRecordWords.Strings, "Values");

@@ -3969,6 +3969,90 @@ Creature type: {3}</value></data>
   <data name="Dialogue_Arena_NameCode" xml:space="preserve"><value>Name code</value></data>
   <data name="Dialogue_Arena_ClassCode" xml:space="preserve"><value>Class code</value></data>
   <data name="Dialogue_Arena_ShopCode" xml:space="preserve"><value>Shop code</value></data>
+  <data name="Arena_Code_QuestReward" xml:space="preserve"><value>the quest's reward in gold</value></data>
+  <data name="Arena_Code_ArtifactDungeon" xml:space="preserve"><value>the dungeon where the artifact lies</value></data>
+  <data name="Arena_Code_Adverb" xml:space="preserve"><value>an adverb describing the quest giver</value></data>
+  <data name="Arena_Code_Adjective" xml:space="preserve"><value>an adjective describing the quest giver</value></data>
+  <data name="Arena_Code_ArtifactMapDungeon" xml:space="preserve"><value>the artifact's dungeon, as its map names it</value></data>
+  <data name="Arena_Code_Artifact" xml:space="preserve"><value>the artifact's name</value></data>
+  <data name="Arena_Code_VanishingArtifact" xml:space="preserve"><value>the artifact that vanishes</value></data>
+  <data name="Arena_Code_QuestDungeonKind" xml:space="preserve"><value>the kind of the quest's dungeon</value></data>
+  <data name="Arena_Code_Informant" xml:space="preserve"><value>the informant's name</value></data>
+  <data name="Arena_Code_ArtifactProvince" xml:space="preserve"><value>the province where the artifact lies</value></data>
+  <data name="Arena_Code_Bonus" xml:space="preserve"><value>the bonus in gold</value></data>
+  <data name="Arena_Code_City" xml:space="preserve"><value>the current city's name (outside a city, the province's)</value></data>
+  <data name="Arena_Code_NearestCity" xml:space="preserve"><value>the nearest place of the same kind</value></data>
+  <data name="Arena_Code_PlaceKind" xml:space="preserve"><value>the kind of the current place (city-state, town or village)</value></data>
+  <data name="Arena_Code_StageDungeon" xml:space="preserve"><value>the main quest's current dungeon</value></data>
+  <data name="Arena_Code_StageProvince" xml:space="preserve"><value>the province of the main quest's current dungeon</value></data>
+  <data name="Arena_Code_StageCity" xml:space="preserve"><value>the main quest's current city-state</value></data>
+  <data name="Arena_Code_Deadline" xml:space="preserve"><value>the quest's deadline (weekday and date)</value></data>
+  <data name="Arena_Code_EventDay" xml:space="preserve"><value>the day number of the event</value></data>
+  <data name="Arena_Code_Noun" xml:space="preserve"><value>a noun describing the quest giver</value></data>
+  <data name="Arena_Code_Direction" xml:space="preserve"><value>the compass direction to the place last named</value></data>
+  <data name="Arena_Code_InformantDays" xml:space="preserve"><value>the days the informant will wait</value></data>
+  <data name="Arena_Code_WantedFirstName" xml:space="preserve"><value>the wanted person's first name</value></data>
+  <data name="Arena_Code_Doing" xml:space="preserve"><value>what the person spoken to does</value></data>
+  <data name="Arena_Code_GiverDescription" xml:space="preserve"><value>a description of the quest giver</value></data>
+  <data name="Arena_Code_QuestDays" xml:space="preserve"><value>the days the quest allows</value></data>
+  <data name="Arena_Code_OwnerFirstName" xml:space="preserve"><value>the store owner's first name</value></data>
+  <data name="Arena_Code_Store" xml:space="preserve"><value>the store's name</value></data>
+  <data name="Arena_Code_SpeakerFirstName" xml:space="preserve"><value>the first name of the person spoken to</value></data>
+  <data name="Arena_Code_GiverFirstName" xml:space="preserve"><value>the quest giver's first name</value></data>
+  <data name="Arena_Code_Pronoun" xml:space="preserve"><value>he, she or it, for the person last named</value></data>
+  <data name="Arena_Code_PronounObject" xml:space="preserve"><value>him, her or it, for the person last named</value></data>
+  <data name="Arena_Code_PronounPossessive" xml:space="preserve"><value>his, her or its, for the person last named</value></data>
+  <data name="Arena_Code_HomeCity" xml:space="preserve"><value>the player's home city</value></data>
+  <data name="Arena_Code_HolidayDoing" xml:space="preserve"><value>what people do on the next holiday</value></data>
+  <data name="Arena_Code_Joke" xml:space="preserve"><value>a joke</value></data>
+  <data name="Arena_Code_Province" xml:space="preserve"><value>the current province</value></data>
+  <data name="Arena_Code_QuestItem" xml:space="preserve"><value>the quest item</value></data>
+  <data name="Arena_Code_Monster" xml:space="preserve"><value>the monster's name</value></data>
+  <data name="Arena_Code_ArtifactMapProvince" xml:space="preserve"><value>the province of the artifact's map</value></data>
+  <data name="Arena_Code_Job" xml:space="preserve"><value>the job asked (deliver, recover, guard, escort, capture, rescue or slay)</value></data>
+  <data name="Arena_Code_MonsterKind" xml:space="preserve"><value>the monster's kind</value></data>
+  <data name="Arena_Code_Speaker" xml:space="preserve"><value>the full name of the person spoken to</value></data>
+  <data name="Arena_Code_InformantPrice" xml:space="preserve"><value>the price of what the informant knows</value></data>
+  <data name="Arena_Code_Wanted" xml:space="preserve"><value>the wanted person's name</value></data>
+  <data name="Arena_Code_SpeakerClass" xml:space="preserve"><value>the class of the person spoken to</value></data>
+  <data name="Arena_Code_Relative" xml:space="preserve"><value>the name of the relative or the person to escort</value></data>
+  <data name="Arena_Code_Holiday" xml:space="preserve"><value>the next holiday's name</value></data>
+  <data name="Arena_Code_HolidayDate" xml:space="preserve"><value>the next holiday's date</value></data>
+  <data name="Arena_Code_Tavern" xml:space="preserve"><value>the tavern's name</value></data>
+  <data name="Arena_Code_OpposingFaction" xml:space="preserve"><value>the faction working against the player</value></data>
+  <data name="Arena_Code_Occupation" xml:space="preserve"><value>the occupation of the person spoken to</value></data>
+  <data name="Arena_Code_TavernJobItem" xml:space="preserve"><value>the item of a tavern job</value></data>
+  <data name="Arena_Code_Opponent" xml:space="preserve"><value>the opponent's kind</value></data>
+  <data name="Arena_Code_Oath" xml:space="preserve"><value>an oath of the current province</value></data>
+  <data name="Arena_Code_PlayerFirstName" xml:space="preserve"><value>the player's first name</value></data>
+  <data name="Arena_Code_Player" xml:space="preserve"><value>the player's full name</value></data>
+  <data name="Arena_Code_GiverPrefix" xml:space="preserve"><value>a title before the quest giver's name</value></data>
+  <data name="Arena_Code_Noble" xml:space="preserve"><value>a noble's title and first name</value></data>
+  <data name="Arena_Code_GiverCity" xml:space="preserve"><value>the quest giver's city</value></data>
+  <data name="Arena_Code_NearbyCreature" xml:space="preserve"><value>the creature sensed nearby</value></data>
+  <data name="Arena_Code_Relation" xml:space="preserve"><value>how the person is related to the quest giver</value></data>
+  <data name="Arena_Code_PlayerRace" xml:space="preserve"><value>the player's race</value></data>
+  <data name="Arena_Code_RulerFirstName" xml:space="preserve"><value>the ruler's first name</value></data>
+  <data name="Arena_Code_RandomCityState" xml:space="preserve"><value>a random city-state of the province</value></data>
+  <data name="Arena_Code_RandomProvince" xml:space="preserve"><value>a random province</value></data>
+  <data name="Arena_Code_WarOrPeace" xml:space="preserve"><value>war or peace, the current place's relation with its neighbor</value></data>
+  <data name="Arena_Code_Epithet" xml:space="preserve"><value>an epithet after the quest giver's name</value></data>
+  <data name="Arena_Code_Snake" xml:space="preserve"><value>the snake's name</value></data>
+  <data name="Arena_Code_RulerTitle" xml:space="preserve"><value>the ruler's title</value></data>
+  <data name="Arena_Code_QuestDungeon" xml:space="preserve"><value>the quest dungeon's name</value></data>
+  <data name="Arena_Code_TargetCity" xml:space="preserve"><value>the city where the job leads</value></data>
+  <data name="Arena_Code_Temple" xml:space="preserve"><value>the temple's name</value></data>
+  <data name="Arena_Code_TargetFaction" xml:space="preserve"><value>the faction at the job's destination</value></data>
+  <data name="Arena_Code_JobPlace" xml:space="preserve"><value>the building or place where the job ends</value></data>
+  <data name="Arena_Code_GiverTitle" xml:space="preserve"><value>the quest giver's title</value></data>
+  <data name="Arena_Code_WantedClass" xml:space="preserve"><value>the wanted person's class</value></data>
+  <data name="Arena_Code_NoText" xml:space="preserve"><value>nothing: the game writes no text for it</value></data>
+  <data name="Arena_Code_RepairItem" xml:space="preserve"><value>the item's name</value></data>
+  <data name="Arena_Code_RepairDaysLeft" xml:space="preserve"><value>the days until the repair is done</value></data>
+  <data name="Arena_Code_RepairHoursLeft" xml:space="preserve"><value>the hours until the repair is done</value></data>
+  <data name="Arena_Code_RepairCost" xml:space="preserve"><value>the repair's cost in gold</value></data>
+  <data name="Arena_Code_RepairDays" xml:space="preserve"><value>the days the repair takes</value></data>
+  <data name="Arena_Code_Unknown" xml:space="preserve"><value>not read: the game reads codes that start with a to z</value></data>
   <data name="Dialogue_Arena_Town_WhoAreYou" xml:space="preserve"><value>Who are you?</value></data>
   <data name="Dialogue_Arena_Town_WhereIs" xml:space="preserve"><value>Where is...</value></data>
   <data name="Dialogue_Arena_Town_Rumors" xml:space="preserve"><value>Rumors</value></data>

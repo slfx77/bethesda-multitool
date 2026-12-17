@@ -166,9 +166,10 @@ public sealed class ArenaRecordViewsTests
 
     /// <summary>
     ///     A TEMPLATE.DAT entry: its variant letter, the % codes its strings use in first-use order, each once, a
-    ///     code's digits kept ("%cn2"), a '%' with no letter after it no code ("50%"); its strings from 1 under one
-    ///     heading whose total is the stored count; its key only in Advanced. Near misses: "%cn, %ra" (digits
-    ///     dropped), "%cn2, %cn, %ra, %cn2" (no dedupe), a code for "50%", strings numbered from 0.
+    ///     code's digits kept ("%cn2"), a '%' with no letter after it no code ("50%"), each code with what it stands
+    ///     for (%cn2 not %cn's meaning); its strings from 1 under one heading whose total is the stored count; its key
+    ///     only in Advanced. Near misses: "%cn, %ra" (digits dropped), "%cn2, %cn, %ra, %cn2" (no dedupe), a code for
+    ///     "50%", strings numbered from 0.
     /// </summary>
     [Fact]
     public void Template_ListsItsCodesAndItsStrings()
@@ -186,12 +187,36 @@ public sealed class ArenaRecordViewsTests
         Assert.True(key.IsAdvanced);
         Assert.Equal("#0042", key.Value);
         Assert.Equal("b", Named(rows, "Variant").Value);
-        Assert.Equal("%cn2, %cn, %ra", Named(rows, "% codes").Value);
+        var codes = Named(rows, "% codes").SubItems!;
+        Assert.Equal<string>(["%cn2", "%cn", "%ra"], codes.Select(item => item.Name));
+        Assert.Equal<string>(["the nearest place of the same kind",
+                "the current city's name (outside a city, the province's)", "the player's race"],
+            codes.Select(item => item.Value));
         var strings = Named(rows, "Strings");
         Assert.Equal(2, strings.TotalCount);
         Assert.Equal<string>(["1", "2"], strings.SubItems!.Select(item => item.Name));
         Assert.Equal("The %ra of %cn2 50%", strings.SubItems![1].Value);
         AssertNoRawRows(rows);
+    }
+
+    /// <summary>
+    ///     The repair entries #1424 to #1426 are filled by the game itself, %t the days and %a the cost (2194:CCFD);
+    ///     the same codes in any other entry go through the expander: %t the ruler's title.
+    /// </summary>
+    [Theory]
+    [InlineData("#1425\r\nDone in %t days for %a gold.&\r\n", "the days the repair takes", "the repair's cost in gold")]
+    [InlineData("#1430\r\nDone in %t days for %a gold.&\r\n", "the ruler's title", "the quest's reward in gold")]
+    public void Template_RepairEntriesNameTheRepairsNumbers(string text, string days, string cost)
+    {
+        var entry = Assert.Single(ArenaTemplateDat.ParseText(text).Entries);
+        var template = ArenaRecordSource.BuildTemplateRecord(entry);
+        var records = new RecordCollection { Game = BethesdaGame.Arena };
+        records.GenericRecords.Add(template);
+
+        var codes = Named(Rows(template, records), "% codes").SubItems!;
+
+        Assert.Equal<string>(["%t", "%a"], codes.Select(item => item.Name));
+        Assert.Equal<string>([days, cost], codes.Select(item => item.Value));
     }
 
     /// <summary>

@@ -65,9 +65,17 @@ public sealed class ArenaDialogueLine : ClassicDialogueLine
         }
         foreach (var code in ArenaHaggleText.Codes(Stored))
         {
-            // Informants call the TEMPLATE formatter at 1194:84B3. Only the shop path
-            // at 1194:84F1..8573 establishes these four substitutions.
-            var key = Topic.IsInformant ? "Dialogue_Arena_TemplateCode" : code switch
+            // Informants call the TEMPLATE formatter at 1194:84B3, which reads each code as ArenaTemplateCodes
+            // matches it. Only the shop path at 1194:84F1..8573 establishes these four substitutions.
+            if (Topic.IsInformant)
+            {
+                rows.Add(new DetailRow(strings.GetString("Dialogue_Arena_TemplateCode"),
+                    strings.Format("ClassicRecord_PairValue", code,
+                        strings.GetString(ArenaTemplateCodes.MeaningKey(code, null)))));
+                continue;
+            }
+
+            var key = code switch
             {
                 "%i" => "Dialogue_Arena_ItemCode",
                 "%mm" => "Dialogue_Arena_PriceCode",
