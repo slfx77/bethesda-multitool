@@ -118,7 +118,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Mesh (n/a): No 3D models; sprites get thumbnails
   - World (✓): Textured 2D and 3D, cities, sky, light
   - NPC construction (◐): Creature sprites in Assets (tests); no actor list
-  - Saves (◐): Arena's four played Steam slots read: level, map, engine state (tests)
+  - Saves (◐): Arena's four played Steam slots read: level, map, engine state, screen (tests)
 - **PC (floppy v1.04):** Floppy v1.04, 1994-3-9.
   - Records (◐): Installer read as an install: records (tests)
   - Dialogue (◐): Shop and informant talk from Disk 1 (tests)
@@ -147,7 +147,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Mesh (✓): Textured mesh preview; thumbnails seen in app
   - World (◐): Towns, wilderness and dungeons with sky; textured 2D
   - NPC construction (◐): 42 creatures play the game's own animations; all billboards draw (tests)
-  - Saves (◐): Saves show place, stats, spells, inventory, equipment (tests)
+  - Saves (◐): Saves show place, stats, spells, items, equipment, picture (tests)
 - **PC (CD 1.0):** CD 1.0, 1996-9-6 (Build #165).
   - Records (◐): 29,230 records; quest page, labeled views; seen
   - Dialogue (◐): Quest pages with faces and sounds; faces not yet seen
@@ -191,7 +191,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Mesh (✓): Textured previews; thumbnails in view all drawn
   - World (✓): 48 lit, hazed levels, sky and water
   - NPC construction (◐): BSI art in Assets (tests); no actor list
-  - Saves (◐): Saves read in CLI and Explore: player, level, variables (tests)
+  - Saves (◐): Saves read in CLI and Explore: player, level, variables, picture (tests)
 - Note: The CD release is untested (the Mesh cell is Yes since November 24, from checks in the app on the Steam release); it ships the same model and texture archives as the Steam release, an unpatched level archive and no loose deathmatch levels.
 
 ### The Elder Scrolls Adventures: Redguard
@@ -510,7 +510,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Mesh (n/a): 2D games; FRM sprites get thumbnails
   - World (✓): 2D by design: game art, objects
   - NPC construction (◐): Every critter listed; portraits draw (tests)
-  - Saves (◐): SAVE.DAT read in CLI and Explore: player, map, date (tests)
+  - Saves (◐): SAVE.DAT read in CLI and Explore: player, map, date, picture (tests)
 - **PC (original CDs):** Original CDs 1997-9-30 and 1998-10-22.
   - Records (◐): Prototypes with their statistics, scripts and message files as records (tests)
   - Dialogue (◐): Dialogue view steps script conversations; seen, and tested
