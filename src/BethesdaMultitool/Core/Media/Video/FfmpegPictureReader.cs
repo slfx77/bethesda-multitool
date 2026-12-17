@@ -12,7 +12,8 @@ namespace BethesdaMultitool.Core.Media.Video;
 ///     written to disk and nothing is decoded ahead of the reader beyond what the pipes hold: a reader that stops
 ///     reading stops the process. FFmpeg gets no timing to apply (<c>-fps_mode passthrough</c>), so it neither repeats
 ///     nor drops a picture: one coded picture is one picture read. The process belongs to this object and ends with
-///     it. MPEG-2 video streams (<c>Mpeg2FrameReader</c>) and AVI files (<c>AviVideoDecoder</c>) are read through it.
+///     it. MPEG-2 video streams (<c>Mpeg2FrameReader</c>), AVI files (<c>AviVideoDecoder</c>) and the H.264 streams of
+///     MP4 files (<c>Mp4VideoDecoder</c>) are read through it.
 /// </remarks>
 internal sealed class FfmpegPictureReader : IDisposable
 {
@@ -58,7 +59,7 @@ internal sealed class FfmpegPictureReader : IDisposable
     /// <param name="firstPicture">The picture index of the input's first picture.</param>
     /// <param name="unit">
     ///     What the caller's index counts, named in a failure: <c>frame</c> for MPEG-2, whose frames are its pictures,
-    ///     <c>picture</c> for AVI, whose frames may repeat one.
+    ///     <c>picture</c> for AVI, whose frames may repeat one, and for MP4.
     /// </param>
     /// <returns>The reader, before its first picture.</returns>
     /// <exception cref="IOException">The process cannot be started.</exception>

@@ -107,7 +107,7 @@ public sealed class ClassicDecodedMediaDecodersTests
     {
         Assert.True(ClassicDecodedMediaDecoders.IsMovie(Leaf("#4A0E867B", AssetNodeKind.Video)));
         Assert.False(ClassicDecodedMediaDecoders.IsMovie(Leaf("#4A0E867B", AssetNodeKind.Raw)));
-        Assert.False(ClassicDecodedMediaDecoders.IsMovie(Leaf("intro.mp4", AssetNodeKind.Video)));
+        Assert.False(ClassicDecodedMediaDecoders.IsMovie(Leaf("intro.webm", AssetNodeKind.Video)));
         Assert.False(ClassicDecodedMediaDecoders.IsMovieName("#4A0E867B"));
         Assert.False(ClassicDecodedMediaDecoders.IsNamelessMovie("#4A0E867B", Bytes("bink")));
         Assert.Throws<NotSupportedException>(() => ClassicDecodedMediaDecoders.Open(Bytes("bink"), "#4A0E867B", "a",

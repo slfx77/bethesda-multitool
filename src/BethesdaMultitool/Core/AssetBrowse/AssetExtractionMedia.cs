@@ -146,6 +146,14 @@ internal static class AssetExtractionMedia
         var start = trim ? options.Start : 0;
         var end = trim ? options.End : null;
         if (start < 0 || end <= start) throw new InvalidDataException("The clip end must follow its start.");
+        if (ext == ".mp4" && !trim)
+        {
+            // An MP4 file is already what the export writes: it is copied as stored, never encoded a second time.
+            await using var copy = File.Create(Path.Combine(output, stem + ".mp4"));
+            await AssetSelectionExtraction.CopySelectedAsync(session.FileSystem, node, copy, token, physical);
+            return;
+        }
+
         if (ext == ".bk2")
         {
             // FFmpeg has no Bink 2 decoder, and can turn such a movie's sound into noise: it never gets the file.

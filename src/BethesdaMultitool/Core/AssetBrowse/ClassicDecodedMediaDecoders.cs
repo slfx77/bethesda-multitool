@@ -3,6 +3,7 @@ using BethesdaMultitool.Core.Formats.Bink;
 using BethesdaMultitool.Core.Formats.Bink2;
 using BethesdaMultitool.Core.Formats.Daggerfall;
 using BethesdaMultitool.Core.Formats.Interplay;
+using BethesdaMultitool.Core.Formats.Mp4;
 using BethesdaMultitool.Core.Formats.Mpeg2;
 using BethesdaMultitool.Core.Formats.Smacker;
 using BethesdaMultitool.Core.Formats.Xngine.Flic;
@@ -38,6 +39,10 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 ///             <c>.avi</c>: an AVI file (the Daggerfall CDs' trailers), its pictures decoded by FFmpeg and its PCM
 ///             sound played as stored.
 ///         </item>
+///         <item>
+///             <c>.mp4</c>: an MP4 file (Oblivion Remastered's loading screen movie), its H.264 pictures and AAC sound
+///             decoded by FFmpeg.
+///         </item>
 ///     </list>
 ///     A strict decline is an <see cref="InvalidDataException" /> (the bytes are not the format) or a
 ///     <see cref="NotSupportedException" /> (the movie is outside the adapter's strict profile), and its message is the
@@ -52,7 +57,7 @@ internal static class ClassicDecodedMediaDecoders
     /// <param name="name">A leaf name; only its extension is read.</param>
     /// <returns>
     ///     True for <c>.flc</c>, <c>.cel</c>, <c>.vid</c>, <c>.smk</c>, <c>.bik</c>, <c>.bk2</c>, <c>.mve</c>,
-    ///     <c>.m2v</c>, <c>.smg</c> and <c>.avi</c>.
+    ///     <c>.m2v</c>, <c>.smg</c>, <c>.avi</c> and <c>.mp4</c>.
     /// </returns>
     internal static bool IsMovieName(string name)
     {
@@ -60,7 +65,7 @@ internal static class ClassicDecodedMediaDecoders
         var extension = Path.GetExtension(name);
         return Is(extension, ".flc") || Is(extension, ".cel") || Is(extension, ".vid") || Is(extension, ".smk") ||
                Is(extension, ".bik") || Is(extension, ".bk2") || Is(extension, ".mve") || IsMpeg2Extension(extension) ||
-               Is(extension, ".avi");
+               Is(extension, ".avi") || Is(extension, ".mp4");
     }
 
     /// <summary>
@@ -220,6 +225,12 @@ internal static class ClassicDecodedMediaDecoders
         if (Is(extension, ".avi"))
         {
             return new AviDecodedMediaDecoder(encoded, name, occurrenceId, retainedInput: retainedInput,
+                cancellationToken: cancellationToken);
+        }
+
+        if (Is(extension, ".mp4"))
+        {
+            return new Mp4DecodedMediaDecoder(encoded, name, occurrenceId, retainedInput: retainedInput,
                 cancellationToken: cancellationToken);
         }
 

@@ -87,6 +87,14 @@ public sealed class AssetSelectionMediaTests
         return (double)ticks / clock;
     }
 
+    [Fact]
+    public async Task AnMp4MovieIsCopiedAsStoredUnlessTrimmed()
+    {
+        // MP4 is already what a movie export writes (Oblivion Remastered's ShaderLoadingScreen.mp4): never re-encoded.
+        byte[] movie = [0, 0, 0, 16, .. "ftypisom"u8, 0, 0, 2, 0, 0, 0, 0, 8, .. "free"u8];
+        Assert.Equal(movie, await Extract("intro.mp4", movie, Options with { Video = true }, "intro.mp4"));
+    }
+
     private static async Task<byte[]> Extract(string name, byte[] data, AssetExtractionOptions options, string outputName)
     {
         var token = TestContext.Current.CancellationToken;

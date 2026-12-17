@@ -12,6 +12,7 @@ using BethesdaMultitool.Core.Formats.Classic;
 using BethesdaMultitool.Core.Formats.Daggerfall;
 using BethesdaMultitool.Core.Formats.Esm.Analysis.Geometry;
 using BethesdaMultitool.Core.Formats.Interplay;
+using BethesdaMultitool.Core.Formats.Mp4;
 using BethesdaMultitool.Core.Formats.Mpeg2;
 using BethesdaMultitool.Core.Formats.Smacker;
 using BethesdaMultitool.Core.Formats.Xngine.Flic;
@@ -340,6 +341,12 @@ public static class VideoCommand
         if (AviFile.IsAvi(bytes))
         {
             AviMovieOutput.Show(AviFile.Parse(bytes, name));
+            return;
+        }
+
+        if (Mp4File.IsMp4(bytes))
+        {
+            Mp4MovieOutput.Show(Mp4File.Parse(bytes, name));
             return;
         }
 
@@ -882,6 +889,12 @@ public static class VideoCommand
         if (AviFile.IsAvi(bytes))
         {
             AviMovieOutput.Export(AviFile.Parse(bytes, name), outputDir, every, start, end);
+            return;
+        }
+
+        if (Mp4File.IsMp4(bytes))
+        {
+            Mp4MovieOutput.Export(Mp4File.Parse(bytes, name), outputDir, every, start, end);
             return;
         }
 

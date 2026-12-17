@@ -167,3 +167,30 @@ Windows and played by the CD's media player, not by the game.
   or QBN only by observing every layer whole: a prefixed loose folder is observed, any other prefixed layer is opaque
   (without that rule five CD quest pages lost their proof). `video info` and `video export` read the trailers too;
   export also writes the sound as a WAV file.
+
+## MP4 files (Oblivion Remastered)
+
+Measured 2026-12-17; scripts and outputs in `TestOutput/matrix-plan-20261116/MP4-MOVIE/oracle`. The remaster's
+`OblivionRemastered\Content\Movies\ShaderLoadingScreen.mp4` (18,983,089 bytes) is the only MP4 file in the builds.
+
+| Track | Codec | Size or rate | Time scale | Samples | Edit |
+| --- | --- | --- | --- | --- | --- |
+| Video | H.264 High (`avc1`) | 1920 x 1080 | 10,240 | 607, 606 shown; keys 0, 250, 500 | 60,700 ms from 2,048 |
+| Sound | AAC LC (`mp4a`), stereo | 44,100 Hz | 44,100 | 2,606 frames | 60,488 ms from 0 |
+
+- Every picture is black and every sound sample zero: a still screen with silence.
+- A picture shows from its composition time until the next one's; the edit sets where the movie starts and ends.
+  ⚠ The rate is not constant: the pictures are 1,024 units (a tenth of a second) apart but for two steps of 2,048 at
+  the end, so picture 604 shows for 0.2 s and the 607th (at 624,640) starts after the edit ends (623,616). 606 show,
+  as in FFmpeg's own reading; its pts run 604, 606.
+- `Mp4File` reads the movie box (a fragmented file, `moof`, is refused): the sample tables, display order from the
+  composition offsets and the key pictures. A key picture is a sync sample whose group is closed: every picture
+  decoded before it shows before it, every one after it after. ⚠ A sync sample of an open group is no start for a jump.
+- FFmpeg decodes the pictures (`FfmpegPictureReader`, as for MPEG-2 and AVI) from the H.264 stream the index cuts
+  out: `avcC`'s parameter sets, then each unit from the key picture on after a start code. The reorder depth is two
+  (B pictures), so the first picture shows at 2,048, two picture durations in.
+- The sound goes to FFmpeg as ADTS frames and comes back as 16-bit PCM, cut as the edit and the tables say: 2,667,520
+  sample frames. ⚠ The edit's 60,488 ms come to 2,667,520.8 sample frames, more than the media holds, so the cut stops
+  at the media's end; FFmpeg's own decode keeps 1,024 more (silent) frames, the last AAC frame, whose stored duration
+  is 0.
+- `video info` and `video export` read it too; export also writes the sound as a WAV file.
