@@ -196,8 +196,15 @@ another reference file (the table in CLAUDE.md lists them).
   On a placed object the material glow therefore plays by itself in two cases: driven by the Idle or SpecialIdle of
   the item above, or by an active controller of its own. In the PC `Fallout - Meshes.bsa` that is up to 218 of 325 New
   Vegas models with a changing glow and up to 110 of 158 in Fallout 3; the rest wait for a script or a switch. BMT
-  follows this since 2026-12-15 (`NifMaterialGlowCollector`). Not seen in the running game: signs that play once and
-  hold a dark last key (`nv_acessign.nif`, `nv_tops_cashier_sign.nif`, `nv_tops_diner_sign.nif`).
+  follows this since 2026-12-15 (`NifMaterialGlowCollector`). Seen in the running game (PC, 2026-12-17): signs that play
+  once hold their last key. The tubes of `nv_acessign.nif`, `nv_tops_cashier_sign.nif` and `nv_tops_diner_sign.nif` in
+  the Tops casino stand still, those of the Aces sign for 4.3 s against a window of 3.5 s; the diner sign was seen to
+  flicker once and not again.
+- **Lamps that flicker** (seen in the same run): the wall and the cards around the Aces sign waver about five times a
+  second, the card behind the C by 17 %, while the tubes keep within 1 %. The cause is not the sign but the lamp beside
+  it: `OffBlinkingNeon` (reference 00129688, 29 units away), whose LIGH flags hold 0x8 (Flicker). The other two signs
+  have no such lamp near them and waver by less than 1 %. BMT draws every lamp steady: `PlacedLight` reads only the flag
+  0x20 (Off by Default) and not Flicker (0x8), Flicker Slow (0x40), Pulse (0x80) or Pulse Slow (0x100).
 - **Which placed objects New Vegas animates, and on what time** (2026-12-15; read in the X360 MemDebug 2010-8-22, names
   from its PDB): `TESObjectCELL::AttachReference3D` (0x823970C0) puts a placed object on the cell's animated list when
   its model has a `BSXFlags` block with the Animated bit and `TESObjectREFR::HasTimeControllers` (0x823A1A50) finds a
