@@ -1,8 +1,10 @@
 using System.Globalization;
 using System.Text;
 using BethesdaMultitool.Core.Formats.Redguard;
+using BethesdaMultitool.Core.Formats.SaveGame.Models;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Games.Sources;
+using BethesdaMultitool.Core.Imaging;
 using BethesdaMultitool.Core.Utils;
 
 namespace BethesdaMultitool.Core.Formats.SaveGame;
@@ -12,7 +14,8 @@ namespace BethesdaMultitool.Core.Formats.SaveGame;
 ///     <c>save report</c> and Explore's save slots. The names come from the install the save sits in, read as RG.EXE
 ///     reads them: the world's map from <c>WORLD.INI</c>, a flag's name from its line of <c>SOUP386.DEF</c>'s
 ///     <c>[flags]</c> section (<see cref="RedguardScriptNames.Flags" />), an item's name from its
-///     <c>ITEM.INI</c> <c>name[x]</c> label in the text database. A save outside an install shows numbers.
+///     <c>ITEM.INI</c> <c>name[x]</c> label in the text database. A save outside an install shows numbers. Its two
+///     pictures are drawn in the palette <c>WORLD.INI</c> names for the save's world.
 /// </summary>
 internal static class ClassicRedguardSaveFields
 {
@@ -97,7 +100,10 @@ internal static class ClassicRedguardSaveFields
         }
 
         var save = RedguardSaveGame.Parse(bytes, Path.GetFileName(path));
-        return new ClassicSaveDetails(BethesdaGame.Redguard, path, Fields(save, DataRootOf(path)));
+        var dataRoot = DataRootOf(path);
+        var fields = Fields(save, dataRoot);
+        var (picture, screen) = Pictures(save, dataRoot, fields);
+        return new ClassicSaveDetails(BethesdaGame.Redguard, path, fields) { Picture = picture, Screen = screen };
     }
 
     /// <summary>The fields of a read save, named through the install at <paramref name="dataRoot" />.</summary>
@@ -115,7 +121,7 @@ internal static class ClassicRedguardSaveFields
             new("Location", "World", Number(save.World))
         };
 
-        if (dataRoot is not null && MapOf(dataRoot, save.World) is { } map)
+        if (dataRoot is not null && WorldOf(dataRoot, save.World)?.MapPath is { } map)
         {
             fields.Add(new("Location", "Map", map));
         }
@@ -179,14 +185,56 @@ internal static class ClassicRedguardSaveFields
             : null;
     }
 
-    private static string? MapOf(string dataRoot, int world)
+    private static RedguardWorld? WorldOf(string dataRoot, int world)
     {
         var registry = HostPath.TryResolveExisting(dataRoot, RedguardWorldIni.FileName);
         return registry is null
             ? null
             : RedguardWorldIni.Parse(File.ReadAllText(registry, Encoding.Latin1)).Worlds
-                .FirstOrDefault(entry => entry.Index == world)?.MapPath;
+                .FirstOrDefault(entry => entry.Index == world);
     }
+
+    /// <summary>
+    ///     The save's thumbnail and screen as RG.EXE drew them: their indices under the palette <c>WORLD.INI</c> names
+    ///     for the save's world (<c>world_palette[n]</c>), the palette live when the game saved, as the <c>.COL</c>
+    ///     stores it (the game loads it shifted right 2 into the 6-bit DAC). Nulls, with a reader field, when the save
+    ///     sits in no install or its world names no palette that can be read.
+    /// </summary>
+    private static (SaveScreenshot? Picture, SaveScreenshot? Screen) Pictures(RedguardSaveGame save,
+        string? dataRoot, List<ClassicSaveField> fields)
+    {
+        if (save.Thumbnail is null && save.Screen is null)
+        {
+            return (null, null);
+        }
+
+        if (dataRoot is not null && WorldOf(dataRoot, save.World)?.PalettePath is { } declared &&
+            HostPath.TryResolveExisting(dataRoot, declared) is { } file && File.Exists(file))
+        {
+            try
+            {
+                var palette = Palette.LoadDaggerfallCol(File.ReadAllBytes(file));
+                return (
+                    Draw(save.Thumbnail, RedguardSaveGame.ThumbnailWidth, RedguardSaveGame.ThumbnailHeight, palette),
+                    Draw(save.Screen, RedguardSaveGame.ScreenWidth, RedguardSaveGame.ScreenHeight, palette));
+            }
+            catch (InvalidDataException)
+            {
+                fields.Add(new("Reader", "Picture",
+                    string.Create(CultureInfo.InvariantCulture,
+                        $"{declared}, the palette WORLD.INI names for world {save.World}, is not a .COL palette,") +
+                    " so the save's pictures are not drawn."));
+                return (null, null);
+            }
+        }
+
+        fields.Add(new("Reader", "Picture", string.Create(CultureInfo.InvariantCulture,
+            $"No WORLD.INI palette for world {save.World} beside the save, so the save's pictures are not drawn.")));
+        return (null, null);
+    }
+
+    private static SaveScreenshot? Draw(byte[]? indices, int width, int height, Palette palette) =>
+        indices is null ? null : SaveScreenshot.FromIndices(width, height, indices, width, palette);
 
     private static IReadOnlyList<string>? FlagNames(string dataRoot) =>
         HostPath.TryResolveExisting(dataRoot, @"soup386\SOUP386.DEF") is { } definitions && File.Exists(definitions)

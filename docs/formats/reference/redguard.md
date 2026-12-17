@@ -387,8 +387,18 @@ our own LE loader applies its 51,570 fixups, then capstone). `RedguardSaveGame` 
   holds 86 records and item 86 is never written. An item's name is the text record whose tag is the first four
   characters of its `name[x]` value.
 - **SVRG**: the map's RGM locals, four bytes each (382 in both Steam saves).
-- **Not read:** SMOB (the player's position, 0x9D101), SVGV and SVG2's variables, the THMB and SCRN pictures, SVCB,
-  SVMV and SVMD.
-- Tests: RedguardSaveGameTests (default suite) and RedguardSaveGameRetailTests (opt-in: both Steam saves against an
+- **THMB and SCRN** (read December 17, 2026): two pictures, one palette index a pixel, row by row from the top. THMB
+  is the 256 by 192 thumbnail (0xC000 bytes) the save and load menus show beside the slot (0x9B3A4 reads it with the
+  save's name); SCRN the 640 by 480 screen (0x4B000) as it was, which the loader draws back (0x99BAB). The game takes
+  both from the frame on screen (0x9BDF2 scales it to 640 by 480 when the game runs at another size, 0x9F0B8 to 256 by
+  192), then 0x9BF41 replaces every index 0 to 15 by the nearest entry outside 0 to 15 in the live palette (weights
+  3, 4 and 2 on the squared red, green and blue differences): no stored index is below 16. So they are drawn in the
+  palette WORLD.INI names for the save's world (`world_palette[n]`), as the .COL stores it (the game loads it shifted
+  right 2 into the DAC). `save report` writes them as screenshot.png and screen.png; without that palette a Reader row
+  says so. Both Steam saves are world 0 (3DART\sunset.COL) and hold the same two pictures.
+- **Not read:** SMOB (the player's position, 0x9D101), SVGV and SVG2's variables, SVCB, SVMV and SVMD.
+- Tests: RedguardSaveGameTests and RedguardSavePicturesTests (default suite), RedguardSavePicturesRetailTests
+  (opt-in: both Steam saves' pictures against an independent Python reader, which walks the sections and reads
+  WORLD.INI and the .COL itself) and RedguardSaveGameRetailTests (opt-in: both Steam saves against an
   independent Python reader; the flag types against SOUP386.DEF, where one line off matches 311 of 369, and the item
   totals against ITEM.INI, where one item off matches 68 of 86). Not yet looked at in the app window.

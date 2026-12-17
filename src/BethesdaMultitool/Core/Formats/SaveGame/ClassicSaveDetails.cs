@@ -16,9 +16,15 @@ internal sealed record ClassicSaveDetails(BethesdaGame Game, string SourcePath, 
 {
     /// <summary>
     ///     The save's picture as the game shows it, or null when the save holds none or it cannot be drawn (then a
-    ///     "Reader" field says why). Arena, Daggerfall, Battlespire and Fallout 1 and 2 saves carry one.
+    ///     "Reader" field says why). Arena, Daggerfall, Battlespire, Redguard and Fallout 1 and 2 saves carry one.
     /// </summary>
     public SaveScreenshot? Picture { get; init; }
+
+    /// <summary>
+    ///     A second, larger picture beside <see cref="Picture" />: Redguard's <c>SCRN</c>, the 640 x 480 screen the
+    ///     game draws back when the save loads. Null for every other game, or when it cannot be drawn.
+    /// </summary>
+    public SaveScreenshot? Screen { get; init; }
 
     public static string DisplayFieldName(ClassicSaveField field, Func<string, string> localize) =>
         field.IsSourceName ? field.Name : DisplayLabel(field.Name, localize);

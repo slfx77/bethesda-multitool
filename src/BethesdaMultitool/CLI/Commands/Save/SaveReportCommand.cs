@@ -27,6 +27,7 @@ internal static class SaveReportCommand
     private const string InputArgName = "input";
     private const string ScreenshotName = "screenshot.png";
     private const string MapName = "map.png";
+    private const string ScreenName = "screen.png";
 
     public static Command CreateHexdumpCommand()
     {
@@ -219,7 +220,7 @@ internal static class SaveReportCommand
             if (ClassicSaveDetails.TryRead(path, gameRoot) is { } classic)
             {
                 return WriteReports(ClassicSaveReport.Generate(classic), outputDir, classic.SourcePath,
-                    (ScreenshotName, classic.Picture));
+                    (ScreenshotName, classic.Picture), (ScreenName, classic.Screen));
             }
 
             if (Directory.Exists(path))

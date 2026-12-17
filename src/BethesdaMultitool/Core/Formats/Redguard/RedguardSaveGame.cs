@@ -42,6 +42,14 @@ internal sealed record RedguardSaveItem(int Index, byte Hidden, int Total, int P
 ///         The loader (0x99AB7..0x99C25) checks the version, compares the map version ("Map V%d.%d") and logs the
 ///         world number "from savegame". The other sections are listed by tag and length only.
 ///     </para>
+///     <para>
+///         The two pictures (read December 17, 2026) are palette indices, row by row from the top: <c>THMB</c> is the
+///         256 x 192 thumbnail the save and load menus show beside the slot (0x9B3A4 reads it with the save's name),
+///         <c>SCRN</c> the 640 x 480 screen as it was, which the loader draws back (0x99BAB). The game takes both from
+///         the frame on screen (0x9BDF2 scales it to 640 x 480 from another size, 0x9F0B8 to 256 x 192), then 0x9BF41
+///         replaces every index 0 to 15 by the nearest entry outside 0 to 15 in the live palette (weights 3, 4 and 2
+///         on the squared red, green and blue differences), so they are drawn in the palette of the save's world.
+///     </para>
 /// </summary>
 internal sealed class RedguardSaveGame
 {
@@ -53,6 +61,18 @@ internal sealed class RedguardSaveGame
 
     /// <summary>The bytes of one item record: two bytes and five little-endian words.</summary>
     public const int ItemRecordLength = 22;
+
+    /// <summary>The <c>THMB</c> thumbnail's width in pixels (256 x 192 = 0xC000 bytes).</summary>
+    public const int ThumbnailWidth = 256;
+
+    /// <summary>The <c>THMB</c> thumbnail's height in pixels.</summary>
+    public const int ThumbnailHeight = 192;
+
+    /// <summary>The <c>SCRN</c> screen's width in pixels (640 x 480 = 0x4B000 bytes).</summary>
+    public const int ScreenWidth = 640;
+
+    /// <summary>The <c>SCRN</c> screen's height in pixels.</summary>
+    public const int ScreenHeight = 480;
 
     private const int NameOffset = 12;
     private const int NameLength = 128;
@@ -108,6 +128,18 @@ internal sealed class RedguardSaveGame
 
     /// <summary>How many RGM locals the map stored; null when the save has no <c>SVRG</c> section.</summary>
     public int? MapLocals { get; }
+
+    /// <summary>
+    ///     The <c>THMB</c> thumbnail, <see cref="ThumbnailWidth" /> x <see cref="ThumbnailHeight" /> palette indices;
+    ///     null when the save holds none of that size.
+    /// </summary>
+    public byte[]? Thumbnail { get; private init; }
+
+    /// <summary>
+    ///     The <c>SCRN</c> screen, <see cref="ScreenWidth" /> x <see cref="ScreenHeight" /> palette indices; null
+    ///     when the save holds none of that size.
+    /// </summary>
+    public byte[]? Screen { get; private init; }
 
     /// <summary>True when the bytes begin as a Redguard save does, with the <c>SVGM</c> header tag.</summary>
     /// <param name="prefix">The file's first bytes.</param>
@@ -246,8 +278,19 @@ internal sealed class RedguardSaveGame
         }
 
         return new RedguardSaveGame(sections, version, mapMajor, mapMinor, saveName, world, flagValues, flagTypes,
-            items, selected, locals);
+            items, selected, locals)
+        {
+            Thumbnail = Picture(data, sections, "THMB", ThumbnailWidth * ThumbnailHeight),
+            Screen = Picture(data, sections, "SCRN", ScreenWidth * ScreenHeight)
+        };
     }
+
+    /// <summary>A picture section's indices, or null when the save has no such section of that length.</summary>
+    private static byte[]? Picture(ReadOnlySpan<byte> data, List<RedguardSaveSection> sections, string tag,
+        int length) =>
+        Find(sections, tag) is { } section && section.Length == length
+            ? Payload(data, section).ToArray()
+            : null;
 
     private static RedguardSaveSection? Find(List<RedguardSaveSection> sections, string tag) =>
         sections.Find(section => section.Tag == tag);
