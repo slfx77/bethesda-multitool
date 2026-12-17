@@ -82,21 +82,21 @@ public sealed class VmadRetailTests
 
     private static readonly Dictionary<string, int> Fallout76Types = new(StringComparer.Ordinal)
     {
-        ["REFR"] = 6406,
-        ["INFO"] = 2130,
-        ["ACTI"] = 2025,
-        ["QUST"] = 1770,
+        ["REFR"] = 6578,
+        ["INFO"] = 2164,
+        ["ACTI"] = 2041,
+        ["QUST"] = 1779,
         ["TERM"] = 1044,
-        ["MGEF"] = 774,
-        ["NPC_"] = 645,
-        ["ACHR"] = 435,
-        ["BOOK"] = 412,
-        ["CONT"] = 346,
+        ["MGEF"] = 811,
+        ["NPC_"] = 670,
+        ["ACHR"] = 456,
+        ["BOOK"] = 416,
+        ["CONT"] = 351,
         ["SCEN"] = 322,
-        ["FURN"] = 307,
-        ["PACK"] = 183,
-        ["MSTT"] = 123,
-        ["MISC"] = 97,
+        ["FURN"] = 314,
+        ["PACK"] = 184,
+        ["MSTT"] = 124,
+        ["MISC"] = 99,
         ["QMDL"] = 82,
         ["NOTE"] = 64,
         ["PERK"] = 51,
@@ -170,18 +170,18 @@ public sealed class VmadRetailTests
 
     private static readonly Dictionary<int, int> Fallout76PropertyTypes = new()
     {
-        [0] = 59,
-        [1] = 68786,
-        [2] = 8738,
-        [3] = 23815,
-        [4] = 5086,
-        [5] = 17140,
-        [7] = 54,
-        [11] = 2475,
+        [0] = 63,
+        [1] = 70217,
+        [2] = 8824,
+        [3] = 24304,
+        [4] = 5138,
+        [5] = 17478,
+        [7] = 56,
+        [11] = 2508,
         [12] = 234,
-        [13] = 608,
-        [14] = 1,
-        [17] = 2566
+        [13] = 611,
+        [14] = 5,
+        [17] = 2592
     };
 
     private static readonly Dictionary<int, int> StarfieldPropertyTypes = new()
@@ -207,9 +207,9 @@ public sealed class VmadRetailTests
 
     private static readonly Dictionary<int, int> Fallout4Formats = new() { [2] = 13697 };
 
-    private static readonly Dictionary<int, int> Fallout76Versions = new() { [6] = 17290 };
+    private static readonly Dictionary<int, int> Fallout76Versions = new() { [6] = 17624 };
 
-    private static readonly Dictionary<int, int> Fallout76Formats = new() { [2] = 17290 };
+    private static readonly Dictionary<int, int> Fallout76Formats = new() { [2] = 17624 };
 
     private static readonly Dictionary<int, int> StarfieldVersions = new() { [6] = 9044 };
 
@@ -250,13 +250,15 @@ public sealed class VmadRetailTests
     {
         var census = Census(RealAssetPaths.Masters.SeventySix(), "SeventySix.esm",
             new MasterCensus(BethesdaGame.Fallout76, Fallout76Types, Fallout76Versions, Fallout76Formats,
-                Fallout76PropertyTypes, 13624, 78946, 266, 15735, 61357));
+                Fallout76PropertyTypes, 13747, 80448, 350, 16028, 62632));
 
         // fo76-perk-tail.txt: 37 of 51 PERK VMADs keep two trailing bytes; no other record keeps a trailing unknown.
         // Their value was measured by this test on the retail master (2026-11-16): 03 00 on 35 and 01 00 on 2 (the
         // design listed the first six only, all 03 00). The reader keeps the bytes as stored; nothing reads them.
-        // Near miss: without the trailing unknown 17,253 of 17,290 read (census-fallout76.txt's toggled control).
-        Assert.Equal(17290, census.Stored.Complete);
+        // Near miss: without the trailing unknown 17,587 of 17,624 read (census-fallout76.txt's toggled control).
+        // The census is that of SeventySix.esm after the December 11, 2026 update, measured again by the same
+        // independent reader (FO76-VMAD-PINS/oracle: 17,624 VMADs, 17,290 before; the 37 PERK tails unchanged).
+        Assert.Equal(17624, census.Stored.Complete);
         Assert.Equal(37, census.Stored.Trailing.Count);
         Assert.All(census.Stored.Trailing, tail =>
         {
