@@ -220,3 +220,9 @@ another reference file (the table in CLAUDE.md lists them).
   With both in place the Xbox disc's people are composed and posed by the PC's code and equal the PC disc's, part by
   part: SkyrimXboxActorTwinRetailTests, Havok2010XboxTwinRetailTests (all 6,145 files) and NifSkyrimXboxShaderFlagTests.
   What the PC build cannot draw, this one cannot either (creatures, beast races, children).
+- **Skyrim on Xbox 360: the text of its dialogue** (2026-12-17, SK-X360-LINES). The master's 34,427 responses (all in
+  the response halves of the 28,042 split INFO; the 3,423 single INFO hold none) name their text by a big-endian NAM1
+  id, and every id is in `strings\skyrim_english.ilstrings` of `Skyrim - Interface.bsa` (a little-endian table, stored
+  uncompressed in an archive of flags 0x43). The Dialogue view's text equals an independent Python read of the master
+  and the archive (ConsoleSplitInfoRetailTests; TestOutput/matrix-plan-20261116/SK-X360-LINES/oracle/lines.py).
+  Read little-endian, no id is in the table.

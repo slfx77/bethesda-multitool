@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Security.Cryptography;
+using System.Text;
 using BethesdaMultitool.Core.Analysis;
 using BethesdaMultitool.Core.EsmView;
 using BethesdaMultitool.Core.Formats.Esm.Presentation;
@@ -20,9 +22,9 @@ namespace BethesdaMultitool.Tests.Core.Formats.Esm.Parsing;
 ///     computed by a run of this class: its first run confirms them.
 ///     <para>
 ///         A speaker is the extractors' (the first nonzero ANAM, or a GetIsID that asserts the subject); a line is a
-///         NAM1. The Skyrim console's response text resolves through its own Interface BSA tables, which the scripts
-///         did not read, so no Skyrim console text is pinned (the ILSTRINGS ids equal PC's:
-///         measure/skyrim-examples.txt).
+///         NAM1. The Skyrim console's response text resolves through its own Interface BSA tables, which these
+///         scripts did not read; SK-X360-LINES oracle/lines.py did (December 17, 2026), and its text is pinned by
+///         <see cref="Skyrim_xbox360_response_text_comes_from_its_own_string_tables" />.
 ///     </para>
 /// </summary>
 [Collection(SequentialIntegrationGroup.Name)]
@@ -40,6 +42,14 @@ public sealed class ConsoleSplitInfoRetailTests
     private static readonly int[] OneTwoThree = [1, 2, 3];
     private static readonly (uint, int)[] SkyrimEmotions = [(1, 75), (1, 50), (4, 50)];
     private static readonly (uint, int)[] OblivionEmotions = [(6, 90), (5, 50), (1, 90)];
+
+    // 0x0001362F's three lines in the Xbox 360 tables (SK-X360-LINES oracle/lines.py).
+    private static readonly string[] SkyrimTexts =
+    [
+        "I can't believe you did that. You people are monsters!",
+        "You demand payment for protection and you can't even protect yourselves.",
+        "Here, take your coin and tell Brynjolf to leave us alone."
+    ];
 
     // 0x0001362F's two stored records spliced: the Steam record's order less NAM2 and NAM3
     // (tools/skyrim-example-fields.txt).
@@ -92,6 +102,32 @@ public sealed class ConsoleSplitInfoRetailTests
         Assert.Equal(0x2713B2FL, generic.SplitResponseDescriptor?.Offset);
         Assert.Equal(SkyrimLinesOrder, generic.ReadSubrecords()!.Select(subrecord => subrecord.Signature));
         Assert.NotNull(RecordScriptData.Read(generic, BethesdaGame.Skyrim));
+    }
+
+    /// <summary>
+    ///     The text of every response of the Skyrim Xbox 360 master, resolved through its own
+    ///     <c>Skyrim - Interface.bsa</c> tables (big-endian ids in the master, little-endian tables), equals an
+    ///     independent Python read of the master and the archive (SK-X360-LINES oracle/lines.py, December 17, 2026):
+    ///     34,427 responses of the 28,042 split FormIDs, every id in <c>strings\skyrim_english.ilstrings</c>, lines
+    ///     FormID|number|text in ordinal order. Near miss: read little-endian, no NAM1 id is in the table.
+    /// </summary>
+    /// <returns>A task that completes when every response was compared.</returns>
+    [Fact]
+    public async Task Skyrim_xbox360_response_text_comes_from_its_own_string_tables()
+    {
+        var loaded = await LoadAsync(RealAssetPaths.Consoles.SkyrimX360Master(), SkyrimXbox360Sha256,
+            "The Skyrim Xbox 360 master");
+        var dialogues = loaded.Records.Dialogues;
+
+        var lines = dialogues.SelectMany(static info => info.Responses.Select(response => string.Create(
+            CultureInfo.InvariantCulture, $"{info.FormId:x8}|{response.ResponseNumber}|{response.Text}"))).ToList();
+        lines.Sort(StringComparer.Ordinal);
+
+        Assert.Equal(34_427, lines.Count);
+        Assert.Equal("e6b4c7503efcbbd60f9b8028a4e1c8eef8578e48cebb962c4e821fc70ab72f2e", Convert.ToHexStringLower(
+            SHA256.HashData(Encoding.UTF8.GetBytes(string.Concat(lines.Select(static line => line + "\n"))))));
+        var info = Assert.Single(dialogues, d => d.FormId == SkyrimLines);
+        Assert.Equal(SkyrimTexts, info.Responses.Select(response => response.Text));
     }
 
     /// <summary>
