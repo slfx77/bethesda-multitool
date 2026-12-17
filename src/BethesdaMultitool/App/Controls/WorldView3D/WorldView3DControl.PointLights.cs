@@ -107,12 +107,14 @@ public sealed partial class WorldView3DControl
         {
             var tes3 = _data?.Tes3LightAttenuation;
             // Flickering and pulsing lamps change in the upload only, on the references' animation clock (pinned for
-            // captures). The tile cull keeps their steady place, which their movement leaves by a few units.
+            // captures). The tile cull keeps their steady place, which their movement leaves by a few units. With the
+            // Animations switch off they shine steadily, like everything else that moves.
             var game = _data?.Game ?? BethesdaMultitool.Core.Games.BethesdaGame.Unknown;
-            var seconds = _references?.AnimationClockSeconds ?? 0d;
+            var clock = _references is { AnimationsEnabled: true } moving ? moving.AnimationClockSeconds : (double?)null;
             for (var i = 0; i < _framePlacedLights.Count; i++)
             {
-                destination[i] = new GpuPointLight(_framePlacedLights[i].At(game, seconds), renderOrigin, tes3);
+                var light = clock is { } seconds ? _framePlacedLights[i].At(game, seconds) : _framePlacedLights[i];
+                destination[i] = new GpuPointLight(light, renderOrigin, tes3);
             }
         }
 
