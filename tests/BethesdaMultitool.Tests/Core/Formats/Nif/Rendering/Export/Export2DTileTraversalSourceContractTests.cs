@@ -21,7 +21,7 @@ public sealed class Export2DTileTraversalSourceContractTests
         // The run takes its plan from the planner the readout and the Live preview use (WorldMapExportPlannerTests).
         SourceContract.AssertOrder(
             click,
-            "WorldMapExportPlan.TryCreateGridBounds(",
+            "if (!TryGetExportGrid(out var gridBounds)) return;",
             "var req = BuildExportRequest();",
             "WorldMapExportPlanner.TryPlan(",
             "Path.Combine(folder, name + \".png\")",
@@ -30,7 +30,13 @@ public sealed class Export2DTileTraversalSourceContractTests
         Assert.DoesNotContain("req.LongEdgePx / maxGridDim", click, StringComparison.Ordinal);
         Assert.DoesNotContain("maxGx - minGx + 1", click, StringComparison.Ordinal);
         Assert.DoesNotContain("maxGy - minGy + 1", click, StringComparison.Ordinal);
-        Assert.Contains("Map export rejected invalid grid bounds", click, StringComparison.Ordinal);
+        // The rectangle comes from WorldMapExportCells (WorldMapExportCellsTests), which keeps the plan's bounds check;
+        // with Trim it spans only the cells with landscape.
+        var grid = SourceContract.Extract(source, "private bool TryGetExportGrid(", "private void ExportLongEdge_ValueChanged(");
+        SourceContract.AssertOrder(grid, "WorldMapExportCells.TryGetGridBounds(",
+            "ExportPanel.TrimCheckBox.IsChecked == true", "Map export rejected invalid grid bounds");
+        Assert.Contains("WorldMapExportPlan.TryCreateGridBounds(", SourceContract.ReadSource(
+            "src", "BethesdaMultitool", "Core", "WorldData", "WorldMapExportCells.cs"), StringComparison.Ordinal);
         Assert.Contains("Map export rejected an unrepresentable plan", click, StringComparison.Ordinal);
         // The save picker is gone with the modal: it returned a newly-created EMPTY StorageFile, which
         // truncated a same-name target before AtomicFileWriter could protect it.

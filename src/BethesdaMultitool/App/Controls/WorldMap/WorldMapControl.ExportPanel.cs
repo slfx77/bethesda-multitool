@@ -116,6 +116,8 @@ public sealed partial class WorldMapControl
 
         p.TiledCheckBox.Checked += ExportTiled_Changed;
         p.TiledCheckBox.Unchecked += ExportTiled_Changed;
+        p.TrimCheckBox.Checked += ExportTrim_Changed;
+        p.TrimCheckBox.Unchecked += ExportTrim_Changed;
 
         p.Scale025Button.Click += ExportScalePreset_Click;
         p.Scale05Button.Click += ExportScalePreset_Click;
@@ -150,6 +152,25 @@ public sealed partial class WorldMapControl
     private void ExportInclude_Changed(object sender, RoutedEventArgs e) => RefreshExportPreview();
 
     private void ExportTiled_Changed(object sender, RoutedEventArgs e) => UpdateExportOutputSize();
+
+    private void ExportTrim_Changed(object sender, RoutedEventArgs e) => RefreshExportBounds();
+
+    /// <summary>The export's cell rectangle: every gridded cell, or with Trim only the cells with landscape.</summary>
+    private bool TryGetExportGrid(out WorldMapExportGridBounds bounds)
+    {
+        if (WorldMapExportCells.TryGetGridBounds(
+                GetActiveCells(), ExportPanel.TrimCheckBox.IsChecked == true, out bounds, out var boundsError))
+        {
+            return true;
+        }
+
+        if (boundsError.Length > 0)
+        {
+            Logger.Instance.Warn("Map export rejected invalid grid bounds: {0}", boundsError);
+        }
+
+        return false;
+    }
 
     private void ExportLongEdge_ValueChanged(NumberBox sender, NumberBoxValueChangedEventArgs args)
     {
@@ -205,21 +226,10 @@ public sealed partial class WorldMapControl
         if (ExportPanel is null) return;
 
         _exportBoundsValid = false;
-        var gridded = GetActiveCells().Where(c => c.GridX.HasValue && c.GridY.HasValue).ToList();
-        if (gridded.Count > 0)
+        if (TryGetExportGrid(out var bounds))
         {
-            if (WorldMapExportPlan.TryCreateGridBounds(
-                    gridded.Min(c => c.GridX!.Value), gridded.Max(c => c.GridX!.Value),
-                    gridded.Min(c => c.GridY!.Value), gridded.Max(c => c.GridY!.Value),
-                    out var bounds, out var boundsError))
-            {
-                _exportGrid = bounds;
-                _exportBoundsValid = true;
-            }
-            else
-            {
-                Logger.Instance.Warn("Map export rejected invalid grid bounds: {0}", boundsError);
-            }
+            _exportGrid = bounds;
+            _exportBoundsValid = true;
         }
 
         // The rendered-meshes overlay needs the 3D top-down provider; it comes up after the 3D viewer
@@ -404,19 +414,7 @@ public sealed partial class WorldMapControl
         if (_data == null || _exportRunning) return;
 
         var activeCells = GetActiveCells();
-        var cellsWithGrid = activeCells.Where(c => c.GridX.HasValue && c.GridY.HasValue).ToList();
-        if (cellsWithGrid.Count == 0) return;
-
-        var minGx = cellsWithGrid.Min(c => c.GridX!.Value);
-        var maxGx = cellsWithGrid.Max(c => c.GridX!.Value);
-        var minGy = cellsWithGrid.Min(c => c.GridY!.Value);
-        var maxGy = cellsWithGrid.Max(c => c.GridY!.Value);
-        if (!WorldMapExportPlan.TryCreateGridBounds(
-                minGx, maxGx, minGy, maxGy, out var gridBounds, out var boundsError))
-        {
-            Logger.Instance.Warn("Map export rejected invalid grid bounds: {0}", boundsError);
-            return;
-        }
+        if (!TryGetExportGrid(out var gridBounds)) return;
 
         var req = BuildExportRequest();
 

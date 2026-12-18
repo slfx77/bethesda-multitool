@@ -5835,6 +5835,9 @@ Creature type: {3}</value></data>
   <data name="WorldMapExportPanel_Output.Text" xml:space="preserve"><value>Output</value><comment>WorldMapExportPanel.xaml: TextBlock; text</comment></data>
   <data name="WorldMapExportPanel_TiledCheckBox.Content" xml:space="preserve"><value>Tiled high-res (multiple PNGs + manifest)</value><comment>WorldMapExportPanel.xaml: CheckBox TiledCheckBox; caption</comment></data>
   <data name="WorldMapExportPanel_TiledCheckBox.AutomationProperties.Name" xml:space="preserve"><value>Tiled high-res</value><comment>WorldMapExportPanel.xaml: CheckBox TiledCheckBox; accessible name</comment></data>
+  <data name="WorldMapExportPanel_TrimCheckBox.Content" xml:space="preserve"><value>Trim cells without landscape</value><comment>WorldMapExportPanel.xaml: CheckBox TrimCheckBox; caption</comment></data>
+  <data name="WorldMapExportPanel_TrimCheckBox.ToolTipService.ToolTip" xml:space="preserve"><value>Export only the area of the cells that have landscape</value><comment>WorldMapExportPanel.xaml: CheckBox TrimCheckBox; tooltip</comment></data>
+  <data name="WorldMapExportPanel_TrimCheckBox.AutomationProperties.Name" xml:space="preserve"><value>Trim cells without landscape</value><comment>WorldMapExportPanel.xaml: CheckBox TrimCheckBox; accessible name</comment></data>
   <data name="WorldMapExportPanel_Folder.Text" xml:space="preserve"><value>Folder</value><comment>WorldMapExportPanel.xaml: TextBlock; text</comment></data>
   <data name="WorldMapExportPanel_FolderTextBox.ToolTipService.ToolTip" xml:space="preserve"><value>Destination folder for the exported PNG(s)</value><comment>WorldMapExportPanel.xaml: TextBox FolderTextBox; tooltip</comment></data>
   <data name="WorldMapExportPanel_FolderTextBox.AutomationProperties.Name" xml:space="preserve"><value>Output folder</value><comment>WorldMapExportPanel.xaml: TextBox FolderTextBox; accessible name</comment></data>
