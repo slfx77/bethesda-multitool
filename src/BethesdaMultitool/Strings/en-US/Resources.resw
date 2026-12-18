@@ -6190,6 +6190,10 @@ Creature type: {3}</value></data>
   <data name="AssetBrowserTab_GlTFGlb.Content" xml:space="preserve"><value>glTF (.glb)</value><comment>AssetBrowserTab.xaml: ComboBoxItem; caption</comment></data>
   <data name="AssetBrowserTab_BlenderBlend.Content" xml:space="preserve"><value>Blender (.blend)</value><comment>AssetBrowserTab.xaml: ComboBoxItem; caption</comment></data>
   <!-- App/Tabs/BatchModeTab.xaml -->
+  <data name="BatchModeTab_BrowseInputButton.Content" xml:space="preserve"><value>Browse...</value><comment>BatchModeTab.xaml: Button; text</comment></data>
+  <data name="BatchModeTab_BrowseInputButton.AutomationProperties.Name" xml:space="preserve"><value>Browse for the folder of memory dumps</value><comment>BatchModeTab.xaml: Button; accessible name</comment></data>
+  <data name="BatchModeTab_InputField" xml:space="preserve"><value>Input</value><comment>BatchModeTab.xaml.cs: the tool page's input folder line; label</comment></data>
+  <data name="BatchModeTab_OutputField" xml:space="preserve"><value>Output</value><comment>BatchModeTab.xaml.cs: the tool page's output folder line; label</comment></data>
   <data name="BatchModeTab_FileTypes.Text" xml:space="preserve"><value>File Types</value><comment>BatchModeTab.xaml: TextBlock; text</comment></data>
   <data name="BatchModeTab_Conversion.Text" xml:space="preserve"><value>Conversion</value><comment>BatchModeTab.xaml: TextBlock; text</comment></data>
   <data name="BatchModeTab_Processing.Text" xml:space="preserve"><value>Processing</value><comment>BatchModeTab.xaml: TextBlock; text</comment></data>

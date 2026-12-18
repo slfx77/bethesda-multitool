@@ -3,353 +3,181 @@
 <UserControl
   x:Class="BethesdaMultitool.BatchModeTab"
   xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-  xmlns:layout="using:Slfx77.Multitool.WinUI.Layout"
   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
   xmlns:live="using:BethesdaMultitool.Localization"
   xmlns:ctk="using:CommunityToolkit.WinUI.Controls"
   xmlns:local="using:BethesdaMultitool">
 
-  <Grid>
-    <Grid.ColumnDefinitions>
-      <ColumnDefinition Width="*" MinWidth="400" />
-      <ColumnDefinition Width="8" />
-      <ColumnDefinition x:Name="ToolOptionsColumn" Width="280" MinWidth="220" />
-    </Grid.ColumnDefinitions>
-    <Grid.RowDefinitions>
-      <RowDefinition Height="Auto" />
-      <RowDefinition Height="*" />
-    </Grid.RowDefinitions>
-    <local:RecoverySourceBar Grid.ColumnSpan="3">
-      <local:RecoverySourceBar.PathInput>
-        <TextBox x:Name="InputDirectoryTextBox" live:RuntimeLocalization.Uid="Input_InputDirectory"
-                 Margin="0" MinWidth="0" Style="{StaticResource MultitoolIoTextBoxStyle}"
-                 TextChanged="InputDirectoryTextBox_TextChanged" />
-      </local:RecoverySourceBar.PathInput>
-      <local:RecoverySourceBar.Commands>
-        <AppBarButton x:Name="BrowseInputButton" Width="40" Icon="OpenLocal" Tag="Recovery_OpenFolder" Click="BrowseInputButton_Click" />
-      </local:RecoverySourceBar.Commands>
-    </local:RecoverySourceBar>
-    <layout:CollapsiblePanel x:Name="ToolOptionsPanel" Grid.Row="1" Grid.Column="2">
-      <layout:CollapsiblePanel.PanelContent>
-      <ScrollViewer VerticalScrollBarVisibility="Auto">
-        <StackPanel Spacing="16">
+  <!-- The parts below move into Shared's tool page (ComposePage): the paths at the top, the load order and selection
+       commands over the table, the options at the right, the run's progress and commands in the footer (design BT2). -->
+  <Grid x:Name="PartsHolder">
+    <TextBox x:Name="InputDirectoryTextBox" live:RuntimeLocalization.Uid="Input_InputDirectory" MinWidth="0"
+             TextChanged="InputDirectoryTextBox_TextChanged" />
+    <Button x:Name="BrowseInputButton" live:RuntimeLocalization.Uid="BatchModeTab_BrowseInputButton"
+            Click="BrowseInputButton_Click" />
+    <TextBox x:Name="OutputDirectoryTextBox" live:RuntimeLocalization.Uid="Input_OutputPath" MinWidth="0"
+             TextChanged="OutputDirectoryTextBox_TextChanged" />
+    <Button x:Name="BrowseOutputButton" live:RuntimeLocalization.Uid="Button_Browse" Click="BrowseOutputButton_Click" />
 
-          <!--  File Type Filters  -->
-          <StackPanel Spacing="4">
-            <TextBlock live:RuntimeLocalization.Uid="BatchModeTab_FileTypes" FontWeight="SemiBold" FontSize="13"
-                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-            <ctk:WrapPanel
-              x:Name="FileTypeCheckboxPanel"
-              HorizontalSpacing="16"
-              VerticalSpacing="8">
-              <!--  Checkboxes will be generated dynamically  -->
-            </ctk:WrapPanel>
-          </StackPanel>
+    <Button x:Name="LoadOrderButton" live:RuntimeLocalization.Uid="BatchModeTab_LoadOrderButton" Click="LoadOrderButton_Click" />
+    <TextBlock x:Name="LoadOrderStatusText" VerticalAlignment="Center"
+               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+    <Button x:Name="SelectAllButton" live:RuntimeLocalization.Uid="Button_SelectAll" Click="SelectAllButton_Click" />
+    <Button x:Name="SelectNoneButton" live:RuntimeLocalization.Uid="Button_SelectNone" Click="SelectNoneButton_Click" />
 
-          <!--  Conversion Options  -->
-          <StackPanel Spacing="4">
-            <TextBlock live:RuntimeLocalization.Uid="BatchModeTab_Conversion" FontWeight="SemiBold" FontSize="13"
-                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-            <CheckBox
-              x:Name="BatchConvertDdxCheckBox"
-              live:RuntimeLocalization.Uid="Checkbox_ConvertFormats"
-              MinWidth="0"
-              IsChecked="True" />
-            <CheckBox
-              x:Name="BatchSaveAtlasCheckBox"
-              live:RuntimeLocalization.Uid="Checkbox_SaveAtlas"
-              MinWidth="0" />
-          </StackPanel>
-
-          <!--  Processing Options  -->
-          <StackPanel Spacing="4">
-            <TextBlock live:RuntimeLocalization.Uid="BatchModeTab_Processing" FontWeight="SemiBold" FontSize="13"
-                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-            <StackPanel Orientation="Horizontal" Spacing="8">
-              <TextBlock
-                x:Name="ParallelCountBoxLabel"
-                live:RuntimeLocalization.Uid="Label_Threads"
-                VerticalAlignment="Center" />
-              <NumberBox
-                x:Name="ParallelCountBox"
-                MinWidth="50"
-                VerticalAlignment="Center"
-                Minimum="1"
-                SpinButtonPlacementMode="Hidden"
-                Value="2"
-                AutomationProperties.LabeledBy="{Binding ElementName=ParallelCountBoxLabel}"
-                ValueChanged="ParallelCountBox_ValueChanged" />
-            </StackPanel>
-            <CheckBox
-              x:Name="SkipExistingCheckBox"
-              live:RuntimeLocalization.Uid="Checkbox_SkipExisting"
-              MinWidth="0"
-              IsChecked="True" />
-            <CheckBox
-              x:Name="BatchVerboseCheckBox"
-              live:RuntimeLocalization.Uid="Checkbox_Verbose"
-              MinWidth="0" />
-            <CheckBox
-              x:Name="BatchGenerateReportsCheckBox"
-              live:RuntimeLocalization.Uid="Checkbox_GenerateReports"
-              MinWidth="0"
-              IsChecked="True" />
-            <CheckBox
-              x:Name="BatchCrossDumpCompareCheckBox"
-              live:RuntimeLocalization.Uid="BatchModeTab_BatchCrossDumpCompareCheckBox"
-              MinWidth="0"
-              IsChecked="False" />
-          </StackPanel>
-        </StackPanel>
-      </ScrollViewer>
-      </layout:CollapsiblePanel.PanelContent>
-    </layout:CollapsiblePanel>
-
-    <ctk:GridSplitter x:Name="ToolOptionsSplitter" Grid.Row="1" Grid.Column="1" Style="{StaticResource MultitoolColumnSplitterStyle}" />
-
-    <!--  Main content  -->
-    <Grid Grid.Row="1" Padding="16"
-          VerticalAlignment="Stretch">
+    <Grid x:Name="FileTableHost" VerticalAlignment="Stretch">
       <Grid.RowDefinitions>
         <RowDefinition Height="Auto" />
         <RowDefinition Height="*" />
-        <RowDefinition Height="Auto" />
-        <RowDefinition Height="Auto" />
-        <RowDefinition Height="Auto" />
       </Grid.RowDefinitions>
 
-      <!--  Header row: Title + Load Order + Select buttons (outside card)  -->
-      <Grid Grid.Row="0"
-            Margin="0,0,0,8">
-        <Grid.ColumnDefinitions>
-          <ColumnDefinition Width="*" />
-          <ColumnDefinition Width="Auto" />
-          <ColumnDefinition Width="Auto" />
-        </Grid.ColumnDefinitions>
-        <TextBlock
-          live:RuntimeLocalization.Uid="Header_BatchCarver"
-          AutomationProperties.HeadingLevel="Level1"
-          Style="{StaticResource SubtitleTextBlockStyle}" />
-        <StackPanel
-          Grid.Column="1"
-          Orientation="Horizontal"
-          VerticalAlignment="Center"
-          Spacing="8"
-          Margin="0,0,16,0">
-          <TextBlock
-            x:Name="LoadOrderStatusText"
-            VerticalAlignment="Center"
-            FontSize="11"
-            Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-          <Button
-            x:Name="LoadOrderButton"
-            live:RuntimeLocalization.Uid="BatchModeTab_LoadOrderButton"
-            Click="LoadOrderButton_Click"
-            VerticalAlignment="Center"
-            FontSize="12"
-            Padding="8,4" />
-        </StackPanel>
-        <StackPanel
-          Grid.Column="2"
-          Style="{StaticResource SelectButtonsPanelStyle}">
-          <Button
-            x:Name="SelectAllButton"
-            live:RuntimeLocalization.Uid="Button_SelectAll"
-            Click="SelectAllButton_Click" />
-          <Button
-            x:Name="SelectNoneButton"
-            live:RuntimeLocalization.Uid="Button_SelectNone"
-            Click="SelectNoneButton_Click" />
-        </StackPanel>
-      </Grid>
-
-      <!--  Dump Files List Card  -->
-      <Border
-        Grid.Row="1"
-        VerticalAlignment="Stretch"
-        Style="{StaticResource CardBorderStyle}">
-        <Grid VerticalAlignment="Stretch">
-          <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
-          </Grid.RowDefinitions>
-
-          <!--  Sortable column headers  -->
-          <Grid
-            Grid.Row="0"
-            Style="{StaticResource ColumnHeaderGridStyle}">
-            <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="40" />
-              <ColumnDefinition Width="*"
-                                MinWidth="150" />
-              <ColumnDefinition Width="80" />
-              <ColumnDefinition Width="200" />
-            </Grid.ColumnDefinitions>
-            <TextBlock
-              Grid.Column="0"
-              FontWeight="SemiBold"
-              Text="" />
-            <Button
-              Grid.Column="1"
-              Style="{StaticResource SortableColumnHeaderButtonStyle}"
-              live:RuntimeLocalization.Uid="BatchModeTab_SortByFilename"
-              Click="SortByFilename_Click">
-              <StackPanel Orientation="Horizontal"
-                          Spacing="4">
-                <TextBlock live:RuntimeLocalization.Uid="Col_Filename" FontWeight="SemiBold" />
-                <FontIcon
-                  x:Name="FilenameSortIcon"
-                  Style="{StaticResource SortIconStyle}" />
-              </StackPanel>
-            </Button>
-            <Button
-              Grid.Column="2"
-              Style="{StaticResource SortableColumnHeaderButtonStyle}"
-              live:RuntimeLocalization.Uid="BatchModeTab_SortBySize"
-              Click="SortBySize_Click">
-              <StackPanel Orientation="Horizontal"
-                          Spacing="4">
-                <TextBlock live:RuntimeLocalization.Uid="Col_Size" FontWeight="SemiBold" />
-                <FontIcon
-                  x:Name="SizeSortIcon"
-                  Style="{StaticResource SortIconStyle}" />
-              </StackPanel>
-            </Button>
-            <Button
-              Grid.Column="3"
-              Style="{StaticResource SortableColumnHeaderButtonStyle}"
-              live:RuntimeLocalization.Uid="BatchModeTab_SortByStatus"
-              Click="SortByStatus_Click">
-              <StackPanel Orientation="Horizontal"
-                          Spacing="4">
-                <TextBlock live:RuntimeLocalization.Uid="Col_Status" FontWeight="SemiBold" />
-                <FontIcon
-                  x:Name="StatusSortIcon"
-                  Style="{StaticResource SortIconStyle}" />
-              </StackPanel>
-            </Button>
-          </Grid>
-
-          <ListView
-            x:Name="DumpFilesListView"
-            Grid.Row="1"
-            live:RuntimeLocalization.Uid="BatchModeTab_DumpFilesListView"
-            Style="{StaticResource FileListViewStyle}">
-            <ListView.ItemTemplate>
-              <DataTemplate x:DataType="local:DumpFileEntry">
-                <Grid Padding="8,4">
-                  <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="40" />
-                    <ColumnDefinition Width="*"
-                                      MinWidth="150" />
-                    <ColumnDefinition Width="80" />
-                    <ColumnDefinition Width="200" />
-                  </Grid.ColumnDefinitions>
-                  <CheckBox
-                    Grid.Column="0"
-                    MinWidth="0"
-                    IsChecked="{x:Bind IsSelected, Mode=TwoWay}"
-                    IsEnabled="{x:Bind IsEditable, Mode=OneWay}"
-                    AutomationProperties.Name="{x:Bind FileName}" />
-                  <TextBlock
-                    Grid.Column="1"
-                    VerticalAlignment="Center"
-                    FontSize="11"
-                    Text="{x:Bind FileName}"
-                    TextTrimming="CharacterEllipsis"
-                    ToolTipService.ToolTip="{x:Bind FilePath}" />
-                  <TextBlock
-                    Grid.Column="2"
-                    VerticalAlignment="Center"
-                    FontSize="11"
-                    Text="{x:Bind SizeFormatted}" />
-                  <TextBlock
-                    Grid.Column="3"
-                    VerticalAlignment="Center"
-                    FontSize="11"
-                    Foreground="{x:Bind StatusColor, Mode=OneWay}"
-                    Text="{x:Bind Status, Mode=OneWay}"
-                    TextTrimming="CharacterEllipsis"
-                    TextWrapping="NoWrap"
-                    ToolTipService.ToolTip="{x:Bind Status, Mode=OneWay}" />
-                </Grid>
-              </DataTemplate>
-            </ListView.ItemTemplate>
-          </ListView>
-        </Grid>
-      </Border>
-
-      <!--  Progress Bar (above I/O)  -->
-      <ProgressBar
-        x:Name="BatchProgressBar"
-        Grid.Row="2"
-        Style="{StaticResource TabProgressBarStyle}" />
-
-      <!--  Input/Output Section  -->
+      <!--  Sortable column headers  -->
       <Grid
-        Grid.Row="3"
-        Style="{StaticResource IoSectionGridStyle}">
-        <Grid.RowDefinitions>
-          <RowDefinition Height="Auto" />
-        </Grid.RowDefinitions>
+        Grid.Row="0"
+        Style="{StaticResource ColumnHeaderGridStyle}">
         <Grid.ColumnDefinitions>
-          <ColumnDefinition Width="Auto" />
-          <ColumnDefinition Width="*" />
-          <ColumnDefinition Width="Auto" />
-          <ColumnDefinition Width="Auto" />
-          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="40" />
+          <ColumnDefinition Width="*"
+                            MinWidth="150" />
+          <ColumnDefinition Width="80" />
+          <ColumnDefinition Width="200" />
         </Grid.ColumnDefinitions>
-
-        <Button
-          x:Name="ExtractButton"
-          live:RuntimeLocalization.Uid="Button_Extract"
-          Grid.Row="0"
-          Grid.Column="3"
-          MinWidth="120"
-          Margin="8,0,0,0"
-          Click="ExtractButton_Click"
-          IsEnabled="False"
-          Style="{StaticResource AccentButtonStyle}" />
-
-        <!--  Output Directory  -->
         <TextBlock
-          live:RuntimeLocalization.Uid="Label_OutputDirectory"
-          Grid.Row="0"
           Grid.Column="0"
-          Style="{StaticResource IoLabelStyle}" />
-        <TextBox
-          x:Name="OutputDirectoryTextBox"
-          live:RuntimeLocalization.Uid="Input_OutputPath"
-          Grid.Row="0"
+          FontWeight="SemiBold"
+          Text="" />
+        <Button
           Grid.Column="1"
-          Style="{StaticResource IoTextBoxStyle}"
-          TextChanged="OutputDirectoryTextBox_TextChanged" />
+          Style="{StaticResource SortableColumnHeaderButtonStyle}"
+          live:RuntimeLocalization.Uid="BatchModeTab_SortByFilename"
+          Click="SortByFilename_Click">
+          <StackPanel Orientation="Horizontal"
+                      Spacing="4">
+            <TextBlock live:RuntimeLocalization.Uid="Col_Filename" FontWeight="SemiBold" />
+            <FontIcon
+              x:Name="FilenameSortIcon"
+              Style="{StaticResource SortIconStyle}" />
+          </StackPanel>
+        </Button>
         <Button
-          x:Name="BrowseOutputButton"
-          live:RuntimeLocalization.Uid="Button_Browse"
-          Grid.Row="0"
           Grid.Column="2"
-          Click="BrowseOutputButton_Click" />
+          Style="{StaticResource SortableColumnHeaderButtonStyle}"
+          live:RuntimeLocalization.Uid="BatchModeTab_SortBySize"
+          Click="SortBySize_Click">
+          <StackPanel Orientation="Horizontal"
+                      Spacing="4">
+            <TextBlock live:RuntimeLocalization.Uid="Col_Size" FontWeight="SemiBold" />
+            <FontIcon
+              x:Name="SizeSortIcon"
+              Style="{StaticResource SortIconStyle}" />
+          </StackPanel>
+        </Button>
         <Button
-          x:Name="CancelButton"
-          live:RuntimeLocalization.Uid="Button_Cancel"
-          Grid.Row="0"
-          Grid.Column="4"
-          Margin="8,0,0,0"
-          HorizontalAlignment="Stretch"
-          Click="CancelButton_Click"
-          IsEnabled="False" />
+          Grid.Column="3"
+          Style="{StaticResource SortableColumnHeaderButtonStyle}"
+          live:RuntimeLocalization.Uid="BatchModeTab_SortByStatus"
+          Click="SortByStatus_Click">
+          <StackPanel Orientation="Horizontal"
+                      Spacing="4">
+            <TextBlock live:RuntimeLocalization.Uid="Col_Status" FontWeight="SemiBold" />
+            <FontIcon
+              x:Name="StatusSortIcon"
+              Style="{StaticResource SortIconStyle}" />
+          </StackPanel>
+        </Button>
       </Grid>
 
-      <!--  Progress Text  -->
+      <ListView
+        x:Name="DumpFilesListView"
+        Grid.Row="1"
+        live:RuntimeLocalization.Uid="BatchModeTab_DumpFilesListView"
+        Style="{StaticResource FileListViewStyle}">
+        <ListView.ItemTemplate>
+          <DataTemplate x:DataType="local:DumpFileEntry">
+            <Grid Padding="8,4">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="40" />
+                <ColumnDefinition Width="*"
+                                  MinWidth="150" />
+                <ColumnDefinition Width="80" />
+                <ColumnDefinition Width="200" />
+              </Grid.ColumnDefinitions>
+              <CheckBox
+                Grid.Column="0"
+                MinWidth="0"
+                IsChecked="{x:Bind IsSelected, Mode=TwoWay}"
+                IsEnabled="{x:Bind IsEditable, Mode=OneWay}"
+                AutomationProperties.Name="{x:Bind FileName}" />
+              <TextBlock
+                Grid.Column="1"
+                VerticalAlignment="Center"
+                FontSize="11"
+                Text="{x:Bind FileName}"
+                TextTrimming="CharacterEllipsis"
+                ToolTipService.ToolTip="{x:Bind FilePath}" />
+              <TextBlock
+                Grid.Column="2"
+                VerticalAlignment="Center"
+                FontSize="11"
+                Text="{x:Bind SizeFormatted}" />
+              <TextBlock
+                Grid.Column="3"
+                VerticalAlignment="Center"
+                FontSize="11"
+                Foreground="{x:Bind StatusColor, Mode=OneWay}"
+                Text="{x:Bind Status, Mode=OneWay}"
+                TextTrimming="CharacterEllipsis"
+                TextWrapping="NoWrap"
+                ToolTipService.ToolTip="{x:Bind Status, Mode=OneWay}" />
+            </Grid>
+          </DataTemplate>
+        </ListView.ItemTemplate>
+      </ListView>
+    </Grid>
+
+    <ctk:WrapPanel x:Name="FileTypeCheckboxPanel" HorizontalSpacing="16" VerticalSpacing="8">
+      <!--  Checkboxes will be generated dynamically  -->
+    </ctk:WrapPanel>
+    <CheckBox x:Name="BatchConvertDdxCheckBox" live:RuntimeLocalization.Uid="Checkbox_ConvertFormats" MinWidth="0"
+              IsChecked="True" />
+    <CheckBox x:Name="BatchSaveAtlasCheckBox" live:RuntimeLocalization.Uid="Checkbox_SaveAtlas" MinWidth="0" />
+    <StackPanel x:Name="ThreadsRow" Spacing="4">
+      <TextBlock x:Name="ParallelCountBoxLabel" live:RuntimeLocalization.Uid="Label_Threads" />
+      <NumberBox
+        x:Name="ParallelCountBox"
+        Minimum="1"
+        SpinButtonPlacementMode="Hidden"
+        Value="2"
+        AutomationProperties.LabeledBy="{Binding ElementName=ParallelCountBoxLabel}"
+        ValueChanged="ParallelCountBox_ValueChanged" />
+    </StackPanel>
+    <CheckBox x:Name="SkipExistingCheckBox" live:RuntimeLocalization.Uid="Checkbox_SkipExisting" MinWidth="0"
+              IsChecked="True" />
+    <CheckBox x:Name="BatchVerboseCheckBox" live:RuntimeLocalization.Uid="Checkbox_Verbose" MinWidth="0" />
+    <CheckBox x:Name="BatchGenerateReportsCheckBox" live:RuntimeLocalization.Uid="Checkbox_GenerateReports" MinWidth="0"
+              IsChecked="True" />
+    <CheckBox x:Name="BatchCrossDumpCompareCheckBox" live:RuntimeLocalization.Uid="BatchModeTab_BatchCrossDumpCompareCheckBox"
+              MinWidth="0" IsChecked="False" />
+
+    <!-- The run's line and progress stand before its commands; Cancel is enabled while a batch runs. -->
+    <StackPanel x:Name="RunCommands" Orientation="Horizontal" Spacing="6">
       <TextBlock
         x:Name="ProgressTextBlock"
-        Grid.Row="4"
-        Margin="0,8,0,0"
-        FontSize="12"
-        Foreground="{ThemeResource SystemControlForegroundBaseMediumBrush}"
+        VerticalAlignment="Center"
+        MaxWidth="420"
+        TextTrimming="CharacterEllipsis"
+        Foreground="{ThemeResource TextFillColorSecondaryBrush}"
         Text=""
         Visibility="Collapsed" />
-    </Grid>
+      <ProgressBar x:Name="BatchProgressBar" Width="120" VerticalAlignment="Center" Visibility="Collapsed" />
+      <Button x:Name="CancelButton" live:RuntimeLocalization.Uid="Button_Cancel" Click="CancelButton_Click" IsEnabled="False" />
+      <Button
+        x:Name="ExtractButton"
+        live:RuntimeLocalization.Uid="Button_Extract"
+        MinWidth="120"
+        Click="ExtractButton_Click"
+        IsEnabled="False"
+        Style="{StaticResource AccentButtonStyle}" />
+    </StackPanel>
   </Grid>
 </UserControl>

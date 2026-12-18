@@ -16,6 +16,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Slfx77.Multitool.Core.Workflows;
 using Slfx77.Multitool.WinUI.Workflows;
+using Slfx77.Multitool.WinUI.Workspaces;
 using WinRT.Interop;
 
 namespace BethesdaMultitool;
@@ -39,12 +40,12 @@ public sealed partial class BatchModeTab : UserControl, IDisposable
     private bool _dependencyCheckPending;
     private bool _sortAscending = true;
     private BatchSortColumn _sortColumn = BatchSortColumn.None;
+    private ToolWorkspace _page = null!;
 
     public BatchModeTab()
     {
         InitializeComponent();
-        ToolOptionsPanel.Initialize(ToolOptionsColumn, ToolOptionsSplitter, MainWindow.Instance!.Localization,
-            "Recovery_OptionsTitle", "Recovery.BatchModeTab.Options", collapseToRight: true);
+        ComposePage(MainWindow.Instance!.Localization);
         // Batch workers queue row and progress updates through the queue captured here: WinUI returns a null
         // DispatcherQueue from this control once its window's XAML is torn down.
         _dispatcherQueue = DispatcherQueue;
@@ -55,6 +56,38 @@ public sealed partial class BatchModeTab : UserControl, IDisposable
         Loaded += BatchModeTab_Loaded;
         _dependencyVisibilityRegistration = RegisterPropertyChangedCallback(
             VisibilityProperty, OnDependencyVisibilityChanged);
+    }
+
+    /// <summary>
+    ///     Moves the parts into Shared's tool page (design BT2): the input and output paths at the top, the load order and
+    ///     selection commands over the table, File Types, Conversion and Processing in the folding panel at the right, the
+    ///     run's line, progress and commands in the footer.
+    /// </summary>
+    /// <param name="localization">The window's display language.</param>
+    private void ComposePage(Slfx77.Multitool.WinUI.Localization.LocalizationController localization)
+    {
+        PartsHolder.Children.Clear();
+        var catalog = localization.Language.Catalog;
+        var page = _page = new ToolWorkspace(localization, "Recovery.BatchModeTab");
+        page.AddField("Input", strings => strings.GetString("BatchModeTab_InputField"), InputDirectoryTextBox, BrowseInputButton);
+        page.AddField("Output", strings => strings.GetString("BatchModeTab_OutputField"), OutputDirectoryTextBox,
+            BrowseOutputButton);
+        page.Bar.Add(LoadOrderButton);
+        page.Bar.Add(LoadOrderStatusText);
+        page.Bar.Add(SelectAllButton);
+        page.Bar.Add(SelectNoneButton);
+        page.Body = FileTableHost;
+        foreach (var command in RunCommands.Children.ToArray())
+        {
+            RunCommands.Children.Remove(command);
+            page.Actions.Children.Add(command);
+        }
+        page.Options.Children.Add(new PanelSection(catalog.GetString("BatchModeTab_FileTypes.Text"), FileTypeCheckboxPanel));
+        page.Options.Children.Add(new PanelSection(catalog.GetString("BatchModeTab_Conversion.Text"), BatchConvertDdxCheckBox,
+            BatchSaveAtlasCheckBox));
+        page.Options.Children.Add(new PanelSection(catalog.GetString("BatchModeTab_Processing.Text"), ThreadsRow,
+            SkipExistingCheckBox, BatchVerboseCheckBox, BatchGenerateReportsCheckBox, BatchCrossDumpCompareCheckBox));
+        Content = page;
     }
 
     /// <summary>Borrows the owning window's status and progress services without taking over batch jobs.</summary>
@@ -112,7 +145,7 @@ public sealed partial class BatchModeTab : UserControl, IDisposable
     /// <summary>Retires this tab's presentation without disposing borrowed services or canceling admitted work.</summary>
     public void Dispose()
     {
-        ToolOptionsPanel.Dispose();
+        _page.Dispose();
         if (_disposed) { return; }
         _disposed = true;
         UnregisterPropertyChangedCallback(VisibilityProperty, _dependencyVisibilityRegistration);

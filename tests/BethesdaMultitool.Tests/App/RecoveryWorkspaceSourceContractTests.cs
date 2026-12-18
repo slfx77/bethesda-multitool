@@ -9,7 +9,6 @@ public sealed class RecoveryWorkspaceSourceContractTests
 {
     [Theory]
     [InlineData("SingleFileTab.xaml", "MinidumpPathTextBox")]
-    [InlineData("BatchModeTab.xaml", "InputDirectoryTextBox")]
     [InlineData("DmpToEsmConverterTab.xaml", "DmpPathTextBox")]
     [InlineData("RepackerTab.xaml", "SourcePathTextBox")]
     public void RecoveryPageKeepsItsInputAboveTheCollapsibleOptions(string pageName, string pathName)
