@@ -21,6 +21,42 @@ internal sealed record RedguardSaveSection(string Tag, int Offset, int Length);
 internal sealed record RedguardSaveItem(int Index, byte Hidden, int Total, int PlayerMaximum, int PlayerTotal);
 
 /// <summary>
+///     One object of the save's <c>SMOB</c> section, read from the object itself as RG.EXE's object writer (0x9D101)
+///     copies it (0x9D1CF). Positions are in world units x 256: OpenPlayer (0x877A8) shifts the start position left 8
+///     into <c>+0x9A</c>, <c>+0x9E</c> and <c>+0xA2</c> and copies it to <c>+0xBE</c>. Angles are 2,048 a turn: 0x82FC2
+///     masks each to 0x7FF into <c>+0xEF</c>, <c>+0xF3</c> and <c>+0xF7</c>, the second the heading, and copies them to
+///     <c>+0x113</c>.
+/// </summary>
+/// <param name="Id">
+///     The object's id: <see cref="PlayerId" /> the player, <see cref="SecondPlayerId" /> the second object OpenPlayer
+///     opens, 0 one the loader makes anew, otherwise the map object's slot + 3 (0x82E53), by which the loader finds it
+///     (0x9E145).
+/// </param>
+/// <param name="Position">Where the object is (<c>+0x9A</c>).</param>
+/// <param name="Start">Where it started (<c>+0xBE</c>).</param>
+/// <param name="Angles">Its three angles (<c>+0xEF</c>).</param>
+/// <param name="StartAngles">Its angles when it started (<c>+0x113</c>).</param>
+internal sealed record RedguardSaveObject(
+    int Id,
+    RedguardRgmVector Position,
+    RedguardRgmVector Start,
+    RedguardRgmVector Angles,
+    RedguardRgmVector StartAngles)
+{
+    /// <summary>The player's id: OpenPlayer (0x87713) opens the player as CYRUS, then a second object.</summary>
+    public const int PlayerId = -2;
+
+    /// <summary>The id of the second object OpenPlayer opens, hidden (its byte <c>+0x207</c> set).</summary>
+    public const int SecondPlayerId = -3;
+
+    /// <summary>The name OpenPlayer opens the second object with.</summary>
+    public const string SecondPlayerName = "GREMLIN";
+
+    /// <summary>Angle units in a whole turn.</summary>
+    public const int AnglesPerTurn = 2048;
+}
+
+/// <summary>
 ///     A Redguard save game, <c>SAVEGAME\SAVEGAME.nnn\SAVEGAME.SAV</c>, read as RG.EXE writes it (SaveGameINT at
 ///     0x992A0 in the 2026-8-31 Steam RG.EXE; read with our own LE loader, which applies its 51,570 fixups, and
 ///     capstone, on December 14, 2026).
@@ -38,7 +74,10 @@ internal sealed record RedguardSaveItem(int Index, byte Hidden, int Total, int P
 ///         the 128-byte save name, the world number, then 128 more bytes); the global flags (0x995D8..0x9962E: a
 ///         count n, n values, n type bytes; the loader 0x48B30 makes flag i the i-th line of <c>SOUP386.DEF</c>'s
 ///         <c>[flags]</c> section, type 0 bool, 1 flipflop, 2 counter, 3 number); the items (0x9ACAF: 22 bytes a
-///         record, then the selected item's index or -1); and the number of the map's RGM locals (four bytes each).
+///         record, then the selected item's index or -1); the number of the map's RGM locals (four bytes each);
+///         and the objects (<c>SMOB</c>, 0x9D101: per object a little-endian length of what follows, the id, a word,
+///         a byte, then the <see cref="ObjectLength" />-byte object and the parts it owns; see
+///         <see cref="RedguardSaveObject" />).
 ///         The loader (0x99AB7..0x99C25) checks the version, compares the map version ("Map V%d.%d") and logs the
 ///         world number "from savegame". The other sections are listed by tag and length only.
 ///     </para>
@@ -62,6 +101,9 @@ internal sealed class RedguardSaveGame
     /// <summary>The bytes of one item record: two bytes and five little-endian words.</summary>
     public const int ItemRecordLength = 22;
 
+    /// <summary>The bytes of one object as the object writer copies it (0x9D1CF).</summary>
+    public const int ObjectLength = 0x2DE;
+
     /// <summary>The <c>THMB</c> thumbnail's width in pixels (256 x 192 = 0xC000 bytes).</summary>
     public const int ThumbnailWidth = 256;
 
@@ -77,6 +119,13 @@ internal sealed class RedguardSaveGame
     private const int NameOffset = 12;
     private const int NameLength = 128;
     private const int WorldOffset = 140;
+
+    // An SMOB record's id, word and byte before the object (0x9D121..0x9D1BD), and the object's fields read.
+    private const int ObjectPrefixLength = 9;
+    private const int PositionOffset = 0x9A;
+    private const int StartOffset = 0xBE;
+    private const int AnglesOffset = 0xEF;
+    private const int StartAnglesOffset = 0x113;
 
     private RedguardSaveGame(
         IReadOnlyList<RedguardSaveSection> sections, string version, int mapVersionMajor, int mapVersionMinor,
@@ -128,6 +177,9 @@ internal sealed class RedguardSaveGame
 
     /// <summary>How many RGM locals the map stored; null when the save has no <c>SVRG</c> section.</summary>
     public int? MapLocals { get; }
+
+    /// <summary>The objects in the order the save holds them; null when the save has no <c>SMOB</c> section.</summary>
+    public IReadOnlyList<RedguardSaveObject>? Objects { get; private init; }
 
     /// <summary>
     ///     The <c>THMB</c> thumbnail, <see cref="ThumbnailWidth" /> x <see cref="ThumbnailHeight" /> palette indices;
@@ -281,9 +333,41 @@ internal sealed class RedguardSaveGame
             items, selected, locals)
         {
             Thumbnail = Picture(data, sections, "THMB", ThumbnailWidth * ThumbnailHeight),
-            Screen = Picture(data, sections, "SCRN", ScreenWidth * ScreenHeight)
+            Screen = Picture(data, sections, "SCRN", ScreenWidth * ScreenHeight),
+            Objects = Find(sections, "SMOB") is { } objects ? ReadObjects(Payload(data, objects), name) : null
         };
     }
+
+    /// <summary>The <c>SMOB</c> records, each a little-endian length and that many bytes, tiling the section.</summary>
+    private static List<RedguardSaveObject> ReadObjects(ReadOnlySpan<byte> payload, string name)
+    {
+        var objects = new List<RedguardSaveObject>();
+        var offset = 0;
+        while (offset < payload.Length)
+        {
+            var length = payload.Length - offset >= 4
+                ? BinaryPrimitives.ReadUInt32LittleEndian(payload[offset..])
+                : 0u;
+            if (length < ObjectPrefixLength + ObjectLength || length > (uint)(payload.Length - offset - 4))
+            {
+                throw new InvalidDataException(
+                    $"Redguard save '{name}': the SMOB record at {offset} does not hold a whole object.");
+            }
+
+            var record = payload.Slice(offset + 4, (int)length);
+            var body = record.Slice(ObjectPrefixLength, ObjectLength);
+            objects.Add(new RedguardSaveObject(BinaryPrimitives.ReadInt32LittleEndian(record),
+                Vector(body[PositionOffset..]), Vector(body[StartOffset..]), Vector(body[AnglesOffset..]),
+                Vector(body[StartAnglesOffset..])));
+            offset += 4 + (int)length;
+        }
+
+        return objects;
+    }
+
+    private static RedguardRgmVector Vector(ReadOnlySpan<byte> bytes) =>
+        new(BinaryPrimitives.ReadInt32LittleEndian(bytes), BinaryPrimitives.ReadInt32LittleEndian(bytes[4..]),
+            BinaryPrimitives.ReadInt32LittleEndian(bytes[8..]));
 
     /// <summary>A picture section's indices, or null when the save has no such section of that length.</summary>
     private static byte[]? Picture(ReadOnlySpan<byte> data, List<RedguardSaveSection> sections, string tag,

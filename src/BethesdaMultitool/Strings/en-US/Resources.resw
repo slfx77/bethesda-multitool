@@ -5073,6 +5073,7 @@ Creature type: {3}</value></data>
   <data name="ClassicSave_Field_Nobility" xml:space="preserve"><value>Nobility</value></data>
   <data name="ClassicSave_Field_Number" xml:space="preserve"><value>Number</value></data>
   <data name="ClassicSave_Field_Nymph" xml:space="preserve"><value>Nymph</value></data>
+  <data name="ClassicSave_Field_Objects" xml:space="preserve"><value>Objects</value></data>
   <data name="ClassicSave_Field_Orcish" xml:space="preserve"><value>Orcish</value></data>
   <data name="ClassicSave_Field_Otherstoredvalues" xml:space="preserve"><value>Other stored values</value></data>
   <data name="ClassicSave_Field_Perception" xml:space="preserve"><value>Perception</value></data>
@@ -5082,6 +5083,7 @@ Creature type: {3}</value></data>
   <data name="ClassicSave_Field_Place" xml:space="preserve"><value>Place</value></data>
   <data name="ClassicSave_Field_Placeindex" xml:space="preserve"><value>Place index</value></data>
   <data name="ClassicSave_Field_Playedtime" xml:space="preserve"><value>Played time</value></data>
+  <data name="ClassicSave_Field_Player" xml:space="preserve"><value>Player</value></data>
   <data name="ClassicSave_Field_Plugins" xml:space="preserve"><value>Plugins</value></data>
   <data name="ClassicSave_Field_Poisons" xml:space="preserve"><value>Poisons</value></data>
   <data name="ClassicSave_Field_Populatedrecords" xml:space="preserve"><value>Populated records</value></data>

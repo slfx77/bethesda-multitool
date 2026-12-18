@@ -396,7 +396,27 @@ our own LE loader applies its 51,570 fixups, then capstone). `RedguardSaveGame` 
   palette WORLD.INI names for the save's world (`world_palette[n]`), as the .COL stores it (the game loads it shifted
   right 2 into the DAC). `save report` writes them as screenshot.png and screen.png; without that palette a Reader row
   says so. Both Steam saves are world 0 (3DART\sunset.COL) and hold the same two pictures.
-- **Not read:** SMOB (the player's position, 0x9D101), SVGV and SVG2's variables, SVCB, SVMV and SVMD.
+- **SMOB** (read December 17, 2026): the objects, written by 0x9D101 one record each: a LITTLE-endian u32 length of
+  what follows (written as a placeholder at 0x9D121, patched at 0x9D5FE), the id (i32), an i32 (0x9510E), a byte, the
+  0x2DE-byte object copied from offset 0 with its pointers turned into ids (0x9D1CF), then the parts it owns. The id is
+  -2 for the player, whom OpenPlayer (0x87713) opens as CYRUS; -3 for the second object it opens, GREMLIN, hidden
+  (+0x207); otherwise the map object's slot + 3 (0x82E53), which the loader looks up (0x9E145, "Can't find object with
+  id %d"); 0 makes a new object. The object holds its position at +0x9A, +0x9E, +0xA2 in world units x 256 (OpenPlayer
+  shifts the start left 8) and copies it to +0xBE as its start; its three angles at +0xEF, +0xF3, +0xF7, 2,048 a turn
+  (0x82FC2 masks each to 0x7FF; the second is the heading), copied to +0x113 as its start angles. Both Steam saves hold
+  the same 29 objects (records of 1,566, 1,057, 1,506 and 1,047 bytes); the player stands at (32705.98, -274, 33646.02)
+  facing 1,024 (180 degrees). 26 of the 29 start where exactly one MPOB placement of MAPS\start.rgm stands, each with
+  that placement's rotation masked to 0x7FF as its start angles (which shows MPOB's rotation is 2,048 a turn); the
+  triples one word before and after the start match none. BMT names a saved object by that placement (its rule, not
+  the game's: RG.EXE finds the object by its slot, which the MPOB row does not store); `save decode` shows the player
+  as Location > Player and the others under Objects, each where it is and facing which way.
+- **SVGV and SVG2** (measured December 17, 2026): raw engine globals, copied back to back from two static tables of
+  (address, size) pairs that end at a zero address: SVGV ("Writing game variables", 0x996FF) from the table at
+  0x3AA6DF, 164 globals of 1,542 bytes; SVG2 ("Writing real variables", 0x997B8) from 0x3AAC07, 16 globals of 1,666
+  bytes, among them the player switch (0x3AA2F5, see SMOB) and a 1,600-byte block (0x3C56E8). Both Steam saves' sections
+  are exactly these lengths. RG.EXE names none of them, so BMT does not show them.
+- **Not read:** what each SVGV and SVG2 global means, SVCB, SVMV and SVMD, and the parts an SMOB record holds after its
+  object.
 - Tests: RedguardSaveGameTests and RedguardSavePicturesTests (default suite), RedguardSavePicturesRetailTests
   (opt-in: both Steam saves' pictures against an independent Python reader, which walks the sections and reads
   WORLD.INI and the .COL itself) and RedguardSaveGameRetailTests (opt-in: both Steam saves against an

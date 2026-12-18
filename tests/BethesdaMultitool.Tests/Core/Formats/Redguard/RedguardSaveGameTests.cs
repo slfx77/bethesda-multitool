@@ -18,7 +18,12 @@ namespace BethesdaMultitool.Tests.Core.Formats.Redguard;
 public sealed class RedguardSaveGameTests
 {
     private static readonly string[] ExpectedSections =
-        ["SVGM:272@8", "THMB:6@288", "SVGF:19@302", "SMRP:0@329", "SVRG:8@337", "SVIT:92@353"];
+    [
+        "SVGM:272@8", "THMB:6@288", "SVGF:19@302", "SMOB:2998@329", "SMRP:0@3335", "SVRG:8@3343", "SVIT:92@3359"
+    ];
+
+    /// <summary>The player: half a world unit east of its start, facing a quarter turn.</summary>
+    private static readonly SavedObject Player = new(-2, (25728, -1280, 76800), (25600, -1280, 76800), 512);
 
     private static readonly string[] ExpectedSlotNames =
         ["SAVEGAME/SAVEGAME.001/SAVEGAME.SAV", "SAVEGAME/SAVEGAME.003/SAVEGAME.SAV"];
@@ -30,21 +35,28 @@ public sealed class RedguardSaveGameTests
     private static readonly string[] ExpectedInstallFields =
     [
         "Save|Name|Third", "Save|Game version|1.31", "Save|Map version|1.0", "Location|World|1",
-        @"Location|Map|MAPS\ISLAND.rgm", "Inventory|?xcm|1", "Inventory|SABRE|2", "Inventory|GOLD|5",
-        "Inventory|Item 3|4", "Inventory|Selected item|GOLD", "Global flags|timeofday|1", "Global flags|rock_down|7"
+        @"Location|Map|MAPS\ISLAND.rgm", "Location|Player|x 100.5, y -5, z 300, facing 90\u00B0",
+        "Inventory|?xcm|1", "Inventory|SABRE|2", "Inventory|GOLD|5", "Inventory|Item 3|4",
+        "Inventory|Selected item|GOLD", "Global flags|timeofday|1", "Global flags|rock_down|7",
+        "Objects|DOORLOCK (MPOB row 0)|x 10, y 0, z 20.25, facing 292.5\u00B0",
+        "Objects|GREMLIN|x 100, y -5, z 300, facing 180\u00B0",
+        "Objects|Object 41|x 0.13, y 0, z 0, facing 359.82\u00B0"
     ];
 
     private static readonly string[] ExpectedLooseFields =
     [
         "Save|Name|Loose", "Save|Game version|1.31", "Save|Map version|1.0", "Location|World|1",
-        "Inventory|Item 0|1", "Inventory|Item 1|2", "Inventory|Item 2|5", "Inventory|Item 3|4",
-        "Inventory|Selected item|Item 2", "Global flags|Flag 0|1", "Global flags|Flag 2|7"
+        "Location|Player|x 100.5, y -5, z 300, facing 90\u00B0", "Inventory|Item 0|1", "Inventory|Item 1|2",
+        "Inventory|Item 2|5", "Inventory|Item 3|4", "Inventory|Selected item|Item 2", "Global flags|Flag 0|1",
+        "Global flags|Flag 2|7", "Objects|Object 40|x 10, y 0, z 20.25, facing 292.5\u00B0",
+        "Objects|GREMLIN|x 100, y -5, z 300, facing 180\u00B0",
+        "Objects|Object 41|x 0.13, y 0, z 0, facing 359.82\u00B0"
     ];
 
     private static readonly string[] ExpectedLabels =
     [
-        "Save", "Name", "Game version", "Map version", "Location", "World", "Map", "Inventory", "Selected item",
-        "Global flags"
+        "Save", "Name", "Game version", "Map version", "Location", "World", "Map", "Player", "Inventory",
+        "Selected item", "Global flags", "Objects"
     ];
 
     [Fact]
@@ -67,6 +79,14 @@ public sealed class RedguardSaveGameTests
         Assert.Equal(new RedguardSaveItem(2, 0, 12, 22, 5), save.Items[2]);
         Assert.Equal(2, save.SelectedItem);
         Assert.Equal(2, save.MapLocals);
+
+        // Each SMOB record by its little-endian length, the second ten bytes longer: id, then the object's fields.
+        Assert.NotNull(save.Objects);
+        Assert.Equal([-2, 40, -3, 41], save.Objects.Select(static item => item.Id));
+        Assert.Equal(new RedguardSaveObject(40, new(2560, 0, 5184), new(512, -256, 768), new(5, 1664, 7),
+            new(6, 1600, 8)), save.Objects[1]);
+        Assert.Equal(new RedguardRgmVector(25728, -1280, 76800), save.Objects[0].Position);
+        Assert.Equal(new RedguardRgmVector(25600, -1280, 76800), save.Objects[0].Start);
     }
 
     [Fact]
@@ -86,6 +106,8 @@ public sealed class RedguardSaveGameTests
             Save(("SVGM", header), ("SVGF", Flags((1, 3))[..^1])),
             Save(("SVGM", header), ("SVIT", Items(-1, 0)[..^1])),
             Save(("SVGM", header), ("SVRG", new byte[6])),
+            Save(("SVGM", header), ("SMOB", Objects(Player)[..^1])), // the record runs past the section
+            Save(("SVGM", header), ("SMOB", [9, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9])), // too short for an object
             Save(("SVGM", header), ("S\u0001IT", new byte[4]))
         ];
 
@@ -108,9 +130,36 @@ public sealed class RedguardSaveGameTests
             Assert.Equal(ExpectedInstallFields, details.Fields.Select(f => $"{f.Section}|{f.Name}|{f.Value}"));
             // Names read from the game's files are not labels to translate; the fixed labels are.
             Assert.All(details.Fields, field => Assert.Equal(
-                field.Section is "Inventory" or "Global flags" && field.Name != "Selected item", field.IsSourceName));
+                field.Section is "Inventory" or "Global flags" or "Objects" && field.Name != "Selected item",
+                field.IsSourceName));
             // The slot folder reads the same save.
             Assert.Equal(details.Fields, ClassicSaveDetails.TryRead(Path.GetDirectoryName(save)!)!.Fields);
+        }
+        finally
+        {
+            install.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Fields_SayWhenTheMapCannotNameTheObjects()
+    {
+        var install = Directory.CreateTempSubdirectory();
+        try
+        {
+            var save = WriteInstall(install.FullName);
+            // MPOB declares two rows and holds one, which the map reader refuses.
+            var placements = Placements(((512, -256, 768), "DOORLOCK"));
+            BinaryPrimitives.WriteUInt32LittleEndian(placements, 2);
+            File.WriteAllBytes(Path.Combine(install.FullName, "MAPS", "ISLAND.rgm"), Rgm(placements));
+
+            var details = ClassicSaveDetails.TryRead(save, install.FullName);
+
+            Assert.NotNull(details);
+            Assert.Contains(@"Reader|Objects|MAPS\ISLAND.rgm cannot be read, so the saved objects are not named.",
+                details.Fields.Select(f => $"{f.Section}|{f.Name}|{f.Value}"));
+            Assert.Contains("Objects|Object 40|x 10, y 0, z 20.25, facing 292.5\u00B0",
+                details.Fields.Select(f => $"{f.Section}|{f.Name}|{f.Value}"));
         }
         finally
         {
@@ -286,9 +335,85 @@ public sealed class RedguardSaveGameTests
         return payload;
     }
 
+    /// <summary>
+    ///     The SMOB section: per object a little-endian length, the id, a word and a byte, the object (position
+    ///     +0x9A, start +0xBE, angles +0xEF, start angles +0x113) and the extra bytes the object owns.
+    /// </summary>
+    internal static byte[] Objects(params SavedObject[] objects)
+    {
+        var file = new List<byte>();
+        foreach (var item in objects)
+        {
+            var record = new byte[4 + 9 + RedguardSaveGame.ObjectLength + item.Extra];
+            BinaryPrimitives.WriteInt32LittleEndian(record, record.Length - 4);
+            BinaryPrimitives.WriteInt32LittleEndian(record.AsSpan(4), item.Id);
+            BinaryPrimitives.WriteInt32LittleEndian(record.AsSpan(8), 77);
+            record[12] = 0x33;
+            var body = record.AsSpan(13);
+            Triple(body[0x9A..], item.Position);
+            Triple(body[0xBE..], item.Start);
+            Triple(body[0xEF..], (item.Heading - 1659, item.Heading, item.Heading - 1657));
+            Triple(body[0x113..], (item.Heading - 1658, item.Heading - 64, item.Heading - 1656));
+            record.AsSpan(13 + RedguardSaveGame.ObjectLength).Fill(0x5A);
+            file.AddRange(record);
+        }
+
+        return [.. file];
+    }
+
+    /// <summary>A map of an empty script table, the given MPOB payload and the bare terminator.</summary>
+    internal static byte[] Rgm(byte[] placements)
+    {
+        var file = new List<byte>();
+        foreach (var (tag, payload) in new[] { ("RAHD", new byte[8]), ("MPOB", placements) })
+        {
+            file.AddRange(Encoding.ASCII.GetBytes(tag));
+            var length = new byte[4];
+            BinaryPrimitives.WriteUInt32BigEndian(length, (uint)payload.Length);
+            file.AddRange(length);
+            file.AddRange(payload);
+        }
+
+        file.AddRange("END "u8.ToArray());
+        return [.. file];
+    }
+
+    /// <summary>MPOB rows of type 1: the object's name at +6 and its position at +26.</summary>
+    internal static byte[] Placements(params ((int X, int Y, int Z) Position, string Name)[] rows)
+    {
+        var payload = new byte[4 + (66 * rows.Length)];
+        BinaryPrimitives.WriteInt32LittleEndian(payload, rows.Length);
+        for (var i = 0; i < rows.Length; i++)
+        {
+            var row = payload.AsSpan(4 + (66 * i), 66);
+            BinaryPrimitives.WriteUInt16LittleEndian(row[4..], 1);
+            Encoding.ASCII.GetBytes(rows[i].Name).CopyTo(row[6..]);
+            Triple(row[26..], rows[i].Position);
+        }
+
+        return payload;
+    }
+
+    private static void Triple(Span<byte> target, (int X, int Y, int Z) value)
+    {
+        BinaryPrimitives.WriteInt32LittleEndian(target, value.X);
+        BinaryPrimitives.WriteInt32LittleEndian(target[4..], value.Y);
+        BinaryPrimitives.WriteInt32LittleEndian(target[8..], value.Z);
+    }
+
+    /// <summary>
+    ///     The player; object 40, which started where the install's DOORLOCK placement stands; the second player
+    ///     object; and object 41, which started where two placements stand, 0.125 units east (a tie) and 1/256 below
+    ///     zero (which rounds to 0, not -0).
+    /// </summary>
+    private static byte[] SampleObjects() => Objects(Player,
+        new SavedObject(40, (2560, 0, 5184), (512, -256, 768), 1664, 10),
+        new SavedObject(-3, (25600, -1280, 76800), (25600, -1280, 76800), 1024),
+        new SavedObject(41, (32, -1, 0), (999, 0, 0), 2047));
+
     private static byte[] SampleSave(string name, int world) =>
         Save(("SVGM", Header(name, world)), ("THMB", new byte[6]), ("SVGF", Flags((1, 3), (0, 0), (7, 1))),
-            ("SMRP", []), ("SVRG", new byte[8]), ("SVIT", Items(2, 1, 2, 5, 4)));
+            ("SMOB", SampleObjects()), ("SMRP", []), ("SVRG", new byte[8]), ("SVIT", Items(2, 1, 2, 5, 4)));
 
     private static void WriteSlot(string saves, string slot, string name)
     {
@@ -314,6 +439,9 @@ public sealed class RedguardSaveGameTests
             "[functions]\r\nvoid Wait 1\r\n[flags]\r\n\r\n;\"Overall gamestate\" flags\r\n" +
             "number\t\ttimeofday\t\t1\r\n" +
             "bool\tat_shoals\tfalse\r\nflipflop\trock_down\tfalse\r\n[equates]\r\n", Encoding.Latin1);
+        var maps = Directory.CreateDirectory(Path.Combine(root, "MAPS")).FullName;
+        File.WriteAllBytes(Path.Combine(maps, "ISLAND.rgm"), Rgm(Placements(((512, -256, 768), "DOORLOCK"),
+            ((999, 0, 0), "SHARK"), ((999, 0, 0), "SHARK"))));
         File.WriteAllBytes(Path.Combine(root, "ENGLISH.RTX"), RedguardRtxFileTests.Build(
             ("?xsw", RedguardRtxFileTests.Payload("SABRE")), ("?xgd", RedguardRtxFileTests.Payload("GOLD"))));
         var slot = Directory.CreateDirectory(
@@ -322,4 +450,12 @@ public sealed class RedguardSaveGameTests
         File.WriteAllBytes(save, SampleSave("Third", 1));
         return save;
     }
+
+    /// <summary>One saved object: its id, position, start, heading and the bytes it owns after the object.</summary>
+    internal sealed record SavedObject(
+        int Id,
+        (int X, int Y, int Z) Position,
+        (int X, int Y, int Z) Start,
+        int Heading,
+        int Extra = 0);
 }

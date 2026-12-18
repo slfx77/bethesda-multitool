@@ -699,8 +699,9 @@ internal sealed record RedguardRgmObject(
 ///     entries and exits, ambient sound points, doors), 3 particle emitter, 4 light, 6 <c>X</c>
 ///     world-entry marker carrying <see cref="WorldIndex" />, 257 = type 1 with an unidentified
 ///     0x100 flag. <see cref="MeshName" /> is the <c>NAME.3D</c> name truncated to 9 bytes; its
-///     stem resolves in the map's own ROB. <see cref="Rotation" /> is in 2048-per-turn units by
-///     analogy with Battlespire — inferred from the quarter-turn peaks, not proven in-file.
+///     stem resolves in the map's own ROB. <see cref="Rotation" /> is in 2048-per-turn units: a saved object's start
+///     angles (RG.EXE masks each to 0x7FF, 0x82FC2) equal its placement's rotation masked to 0x7FF (26 of 26 in the
+///     Steam saves, RG-SAVE-OBJECTS).
 /// </summary>
 internal sealed record RedguardRgmPlacement(
     int Index,

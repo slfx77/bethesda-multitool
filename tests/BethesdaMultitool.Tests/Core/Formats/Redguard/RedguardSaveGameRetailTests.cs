@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
@@ -20,6 +21,11 @@ namespace BethesdaMultitool.Tests.Core.Formats.Redguard;
 ///         Controls: the 369 flag type bytes equal the DEF's type words line for line, where a reader one flag off
 ///         matches 311 of them; the 86 item records' <c>total</c> and <c>player_max</c> equal ITEM.INI's index for
 ///         index, where a reader one item off matches 68.
+///     </para>
+///     <para>
+///         The objects (<c>SMOB</c>) are the output of a second oracle (RG-SAVE-OBJECTS/oracle, December 17, 2026:
+///         its own section, record and MPOB walk). Control: 26 of the 29 objects start where exactly one placement of
+///         MAPS\start.rgm stands, where the triples one word before or after the start match none.
 ///     </para>
 /// </summary>
 [Collection(SequentialIntegrationGroup.Name)]
@@ -49,11 +55,43 @@ public sealed class RedguardSaveGameRetailTests
     private static readonly string[] OracleFieldsAfterName =
     [
         "Save|Game version|1.31", "Save|Map version|1.0", "Location|World|0", @"Location|Map|MAPS\start.rgm",
+        "Location|Player|x 32705.98, y -274, z 33646.02, facing 180\u00B0",
         "Inventory|SABRE|1", "Inventory|GOLD|53", "Inventory|HEALTH POTION|6", "Inventory|LETTER|1",
         "Inventory|Selected item|SABRE", "Global flags|timeofday|1", "Global flags|ob_telv|1",
         "Global flags|ob_telh|12", "Global flags|at_shoals|1", "Global flags|rock_1_down|1",
-        "Global flags|rock_2_down|1"
+        "Global flags|rock_2_down|1",
+        "Objects|SVANDAR (MPOB row 6)|x 30383.89, y -252, z 32351.71, facing 292.5\u00B0",
+        "Objects|SPIRATE3 (MPOB row 3)|x 30239.88, y -260, z 32404.71, facing 292.5\u00B0",
+        "Objects|SPIRATE4 (MPOB row 4)|x 30203.89, y -259, z 32341.73, facing 292.5\u00B0",
+        "Objects|VANDBOAT (MPOB row 7)|x 30496, y -2, z 32096, facing 45\u00B0",
+        "Objects|SPIRATE5 (MPOB row 5)|x 30345.89, y -250, z 32240.72, facing 292.5\u00B0",
+        "Objects|SHARK (MPOB row 10)|x 34594, y -2, z 32251, facing 0\u00B0",
+        "Objects|SHARK (MPOB row 9)|x 32449.37, y -2, z 32832.53, facing 45\u00B0",
+        "Objects|SHARK (MPOB row 14)|x 32372.53, y -2, z 32971.37, facing 225\u00B0",
+        "Objects|SCENEST (MPOB row 15)|x 32335, y -416, z 33211, facing 0\u00B0",
+        "Objects|BOAT1 (MPOB row 16)|x 33123, y 384, z 33255, facing 0\u00B0",
+        "Objects|SBOAT (MPOB row 20)|x 32864, y -2, z 33488, facing 225\u00B0",
+        "Objects|SPIRATE2 (MPOB row 19)|x 32830.82, y -278, z 33368.34, facing 24.08\u00B0",
+        "Objects|SPIRATE1 (MPOB row 18)|x 33049.83, y -278, z 33558.33, facing 80.51\u00B0",
+        "Objects|SHARK (MPOB row 25)|x 35001, y -2, z 34832, facing 0\u00B0",
+        "Objects|SHARK (MPOB row 27)|x 30128, y -2, z 35295, facing 0\u00B0",
+        "Objects|SHARK (MPOB row 29)|x 33657, y -2, z 35792, facing 0\u00B0",
+        "Objects|SHARK (MPOB row 28)|x 30967, y -2, z 36187, facing 0\u00B0",
+        "Objects|SHARK (MPOB row 8)|x 31531, y -2, z 32585, facing 0\u00B0",
+        "Objects|SHARK (MPOB row 30)|x 31809, y -2, z 37143, facing 0\u00B0",
+        "Objects|SHARK (MPOB row 0)|x 32619, y -2, z 31497, facing 0\u00B0",
+        "Objects|SHARK (MPOB row 11)|x 36034, y -2, z 32897, facing 0\u00B0",
+        "Objects|SHARK (MPOB row 12)|x 30715, y -2, z 33401, facing 0\u00B0",
+        "Objects|SHARK (MPOB row 26)|x 36372.46, y -2, z 34413.37, facing 357.19\u00B0",
+        "Objects|SHARK (MPOB row 2)|x 33920, y -2, z 31813, facing 0\u00B0",
+        "Objects|SHARK (MPOB row 22)|x 29813, y -2, z 34337, facing 0\u00B0",
+        "Objects|Object 2|x 32868.73, y -432.59, z 33820.13, facing 0\u00B0",
+        "Objects|GREMLIN|x 32706, y -274, z 33646, facing 180\u00B0",
+        "Objects|SBRENNAN (MPOB row 17)|x 33054.98, y -288, z 33201.01, facing 45\u00B0"
     ];
+
+    /// <summary>The second oracle's SHA-256 of its object lines (id;position;start;angles;start angles).</summary>
+    private const string OracleObjects = "03d8d5fd8f86f84c4a02c4589002a280463ed99700c03c44ef9f7c06d67669de";
 
     private static readonly string[] SlotsFromTheWrapper =
         ["Redguard/SAVEGAME/SAVEGAME.001/SAVEGAME.SAV", "Redguard/SAVEGAME/SAVEGAME.002/SAVEGAME.SAV"];
@@ -120,6 +158,53 @@ public sealed class RedguardSaveGameRetailTests
         Assert.Equal(OracleHeld,
             items.Where(item => item.PlayerTotal != 0).Select(item => (item.Index, item.PlayerTotal)));
         Assert.Equal(1, save.SelectedItem);
+    }
+
+    [Theory]
+    [MemberData(nameof(Slots))]
+    public void Objects_ReadAsTheOracleAndStartWhereTheMapPlacesThem(string slot, string name)
+    {
+        BucketBTestGuard.SkipUnlessEnabled();
+        var root = DataRoot();
+        var path = Path.Combine(root, "SAVEGAME", "SAVEGAME." + slot, RedguardSaveGame.FileName);
+        var bytes = File.ReadAllBytes(path);
+
+        var save = RedguardSaveGame.Parse(bytes, path);
+
+        Assert.Equal(name, save.Name);
+        var objects = save.Objects;
+        Assert.NotNull(objects);
+        Assert.Equal(29, objects.Count);
+        static string Triple(RedguardRgmVector v) => FormattableString.Invariant($"{v.X},{v.Y},{v.Z}");
+        var lines = string.Join('\n', objects.Select(o =>
+            FormattableString.Invariant(
+                $"{o.Id};{Triple(o.Position)};{Triple(o.Start)};{Triple(o.Angles)};{Triple(o.StartAngles)}")));
+        Assert.Equal(OracleObjects, Convert.ToHexStringLower(SHA256.HashData(Encoding.ASCII.GetBytes(lines))));
+        var player = Assert.Single(objects, o => o.Id == RedguardSaveObject.PlayerId);
+        Assert.Equal(new RedguardRgmVector(8372731, -70144, 8613380), player.Position);
+        Assert.Equal(new RedguardRgmVector(0, 1024, 0), player.Angles);
+
+        // Each map object starts where one MPOB placement stands, with its rotation; one word either side, none.
+        var map = RedguardRgmFile.Parse(File.ReadAllBytes(Path.Combine(root, "MAPS", "start.rgm")), "start.rgm");
+        var placed = objects.Where(o => map.Placements.Count(p => p.Position == o.Start) == 1).ToList();
+        Assert.Equal(26, placed.Count);
+        Assert.All(placed, o => Assert.Equal(map.Placements.Single(p => p.Position == o.Start).Rotation,
+            o.StartAngles, (rotation, angles) =>
+                (rotation.X & 0x7FF, rotation.Y & 0x7FF, rotation.Z & 0x7FF) == (angles.X, angles.Y, angles.Z)));
+        var positions = map.Placements.Select(static p => p.Position).ToHashSet();
+        var section = save.Sections.Single(static s => s.Tag == "SMOB");
+        var offWord = 0;
+        for (var offset = section.Offset; offset < section.Offset + section.Length;)
+        {
+            var body = offset + 13;
+            offWord += new[] { 0xBE - 4, 0xBE + 4 }.Count(at => positions.Contains(new RedguardRgmVector(
+                BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(body + at)),
+                BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(body + at + 4)),
+                BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(body + at + 8)))));
+            offset += 4 + BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(offset));
+        }
+
+        Assert.Equal(0, offWord);
     }
 
     [Theory]

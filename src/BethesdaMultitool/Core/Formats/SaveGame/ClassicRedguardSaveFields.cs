@@ -14,8 +14,9 @@ namespace BethesdaMultitool.Core.Formats.SaveGame;
 ///     <c>save report</c> and Explore's save slots. The names come from the install the save sits in, read as RG.EXE
 ///     reads them: the world's map from <c>WORLD.INI</c>, a flag's name from its line of <c>SOUP386.DEF</c>'s
 ///     <c>[flags]</c> section (<see cref="RedguardScriptNames.Flags" />), an item's name from its
-///     <c>ITEM.INI</c> <c>name[x]</c> label in the text database. A save outside an install shows numbers. Its two
-///     pictures are drawn in the palette <c>WORLD.INI</c> names for the save's world.
+///     <c>ITEM.INI</c> <c>name[x]</c> label in the text database; a saved object is named by its map's placement
+///     (<see cref="ObjectFields" />). A save outside an install shows numbers. Its two pictures are drawn in the
+///     palette <c>WORLD.INI</c> names for the save's world.
 /// </summary>
 internal static class ClassicRedguardSaveFields
 {
@@ -126,6 +127,11 @@ internal static class ClassicRedguardSaveFields
             fields.Add(new("Location", "Map", map));
         }
 
+        if (save.Objects?.FirstOrDefault(static item => item.Id == RedguardSaveObject.PlayerId) is { } player)
+        {
+            fields.Add(new("Location", "Player", Place(player)));
+        }
+
         if (save.Items is { } items)
         {
             var labels = dataRoot is null ? null : ItemLabels(dataRoot);
@@ -165,7 +171,88 @@ internal static class ClassicRedguardSaveFields
             }
         }
 
+        if (save.Objects is { } objects)
+        {
+            var placements = dataRoot is null ? null : PlacementsOf(dataRoot, save.World, fields);
+            fields.AddRange(ObjectFields(objects, placements));
+        }
+
         return fields;
+    }
+
+    /// <summary>
+    ///     A row for every saved object but the player, in the save's order: where it is and its heading. An object is
+    ///     named by the one <c>MPOB</c> placement of the save's map whose position is where it started (<c>+0xBE</c>):
+    ///     BMT's rule, not RG.EXE's, which finds a map object by its slot (0x9E145). In both Steam saves 26 of the 29
+    ///     objects start at exactly one placement, each with that placement's rotation as its start angles, where the
+    ///     triples one word before or after match none (RG-SAVE-OBJECTS). The second player object is named as
+    ///     OpenPlayer opens it; any other object is "Object" and its id.
+    /// </summary>
+    /// <param name="objects">The save's objects.</param>
+    /// <param name="placements">The map's placements, or null.</param>
+    /// <returns>The rows.</returns>
+    internal static IEnumerable<ClassicSaveField> ObjectFields(IReadOnlyList<RedguardSaveObject> objects,
+        IReadOnlyList<RedguardRgmPlacement>? placements)
+    {
+        var byStart = placements?.GroupBy(static placement => placement.Position)
+            .ToDictionary(static group => group.Key, static group => group.ToList());
+        foreach (var item in objects.Where(static item => item.Id != RedguardSaveObject.PlayerId))
+        {
+            yield return new("Objects", ObjectName(item, byStart), Place(item), IsSourceName: true);
+        }
+    }
+
+    private static string ObjectName(RedguardSaveObject item,
+        Dictionary<RedguardRgmVector, List<RedguardRgmPlacement>>? byStart)
+    {
+        if (item.Id == RedguardSaveObject.SecondPlayerId)
+        {
+            return RedguardSaveObject.SecondPlayerName;
+        }
+
+        return byStart?.GetValueOrDefault(item.Start) is [var placement]
+            ? string.Create(CultureInfo.InvariantCulture, $"{placement.ObjectName} (MPOB row {placement.Index})")
+            : string.Create(CultureInfo.InvariantCulture, $"Object {item.Id}");
+    }
+
+    /// <summary>Where an object is in world units and its heading in degrees, two decimals at most.</summary>
+    private static string Place(RedguardSaveObject item) =>
+        $"x {Units(item.Position.X)}, y {Units(item.Position.Y)}, z {Units(item.Position.Z)}, " +
+        $"facing {Degrees(item.Angles.Y)}\u00B0";
+
+    private static string Units(int stored)
+    {
+        var units = Math.Round(stored / (double)RedguardRgmFile.UnitsPerWorldUnit, 2, MidpointRounding.AwayFromZero);
+        // A small negative position rounds to negative zero, which would print as "-0".
+        return (units == 0 ? 0 : units).ToString("0.##", CultureInfo.InvariantCulture);
+    }
+
+    private static string Degrees(int angle) =>
+        Math.Round(angle * 360.0 / RedguardSaveObject.AnglesPerTurn, 2, MidpointRounding.AwayFromZero)
+            .ToString("0.##", CultureInfo.InvariantCulture);
+
+    /// <summary>
+    ///     The <c>MPOB</c> placements of the map <c>WORLD.INI</c> names for the world; null, with a reader row when the
+    ///     map is there but cannot be read, when there are none to read.
+    /// </summary>
+    private static IReadOnlyList<RedguardRgmPlacement>? PlacementsOf(string dataRoot, int world,
+        List<ClassicSaveField> fields)
+    {
+        if (WorldOf(dataRoot, world)?.MapPath is not { } map ||
+            HostPath.TryResolveExisting(dataRoot, map) is not { } file || !File.Exists(file))
+        {
+            return null;
+        }
+
+        try
+        {
+            return RedguardRgmFile.Parse(File.ReadAllBytes(file), Path.GetFileName(file)).Placements;
+        }
+        catch (InvalidDataException)
+        {
+            fields.Add(new("Reader", "Objects", map + " cannot be read, so the saved objects are not named."));
+            return null;
+        }
     }
 
     /// <summary>
