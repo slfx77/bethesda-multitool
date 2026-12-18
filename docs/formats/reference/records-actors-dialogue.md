@@ -2500,6 +2500,36 @@ cluttermonkey "not drawn: weapons at rest (Clutterbane);" and
 tiles stay refused (Morrowind is not a reviewed game for tiles). Nobody has looked at it in the app. The opt-in
 Morrowind actor group passed 8 of 8 on the Bethesda session's build 16.
 
+**Coded values in the Morrowind record panels** (TES3-CODED-VALUES, measured 2026-12-17 by
+TestOutput/matrix-plan-20261116/TES3-CODED-VALUES/oracle/mw_coded_values_oracle.py over the Steam Morrowind.exe and its
+three masters). The generated TES3 schema names 48 enum and flags fields by xEdit's symbol (EnumRefName: wbSkillEnum,
+wbAttributeEnum, wbMagicEffectEnum, wbSpecializationEnum, wbBoolEnum, wbDialogTypeEnum, wbSexEnum, wbServiceFlags,
+wbLeveledFlags, wbFRMRToString) and the generator writes no table for them, so a class's attributes, specialization and
+skills, a spell's or enchantment's effects and a faction's attributes read as bare numbers. Tes3NamedEnums gives each
+its table on the record route (EsmSchemas), shown as the meaning and the number ("Fire Damage (14)"); wbFRMRToString, a
+reference index, stays a number. The indexes are Morrowind.exe's: its game-setting table (20-byte entries, a type word
+and the setting id's pointer) holds sSkillBlock to sSkillHandtohand, sAttributeStrength to sAttributeLuck,
+sSpecializationCombat to sSpecializationStealth and sEffectWaterBreathing to sEffectSummonCreature05 in index order, and
+the game names an index by that setting's text. The effect names are the settings' text as the last English master
+leaves it: Bloodmoon.esm names 138 to 140 (Call Wolf, Call Bear, Summon Bonewolf); 141 and 142 keep their setting ids as
+their text; 11 is "SlowFall" and 126 "EXTRA SPELL" as stored. -1 is no skill, attribute or effect (None).
+⚠ **Skills 24 and 25:** index 24 is Mercantile and 25 Speechcraft. xEdit's NPC_ NPDT field names (copied by the
+generated schema and, until TES3-CODED-VALUES, by Tes3RecordLabels.Skills) swap them, so the NPC panels and the
+Morrowind save's skill rows showed Mercantile's value as Speechcraft's. Measured: SKIL INDX 24's description is
+Mercantile's; Morrowind.exe's table order; over Morrowind.esm's 908 NPCs with a 52-byte NPDT, bytes 24 and 25 against
+their class's major and minor skills agree 25,245 to 1,912 read in index order and 22,146 to 4,067 swapped (all 27
+bytes: 167,942 to 6,509). The save reader's CHRD stores its skills in the same order (takeover-claude, measured on two
+saves). Tests: Tes3NamedEnumsTests (default suite: a class, a spell, a response and the NPC_ skill names decoded; the
+tables' SHA-256 equal the oracle's).
+**A response's conditions in the field list** (same package). An INFO's SCVR stores characters: the position '0' to '5',
+the type '1' to 'C', two code characters (a function's number; for a global or local variable sX, lX or fX by its kind;
+for each other type one fixed pair, JX, IX, DX, XX, FX, CX, RX or LX) and the operator '0' to '5', as the three masters'
+36,656 conditions store them. The field list names them as the response view's Conditions section does, a pair that is
+no function by its two characters. xEdit's union of the INTV and FLTV value has no decider, so the walk left both
+outside their condition as raw bytes and split the list; read as two optional members, every condition holds its value
+(each of the 36,656 has exactly one). The function numbers agree with the skill order: functions 11 to 37 are the PC
+skills in index order, and xEdit's own function table names 36 PC Speechcraft.
+
 ## New Vegas people and creatures in a memory dump
 
 Measured December 15, 2026 over the 50 dumps under `Sample/MemoryDumps` with a reader outside the app
