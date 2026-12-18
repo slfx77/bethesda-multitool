@@ -65,7 +65,13 @@ internal enum ClassicSpriteGame
     OblivionMobile,
 
     /// <summary>The Oblivion PSP prototype's RenderWare texture dictionaries.</summary>
-    OblivionPsp
+    OblivionPsp,
+
+    /// <summary>
+    ///     The Xbox Morrowind's baked maps, <c>Morrowind.esm.map</c> (<see cref="MorrowindXboxMapSprites" />).
+    ///     Decided by the file's records; no <c>--game</c> value names it.
+    /// </summary>
+    MorrowindXbox
 }
 
 /// <summary>
@@ -129,6 +135,9 @@ internal static class SpriteRenderPipeline
             return OblivionPspDictionarySprites.Decode(input, entryName);
 
         var (bytes, logicalName, sourceDir, archivePath) = LoadSource(input, entryName);
+        if (MorrowindXboxMapSprites.IsMapFile(bytes))
+            return MorrowindXboxMapSprites.Decode(bytes, logicalName);
+
         var demoSpectral = archivePath is null && Is1995DemoSpectralSource(logicalName, game,
             () => DaggerfallWorldInstall.Is1995DemoActorSource(sourceDir));
         var resolvedGame = demoSpectral ? ClassicSpriteGame.Daggerfall : ResolveGame(game, sourceDir, logicalName);
@@ -554,6 +563,12 @@ internal static class SpriteRenderPipeline
 
         var (bytes, name, sourceDir, archivePath) = LoadSource(input, entryName);
         logicalName = name;
+        if (MorrowindXboxMapSprites.IsMapFile(bytes))
+        {
+            resolvedGame = ClassicSpriteGame.MorrowindXbox;
+            return MorrowindXboxMapSprites.Describe(bytes, name, out summary);
+        }
+
         resolvedGame = ResolveGame(game, sourceDir, name);
 
         if (IsOblivionMobileAtlas(bytes, name))

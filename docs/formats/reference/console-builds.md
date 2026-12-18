@@ -473,3 +473,38 @@ or different block encoding, especially at 2x2 and 1x1. The Xbox DDS retains the
 #     synthetic nameless wheel and its named twin, the viewer binding past a nameless decoy, the rigid bake) and the
 #     opt-in MorrowindXboxNamelessAnimationRetailTests (the dynamo on both discs and on Steam). Decoded mesh cache v111.
 ```
+
+## The Elder Scrolls III: Morrowind on Xbox: the baked maps (Morrowind.esm.map)
+
+```text
+#   ⚑ BAKED MAPS (MW-XBOX-MAPS, measured 2026-12-17 over both discs; oracle/mw_xbox_map_oracle.py and its output):
+#     Data Files\Morrowind.esm.map, which no PC build ships, holds the world map and a picture of every cell of the
+#     master beside it, little-endian TES3 records: TES3 (HEDR 300 bytes), then one CMAP per cell, exteriors first
+#     (2002: 2,538 = 1,404 exteriors and 1,134 interiors, 2,629 pictures; GOTY: 2,887 = 1,559 and 1,328, 3,099), and
+#     ONE XMAP among them: after the first interior's CMAP (Abaelun Mine) on both discs, NOT at the end. Every exterior
+#     sits on a grid of Morrowind.esm and every interior carries the name of one of its cells.
+#     A CMAP's first HEDR is 84 bytes: byte 0 the interior flag, 1..64 the name (zero padded, Windows-1252: the cell's
+#     name, an unnamed exterior's region name), 65..67 zero, at 68 two int32 and two float32. Exterior (flag 0): grid X
+#     and Y, its south-west corner = the grid times 8,192 (X exactly, Y up to 1/128 lower), then one DATA. Interior
+#     (flag 1): two tile counts, NORTH then EAST (1 x 1 1,080 times on 2002, then 1 x 2, 2 x 2, 2 x 1, 3 x 3; GOTY adds
+#     2 x 3 and 3 x 2) and two zero floats, then per tile a HEDR (flag 0, no name, the counts again, the tile's
+#     south-west corner in world units) and a DATA. The cell's axes are turned by the z rotation n of its NorthMarker:
+#     east = (cos -n, sin -n), north = (sin n, cos n), no turn when the cell has none (6 interiors on 2002, 32 on GOTY:
+#     test cells, Mournhold's, Bamz-Amschend's, Norenen-dur's). On them tile k lies k / north tiles east and k mod
+#     north tiles north of tile 0, 8,192 units a tile: 54 of 54 interiors of several tiles on 2002 and 100 of 100 on
+#     GOTY; with the two counts' roles swapped, 0. What sets tile 0's corner is not read.
+#     DATA: 32,768 bytes, one 256 x 256 DXT1 picture, its blocks in rows (NOT swizzled, unlike the console's
+#     textures), of the 8,192 units east and north of the tile's corner on those axes, row 0 north, column 0 west.
+#     Controls: placed objects fall on brighter pixels as stored than mirrored in x, in y or both: the houses of the
+#     exteriors with ten or more (roofs) in 21 of 23 (2002) and 16 of 24 (GOTY); the objects of the one-tile interiors
+#     with ten or more on the picture in 974 of 1,058 and 1,086 of 1,199, against 638 of 1,019 and 739 of 1,150 taking
+#     the stored point as the tile's middle. No block uses DXT1's transparent index (3,820,125 three-color blocks of
+#     10,768,384 on 2002, none reaching index 3).
+#     XMAP: MAPH (512, 9) and MAPD, 512 x 512 RGB triples, row 0 north. ⚠ MAPH's 9 is not read: matching the cells'
+#     mean colors against the world map at 9 and 8 pixels a cell fits weakly (best correlation 0.37 and 0.31).
+#     Read by MorrowindXboxMapFile (Core/Formats/Tes3); `sprite info` and `sprite render` list and write the pictures
+#     (MorrowindXboxMapSprites: world, ext_X_Y, int_NNNN[_tK], the names and a tile's place east and north in the
+#     detail, decoded one at a time).
+#     Tests: MorrowindXboxMapFileTests (default suite) and the opt-in MorrowindXboxMapRetailTests (both discs against
+#     the oracle). Explore lists the file as a Map with no preview; drawing it there is a GUI feature (held).
+```

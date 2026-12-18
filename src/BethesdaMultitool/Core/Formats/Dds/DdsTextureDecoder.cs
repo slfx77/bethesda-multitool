@@ -678,6 +678,13 @@ internal static class DdsTextureDecoder
         return blocksWide * blocksHigh * bytesPerBlock;
     }
 
+    /// <summary>
+    ///     One DXT1 picture with no DDS header (the Xbox Morrowind's baked maps): RGBA rows, or null when
+    ///     <paramref name="data" /> ends before the picture does.
+    /// </summary>
+    internal static byte[]? DecodeDxt1(byte[] data, int offset, int width, int height) =>
+        DecodeDxt1Level(data, offset, width, height);
+
     private static byte[]? DecodeDxt1Level(byte[] data, int offset, int width, int height)
     {
         var requiredSize = offset + GetCompressedLevelSize(width, height, 8);
