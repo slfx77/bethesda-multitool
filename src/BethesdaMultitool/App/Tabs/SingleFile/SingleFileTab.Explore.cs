@@ -384,6 +384,13 @@ public sealed partial class SingleFileTab
                 .FirstOrDefault(child => child.Name == "TabContainerGrid");
         }
         if (_exploreTabStrip is not { } strip) return;
+        // As Shared's DataTabStrip: the platform keeps 8 free before the first tab for edge lines this style does not
+        // draw, so the tabs' list moves 8 left and the first tab's text stands at the panes' 12 DIP inset.
+        if (FindDescendant<Microsoft.UI.Xaml.Controls.Primitives.TabViewListView>(strip) is { } tabs)
+        {
+            tabs.Margin = new Thickness(-8, 0, 0, 0);
+        }
+
         var visibility = _exploreHost && _exploreMaps ? Visibility.Collapsed : Visibility.Visible;
         if (strip.Visibility != visibility) strip.Visibility = visibility;
         SubTabView.LayoutUpdated -= ExploreSubTabView_LayoutUpdated;

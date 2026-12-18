@@ -74,12 +74,20 @@
       </Grid.RowDefinitions>
 
       <!--  Sub-Tab View  -->
+      <!--  The strip every row of tabs on an Explore page uses (Shared's DataTabStrip): a divider above, tabs of 40 DIP
+            with the accent underline, the first tab's text at the panes' 12 DIP inset (the strip's -8 is set in
+            UpdateExploreTabStrip).  -->
       <controls:TabView x:Name="SubTabView" Grid.Row="0"
+                        Style="{StaticResource ExploreDataStripStyle}"
+                        Padding="0" CornerRadius="0"
                         VerticalAlignment="Stretch"
                         IsAddTabButtonVisible="False" TabWidthMode="SizeToContent"
                         CanDragTabs="False" CanReorderTabs="False"
                         Loaded="ExploreSubTabView_Loaded" Unloaded="ExploreSubTabView_Unloaded"
                         SelectionChanged="SubTabView_SelectionChanged">
+        <controls:TabView.Resources>
+          <Thickness x:Key="TabViewHeaderPadding">0</Thickness>
+        </controls:TabView.Resources>
         <controls:TabView.TabStripFooter>
           <StackPanel Orientation="Horizontal" VerticalAlignment="Center"
                       HorizontalAlignment="Right" Margin="0,0,8,0" Spacing="8">
@@ -96,7 +104,7 @@
         </controls:TabView.TabStripFooter>
 
         <!--  Raw View  -->
-        <controls:TabViewItem x:Name="RawViewTab" live:RuntimeLocalization.Uid="Tab_MemoryMap" IsClosable="False">
+        <controls:TabViewItem x:Name="RawViewTab" Style="{StaticResource ExploreDataTabStyle}" live:RuntimeLocalization.Uid="Tab_MemoryMap" IsClosable="False">
           <Grid VerticalAlignment="Stretch"
                 HorizontalAlignment="Stretch">
             <Grid.ColumnDefinitions>
@@ -266,7 +274,7 @@
         </controls:TabViewItem>
 
         <!--  Records  -->
-        <controls:TabViewItem x:Name="DataBrowserTab" live:RuntimeLocalization.Uid="Tab_DataBrowser"
+        <controls:TabViewItem x:Name="DataBrowserTab" Style="{StaticResource ExploreDataTabStyle}" live:RuntimeLocalization.Uid="Tab_DataBrowser"
                               IsClosable="False">
           <Grid Padding="0,16,0,0">
             <!--  Placeholder: loading indicator  -->
@@ -525,7 +533,7 @@
         </controls:TabViewItem>
 
         <!--  Dialogue  -->
-        <controls:TabViewItem x:Name="DialogueViewerTab"
+        <controls:TabViewItem x:Name="DialogueViewerTab" Style="{StaticResource ExploreDataTabStyle}"
                               live:RuntimeLocalization.Uid="SingleFileTab_DialogueViewerTab"
                               IsClosable="False">
           <!--  The host is laid out at the width the tab gives, even when the columns' least widths hold the
@@ -948,7 +956,7 @@
           </Grid>
         </controls:TabViewItem>
 
-        <controls:TabViewItem x:Name="DialogueViewsTab" live:RuntimeLocalization.Uid="Tab_DialogueViews"
+        <controls:TabViewItem x:Name="DialogueViewsTab" Style="{StaticResource ExploreDataTabStyle}" live:RuntimeLocalization.Uid="Tab_DialogueViews"
                               IsClosable="False">
           <Grid Padding="0,8,0,0">
             <local:DialogueViewsControl x:Name="DialogueViewsSidecar"
@@ -957,7 +965,7 @@
         </controls:TabViewItem>
 
         <!--  Tab 4: World Map  -->
-        <controls:TabViewItem x:Name="WorldMapTab" live:RuntimeLocalization.Uid="SingleFileTab_WorldMapTab"
+        <controls:TabViewItem x:Name="WorldMapTab" Style="{StaticResource ExploreDataTabStyle}" live:RuntimeLocalization.Uid="SingleFileTab_WorldMapTab"
                               IsClosable="False">
           <Grid Padding="0,8,0,0">
             <!--  World map content  -->
@@ -1145,7 +1153,7 @@
         </controls:TabViewItem>
 
         <!--  Tab 5: NPC / Creature Browser  -->
-        <controls:TabViewItem x:Name="NpcBrowserTab" live:RuntimeLocalization.Uid="SingleFileTab_NpcBrowserTab" IsClosable="False">
+        <controls:TabViewItem x:Name="NpcBrowserTab" Style="{StaticResource ExploreDataTabStyle}" live:RuntimeLocalization.Uid="SingleFileTab_NpcBrowserTab" IsClosable="False">
           <Grid Padding="0,8,0,0">
             <!--  Placeholder (shown before NPC data is loaded)  -->
             <StackPanel x:Name="NpcBrowserPlaceholder"
@@ -1474,7 +1482,7 @@
 
         <!--  Layouts: source-backed books and terminal documents. In the strip only while the loaded
               source offers some (AnalysisSubTabPolicy.WithLayouts).  -->
-        <controls:TabViewItem x:Name="LayoutsTab" live:RuntimeLocalization.Uid="Tab_Layouts"
+        <controls:TabViewItem x:Name="LayoutsTab" Style="{StaticResource ExploreDataTabStyle}" live:RuntimeLocalization.Uid="Tab_Layouts"
                               IsClosable="False">
           <Grid Padding="0,8,0,0">
             <layouts:LayoutsView x:Name="LayoutsPanel" />
@@ -1484,7 +1492,7 @@
         </controls:TabViewItem>
 
         <!--  Tab 6: Reports  -->
-        <controls:TabViewItem x:Name="ReportsTab" live:RuntimeLocalization.Uid="Tab_Reports"
+        <controls:TabViewItem x:Name="ReportsTab" Style="{StaticResource ExploreDataTabStyle}" live:RuntimeLocalization.Uid="Tab_Reports"
                               IsClosable="False">
           <Grid>
             <TextBlock x:Name="ReportsPlaceholder"
@@ -1586,7 +1594,7 @@
         </controls:TabViewItem>
 
         <!--  Overview (File Info + Coverage/Record Breakdown)  -->
-        <controls:TabViewItem x:Name="SummaryTab" live:RuntimeLocalization.Uid="Tab_Summary"
+        <controls:TabViewItem x:Name="SummaryTab" Style="{StaticResource ExploreDataTabStyle}" live:RuntimeLocalization.Uid="Tab_Summary"
                               IsClosable="False">
           <Grid>
             <TextBlock x:Name="SummaryPlaceholder"
@@ -1599,7 +1607,7 @@
         </controls:TabViewItem>
 
         <!--  Coverage Gaps  -->
-        <controls:TabViewItem x:Name="CoverageTab" live:RuntimeLocalization.Uid="Tab_Coverage"
+        <controls:TabViewItem x:Name="CoverageTab" Style="{StaticResource ExploreDataTabStyle}" live:RuntimeLocalization.Uid="Tab_Coverage"
                               IsClosable="False">
           <Grid>
             <TextBlock x:Name="CoveragePlaceholder"
