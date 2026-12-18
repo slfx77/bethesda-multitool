@@ -133,9 +133,18 @@ public sealed partial class FalloutApp : Application
                     "WinUI's garbage collections still stop the window: .NET's host for it was not found.");
             }
 
-            Console.WriteLine("[BethesdaMultitool] Activating main window...");
-            MainWindow.Activate();
-            Console.WriteLine("[BethesdaMultitool] Main window activated");
+            if (Program.AutoPicture is not null)
+            {
+                // A page picture: the window opens outside every display, never takes the focus and closes after.
+                Slfx77.Multitool.WinUI.Shell.WindowPicture.ShowOutsideDesktop(MainWindow);
+                Console.WriteLine("[BethesdaMultitool] Main window shown outside the desktop for a picture");
+            }
+            else
+            {
+                Console.WriteLine("[BethesdaMultitool] Activating main window...");
+                MainWindow.Activate();
+                Console.WriteLine("[BethesdaMultitool] Main window activated");
+            }
         }
         catch (Exception ex)
         {

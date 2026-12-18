@@ -207,6 +207,10 @@ public sealed partial class MainWindow : Window
             Closed += MainWindow_Closed;
             AppWindow.Closing += MainWindow_Closing;
             Console.WriteLine("[MainWindow] InitializeComponent complete");
+            if (Program.AutoPicture is not null)
+            {
+                ((FrameworkElement)Content).Loaded += PictureContent_Loaded;
+            }
 
             // Memory budget hygiene: periodic CPU-cache budget checks (FALLOUT_MEMORY_BUDGET_MB,
             // default 3 GB) + aggressive trims under real GC pressure. No-op when
@@ -1249,6 +1253,73 @@ public sealed partial class MainWindow : Window
             SettingsTabContent.RefreshShown();
         }
         Console.WriteLine($"[MainWindow] Navigated to: {item.Tag}");
+    }
+
+    /// <summary>Opens the page <c>--picture</c> asks for, lets it fill, writes its picture and closes the window.</summary>
+    private async void PictureContent_Loaded(object sender, RoutedEventArgs e)
+    {
+        ((FrameworkElement)sender).Loaded -= PictureContent_Loaded;
+        if (Program.AutoPicture is not { } request)
+        {
+            return;
+        }
+
+        try
+        {
+            Slfx77.Multitool.WinUI.Shell.WindowPicture.Resize(this, request.Width, request.Height);
+            if (FindPictureItem(request.Page) is { } item)
+            {
+                NavView.SelectedItem = item;
+            }
+            else
+            {
+                Console.WriteLine($"[MainWindow] No page is named {request.Page}: the picture shows the start page.");
+            }
+
+            await Task.Delay(request.Wait);
+            await Slfx77.Multitool.WinUI.Shell.WindowPicture.SaveAsync(ApplicationFrame, request.Path, request.Width);
+            Console.WriteLine($"[MainWindow] Picture of {request.Page}: {request.Path}");
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or
+                                              InvalidOperationException or ArgumentException or
+                                              System.Runtime.InteropServices.COMException)
+        {
+            Console.WriteLine($"[MainWindow] The picture was not written: {exception.Message}");
+        }
+        finally
+        {
+            Close();
+        }
+    }
+
+    /// <summary>The rail item whose tag is <paramref name="page" /> (any depth), or Settings for "settings".</summary>
+    private NavigationViewItem? FindPictureItem(string page)
+    {
+        if (string.Equals(page, "settings", StringComparison.OrdinalIgnoreCase))
+        {
+            return ApplicationFrame.SettingsNavigationItem;
+        }
+
+        var pending = new Queue<object>(NavView.MenuItems.Concat(NavView.FooterMenuItems));
+        while (pending.TryDequeue(out var entry))
+        {
+            if (entry is not NavigationViewItem item)
+            {
+                continue;
+            }
+
+            if (string.Equals(item.Tag as string, page, StringComparison.OrdinalIgnoreCase))
+            {
+                return item;
+            }
+
+            foreach (var child in item.MenuItems)
+            {
+                pending.Enqueue(child);
+            }
+        }
+
+        return null;
     }
 
     /// <summary>

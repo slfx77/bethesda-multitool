@@ -119,6 +119,14 @@ public static class Program
     /// </summary>
     public static bool AutoReproLayerToggle { get; internal set; }
 
+#if WINDOWS_GUI
+    /// <summary>
+    ///     With <c>--picture file [--page name] [--size WxH] [--wait seconds]</c>, the window opens outside the desktop,
+    ///     draws the page into the PNG and closes (<see cref="PagePicture" />). Null for an ordinary start.
+    /// </summary>
+    internal static PagePicture? AutoPicture { get; private set; }
+#endif
+
     [STAThread]
     public static int Main(string[] args)
     {
@@ -136,6 +144,7 @@ public static class Program
             AutoOpenLayer = GetFlagValue(args, "--layer");
             AutoRenderedModels = args.Any(a => a.Equals("--rendered-models", StringComparison.OrdinalIgnoreCase));
             AutoReproLayerToggle = args.Any(a => a.Equals("--repro-layer-toggle", StringComparison.OrdinalIgnoreCase));
+            AutoPicture = PagePicture.Parse(args);
             return GuiEntryPoint.Run(args);
         }
 #endif
