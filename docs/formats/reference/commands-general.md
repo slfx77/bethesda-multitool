@@ -510,7 +510,9 @@ themselves still open with the plugin commands and in Explore.
   name in 32 bytes; SCRS the picture, blue, green, red, unused.
 - NPC_ `player` holds the look and the starting values. The reference `PlayerSaveGame` holds the place (DATA) and the
   values in play: ACDT pairs of now and base from byte 40 (health, fatigue, magicka) and from byte 80 (the eight
-  attributes), CHRD the 27 skills.
+  attributes), CHRD the 27 skills the same way, in skill index order (24 Mercantile, 25 Speechcraft; `1d32445a1`).
+  Measured on two saves: each base equals the NPC_ NPDT skill at its position, and the class and race give the
+  starting values in that order, while the swapped order puts skill 24 below its start.
 - NPCC `player...` holds the items: NPCO (count, ID), then XHLT and XCHG for it; each WIDX at the end gives the index of
   a worn one. PCDT ENAM is the grid. GLOB FLTV is a float for every type; a whole-number global that no script has set
   holds old memory there, as it does in the masters, and reads "not set" when no such number can be in it. FMAP is the map: MAPH its side, MAPD red, green, blue.
