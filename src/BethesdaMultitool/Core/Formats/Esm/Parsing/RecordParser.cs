@@ -198,9 +198,9 @@ public sealed class RecordParser
         // Pre-scan all records for FULL subrecords (display names) so that
         // unparsed types (HAIR, EYES, CSTY, etc.) have names available for display.
         // Skipped on the schema-bridge path: SchemaDrivenRecordParser already captured EDID + FULL
-        // for every browsable record into the shared context (placement children — REFR/ACHR/NAVM/
-        // LAND/... — carry no FULL), so re-reading the whole file here (~1M placement children on a
-        // large Oblivion plugin) is pure waste. FNV/FO3 (schemaResult is null) are unchanged.
+        // for every browsable record into the shared context, so re-reading the whole file here (~1M placement
+        // children on a large Oblivion plugin) is pure waste. The one placement child with a FULL is a map marker,
+        // whose name the scan kept: AddPlacementNames adds it. FNV/FO3 (schemaResult is null) are unchanged.
         progressReporter?.ReportPhase(2, "Scanning display names...");
         if (schemaResult is null)
         {
@@ -208,6 +208,10 @@ public sealed class RecordParser
             _context.CaptureAllFullNames();
             Logger.Instance.Debug(
                 $"  [Semantic] Display names: {phaseSw.Elapsed} ({_context.FormIdToFullName.Count} names captured)");
+        }
+        else
+        {
+            _context.AddPlacementNames();
         }
 
         // Start record-granular progress only after the FULL-name prescan. That scan deliberately

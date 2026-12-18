@@ -3,6 +3,7 @@ using System.Buffers.Binary;
 using System.Diagnostics.CodeAnalysis;
 using System.IO.MemoryMappedFiles;
 using BethesdaMultitool.Core.Diagnostics;
+using BethesdaMultitool.Core.Formats.Esm.Enums;
 using BethesdaMultitool.Core.Formats.Esm.Export.Support;
 using BethesdaMultitool.Core.Formats.Esm.Localization;
 using BethesdaMultitool.Core.Formats.Esm.Models;
@@ -1052,8 +1053,58 @@ public sealed class RecordParserContext
     }
 
     /// <summary>
-    ///     Adds the names of the records a definitions-only scan left out. The full load of a localized plugin takes
-    ///     its names from the schema reader, which reads no placement: a map marker is nameless there, and so it is here.
+    ///     On a localized plugin, the names placed references carry, a map marker's, resolved through the string tables
+    ///     once the schema reader has named every record it reads. The schema reader reads no placement, and the scan's
+    ///     own text of a localized name is a string ID, so without this a marker printed as its base, "MapMarker".
+    ///     A placement counts only with a base, as in <see cref="EsmRecordScanResult.RefrRecords" />; a definitions-only
+    ///     scan keeps the names it left out (<see cref="AddLeftOutNames" />). A plugin with inline names took them from
+    ///     the scan already (<see cref="PrePopulateFullNames" />).
+    /// </summary>
+    internal void AddPlacementNames()
+    {
+        if (LocalizedStrings is null)
+        {
+            return;
+        }
+
+        foreach (var refr in ScanResult.RefrRecords)
+        {
+            AddPlacementName(refr.Header.FormId, refr.MarkerNameRaw);
+        }
+
+        if (ScanResult.LeftOutNames.Count == 0)
+        {
+            return;
+        }
+
+        var placed = ScanResult.PlacementBases.Select(placement => placement.FormId).ToHashSet();
+        foreach (var (formId, recordType, fullName) in ScanResult.LeftOutNames)
+        {
+            if (PlacedRecordTypes.IsPlaced(recordType) && placed.Contains(formId))
+            {
+                AddPlacementName(formId, fullName);
+            }
+        }
+    }
+
+    private void AddPlacementName(uint formId, byte[]? fullName)
+    {
+        if (formId == 0 || fullName is not { Length: > 0 })
+        {
+            return;
+        }
+
+        var name = ReadFullName(fullName);
+        if (!string.IsNullOrEmpty(name))
+        {
+            FormIdToFullName.TryAdd(formId, name);
+        }
+    }
+
+    /// <summary>
+    ///     Adds the names of the records a definitions-only scan left out. On a localized plugin only a cell's and a
+    ///     worldspace's: the full load takes those from the schema reader, and a placement's name comes after it
+    ///     (<see cref="AddPlacementNames" />).
     /// </summary>
     private void AddLeftOutNames(EsmRecordScanResult scanResult)
     {
