@@ -14,12 +14,22 @@ internal sealed record NifGlowColorTrack(
 {
     internal Vector3 Sample(float clockSeconds)
     {
+        return At(Clock.Map(clockSeconds));
+    }
+
+    /// <summary>The color where the clock rests (<see cref="NifControllerClock.RestTime" />).</summary>
+    internal Vector3 Rest()
+    {
+        return At(Clock.RestTime);
+    }
+
+    private Vector3 At(float time)
+    {
         if (Keys.Length == 0)
         {
             return ConstantValue;
         }
 
-        var time = Clock.Map(clockSeconds);
         if (time <= Keys[0].Time)
         {
             return Keys[0].Value;
@@ -60,6 +70,9 @@ internal sealed record NifGlowMultiplierTrack(NifMorphScalarCurve Curve, NifCont
 {
     internal float Sample(float clockSeconds) =>
         NifGeometryMorphEvaluator.Sample(Curve, Clock.Map(clockSeconds));
+
+    /// <summary>The multiplier where the clock rests (<see cref="NifControllerClock.RestTime" />).</summary>
+    internal float Rest() => NifGeometryMorphEvaluator.Sample(Curve, Clock.RestTime);
 }
 
 /// <summary>
@@ -78,10 +91,23 @@ internal sealed record NifMaterialGlowAnimation(
     NifGlowColorTrack? Color,
     NifGlowMultiplierTrack? Multiplier)
 {
-    /// <summary>The emission at the renderer's animation clock; with animations off, the one at time zero.</summary>
+    /// <summary>
+    ///     The emission at the renderer's animation clock. With animations off each track holds its clock's rest
+    ///     (<see cref="NifControllerClock.RestTime" />): a sign that plays once shows its last key, as it does in the
+    ///     game after the first seconds, and not the first key it only starts from.
+    /// </summary>
     internal NifMaterialGlow Sample(double clockSeconds, bool animationsEnabled)
     {
-        var time = animationsEnabled && double.IsFinite(clockSeconds) ? (float)clockSeconds : 0f;
+        if (!animationsEnabled)
+        {
+            return new NifMaterialGlow(
+                Color is { } resting
+                    ? Vector3.Clamp(resting.Rest(), Vector3.Zero, Vector3.One)
+                    : MaterialColor,
+                Multiplier?.Rest() ?? MaterialMultiplier);
+        }
+
+        var time = double.IsFinite(clockSeconds) ? (float)clockSeconds : 0f;
         return new NifMaterialGlow(
             Color is { } color
                 ? Vector3.Clamp(color.Sample(time), Vector3.Zero, Vector3.One)

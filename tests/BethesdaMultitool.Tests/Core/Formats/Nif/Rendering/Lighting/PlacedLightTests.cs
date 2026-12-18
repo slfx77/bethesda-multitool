@@ -306,6 +306,31 @@ public sealed class PlacedLightTests
         Assert.Equal(light, light.At(BethesdaGame.Morrowind, 1.5d));
     }
 
+    /// <summary>
+    ///     With a view's animations switched off a flickering lamp holds one moment of its flicker, below its set
+    ///     brightness as in the game; a steady lamp, and a game whose lamps were not read, keep the light as it is.
+    /// </summary>
+    [Theory]
+    [InlineData(LampFlicker.FlickerFlag)]
+    [InlineData(LampFlicker.FlickerSlowFlag)]
+    public void LampAtRestHoldsOneMomentOfItsFlickerBelowItsSetBrightness(uint flags)
+    {
+        var placement = new PlacedReference { FormId = 0x1234, X = 10f, Y = 20f, Z = 30f, Scale = 1f };
+        var record = new LightRecord { FormId = 2, Radius = 100, Flags = flags, Fade = 0.8f };
+        var light = PlacedLight.TryBuild(placement, record, game: BethesdaGame.FalloutNewVegas)!.Value;
+
+        var rest = light.AtRest(BethesdaGame.FalloutNewVegas);
+
+        Assert.InRange(rest.Intensity, 0.8f * 0.76f, 0.8f * 0.907f);
+        Assert.True((rest.Position - light.Position).Length() < 4f * MathF.Sqrt(3f));
+        Assert.Equal(rest, light.AtRest(BethesdaGame.FalloutNewVegas));
+        Assert.Equal(light.Radius, rest.Radius);
+        var steady = PlacedLight.TryBuild(placement, new LightRecord { FormId = 2, Radius = 100, Fade = 0.8f },
+            game: BethesdaGame.FalloutNewVegas)!.Value;
+        Assert.Equal(steady, steady.AtRest(BethesdaGame.FalloutNewVegas));
+        Assert.Equal(light, light.AtRest(BethesdaGame.Morrowind));
+    }
+
     [Fact]
     public void GpuPointLight_HasFourContiguousFloat4Fields()
     {

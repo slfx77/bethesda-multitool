@@ -23,7 +23,7 @@ public sealed class NifMaterialGlowAnimationTests
     {
         var playing = Assert.Single(new Model(Active).Collect()).Value;
         Assert.Equal(0.5f, playing.Sample(1, true).Color.X, 5);
-        Assert.Equal(0f, playing.Sample(1, false).Color.X, 5); // animations off: time zero
+        Assert.Equal(1f, playing.Sample(1, false).Color.X, 5); // animations off: a play-once controller's last key
 
         Assert.Empty(new Model(0).Collect());
         Assert.Empty(new Model(Active | ManagerControlled).Collect()); // waits for a sequence that is not there
@@ -77,6 +77,46 @@ public sealed class NifMaterialGlowAnimationTests
     public void APlayOnceClockHoldsItsWindow(float start, float stop, float time, float expected)
     {
         Assert.Equal(expected, new NifControllerClock(1f, 0f, start, stop, NifCycleType.Clamp).Map(time), 5);
+    }
+
+    [Theory]
+    [InlineData(2, 1f, 0f, 2f, 2f)] // play once: the stop time, where the game leaves it
+    [InlineData(2, 1f, 0f, float.MaxValue, float.MaxValue)] // no end set: past every key
+    [InlineData(2, 0f, 0f, 2f, 0f)] // never runs forward: where it starts
+    [InlineData(0, 1f, 0f, 2f, 0f)] // a loop never rests: its first moment
+    [InlineData(1, 1f, 0f, 2f, 0f)]
+    public void AClockRestsOnItsStopTimeOnlyWhenItPlaysOnce(int cycle, float frequency, float start, float stop,
+        float expected)
+    {
+        Assert.Equal(expected, new NifControllerClock(frequency, 0f, start, stop, (NifCycleType)cycle).RestTime);
+    }
+
+    [Theory]
+    [InlineData("SpecialIdle", 2, 1f)] // plays once: the last key
+    [InlineData("SpecialIdle", 0, 0f)] // loops: the first moment
+    [InlineData("Idle", 0, 0f)]
+    public void WithAnimationsOffAPlayOnceGlowRestsOnItsLastKeyAndALoopOnItsFirst(string name, int cycle,
+        float expected)
+    {
+        var glow = Assert.Single(new Model(ManagerControlled, name, cycle).Collect()).Value;
+        Assert.Equal(expected, glow.Sample(0.5, false).Color.X, 5);
+        Assert.Equal(expected, glow.Sample(7, false).Color.X, 5); // the clock does not count while nothing moves
+        Assert.Equal(0.25f, glow.Sample(0.5, true).Color.X, 5); // and the running clock is as before
+    }
+
+    [Fact]
+    public void WithAnimationsOffTheMultiplierRestsLikeTheColor()
+    {
+        var curve = new NifMorphScalarCurve(
+            NifKeyInterpolation.Linear, 0f, [new NifMorphScalarKey(0f, 0.2f), new NifMorphScalarKey(1f, 0.9f)]);
+        var once = new NifMaterialGlowAnimation(Vector3.One, 3f, null,
+            new NifGlowMultiplierTrack(curve, new NifControllerClock(1f, 0f, 0f, 1f, NifCycleType.Clamp)));
+        var loop = new NifMaterialGlowAnimation(Vector3.One, 3f, null,
+            new NifGlowMultiplierTrack(curve, new NifControllerClock(1f, 0f, 0f, 1f, NifCycleType.Loop)));
+
+        Assert.Equal(new NifMaterialGlow(Vector3.One, 0.9f), once.Sample(0.5, false));
+        Assert.Equal(new NifMaterialGlow(Vector3.One, 0.2f), loop.Sample(0.5, false));
+        Assert.Equal(0.55f, once.Sample(0.5, true).Multiplier, 5);
     }
 
     [Fact]

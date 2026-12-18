@@ -36,6 +36,13 @@ internal readonly record struct NifControllerClock(
         return time < StartTime ? StartTime : time;
     }
 
+    /// <summary>
+    ///     The time a view with its animations switched off holds. A play-once controller rests on its stop time, where
+    ///     the running game leaves it once the window has passed (seen on the signs of the Tops casino, 2026-12-17). A
+    ///     repeating one never rests, so its first moment stands, and so does a play-once one that does not run forward.
+    /// </summary>
+    internal float RestTime => Cycle == NifCycleType.Clamp && Frequency > 0f ? StopTime : Map(0f);
+
     private static float PositiveModulo(float value, float modulus)
     {
         var result = value % modulus;

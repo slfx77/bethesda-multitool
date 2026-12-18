@@ -203,8 +203,11 @@ another reference file (the table in CLAUDE.md lists them).
 - **Lamps that flicker** (seen in the same run): the wall and the cards around the Aces sign waver about five times a
   second, the card behind the C by 17 %, while the tubes keep within 1 %. The cause is not the sign but the lamp beside
   it: `OffBlinkingNeon` (reference 00129688, 29 units away), whose LIGH flags hold 0x8 (Flicker). The other two signs
-  have no such lamp near them and waver by less than 1 %. BMT draws every lamp steady: `PlacedLight` reads only the flag
-  0x20 (Off by Default) and not Flicker (0x8), Flicker Slow (0x40), Pulse (0x80) or Pulse Slow (0x100).
+  have no such lamp near them and waver by less than 1 %. BMT follows the rule below since 2026-12-17 (`LampFlicker`);
+  seen that day in the 3D view of the casino: the light around the sign flickers, and stops with the Animations switch.
+  With the switch off a lamp holds one moment of its flicker (`PlacedLight.AtRest`) and a play-once glow its last key
+  (`NifControllerClock.RestTime`): the set brightness and the first key together drew the wall brighter than the game
+  ever shows it.
 - **The rule of flickering and pulsing lamps** (Read from `TESObjectLIGH::Update`, MemDebug 2010-8-22 VA 0x8234C708,
   its movement in `GenDynamic` 0x8234C288; Fallout3.exe 0x0072D8C0 is the same; Oblivion.exe around 0x004B1A77;
   TESV.exe 2013 0x004DF1A0; SkyrimSE.exe RVA 0x274BF0; Fallout4.exe RVA 0x3216A0). It runs for every lamp of a loaded
@@ -226,6 +229,44 @@ another reference file (the table in CLAUDE.md lists them).
 - Checked against the recording: the formula's fastest wave turns 4.9 times a second and swings 17 %, the card behind
   the C was measured at 4.8 and 17 %. Not read: Morrowind, Fallout 76, Starfield. Placed lamps with one of the four
   flags: 925 of 8,376 in FalloutNV.esm, 444 of 12,162 in Fallout3.esm.
+- **Lamps and rooms** (2026-12-17; read in the X360 MemDebug 2010-8-22, names from its PDB). No wall blocks a lamp;
+  rooms do. `ShadowSceneNode::UpdateQueuedLight` (0x82A48BE0) gives a lamp to a room (`BSMultiBoundRoom`) only when the
+  lamp's place lies in the room's shape or its sphere (place and radius) touches the shape or one joined to it
+  (`BSMultiBoundRoom::CheckBound`, 0x829B8BF8, 0 = miss). Objects in no room, the node of every portal and the
+  always-render nodes get every lamp. Within what a lamp reaches, `ShadowSceneLight::AddObject` (0x82A8D410) tests each
+  object against the radius. A lamp whose flag bit 1 (NiLight +48) is set, or whose value at +240 is below 0.05, lights
+  nothing; by the class layout these are the app-culled bit and the dimmer, which was not checked.
+- **How an object gets its room**: `TESObjectCELL::TestObjectAgainstMultibounds` (0x82393500) tries the cell's rooms in
+  the order of the cell's room map, and `TESObjectCELL::TestObjectAgainstRoom` (0x82392DA0) asks each whether the center
+  of the object's world bound lies in it (`QPointWithin`). Its second pass, which asks whether the bound touches the
+  room, never runs for a placed object: every caller passes 0 for it except `Actor::UpdateActor3DPosition`. A placed
+  object therefore belongs to the first room that holds its center and to no other. Then the room's portals are asked
+  with the object's bound sphere (`BSOcclusionPlane::TestIntersection`, 0x829B0E20): crossing none, the object hangs
+  under the room's node; crossing one, under that portal's node; crossing two, on the always-render list. Not read:
+  where an object in no room hangs when it crosses no portal.
+- **Room boxes and portals in the data**: a room's box comes from the marker's primitive.
+  `BGSPrimitiveBox::MakeMultiBoundShape` (0x822F3DE8) makes a `BSMultiBoundAABB` of the half extents when every angle
+  of the marker is within 0.01, else a `BSMultiBoundOBB` turned by `NiMatrix3::FromEulerAnglesXYZ` of the angles. A
+  portal is a placed reference of the built-in base 0x00000020, which has no record in the master (`show`, `esm cell
+  objects` and cells.csv name it PortalMarker since 2026-12-17; the load-order path and the GUI browser do not): XPRM type 3 holds the rectangle's half sizes in its x and z
+  (`BGSPrimitivePlane::MakePortal`, 0x822F3848; local Y is the normal), XPOD its two rooms. `FalloutNV.esm` has 677
+  room markers in interiors (73 turned, all by 90, 180 or 270 degrees about Z; no XRMR, no XLRM) and 851 portals.
+  `Fallout3.esm` has 671 room markers (320 XLRM links on 265 of them, each answered by the other room; a linked
+  room's box counts for the room in `CheckBound`) and 577 portals.
+- **Measured in the Tops casino** (`TOPSCasino`, 0010D2D4): seven `RoomMarker` references, each a box without rotation
+  (XMBO half extents, XPRM type 1), no XRMR, and nine portals. The lamp 00129688 (radius 384) lies in room 0014C4B0 and
+  is 208 above room 0014C4B9, the floor below, so it reaches both. The game therefore also lights the ceiling pieces
+  behind the wall of the Aces Theater doors (`NVTOPSCeiling03LowB`, 00111FFD), where the player cannot look; BMT's 3D
+  view shows it from behind. BMT has no room step. It could differ from the game only for an object whose center lies in
+  a room the sphere misses while its bound still reaches into the sphere.
+- **What a room step would change** (2026-12-17; counted from `esm reports` and the markers' own fields, with each
+  record's OBND box standing in for the model's bound): of the lamp and object pairs BMT lights in the interiors with
+  rooms, 425 of 97,120 in New Vegas (67 cells) and 281 of 128,212 in Fallout 3 (71 cells) have their object in a room
+  the lamp misses. In 345 and 227 of them the object crosses a portal of its room and so gets every lamp. BMT
+  therefore lights 80 New Vegas and 54 Fallout 3 pairs that the game leaves dark (106 and 67 with a tighter bound
+  sphere), 15 and 18 of them at half the lamp's light or more at their nearest point: mostly effect models, stains
+  and litter at room borders. BMT has no room code for this. Fallout 3 was counted by the New Vegas rule, its
+  executable not read. No look in the running game yet.
 - **Which placed objects New Vegas animates, and on what time** (2026-12-15; read in the X360 MemDebug 2010-8-22, names
   from its PDB): `TESObjectCELL::AttachReference3D` (0x823970C0) puts a placed object on the cell's animated list when
   its model has a `BSXFlags` block with the Animated bit and `TESObjectREFR::HasTimeControllers` (0x823A1A50) finds a

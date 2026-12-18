@@ -146,6 +146,18 @@ internal readonly record struct PlacedLight(
     }
 
     /// <summary>
+    ///     This light as a view with its animations switched off shows it: one moment of its flicker or pulse, the same
+    ///     in every frame. At its set brightness a flickering lamp would be brighter than the game ever draws it, where
+    ///     it stays between 0.76 and 0.907 of that.
+    /// </summary>
+    /// <param name="game">The game whose program is followed.</param>
+    /// <returns>The light as it stands while nothing moves.</returns>
+    internal PlacedLight AtRest(BethesdaGame game)
+    {
+        return At(game, 0d);
+    }
+
+    /// <summary>
     ///     Resolves the runtime point-light radius. FNV <c>TESObjectLIGH::GenDynamic</c>
     ///     (Xbox VA <c>0x8234C288</c>) copies <c>TESObjectREFR::GetRadius()</c> into all three
     ///     components of <c>NiLight::m_kSpec</c>. For a LIGH reference, <c>GetRadius</c>
