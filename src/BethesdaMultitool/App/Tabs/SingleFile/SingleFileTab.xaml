@@ -10,6 +10,7 @@
   xmlns:browsing="using:Slfx77.Multitool.WinUI.Browsing"
   xmlns:layout="using:Slfx77.Multitool.WinUI.Layout"
   xmlns:layouts="using:Slfx77.Multitool.WinUI.Layouts"
+  xmlns:data="using:Slfx77.Multitool.WinUI.Data"
   xmlns:hexviewer="using:BethesdaMultitool"
   xmlns:local="using:BethesdaMultitool">
 
@@ -1591,69 +1592,9 @@
             <TextBlock x:Name="SummaryPlaceholder"
                        live:RuntimeLocalization.Uid="SingleFileTab_SummaryPlaceholder"
                        Style="{StaticResource EmptyTabPlaceholderStyle}" />
-            <Grid x:Name="SummaryContent" Padding="16" Visibility="Collapsed">
-              <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="*" />
-              </Grid.RowDefinitions>
-
-              <!--  File Info Card (full width)  -->
-              <Border Grid.Row="0" Style="{StaticResource CardBorderStyle}"
-                      Margin="0,0,0,16">
-                <Grid Padding="12">
-                  <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                  </Grid.ColumnDefinitions>
-
-                  <!--  Column 1: File identity  -->
-                  <StackPanel Grid.Column="0" Spacing="4">
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                      <TextBlock live:RuntimeLocalization.Uid="SingleFileTab_File" FontWeight="SemiBold" />
-                      <TextBlock x:Name="InfoFileName"
-                                 TextTrimming="CharacterEllipsis"
-                                 MaxWidth="300" />
-                    </StackPanel>
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                      <TextBlock live:RuntimeLocalization.Uid="SingleFileTab_Size" FontWeight="SemiBold" />
-                      <TextBlock x:Name="InfoFileSize" />
-                    </StackPanel>
-                  </StackPanel>
-
-                  <!--  Column 2: Format details  -->
-                  <StackPanel Grid.Column="1" Spacing="4">
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                      <TextBlock live:RuntimeLocalization.Uid="SingleFileTab_Format" FontWeight="SemiBold" />
-                      <TextBlock x:Name="InfoFormat" />
-                    </StackPanel>
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                      <TextBlock live:RuntimeLocalization.Uid="SingleFileTab_Endianness" FontWeight="SemiBold" />
-                      <TextBlock x:Name="InfoEndianness" />
-                    </StackPanel>
-                  </StackPanel>
-
-                  <!--  Column 3: Build info (minidumps only)  -->
-                  <StackPanel x:Name="InfoBuildPanel" Grid.Column="2" Spacing="4"
-                              Visibility="Collapsed">
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                      <TextBlock live:RuntimeLocalization.Uid="SingleFileTab_Module" FontWeight="SemiBold" />
-                      <TextBlock x:Name="InfoModuleName" />
-                    </StackPanel>
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                      <TextBlock live:RuntimeLocalization.Uid="SingleFileTab_Compiled" FontWeight="SemiBold" />
-                      <TextBlock x:Name="InfoCompileDate" />
-                    </StackPanel>
-                  </StackPanel>
-                </Grid>
-              </Border>
-
-              <!--  Record breakdown (ESM and DMP files)  -->
-              <ScrollViewer x:Name="SummaryRecordPanel" Grid.Row="1" Visibility="Collapsed"
-                            VerticalScrollBarVisibility="Auto">
-                <StackPanel x:Name="RecordBreakdownPanel" Spacing="12" />
-              </ScrollViewer>
-            </Grid>
+            <!--  Shared's Overview: the file's facts in one card, then its record counts dealt over columns. The proposed
+                  Find in counts and Copy summary are left out (SingleFileTab constructor).  -->
+            <data:OverviewView x:Name="SummaryOverview" Visibility="Collapsed" />
           </Grid>
         </controls:TabViewItem>
 

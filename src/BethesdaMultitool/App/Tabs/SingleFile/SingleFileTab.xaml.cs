@@ -283,6 +283,8 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
     public SingleFileTab()
     {
         InitializeComponent();
+        SummaryOverview.ShowsCommands = false;
+        SummaryOverview.Initialize(MainWindow.Instance!.Localization);
         InitializeActorBrowser();
         DialogueReadMode.SelectedItem = DialogueReadPlay;
         ToolOptionsPanel.Initialize(ToolOptionsColumn, ToolOptionsSplitter, MainWindow.Instance!.Localization,

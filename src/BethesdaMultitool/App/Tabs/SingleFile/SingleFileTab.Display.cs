@@ -17,6 +17,8 @@ using BethesdaMultitool.Core.Formats.Papyrus;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Localization;
 using BethesdaMultitool.Core.Ui;
+using Slfx77.Multitool.Core.Documents;
+using Slfx77.Multitool.Core.Presentation.DataTabs;
 
 namespace BethesdaMultitool;
 
@@ -181,25 +183,25 @@ public sealed partial class SingleFileTab
             _session.AnalysisResult, _session.FileType, _session.SaveData, FormatSize);
         if (display == null) return;
 
-        InfoFileName.Text = display.FileName;
-        InfoFileSize.Text = display.FileSize;
-        InfoFormat.Text = display.Format;
-        InfoEndianness.Text = display.Endianness;
-
-        // A file is loaded — swap the Summary-tab empty-state placeholder for the content.
-        SummaryPlaceholder.Visibility = Visibility.Collapsed;
-        SummaryContent.Visibility = Visibility.Visible;
-
+        // File and Size, then Format and Endianness, then a dump's Module and Compiled: one column each.
+        List<OverviewFact> facts =
+        [
+            new(DocumentText.Resource("SingleFileTab_File.Text"), display.FileName),
+            new(DocumentText.Resource("SingleFileTab_Size.Text"), display.FileSize),
+            new(DocumentText.Resource("SingleFileTab_Format.Text"), display.Format),
+            new(DocumentText.Resource("SingleFileTab_Endianness.Text"), display.Endianness)
+        ];
         if (display.ShowBuildPanel)
         {
-            InfoModuleName.Text = display.ModuleName ?? "";
-            InfoCompileDate.Text = display.CompileDate ?? "";
-            InfoBuildPanel.Visibility = Visibility.Visible;
+            facts.Add(new(DocumentText.Resource("SingleFileTab_Module.Text"), display.ModuleName ?? ""));
+            facts.Add(new(DocumentText.Resource("SingleFileTab_Compiled.Text"), display.CompileDate ?? ""));
         }
-        else
-        {
-            InfoBuildPanel.Visibility = Visibility.Collapsed;
-        }
+
+        SummaryOverview.SetFacts(facts);
+
+        // A file is loaded: the Summary-tab empty-state placeholder gives way to the content.
+        SummaryPlaceholder.Visibility = Visibility.Collapsed;
+        SummaryOverview.Visibility = Visibility.Visible;
     }
 
     #endregion
@@ -211,31 +213,24 @@ public sealed partial class SingleFileTab
         if (_session.SemanticResult == null) return;
 
         var r = _session.SemanticResult;
-        RecordBreakdownPanel.Children.Clear();
 
-        // Totals header
-        var totalsText = new TextBlock
-        {
-            Text = PipelinePhaseHelper.BuildRecordTotalsText(r, _session.FileType),
-            FontSize = 13,
-            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-            Margin = new Thickness(0, 0, 0, 4)
-        };
-        RecordBreakdownPanel.Children.Add(totalsText);
-
-        // Build category data and render 3-column card layout
-        var categories = ResultsFormatter.BuildRecordBreakdownCategories(r);
-        RecordBreakdownPanel.Children.Add(PropertyPanelBuilder.BuildThreeColumnCardLayout(categories));
-
-        // Unparsed record types
+        // One card per category, dealt over the columns (a card whose counts are all zero is left out); the
+        // unparsed record types span the columns below them.
+        List<OverviewGroup> groups =
+        [
+            .. ResultsFormatter.BuildRecordBreakdownCategories(r).Select(category => ToOverviewGroup(category.Name, category.Records))
+        ];
         if (r.UnparsedTypeCounts.Count > 0)
         {
             var otherLabel = Core.EsmView.RecordBreakdown.UnparsedTitle(_session.IsEsmFile);
-            var otherRecords = ResultsFormatter.GetUnparsedRecords(r.UnparsedTypeCounts);
-            RecordBreakdownPanel.Children.Add(PropertyPanelBuilder.BuildCategoryCard(otherLabel, otherRecords));
+            groups.Add(ToOverviewGroup(otherLabel, ResultsFormatter.GetUnparsedRecords(r.UnparsedTypeCounts)) with
+            {
+                SpansColumns = true
+            });
         }
 
-        SummaryRecordPanel.Visibility = Visibility.Visible;
+        SummaryOverview.SetGroups(groups,
+            DocumentText.Raw(PipelinePhaseHelper.BuildRecordTotalsText(r, _session.FileType)));
         _session.RecordBreakdownPopulated = true;
     }
 
@@ -716,11 +711,14 @@ public sealed partial class SingleFileTab
 
     private void ResetSummaryTab()
     {
-        SummaryRecordPanel.Visibility = Visibility.Collapsed;
-        RecordBreakdownPanel.Children.Clear();
-        SummaryContent.Visibility = Visibility.Collapsed;
+        SummaryOverview.Clear();
+        SummaryOverview.Visibility = Visibility.Collapsed;
         SummaryPlaceholder.Visibility = Visibility.Visible;
     }
+
+    /// <summary>One Overview card: its title and its record counts, as the analysis names them.</summary>
+    private static OverviewGroup ToOverviewGroup(string title, (string Label, int Count)[] records) =>
+        new(DocumentText.Raw(title), [.. records.Select(record => new OverviewCount(DocumentText.Raw(record.Label), record.Count))]);
 
     private void ResetCoverageTab()
     {

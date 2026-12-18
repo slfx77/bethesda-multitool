@@ -15,7 +15,8 @@ public sealed class CodeBlockSourceContractTests
     /// <summary>
     ///     No "Consolas" in the code (comments not counted) of the Dialogue tab's renderer or the Quest view; the
     ///     record panel keeps it, as at HEAD, only where nothing is code: the Advanced values, an unmarked value of
-    ///     several lines (FaceGen "Raw Hex", N1) and the record breakdown cards (the design's 143 and 906); and the
+    ///     several lines (FaceGen "Raw Hex", N1); the record breakdown cards left with the Overview's move onto Shared's
+    ///     OverviewView (LAYOUT-OVERVIEW); and the
     ///     panel never puts the code face on a value itself (CodeBlockView draws every block). Near miss: HEAD's
     ///     literal at the panel's declared code row.
     /// </summary>
@@ -27,7 +28,7 @@ public sealed class CodeBlockSourceContractTests
         Assert.Equal(0, SourceContract.CountOccurrences(CodeOnly(SourceContract.ReadAppSource(
             "QuestSummaryView.xaml.cs")), "Consolas"));
         var panel = CodeOnly(SourceContract.ReadAppSource("PropertyPanelBuilder.cs"));
-        Assert.Equal(3, SourceContract.CountOccurrences(panel, "FontFamily(\"Consolas\")"));
+        Assert.Equal(2, SourceContract.CountOccurrences(panel, "FontFamily(\"Consolas\")"));
         Assert.Equal(1, SourceContract.CountOccurrences(SourceContract.Extract(panel,
             "private static void AddSourceSection(", "private static void AddListSection("),
             "FontFamily(\"Consolas\")"));
