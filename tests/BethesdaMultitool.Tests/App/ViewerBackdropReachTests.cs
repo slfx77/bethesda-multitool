@@ -6,7 +6,7 @@ namespace BethesdaMultitool.Tests.App;
 /// <summary>
 ///     The person's Viewer background never reaches a stored tile, a thumbnail or a windowless capture: the code that
 ///     reads it is named here, file by file, and nothing else in <c>src</c> names it. A source scan, because the live
-///     frame and the Settings card are App code the test project does not compile; the values themselves are tested
+///     frame and the Settings row are App code the test project does not compile; the values themselves are tested
 ///     for real in ViewerBackdropSettingsStoreTests, ViewerBackdropClearColorTests and ViewerBackdropImageRulesTests.
 ///     Each capture gate (the render model and render npc byte comparisons, the classic capture gate) therefore draws
 ///     byte for byte as without the setting: none of their code can read it.
@@ -16,7 +16,7 @@ public sealed class ViewerBackdropReachTests
     private static readonly string[] StateReaders =
     [
         "src/BethesdaMultitool/App/ViewerBackdropState.cs",
-        "src/BethesdaMultitool/App/Tabs/ViewerBackdropSettingsCard.xaml.cs",
+        "src/BethesdaMultitool/App/Tabs/ViewerBackdropSettingsRow.cs",
         "src/BethesdaMultitool/App/Controls/BethesdaSceneViewer/BethesdaSceneViewerControl.Lifecycle.cs"
     ];
 
@@ -24,7 +24,7 @@ public sealed class ViewerBackdropReachTests
     [
         "src/BethesdaMultitool/Core/Formats/Nif/Rendering/Viewer/ViewerBackdropSettingsStore.cs",
         "src/BethesdaMultitool/App/ViewerBackdropState.cs",
-        "src/BethesdaMultitool/App/Tabs/ViewerBackdropSettingsCard.xaml.cs"
+        "src/BethesdaMultitool/App/Tabs/ViewerBackdropSettingsRow.cs"
     ];
 
     private static readonly string[] PassReaders =
@@ -56,7 +56,7 @@ public sealed class ViewerBackdropReachTests
     ];
 
     /// <summary>
-    ///     The app state (the setting the live views draw and the decoded picture) is named only by itself, the card
+    ///     The app state (the setting the live views draw and the decoded picture) is named only by itself, the Settings row
     ///     and the live frame. Near miss: a tile producer, a thumbnail batch or a capture asking it for the color.
     /// </summary>
     [Fact]
@@ -75,7 +75,7 @@ public sealed class ViewerBackdropReachTests
         Assert.Equal(KeyReaders, FilesNaming("Viewer.Backdrop."));
     }
 
-    /// <summary>The stored setting is opened only by the store itself, the app state and the card.</summary>
+    /// <summary>The stored setting is opened only by the store itself, the app state and the Settings row.</summary>
     [Fact]
     public void OnlyTheStateAndTheCardOpenTheStore()
     {

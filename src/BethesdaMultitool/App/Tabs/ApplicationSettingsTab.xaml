@@ -2,5 +2,5 @@
 <UserControl x:Class="BethesdaMultitool.ApplicationSettingsTab"
   xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-  <ContentControl x:Name="SharedPreferencesHost" />
+  <ContentControl x:Name="SharedPreferencesHost" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" />
 </UserControl>

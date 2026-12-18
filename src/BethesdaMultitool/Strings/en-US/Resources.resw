@@ -2220,23 +2220,20 @@
   <data name="Performance_Title" xml:space="preserve"><value>Performance</value></data>
   <data name="Performance_Description" xml:space="preserve"><value>Stand-ins trade detail for speed.</value></data>
   <data name="ViewerBackdrop_Title" xml:space="preserve"><value>Viewer background</value></data>
+  <data name="ViewerBackdrop_SwatchNavy" xml:space="preserve"><value>Navy</value></data>
+  <data name="ViewerBackdrop_SwatchTeal" xml:space="preserve"><value>Teal</value></data>
+  <data name="ViewerBackdrop_SwatchJade" xml:space="preserve"><value>Jade</value></data>
+  <data name="ViewerBackdrop_SwatchCyan" xml:space="preserve"><value>Cyan</value></data>
+  <data name="ViewerBackdrop_SwatchPurple" xml:space="preserve"><value>Purple</value></data>
+  <data name="ViewerBackdrop_SwatchAmber" xml:space="preserve"><value>Amber</value></data>
+  <data name="ViewerBackdrop_SwatchGreen" xml:space="preserve"><value>Green</value></data>
+  <data name="ViewerBackdrop_SwatchTan" xml:space="preserve"><value>Tan</value></data>
   <data name="ViewerBackdrop_Description" xml:space="preserve"><value>Behind the 3D model previews.</value></data>
-  <data name="ViewerBackdrop_Default.Content" xml:space="preserve"><value>Default</value></data>
-  <data name="ViewerBackdrop_Color.Content" xml:space="preserve"><value>Color</value></data>
-  <data name="ViewerBackdrop_Image.Content" xml:space="preserve"><value>Image</value></data>
-  <data name="ViewerBackdrop_ColorButtonName" xml:space="preserve"><value>Choose a color, {0}</value></data>
-  <data name="ViewerBackdrop_ColorButton.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Choose a color</value></data>
-  <data name="ViewerBackdrop_Picker.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Background color</value></data>
-  <data name="ViewerBackdrop_Hex.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Color as hex</value></data>
-  <data name="ViewerBackdrop_Hex.PlaceholderText" xml:space="preserve"><value>#1A1A2E</value></data>
-  <data name="ViewerBackdrop_ChooseImage.Content" xml:space="preserve"><value>Choose image...</value></data>
-  <data name="ViewerBackdrop_NoImage" xml:space="preserve"><value>No image chosen</value></data>
   <data name="ViewerBackdrop_ProblemUnreadable" xml:space="preserve"><value>The image is missing or can't be read. The previews show navy.</value></data>
   <data name="ViewerBackdrop_ProblemTooLarge" xml:space="preserve"><value>The image is over 32 MB or 8,192 pixels a side. The previews show navy.</value></data>
   <data name="ViewerBackdrop_ChosenUnreadable" xml:space="preserve"><value>That file can't be read as an image. Nothing changed.</value></data>
   <data name="ViewerBackdrop_ChosenTooLarge" xml:space="preserve"><value>That image is over 32 MB or 8,192 pixels a side. Nothing changed.</value></data>
   <data name="ViewerBackdrop_ProblemDrawFailed" xml:space="preserve"><value>The image could not be drawn; the previews show navy.</value></data>
-  <data name="ViewerBackdrop_HexRefused" xml:space="preserve"><value>Six hex digits, like #1A1A2E</value></data>
   <data name="ViewerBackdrop_NotSaved" xml:space="preserve"><value>Not saved; see the log.</value></data>
   <data name="Performance_DetailGroup.Text" xml:space="preserve"><value>Detail</value></data>
   <data name="Performance_MergedModelsLabel.Text" xml:space="preserve"><value>Merged models</value></data>

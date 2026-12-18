@@ -15,10 +15,11 @@ namespace BethesdaMultitool.Tests.App;
 public sealed class ApplicationSettingsSourceContractTests
 {
     /// <summary>
-    ///     The page shows the two common sections, then the cache section over the shared owner, then the Performance
-    ///     card (design PERF-SECTION 7) over <c>MainWindow.ViewerDetail</c>, all before the page is initialized (Shared's
-    ///     SettingsView refuses a section added after). Near misses: the card left out, added before the cache section,
-    ///     added after InitializeAsync, or built over a second store instead of the window's.
+    ///     The page is the design's Explore layout: Restore defaults (with the Viewer background's own part), the
+    ///     Personalization group (Theme, the Viewer background row, Display language), then the Storage group over the
+    ///     shared owner, all before the page is initialized (Shared's SettingsView refuses a row added after); the
+    ///     Performance card stays in the world view. Near misses: the old card's section, the row added after Language
+    ///     or after InitializeAsync, or Restore defaults without the row's part.
     /// </summary>
     [Fact]
     public void TheSettingsPageShowsAppearanceLanguageAndTheThumbnailCache()
@@ -28,14 +29,17 @@ public sealed class ApplicationSettingsSourceContractTests
         var initialize = SourceContract.Extract(tab, "internal void InitializePreferences(",
             "internal void RefreshShown(");
         SourceContract.AssertOrder(initialize,
+            "_backdrop = ViewerBackdropSettingsRow.Create(MainWindow.Instance!.Localization);",
             "new SettingsView(MainWindow.Instance!.Localization, \"BethesdaMultitool\", root)",
+            ".UseExploreLayout()",
+            ".AddRestoreDefaults(_backdrop.RestoreAsync)",
             ".AddAppearance()",
-            ".AddSection(ViewerBackdropSettingsCard.CreateSection())",
+            ".AddRow(_backdrop.Row)",
             ".AddLanguage()",
             ".AddThumbnailCache(ApplicationThumbnailStorage.Thumbnails)",
             "SharedPreferencesHost.Content = _settings;",
             "_settings.InitializeAsync()");
-        Assert.Equal(1, SourceContract.CountOccurrences(tab, ".AddSection("));
+        Assert.Equal(0, SourceContract.CountOccurrences(tab, ".AddSection("));
         Assert.DoesNotContain("PerformanceSettingsCard", tab, StringComparison.Ordinal);
         Assert.Contains("<local:PerformanceSettingsCard ", SourceContract.ReadAppSource("SingleFileTab.xaml"), StringComparison.Ordinal);
         Assert.DoesNotContain("ThemeLanguageSettings", tab, StringComparison.Ordinal);

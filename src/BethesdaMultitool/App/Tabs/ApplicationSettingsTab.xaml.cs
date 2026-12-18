@@ -7,15 +7,16 @@ using Slfx77.Multitool.WinUI.Settings;
 namespace BethesdaMultitool;
 
 /// <summary>
-///     Mounts the common settings page at BMT's existing persistent navigation destination: the shared Appearance
-///     section, BMT's Viewer background card (<see cref="ViewerBackdropSettingsCard" />), the shared Language
-///     section, then the shared thumbnail cache section over the application's one pixel store
-///     (<see cref="ApplicationThumbnailStorage.Thumbnails" />, which also clears and turns off the actor tile manifests
-///     and the poster descriptions).
+///     Mounts the common settings page at BMT's existing persistent navigation destination, in the Explore layout of
+///     the design: Restore defaults, then the Personalization group (Theme, BMT's Viewer background row
+///     <see cref="ViewerBackdropSettingsRow" />, Display language), then the Storage group over the application's one
+///     pixel store (<see cref="ApplicationThumbnailStorage.Thumbnails" />, which also clears and turns off the actor tile
+///     manifests and the poster descriptions).
 /// </summary>
 public sealed partial class ApplicationSettingsTab : UserControl, IAsyncDisposable
 {
     private SettingsView? _settings;
+    private ViewerBackdropSettingsRow? _backdrop;
     /// <summary>Creates only the existing settings host.</summary>
     public ApplicationSettingsTab() => InitializeComponent();
     /// <summary>Connects common preferences and the thumbnail cache to the retained window and its display controller.</summary>
@@ -24,9 +25,12 @@ public sealed partial class ApplicationSettingsTab : UserControl, IAsyncDisposab
     {
         ArgumentNullException.ThrowIfNull(root);
         if (_settings is not null) return;
+        _backdrop = ViewerBackdropSettingsRow.Create(MainWindow.Instance!.Localization);
         _settings = new SettingsView(MainWindow.Instance!.Localization, "BethesdaMultitool", root)
+            .UseExploreLayout()
+            .AddRestoreDefaults(_backdrop.RestoreAsync)
             .AddAppearance()
-            .AddSection(ViewerBackdropSettingsCard.CreateSection())
+            .AddRow(_backdrop.Row)
             .AddLanguage()
             .AddThumbnailCache(ApplicationThumbnailStorage.Thumbnails);
         SharedPreferencesHost.Content = _settings;
