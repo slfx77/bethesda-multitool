@@ -198,6 +198,34 @@ public sealed class PanelRowRulesTests
     }
 
     /// <summary>
+    ///     A developer fact stated twice with the same value (a Morrowind response's ids: the response view's Identity
+    ///     rows and the record's field list both hold INAM, PNAM and NNAM) is shown once in Advanced; the same label
+    ///     with another value stays, and a second pass changes nothing. Near miss: each id listed twice, as `esm
+    ///     records` printed them for Greeting 0's first guard response (Morrowind.esm 0x00008B82).
+    /// </summary>
+    [Fact]
+    public void A_developer_fact_stated_twice_is_shown_once()
+    {
+        var rows = PanelRowRules.Apply(
+        [
+            Row("Identity", "Response ID", "227322281661726892"),
+            Row("Identity", "Previous Response ID", "5532282632337618941"),
+            Row("Identity", "Next Response ID", "62342927712254319"),
+            Row("Fields", "Response ID", "227322281661726892"),
+            Row("Fields", "previous response id ", "5532282632337618941"),
+            Row("Fields", "Next Response ID", "62342927712254319"),
+            Row("Identity", "Form ID", "0x00008B82"),
+            Row("Metadata", "Form ID", "0x00008B83")
+        ]);
+
+        Assert.Equal(["Response ID", "Previous Response ID", "Next Response ID", "Form ID", "Form ID"],
+            rows.Select(row => row.Name));
+        Assert.All(rows, row => Assert.True(row.IsAdvanced));
+        Assert.Equal(["0x00008B82", "0x00008B83"], rows.Where(row => row.Name == "Form ID").Select(row => row.Value));
+        Assert.Equal(Shape(rows), Shape(PanelRowRules.Apply(rows)));
+    }
+
+    /// <summary>
     ///     Without the Identity count the link's total is the listed responses plus the number the row states (200 +
     ///     66); without the record's Form ID row the "Not listed" row stays as stored (nothing to open). Near miss: a
     ///     total of 66 (the row's number alone).

@@ -15,7 +15,8 @@ namespace BethesdaMultitool.Core.EsmView;
 ///         <item>
 ///             Developer facts go to the one Advanced area: the rows labeled as in <see cref="AdvancedLabels" />, a
 ///             Flags row whose value is only hex, and the code half of a "names (0x0066)" Flags value (the names
-///             stay where they were).
+///             stay where they were). A labeled fact the record states twice with the same value (a Morrowind
+///             response's ids, in its Identity rows and again in its field list) is shown once.
 ///         </item>
 ///         <item>
 ///             A coded value shows its meaning: a row "X" holding a whole number, beside a row "X Name" (or the pair
@@ -153,7 +154,11 @@ internal static class PanelRowRules
 
             if (AdvancedLabels.Contains(row.Name.Trim()))
             {
-                result.Add(row.IsAdvanced ? row : new EsmPropertyEntry(row) { IsAdvanced = true });
+                if (!result.Any(shown => shown.IsAdvanced && SameFact(shown, row)))
+                {
+                    result.Add(row.IsAdvanced ? row : new EsmPropertyEntry(row) { IsAdvanced = true });
+                }
+
                 continue;
             }
 
@@ -166,6 +171,15 @@ internal static class PanelRowRules
         }
 
         return result;
+    }
+
+    /// <summary>
+    ///     Two rows that state one fact: the same label (case and outer spaces ignored) and the same value.
+    /// </summary>
+    private static bool SameFact(EsmPropertyEntry shown, EsmPropertyEntry row)
+    {
+        return string.Equals(shown.Name.Trim(), row.Name.Trim(), StringComparison.OrdinalIgnoreCase) &&
+               string.Equals(shown.Value, row.Value, StringComparison.Ordinal);
     }
 
     /// <summary>
