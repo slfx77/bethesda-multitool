@@ -89,7 +89,7 @@ The biggest gaps are ranked below the tables. In brief: Explore > Assets preview
 
 Most console releases of the plugin games that the app covers are only partly tested in the app: beside New Vegas on Xbox 360, Fallout 3 on Xbox 360 has its Records, Dialogue and Mesh cells accepted, New Vegas on PS3 its Records and Dialogue, the two Morrowind Xbox releases their Records and Dialogue, Skyrim on Xbox 360 its Records and Oblivion on Xbox 360 its World cell. Ten PC installer discs keep their data in installer cabinets; since November 16 the app reads the cabinets of nine of them (the Knights of the Nine disc's self-extracting installers are not read). Since December 3 the Morrowind CDs and the 2006 Oblivion DVD are also read in place as game sources: records and dialogue were seen in the app, and their maps and actors are tested (December 14) but not yet opened in the app.
 
-Of 352 cells over 44 rows: 54 Yes, 241 Partial, 1 CLI only, 15 No, 35 N/A, 6 Unknown. A further 23 releases are marked Unsupported. Where a cell's text in the list under its table starts with "Untested", it gives the expected result for a feature not yet tried on that build in the app, not a tested result; the cell's symbol is a rating when the build's data or a tested sibling release is enough evidence for one, and **?** (Unknown) otherwise.
+Of 352 cells over 44 rows: 54 Yes, 243 Partial, 1 CLI only, 13 No, 35 N/A, 6 Unknown. A further 23 releases are marked Unsupported. Where a cell's text in the list under its table starts with "Untested", it gives the expected result for a feature not yet tried on that build in the app, not a tested result; the cell's symbol is a rating when the build's data or a tested sibling release is enough evidence for one, and **?** (Unknown) otherwise.
 
 Each game or edition has a table with a row per platform. Symbols: **✓** (Yes) works in the app; **◐** (Partial) works, with the gaps listed under the table; **✗** (No) not available; **CLI** the command line has it and the GUI does not yet; **?** (Unknown) not enough evidence yet to rate it, usually because it has not been tried on that build; **n/a** (N/A) the build has no such content; **⊘** (Unsupported) a release that is out of scope: no support is planned.
 
@@ -286,8 +286,8 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
 | PC (install discs)       | ◐       | ◐        | ◐     | ◐     | ◐    | ◐     | ◐                | ?     |
 | Xbox 360                 | ◐       | ◐        | ◐     | ◐     | ◐    | ✓     | ◐                | ✗     |
 | PS3                      | ⊘       | ⊘        | ⊘     | ⊘     | ⊘    | ⊘     | ⊘                | ⊘     |
-| J2ME (Travels)           | ◐       | ◐        | n/a   | n/a   | n/a  | ✓     | ◐                | ✗     |
-| J2ME (Travels, China)    | ◐       | ◐        | ◐     | n/a   | n/a  | ✓     | ◐                | ✗     |
+| J2ME (Travels)           | ◐       | ◐        | n/a   | n/a   | n/a  | ✓     | ◐                | ◐     |
+| J2ME (Travels, China)    | ◐       | ◐        | ◐     | n/a   | n/a  | ✓     | ◐                | ◐     |
 | PSP (Travels prototypes) | ◐       | ◐        | ◐     | ◐     | ◐    | ✓     | ✗                | ✗     |
 
 - **PC:** Steam Game of the Year Edition with Knights of the Nine and Shivering Isles (2022-6-18 update).
@@ -326,7 +326,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Mesh (n/a): 2D game; no 3D models
   - World (✓): 16 of 17 levels drawn (2D game)
   - NPC construction (◐): Templates drawn through their atlases; start actors on maps
-  - Saves (✗): Phone record store saves; no reader
+  - Saves (◐): save decode and save report read the phone store; a played save decodes
 - **J2ME (Travels, China):** 2007-9-10; 2007-9-20 (the JAR or its unpacked folder).
   - Records (◐): 1,261 and 1,307 records; every definition block named
   - Dialogue (◐): One record per conversation; speakers named
@@ -335,7 +335,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Mesh (n/a): 2D game; no 3D models
   - World (✓): 16 of 17 and all 18 levels drawn
   - NPC construction (◐): Templates drawn through their atlases; start actors on maps
-  - Saves (✗): Phone record store saves; no reader
+  - Saves (◐): save decode and save report read the phone store; a played 2007-9-10 save decodes
 - **PSP (Travels prototypes):** 2007-1-31, 2007-2-1, 2007-1-11, 2006-11-21, 2006-6-9, 2007-4-27 (folder or UMD image).
   - Records (◐): Pack entries, strings, actors, items, conversations and quests
   - Dialogue (◐): Post-alpha viewer follows stored choices
