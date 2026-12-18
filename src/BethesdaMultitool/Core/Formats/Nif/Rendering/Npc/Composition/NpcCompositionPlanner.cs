@@ -706,6 +706,7 @@ internal static class NpcCompositionPlanner
         string? attachmentNodeName;
         string? attachmentSourceLabel;
         string? omitReason = null;
+        string? followBoneName = null;
         NpcWeaponAttachmentResolver.WeaponHolsterPose? holsterPose = null;
 
         switch (weaponVisual.AttachmentMode)
@@ -717,6 +718,7 @@ internal static class NpcCompositionPlanner
                         skeleton.SkeletonNifPath,
                         meshArchives,
                         out var equippedNodeName,
+                        out var equippedFollowBoneName,
                         out var equippedTransform,
                         out omitReason))
                 {
@@ -731,6 +733,8 @@ internal static class NpcCompositionPlanner
 
                 mainAttachmentTransform = equippedTransform;
                 attachmentNodeName = equippedNodeName;
+                // The node name can be a description ("Weapon via Bip01 R ForeTwist"); the idle follows the real bone.
+                followBoneName = equippedFollowBoneName;
                 attachmentSourceLabel = " (equipped hand mount)";
                 break;
 
@@ -867,7 +871,8 @@ internal static class NpcCompositionPlanner
             HolsterModelPoseOverrides = holsterModelPoseOverrides,
             RenderOnlyExplicitHolsterAttachmentGroups = renderOnlyExplicitHolsterAttachmentGroups,
             UseSkinnedMainWeaponWhenPossible = plan.UseSkinnedMainWeaponWhenPossible,
-            AddonMeshes = plan.AddonMeshes
+            AddonMeshes = plan.AddonMeshes,
+            FollowBoneName = followBoneName
         };
     }
 

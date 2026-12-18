@@ -105,6 +105,60 @@ public sealed class ActorIdleAnimationRetailTests(ITestOutputHelper output)
         Assert.True(moved > 0, "At t = 2 the idle must move at least one skeleton node.");
         Assert.True(scene.TryGetNodeIndex("Bip01", out var accumRoot));
         Assert.True(Difference(worlds[accumRoot], storedWorlds[accumRoot]) <= 1e-4f, "Bip01 is held in place.");
+
+        // mtidle moves Bip01 NonAccum by about 1.77 sideways and keys the legs against it; with NonAccum played from
+        // its static value the feet stay planted (they slid 1.77 while NonAccum was held as well, 2026-12-17).
+        foreach (var foot in new[] { "Bip01 L Foot", "Bip01 R Foot" })
+        {
+            Assert.True(scene.TryGetNodeIndex(foot, out var footIndex));
+            var min = new Vector2(float.MaxValue);
+            var max = new Vector2(float.MinValue);
+            for (var step = 0; step <= 16; step++)
+            {
+                evaluator.EvaluateNodeWorlds(step * 0.25f, worlds);
+                var position = new Vector2(worlds[footIndex].Translation.X, worlds[footIndex].Translation.Y);
+                min = Vector2.Min(min, position);
+                max = Vector2.Max(max, position);
+            }
+
+            var range = max - min;
+            Write($"Boone {foot}: horizontal range over the idle {range.X:G4} x {range.Y:G4}.");
+            Assert.True(range.X <= 0.05f && range.Y <= 0.05f, $"{foot} slides {range} during the idle.");
+        }
+    }
+
+    /// <summary>
+    ///     A hand-to-hand weapon's rigid model follows the forearm it was placed from (owner, 2026-12-17: "Power Fists
+    ///     are not animated along with the NPC"). Before the fix its follow bone was the mount's log text ("Weapon via
+    ///     Bip01 R ForeTwist (equip local)"), no node has that name, and the idle reported Veronica's 9 Power Fist
+    ///     shapes and FortBennyGuard's 2 Ballistic Fist shapes as still.
+    /// </summary>
+    [Theory]
+    [InlineData(0x000E32AAu, "powerfistrigid")]
+    [InlineData(0x001630C6u, "ballisticfistrigid")]
+    public async Task NewVegasFistWeaponsFollowTheForearmDuringTheIdle(uint npcFormId, string weaponNif)
+    {
+        BucketBTestGuard.SkipUnlessEnabled();
+        var token = TestContext.Current.CancellationToken;
+        var (resolver, master, archives) =
+            await LoadAsync(RealAssetPaths.Masters.FalloutNv(), "Installed FalloutNV.esm", token);
+        using var service = Assert.IsType<NpcBrowserService>(NpcBrowserService.TryCreateFromResolver(resolver,
+            master, archives, cancellationToken: token));
+        var scene = Assert.IsType<BethesdaViewerScene>(service.BuildViewerScene(npcFormId, false, false, false,
+            cancellationToken: token));
+        var fistParts = scene.MeshParts
+            .Where(part => part.Submesh.SourceNifPath?.Contains(weaponNif, StringComparison.OrdinalIgnoreCase) == true)
+            .ToArray();
+        Assert.NotEmpty(fistParts);
+        Assert.All(fistParts, static part => Assert.Equal("Bip01 R ForeTwist", part.FollowBoneName));
+        Assert.True(scene.TryGetNodeIndex("Bip01 R ForeTwist", out _));
+
+        var report = service.AttachAuthoredIdleAnimation(scene, token);
+
+        Assert.Equal(BethesdaViewerActorIdleOutcome.Playing, report.Outcome);
+        Write($"0x{npcFormId:X8}: {fistParts.Length} {weaponNif} parts, following {report.FollowingRigidPartCount}, " +
+              $"still {report.StillRigidPartCount}.");
+        Assert.Equal(0, report.StillRigidPartCount);
     }
 
     /// <summary>

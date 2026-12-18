@@ -1163,10 +1163,12 @@ public sealed class NpcAppearanceHelperTests
             [],
             null!,
             out var attachmentNodeName,
+            out var followBoneName,
             out var attachmentTransform);
 
         Assert.True(result);
         Assert.Equal("Weapon via Bip01 R Hand", attachmentNodeName);
+        Assert.Equal("Bip01 R Hand", followBoneName);
         Assert.Equal(34f, attachmentTransform.Translation.X);
     }
 
@@ -1193,11 +1195,13 @@ public sealed class NpcAppearanceHelperTests
             true,
             false,
             out var attachmentNodeName,
+            out var followBoneName,
             out var attachmentTransform,
             out var omitReason);
 
         Assert.True(result, omitReason);
         Assert.Equal("Weapon (posed scene graph)", attachmentNodeName);
+        Assert.Equal("Weapon", followBoneName);
         Assert.Equal(new Vector3(44f, 1f, 2f), attachmentTransform.Translation);
     }
 
@@ -1224,11 +1228,13 @@ public sealed class NpcAppearanceHelperTests
             false,
             false,
             out var attachmentNodeName,
+            out var followBoneName,
             out var attachmentTransform,
             out var omitReason);
 
         Assert.True(result, omitReason);
         Assert.Equal("Weapon via Bip01 R Hand", attachmentNodeName);
+        Assert.Equal("Bip01 R Hand", followBoneName);
         Assert.NotEqual(new Vector3(44f, 1f, 2f), attachmentTransform.Translation);
     }
 
@@ -1255,11 +1261,13 @@ public sealed class NpcAppearanceHelperTests
             false,
             true,
             out var attachmentNodeName,
+            out var followBoneName,
             out var attachmentTransform,
             out var omitReason);
 
         Assert.True(result, omitReason);
         Assert.Equal("Weapon via Bip01 R ForeTwist (equip local)", attachmentNodeName);
+        Assert.Equal("Bip01 R ForeTwist", followBoneName);
         Assert.True(attachmentTransform.Translation.X > 22f);
     }
 
@@ -1408,10 +1416,12 @@ public sealed class NpcAppearanceHelperTests
             skeleton.Value.Data,
             skeleton.Value.Info,
             out var attachmentNodeName,
+            out var followBoneName,
             out var resolvedWeaponWorld);
 
         Assert.True(result);
         Assert.Equal("Weapon via Bip01 R ForeTwist (equip local)", attachmentNodeName);
+        Assert.Equal("Bip01 R ForeTwist", followBoneName);
         Assert.True(resolvedWeaponWorld.Translation.X > 22f);
     }
 

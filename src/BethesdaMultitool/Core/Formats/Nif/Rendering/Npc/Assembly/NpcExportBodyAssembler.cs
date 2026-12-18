@@ -482,6 +482,7 @@ internal static class NpcExportBodyAssembler
 
             NpcRenderHelpers.TransformModel(weaponModel, weaponPlan.MainAttachmentTransform.Value);
             NpcExportSceneBuilder.AddRigidModel(scene, weaponVisual.MeshPath, weaponModel,
+                weaponPlan.FollowBoneName ??
                 NpcWeaponAttachmentResolver.ResolveHolsterFollowBoneName(
                     weaponPlan.HolsterPose?.ParentOverrideBone,
                     weaponPlan.HolsterPose?.HolsterOverrides,

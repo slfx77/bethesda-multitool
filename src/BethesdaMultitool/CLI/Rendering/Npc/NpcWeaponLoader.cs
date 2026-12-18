@@ -72,7 +72,7 @@ internal static class NpcWeaponLoader
                         attachmentBoneTransforms,
                         skeletonNifPath,
                         meshArchives,
-                        out attachmentNodeName,
+                        out attachmentNodeName, out _,
                         out var equippedAttachmentTransform,
                         out var omitReason))
                 {

@@ -42,12 +42,17 @@ internal static class NpcWeaponAttachmentResolver
         return true;
     }
 
+    /// <summary>
+    ///     <paramref name="attachmentNodeName" /> describes the mount for logs; <paramref name="followBoneName" /> is the
+    ///     skeleton node the placement was computed from, which the weapon follows during an idle.
+    /// </summary>
     internal static bool TryResolveEquippedWeaponAttachmentTransform(
         WeaponVisual weaponVisual,
         Dictionary<string, Matrix4x4> idleBoneTransforms,
         string? skeletonNifPath,
         MeshArchiveSet meshArchives,
         out string attachmentNodeName,
+        out string followBoneName,
         out Matrix4x4 attachmentTransform,
         out string? omitReason)
     {
@@ -59,18 +64,21 @@ internal static class NpcWeaponAttachmentResolver
                 !string.IsNullOrWhiteSpace(weaponVisual.EquippedPoseKfPath),
                 weaponVisual.PreferEquippedForearmMount,
                 out attachmentNodeName,
+                out followBoneName,
                 out attachmentTransform,
                 out omitReason))
         {
             return true;
         }
 
-        return TryResolveEquippedWeaponAttachmentTransform(
+        var resolved = TryResolveEquippedWeaponAttachmentTransform(
             weaponVisual,
             idleBoneTransforms,
             out attachmentNodeName,
             out attachmentTransform,
             out omitReason);
+        followBoneName = attachmentNodeName;
+        return resolved;
     }
 
     internal static bool TryResolveEquippedWeaponAttachmentTransform(
@@ -252,10 +260,12 @@ internal static class NpcWeaponAttachmentResolver
         bool preferProcessStyleRebuild,
         bool preferEquippedForearmMount,
         out string attachmentNodeName,
+        out string followBoneName,
         out Matrix4x4 attachmentTransform,
         out string? omitReason)
     {
         attachmentNodeName = string.Empty;
+        followBoneName = string.Empty;
         attachmentTransform = default;
 
         if (skeletonNifPath == null)
@@ -291,6 +301,7 @@ internal static class NpcWeaponAttachmentResolver
             }
 
             attachmentNodeName = "Weapon (posed scene graph)";
+            followBoneName = "Weapon";
             omitReason = null;
             return true;
         }
@@ -325,6 +336,7 @@ internal static class NpcWeaponAttachmentResolver
                 skelRaw.Value.Data,
                 skelRaw.Value.Info,
                 out attachmentNodeName,
+                out followBoneName,
                 out attachmentTransform))
         {
             omitReason = null;
@@ -334,6 +346,7 @@ internal static class NpcWeaponAttachmentResolver
         if (idleBoneTransforms.TryGetValue("Weapon", out attachmentTransform))
         {
             attachmentNodeName = "Weapon";
+            followBoneName = "Weapon";
             omitReason = null;
             return true;
         }
@@ -351,13 +364,16 @@ internal static class NpcWeaponAttachmentResolver
         byte[] skeletonData,
         NifInfo skeletonInfo,
         out string attachmentNodeName,
+        out string followBoneName,
         out Matrix4x4 attachmentTransform)
     {
         attachmentNodeName = string.Empty;
+        followBoneName = string.Empty;
         attachmentTransform = default;
 
         foreach (var candidate in parentBoneCandidates)
         {
+            followBoneName = candidate;
             if (equipOverrides is { Count: > 0 } &&
                 !string.IsNullOrWhiteSpace(equipParentOverrideBone) &&
                 string.Equals(candidate, equipParentOverrideBone, StringComparison.OrdinalIgnoreCase))
@@ -388,6 +404,7 @@ internal static class NpcWeaponAttachmentResolver
             return true;
         }
 
+        followBoneName = string.Empty;
         return false;
     }
 
