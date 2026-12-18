@@ -1535,7 +1535,7 @@
         4
       ],
       "reproducible": null,
-      "note": "A model preview with its backdrop (design v3 owner 5.4 R0; family 4 'viewer backdrop 2', 3.6). The design names no model: ob-model's mesh, so the two pictures differ by the backdrop and the live frame only; an Oblivion raw NIF takes GammaAces, so the pass draws its inverse-GammaAces path. No command line draws this pass: BethesdaViewerBackdropPass12 runs only in the live viewer frame (BethesdaSceneViewerControl) when Settings, Viewer background holds a picture, and no capture context makes it. The entry needs a window, a fixed viewport of size x size and a backdrop picture: OPEN renders-model-preview-route."
+      "note": "A model preview with its backdrop (design v3 owner 5.4 R0; family 4 'viewer backdrop 2', 3.6). The design names no model: ob-model's mesh, so the two pictures differ by the backdrop and the live frame only; an Oblivion raw NIF ends with the plain clamp, so the pass writes the picture's texels as they are. No command line draws this pass: BethesdaViewerBackdropPass12 runs only in the live viewer frame (BethesdaSceneViewerControl) when Settings, Viewer background holds a picture, and no capture context makes it. The entry needs a window, a fixed viewport of size x size and a backdrop picture: OPEN renders-model-preview-route."
     }
   ]
 }

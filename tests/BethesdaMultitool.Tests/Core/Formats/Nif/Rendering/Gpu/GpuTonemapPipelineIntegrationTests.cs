@@ -86,8 +86,8 @@ public sealed class GpuTonemapPipelineIntegrationTests(ITestOutputHelper output)
     ///     FO4-NIGHT on a native device: the first frame has no history, so ADAPT snaps to the decoded luma of the
     ///     uniform clear (C7); the second steps prev + (cur - prev) x 0.25 (C16). Each pixel is within 1 of
     ///     <see cref="Fallout4ImageSpaceReference" />'s encoded output. The exposure bounds are opened (0 to 100) so the
-    ///     output depends on the adapted luminance. Near miss: the GammaAces preset on the same clear differs by more
-    ///     than 2 on at least one channel.
+    ///     output depends on the adapted luminance. Near miss: the plain clamp on the same clear differs by more than 2
+    ///     on at least one channel.
     /// </summary>
     /// <param name="width">Target width, including odd reduction dimensions.</param>
     /// <param name="height">Target height, including odd reduction dimensions.</param>
@@ -124,16 +124,16 @@ public sealed class GpuTonemapPipelineIntegrationTests(ITestOutputHelper output)
             output.WriteLine($"FO4 {width}x{height} snapped={snapped:R} stepped={stepped:R} " +
                              $"expected={string.Join(",", secondExpected)}");
 
-            var aces = Capture(recorder, target, GpuTonemapSettings.GammaAcesDefaults with { HistoryKey = 22UL },
+            var clamp = Capture(recorder, target, GpuTonemapSettings.ClampDefaults with { HistoryKey = 22UL },
                 second);
             var largest = 0;
-            for (var index = 0; index < aces.Length; index++)
+            for (var index = 0; index < clamp.Length; index++)
             {
                 if (index % 4 == 3) continue;
-                largest = Math.Max(largest, Math.Abs(aces[index] - secondExpected[index % 4]));
+                largest = Math.Max(largest, Math.Abs(clamp[index] - secondExpected[index % 4]));
             }
 
-            Assert.True(largest > 2, $"GammaAces must not match the Fallout 4 stage (largest difference {largest}).");
+            Assert.True(largest > 2, $"The plain clamp must not match the Fallout 4 stage (largest difference {largest}).");
         }
         finally
         {
@@ -180,11 +180,13 @@ public sealed class GpuTonemapPipelineIntegrationTests(ITestOutputHelper output)
     /// <returns>Presets in a fixed order that alternates the retained reduction target families.</returns>
     private static GpuTonemapSettings[] CreatePresets() =>
     [
-        GpuTonemapSettings.GammaAcesDefaults with { Mode = GpuTonemapMode.LegacyClamp },
+        GpuTonemapSettings.ClampDefaults,
         GpuTonemapSettings.EngineExteriorDefaults,
         GpuTonemapSettings.ModernNeutralDefaults(ImageSpaceModernFamily.Skyrim) with { Mode = GpuTonemapMode.EngineSkyrim },
         GpuTonemapSettings.EngineTes4Defaults,
-        GpuTonemapSettings.GammaAcesDefaults,
+        // Where GammaAces stood until the owner ruling of December 17, 2026: a second preset that reduces nothing
+        // (a bloom flag on the clamp schedules no classic work).
+        GpuTonemapSettings.ClampDefaults with { BloomEnabled = true },
         GpuTonemapSettings.EngineInteriorDefaults with { Mode = GpuTonemapMode.ClassicSdrBloom },
         GpuTonemapSettings.EngineExteriorDefaults with { Mode = GpuTonemapMode.CinematicFo3Fnv },
         GpuTonemapSettings.ModernNeutralDefaults(ImageSpaceModernFamily.Fallout4),

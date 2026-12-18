@@ -113,8 +113,8 @@ public sealed class WorldAtmosphereCaptureContextTests
     public void SunlightScaleAndReceiptFollowTheGrade()
     {
         var context = WorldAtmosphereCaptureContext.Create(Route(), 12f, []);
-        var neutral = new WorldTerrainImageSpace(GpuTonemapSettings.GammaAcesDefaults, null, null, "neutral", null, false);
-        var dimmed = neutral with { Settings = GpuTonemapSettings.GammaAcesDefaults with { SunlightScale = 1.21f } };
+        var neutral = new WorldTerrainImageSpace(GpuTonemapSettings.ClampDefaults, null, null, "neutral", null, false);
+        var dimmed = neutral with { Settings = GpuTonemapSettings.ClampDefaults with { SunlightScale = 1.21f } };
 
         Assert.Equal(1f, context.ResolveSunlightScale(neutral));
         Assert.Equal(1.21f, context.ResolveSunlightScale(dimmed));

@@ -47,8 +47,10 @@ internal readonly record struct ActorThumbnailRecipe
     ///     ramp half-covered alpha-0 hairline texels; tested hair writes depth (FalloutHairAlphaPolicy). 21 also redraws portraits composed
     ///     before the FO3/FNV armor pick of 70854ecbe (TESNPC::InitDefaultWorn: Red Lucy wears her duster), which raised
     ///     no revision; a stored tile is verified only by its record content and read receipts, so it would still hit.
+    ///     22: every actor ends with the plain clamp (owner ruling of December 17, 2026); a revision-21 tile of any game
+    ///     but Fallout 3, New Vegas or Skyrim was drawn through GammaAces.
     /// </remarks>
-    internal const int NativeFullActorRevision = 21;
+    internal const int NativeFullActorRevision = 22;
 
     /// <summary>
     ///     The Actors tab's single-view default azimuth: its PNG export resolves views with this default

@@ -393,7 +393,8 @@ another reference file (the table in CLAUDE.md lists them).
   the placement: the per-frame writer of the Sky node's translate (a caller of NiAVObject::Update on [0x145D79530] or
   Sky + 0x30 outside Sky::Init), or one daytime frame's DFPrePass#802 cb2[5..7]. BMT draws no sky cube and no Enlighten
   data, and its Fallout 76 grade still takes no image space by default (GpuTonemapSettings.ForGame gives
-  GammaAcesDefaults unless FALLOUT_VIEWER_MODERN_IMAGESPACE is set); since `1b808f354` Fallout76ExteriorAmbient
+  ClampDefaults, the plain clamp, unless FALLOUT_VIEWER_MODERN_IMAGESPACE is set; GammaAcesDefaults until the owner
+  ruling of December 17, 2026 removed GammaAces); since `1b808f354` Fallout76ExteriorAmbient
   evaluates this topic's no-Enlighten-data state, the dome alone, in closed form from IMGS floats 6, 7 and 11 (the
   previous topic says how).
 - **Fallout 4 precombined geometry** (`f97edbbcd`; docs/formats/fallout4-precombined-geometry-20261029.md; Fallout4.exe

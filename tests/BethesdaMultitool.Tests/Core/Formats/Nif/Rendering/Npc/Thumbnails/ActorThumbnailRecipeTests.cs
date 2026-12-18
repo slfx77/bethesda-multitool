@@ -18,8 +18,12 @@ public sealed class ActorThumbnailRecipeTests
         var legacy = ActorThumbnailRecipe.ActorsTabHead(96, 1.25);
 
         Assert.Equal("npc-browser-actor-portrait/bethesda-viewer-native", native.Renderer);
-        Assert.Equal(21, native.Revision);
-        Assert.Equal(21, ActorThumbnailRecipe.NativeFullActorRevision);
+        Assert.Equal(22, native.Revision);
+        Assert.Equal(22, ActorThumbnailRecipe.NativeFullActorRevision);
+        // 22: every actor ends with the plain clamp (owner ruling of December 17, 2026); a revision-21 tile of any game
+        // but Fallout 3, New Vegas or Skyrim was drawn through GammaAces.
+        Assert.NotEqual(new ActorThumbnailRecipe(native.Renderer, 21, false, false, false,
+            native.Azimuth, native.Elevation, 96, 1.25, null), native);
         // 21 (HAIRLINE): FO3/NV hair and eyebrows that blend take the engine's blend with their authored test; a
         // revision-20 tile drew them with alpha to coverage, whose ramp half-covered alpha-0 hairline texels. 21 also
         // redraws portraits composed before the armor pick of 70854ecbe (Red Lucy in her negligee), which raised none.

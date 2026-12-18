@@ -129,16 +129,14 @@ public sealed class ModelTileCaptureSourceContractTests
         var actorRoute = SourceContract.Extract(capture, "CapturePreparedWithDependencies(BethesdaViewerScene scene",
             "/// <summary>Preserves the one capture and retirement body");
         Assert.DoesNotContain("modelThumbnail", actorRoute, StringComparison.Ordinal);
-        // The gray follows the scene's canonical display transform (NPC-FACE-2 D4): set with each scene, never a
-        // static GammaAces value.
+        // The gray is the one value the plain clamp shows as 128, the same for every scene (owner ruling of December
+        // 17, 2026): no per-scene copy and no GammaAces gray.
         Assert.Contains("StatedBackdropClear =>", capture, StringComparison.Ordinal);
-        Assert.Contains("new(_statedBackdropSceneValue, _statedBackdropSceneValue, _statedBackdropSceneValue, 1f)",
-            capture, StringComparison.Ordinal);
-        Assert.Contains(
-            "_statedBackdropSceneValue = BethesdaViewerDisplayTransformPolicy.StatedBackdropSceneValue(canonical);",
-            setScene, StringComparison.Ordinal);
-        Assert.DoesNotContain("BethesdaViewerPresentationPolicy.StatedBackdropSceneGray", capture,
-            StringComparison.Ordinal);
+        Assert.Equal(3, SourceContract.CountOccurrences(
+            SourceContract.Extract(capture, "StatedBackdropClear =>", ";"),
+            "BethesdaViewerDisplayTransformPolicy.StatedBackdropSceneValue"));
+        Assert.DoesNotContain("_statedBackdropSceneValue", capture, StringComparison.Ordinal);
+        Assert.DoesNotContain("StatedBackdropSceneGray", capture, StringComparison.Ordinal);
     }
 
     /// <summary>

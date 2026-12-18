@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: 0BSD
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
-using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Tests.Helpers;
 using Vortice.Mathematics;
 using Xunit;
@@ -9,41 +8,32 @@ using Xunit;
 namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Viewer;
 
 /// <summary>
-///     NPC-FACE-2 test (b) on a device: a reused capture target takes each actor scene's display transform. A class of
-///     its own, as GpuTonemapPipelineIntegrationTests is, so the device test runs in the sequential group with the
-///     other GPU tests.
+///     NPC-FACE-2 test (b) on a device: a reused capture target takes the display transform as each capture scene sets
+///     it. A class of its own, as GpuTonemapPipelineIntegrationTests is, so the device test runs in the sequential
+///     group with the other GPU tests.
 /// </summary>
 [Trait("Category", TestCategories.Gpu)]
 [Collection(SequentialIntegrationGroup.Name)]
 public sealed class BethesdaViewerDisplayTransformGpuTests
 {
     /// <summary>
-    ///     One capture target reused for a Fallout 3, an Oblivion, a Skyrim and a Fallout 4 actor takes each scene's
-    ///     transform as NpcNativeCapture12.SetCaptureScene sets it. The Fallout 3 and Skyrim captures end with the
-    ///     plain clamp, the Oblivion and Fallout 4 captures with GammaAcesDefaults; the Oblivion capture after the
-    ///     Fallout 3 one is GammaAces again (catches setting it once). The half-float scene target stores the clear 0.6
-    ///     as 0.60010, which reads 153 under the clamp (153.02) and 180 under GammaAces (pow(ACES(0.6001^2.2), 1/2.2)
-    ///     = 0.70765, 180.45, only 0.05 from the rounding boundary), so each color channel may differ by one unit, the
-    ///     tolerance GpuTonemapPipelineIntegrationTests.AssertClamp allows; 153 and 180 stay far apart. Not 0.5: under
-    ///     the clamp that is 127.5, on the boundary itself.
-    ///     The expectations are the canonical transforms, so the test is skipped when a FALLOUT_VIEWER_TONEMAP, _BLOOM,
-    ///     _TES4_BLOOM_PASSES or _EXPOSURE override (read by Resolve) would change either of them.
+    ///     One capture target reused for four captures takes the transform as NpcNativeCapture12.SetCaptureScene sets
+    ///     it: the plain clamp, for every scene (owner ruling of December 17, 2026). The half-float scene target stores
+    ///     the clear 0.6 as 0.60010, which the clamp shows as 153 (153.02), so each color channel may differ by one
+    ///     unit, the tolerance GpuTonemapPipelineIntegrationTests.AssertClamp allows. Near miss: the removed GammaAces
+    ///     showed it as 180. Not 0.5: under the clamp that is 127.5, on the rounding boundary itself.
+    ///     The expectation is the canonical transform, so the test is skipped when a FALLOUT_VIEWER_TONEMAP, _BLOOM,
+    ///     _TES4_BLOOM_PASSES or _EXPOSURE override (read by Resolve) would change it.
     /// </summary>
     [Fact]
-    public void CaptureTargetTakesEachActorScenesDisplayTransform()
+    public void CaptureTargetTakesEachCaptureScenesDisplayTransform()
     {
         GpuTestGuard.SkipUnlessEnabled();
-        var clamp = GpuTonemapSettings.GammaAcesDefaults with { Mode = GpuTonemapMode.LegacyClamp };
-        (BethesdaGame Game, GpuTonemapSettings Settings, int Shown)[] captures =
-        [
-            (BethesdaGame.Fallout3, clamp, 153),
-            (BethesdaGame.Oblivion, GpuTonemapSettings.GammaAcesDefaults, 180),
-            (BethesdaGame.Skyrim, clamp, 153),
-            (BethesdaGame.Fallout4, GpuTonemapSettings.GammaAcesDefaults, 180)
-        ];
-        Assert.SkipWhen(
-            captures.Any(capture => GpuTonemapSettings.ApplyOverrides(capture.Settings) != capture.Settings),
-            "A FALLOUT_VIEWER_ display override is set; the expectations are the canonical transforms.");
+        var clamp = GpuTonemapSettings.ClampDefaults;
+        var shown = (int)MathF.Round((float)(Half)0.6f * 255f);
+        Assert.Equal(153, shown);
+        Assert.SkipWhen(GpuTonemapSettings.ApplyOverrides(clamp) != clamp,
+            "A FALLOUT_VIEWER_ display override is set; the expectation is the canonical transform.");
         Assert.NotEqual("0", Environment.GetEnvironmentVariable("FALLOUT_VIEWER_HDR"));
         using var gpu = GpuDevice12.Create(adapterPolicy: GpuAdapterPolicy.PreferHardwareThenWarp);
         Assert.NotNull(gpu);
@@ -51,12 +41,10 @@ public sealed class BethesdaViewerDisplayTransformGpuTests
         using var target = new GpuOffscreenSceneTarget12(gpu, 8, 8);
         try
         {
-            foreach (var (game, settings, shown) in captures)
+            for (var capture = 0; capture < 4; capture++)
             {
-                var scene = new BethesdaViewerScene("display-transform", BethesdaViewerScenePurpose.NpcAppearance,
-                    game: game);
-                SetCaptureSceneTransform(target, scene);
-                Assert.Equal(settings, target.TonemapSettings);
+                SetCaptureSceneTransform(target);
+                Assert.Equal(clamp, target.TonemapSettings);
 
                 recorder.BeginFrame();
                 target.Bind(recorder.CommandList, new Color4(0.6f, 0.6f, 0.6f, 1f));
@@ -88,9 +76,8 @@ public sealed class BethesdaViewerDisplayTransformGpuTests
     ///     BethesdaViewerDisplayTransformSourceContractTests pins this helper and SetCaptureScene to the same text.
     /// </summary>
     /// <param name="target">The reused capture target.</param>
-    /// <param name="scene">The scene being installed.</param>
-    private static void SetCaptureSceneTransform(GpuOffscreenSceneTarget12 target, BethesdaViewerScene scene)
+    private static void SetCaptureSceneTransform(GpuOffscreenSceneTarget12 target)
     {
-        target.TonemapSettings = BethesdaViewerDisplayTransformPolicy.Resolve(scene.Game, scene.Purpose);
+        target.TonemapSettings = BethesdaViewerDisplayTransformPolicy.Resolve();
     }
 }

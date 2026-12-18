@@ -52,7 +52,7 @@ internal sealed class WaterPipelineGpuFixture : IDisposable
             ModernResources = Own(_root.CreatePipelineResources(6), 3);
             Modern = WaterPipelineFactory12.CreateModernPipelines(ModernResources, Base.DepthTemplate, Base.DepthSampleTemplate);
             _target = Own(new GpuOffscreenSceneTarget12(_gpu, Size, Size));
-            _target.TonemapSettings = GpuTonemapSettings.GammaAcesDefaults with { Mode = GpuTonemapMode.LegacyClamp };
+            _target.TonemapSettings = GpuTonemapSettings.ClampDefaults;
             _constants = Upload<byte>(new byte[1024]);
             _secondConstants = Upload<byte>(new byte[1024]);
             var atmosphere = new Vector4[64];

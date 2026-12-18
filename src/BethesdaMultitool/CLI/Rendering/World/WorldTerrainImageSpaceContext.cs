@@ -58,7 +58,7 @@ internal sealed record WorldTerrainImageSpaceContext(BethesdaGame Game, Worldspa
         ArgumentException.ThrowIfNullOrWhiteSpace(Selector);
         if (string.Equals(Selector, "none", StringComparison.OrdinalIgnoreCase))
         {
-            return new(GpuTonemapSettings.GammaAcesDefaults, null, null, "neutral", null, false);
+            return new(GpuTonemapSettings.ClampDefaults, null, null, "neutral", null, false);
         }
         if (Game is not (BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas or BethesdaGame.Skyrim or BethesdaGame.Fallout4))
         {

@@ -87,7 +87,7 @@ internal sealed class GpuSwapChainSurface12 : IDisposable, IReadableSceneDepth12
     private bool _requiresRetirementOwner;
 
     /// <summary>
-    ///     Tonemap operator + parameters for the live viewer. Defaults to gamma-corrected ACES; the
+    ///     Tonemap operator + parameters for the live viewer. Defaults to the plain clamp; the
     ///     frame path overrides per game + active imagespace. Setter values should already have
     ///     <see cref="GpuTonemapSettings.ApplyOverrides" /> applied.
     /// </summary>
@@ -124,7 +124,7 @@ internal sealed class GpuSwapChainSurface12 : IDisposable, IReadableSceneDepth12
         {
             tonemap = new GpuTonemapPass12(gpu);
             _tonemap = tonemap;
-            TonemapSettings = GpuTonemapSettings.ApplyOverrides(GpuTonemapSettings.GammaAcesDefaults);
+            TonemapSettings = GpuTonemapSettings.ApplyOverrides(GpuTonemapSettings.ClampDefaults);
             _tonemapEnabled = SceneColorFormat == Format.R16G16B16A16_Float
                               && Environment.GetEnvironmentVariable("FALLOUT_VIEWER_HDR") != "0";
             _width = width;

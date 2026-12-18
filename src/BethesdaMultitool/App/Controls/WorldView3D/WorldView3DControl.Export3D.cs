@@ -161,7 +161,7 @@ public sealed partial class WorldView3DControl
 
                 // Match the live frame and the scene-capture path: light the scene AND resolve the
                 // HDR→SDR readback with the SAME engine imagespace tonemap. Without this the export
-                // target keeps its GammaAcesDefaults operator (GpuOffscreenSceneTarget12 ctor) while
+                // target keeps its ClampDefaults operator (GpuOffscreenSceneTarget12 ctor) while
                 // BindAtmosphereConstants lights the scene at engine-HDR scale, so the exported PNG
                 // comes out washed out. AdaptFactor=1 = a deterministic offscreen exposure sample (no
                 // temporal eye-adaptation), the same contract the scene-capture readback uses.

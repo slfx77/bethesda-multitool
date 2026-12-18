@@ -94,7 +94,7 @@ public sealed class ViewerBackdropReachTests
     }
 
     /// <summary>
-    ///     The clear with the setting (and the scene's canonical display transform) is called only by the live frame;
+    ///     The clear with the setting is called only by the live frame;
     ///     the one-argument clear the rest of the app may use is unchanged. And the live frame is drawn only for the
     ///     live panel.
     /// </summary>
@@ -103,8 +103,8 @@ public sealed class ViewerBackdropReachTests
     {
         Assert.Equal(
             SettingClearCallers.Order(StringComparer.Ordinal),
-            FilesNaming("ResolveSceneClearColor(scene.Purpose, backdrop, canonical)")
-            .Concat(FilesNaming("ResolveSceneClearColor(BethesdaViewerScenePurpose purpose, ViewerBackdrop backdrop,"))
+            FilesNaming("ResolveSceneClearColor(scene.Purpose, backdrop)")
+            .Concat(FilesNaming("ResolveSceneClearColor(BethesdaViewerScenePurpose purpose, ViewerBackdrop backdrop)"))
             .Order(StringComparer.Ordinal));
         Assert.Equal(LiveFrameCallers, FilesNaming("RenderNativeFrame("));
     }

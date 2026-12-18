@@ -6,7 +6,7 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Export;
 /// <summary>
 ///     Source contracts for the 3D export path. Two regressions these lock:
 ///     (1) the export must resolve HDR→SDR with the SAME engine imagespace tonemap the live frame and
-///     scene-capture use — without it the offscreen target keeps its GammaAcesDefaults operator while the
+///     scene-capture use — without it the offscreen target keeps its ClampDefaults operator while the
 ///     scene is lit at engine-HDR scale, so exported PNGs come out washed out; and (2) grass must be an
 ///     explicit, saved/restored export choice rather than passively inheriting the live viewer's state.
 /// </summary>

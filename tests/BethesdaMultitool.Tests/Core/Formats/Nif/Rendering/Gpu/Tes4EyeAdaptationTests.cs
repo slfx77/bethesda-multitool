@@ -218,7 +218,7 @@ public sealed class Tes4EyeAdaptationTests
 
     /// <summary>
     ///     Under HDR Oblivion's cloud RGB takes the LUM ramp no tex (stated approximation A-1): (1, 0, 1.3) for a ramp of
-    ///     1.3, whatever the display operator (passed as a settings value: GammaAces); identity with HDR off. The read gate
+    ///     1.3, whatever the display operator (passed as a settings value: the plain clamp); identity with HDR off. The read gate
     ///     (0x7BD6B6..0x7BD6ED) tests the HDR flag alone, so the interior argument changes nothing: an interior that
     ///     behaves like an exterior draws its clouds with the ramp. Near misses: CloudScale 1 under HDR, and identity
     ///     whenever the interior argument is set (BMT's former interior gate).
@@ -233,7 +233,7 @@ public sealed class Tes4EyeAdaptationTests
         Assert.Equal(new SceneSkyColorTransform(1f, 0f, 1.3f), hdr);
         Assert.NotEqual(1f, hdr.CloudScale);
         Assert.Equal(hdr, GpuTonemapSettings.ResolveSceneSkyColorTransform(
-            settings with { Mode = GpuTonemapMode.GammaAces }, BethesdaGame.Oblivion, true, false));
+            settings with { Mode = GpuTonemapMode.LegacyClamp }, BethesdaGame.Oblivion, true, false));
         Assert.Equal(SceneSkyColorTransform.Identity,
             GpuTonemapSettings.ResolveSceneSkyColorTransform(settings, BethesdaGame.Oblivion, false, false));
         Assert.Equal(hdr, GpuTonemapSettings.ResolveSceneSkyColorTransform(settings, BethesdaGame.Oblivion, true, true));

@@ -37,8 +37,6 @@ public sealed class GpuTonemapSettingsTests
         (int)GpuTonemapMode.LegacyClamp, false, true)]
     [InlineData(BethesdaGame.FalloutNewVegas, (int)GpuTonemapGuiMode.Sdr, true, (int)GpuTonemapMode.LegacyClamp,
         (int)GpuTonemapMode.LegacyClamp, false, true)]
-    [InlineData(BethesdaGame.FalloutNewVegas, (int)GpuTonemapGuiMode.Sdr, true, (int)GpuTonemapMode.GammaAces,
-        (int)GpuTonemapMode.GammaAces, false, true)]
     [InlineData(BethesdaGame.FalloutNewVegas, (int)GpuTonemapGuiMode.Sdr, true, (int)GpuTonemapMode.EngineFo3Fnv,
         (int)GpuTonemapMode.EngineFo3Fnv, true, true)]
     [InlineData(BethesdaGame.FalloutNewVegas, (int)GpuTonemapGuiMode.Sdr, true, (int)GpuTonemapMode.CreationModern,
@@ -65,8 +63,6 @@ public sealed class GpuTonemapSettingsTests
     // A diagnostic operator override still wins under SdrBloom; bloom stays truthful per operator.
     [InlineData(BethesdaGame.FalloutNewVegas, (int)GpuTonemapGuiMode.SdrBloom, true, (int)GpuTonemapMode.EngineFo3Fnv,
         (int)GpuTonemapMode.EngineFo3Fnv, true, true)]
-    [InlineData(BethesdaGame.FalloutNewVegas, (int)GpuTonemapGuiMode.SdrBloom, true, (int)GpuTonemapMode.GammaAces,
-        (int)GpuTonemapMode.GammaAces, false, true)]
     [InlineData(BethesdaGame.FalloutNewVegas, (int)GpuTonemapGuiMode.SdrBloom, true, (int)GpuTonemapMode.LegacyClamp,
         (int)GpuTonemapMode.LegacyClamp, false, true)]
     // The FALLOUT_VIEWER_HDR=0 kill-switch path is unchanged: no operator can be honored.
@@ -79,8 +75,6 @@ public sealed class GpuTonemapSettingsTests
         (int)GpuTonemapMode.EngineSkyrim, true, false)]
     [InlineData(BethesdaGame.FalloutNewVegas, (int)GpuTonemapGuiMode.Hdr, true, (int)GpuTonemapMode.LegacyClamp,
         (int)GpuTonemapMode.LegacyClamp, false, false)]
-    [InlineData(BethesdaGame.FalloutNewVegas, (int)GpuTonemapGuiMode.Hdr, true, (int)GpuTonemapMode.GammaAces,
-        (int)GpuTonemapMode.GammaAces, false, false)]
     [InlineData(BethesdaGame.FalloutNewVegas, (int)GpuTonemapGuiMode.Hdr, false, (int)GpuTonemapMode.EngineFo3Fnv,
         (int)GpuTonemapMode.LegacyClamp, false, true)]
     public void FinalizeViewerPostProcessing_GuiModeMatrixIsExplicitlyGameScoped(
@@ -214,7 +208,8 @@ public sealed class GpuTonemapSettingsTests
     [InlineData("", null)]
     [InlineData("bogus", null)]
     [InlineData("OFF", (int)GpuTonemapMode.LegacyClamp)]
-    [InlineData("aces", (int)GpuTonemapMode.GammaAces)]
+    // GammaAces is removed (owner ruling of December 17, 2026): "aces" names no operator any more.
+    [InlineData("aces", null)]
     [InlineData("engine", (int)GpuTonemapMode.EngineFo3Fnv)]
     [InlineData("modern", (int)GpuTonemapMode.CreationModern)]
     public void ParseTonemapModeOverride_RecognizesOnlyAdvertisedValues(string? value, int? expected)
@@ -227,7 +222,6 @@ public sealed class GpuTonemapSettingsTests
     [Theory]
     [InlineData(false, (int)GpuTonemapMode.EngineFo3Fnv, true, 1f, false, false, false)]
     [InlineData(true, (int)GpuTonemapMode.LegacyClamp, true, 1f, false, false, false)]
-    [InlineData(true, (int)GpuTonemapMode.GammaAces, true, 1f, false, false, false)]
     [InlineData(true, (int)GpuTonemapMode.EngineFo3Fnv, true, 1f, true, true, true)]
     [InlineData(true, (int)GpuTonemapMode.EngineFo3Fnv, false, 1f, true, true, false)]
     [InlineData(true, (int)GpuTonemapMode.EngineFo3Fnv, true, 0f, true, true, false)]
@@ -450,7 +444,7 @@ public sealed class GpuTonemapSettingsTests
     {
         var settings = GpuTonemapSettings.ModernNeutralDefaults(ImageSpaceModernFamily.Fallout4) with
         {
-            Mode = GpuTonemapMode.GammaAces,
+            Mode = GpuTonemapMode.LegacyClamp,
             SunlightScale = 2.5f
         };
 
@@ -469,13 +463,13 @@ public sealed class GpuTonemapSettingsTests
     public void SceneScales_Fallout4EncodesSunAndSky()
     {
         var engine = GpuTonemapSettings.Fallout4EngineDefaults with { SunlightScale = 4.5f, SkyScale = 3f };
-        var gammaOverride = engine with { Mode = GpuTonemapMode.GammaAces };
+        var clampOverride = engine with { Mode = GpuTonemapMode.LegacyClamp };
         var expectedSun = MathF.Pow(4.5f, 1f / 2.2f);
         var expectedSky = MathF.Pow(3f, 1f / 2.2f);
         Assert.Equal(1.98f, expectedSun, 2);
         Assert.Equal(1.6477f, expectedSky, 4);
 
-        foreach (var settings in new[] { engine, gammaOverride })
+        foreach (var settings in new[] { engine, clampOverride })
         {
             var sun = GpuTonemapSettings.ResolveSceneSunlightScale(settings, BethesdaGame.Fallout4, true, false);
             Assert.Equal(expectedSun, sun, 6);
@@ -492,7 +486,7 @@ public sealed class GpuTonemapSettingsTests
 
         var former = GpuTonemapSettings.ModernNeutralDefaults(ImageSpaceModernFamily.Fallout4) with
         {
-            Mode = GpuTonemapMode.GammaAces,
+            Mode = GpuTonemapMode.LegacyClamp,
             SunlightScale = 2.5f
         };
         var formerSun = GpuTonemapSettings.ResolveSceneSunlightScale(former, BethesdaGame.Fallout4, true, true);
@@ -536,28 +530,21 @@ public sealed class GpuTonemapSettingsTests
         Assert.Equal(1f,
             GpuTonemapSettings.ModernNeutralDefaults(ImageSpaceModernFamily.Fallout4).SkyScale);
 
-        var gamma = GpuTonemapSettings.ModernNeutralDefaults(ImageSpaceModernFamily.Skyrim) with
+        var clamp = GpuTonemapSettings.ModernNeutralDefaults(ImageSpaceModernFamily.Skyrim) with
         {
-            Mode = GpuTonemapMode.GammaAces,
+            Mode = GpuTonemapMode.LegacyClamp,
             SunlightScale = 2.7f,
             SkyScale = 0.235f
         };
         var expectedSun = MathF.Pow(2.7f, 1f / 2.2f);
 
         Assert.Equal(expectedSun, GpuTonemapSettings.ResolveSceneSunlightScale(
-            gamma, BethesdaGame.Skyrim, true, false), 6);
+            clamp, BethesdaGame.Skyrim, true, false), 6);
         Assert.Equal(new SceneSkyColorTransform(1f, 0.235f),
             GpuTonemapSettings.ResolveSceneSkyColorTransform(
-                gamma, BethesdaGame.Skyrim, true, false));
+                clamp, BethesdaGame.Skyrim, true, false));
 
-        var legacyClamp = gamma with { Mode = GpuTonemapMode.LegacyClamp };
-        Assert.Equal(expectedSun, GpuTonemapSettings.ResolveSceneSunlightScale(
-            legacyClamp, BethesdaGame.Skyrim, true, false), 6);
-        Assert.Equal(new SceneSkyColorTransform(1f, 0.235f),
-            GpuTonemapSettings.ResolveSceneSkyColorTransform(
-                legacyClamp, BethesdaGame.Skyrim, true, false));
-
-        var modern = gamma with { Mode = GpuTonemapMode.CreationModern };
+        var modern = clamp with { Mode = GpuTonemapMode.CreationModern };
         Assert.Equal(2.7f, GpuTonemapSettings.ResolveSceneSunlightScale(
             modern, BethesdaGame.Skyrim, true, false));
         Assert.Equal(new SceneSkyColorTransform(1f, 0.235f),
@@ -565,10 +552,10 @@ public sealed class GpuTonemapSettingsTests
                 modern, BethesdaGame.Skyrim, true, false));
 
         Assert.Equal(1f, GpuTonemapSettings.ResolveSceneSunlightScale(
-            gamma, BethesdaGame.Skyrim, false, false));
+            clamp, BethesdaGame.Skyrim, false, false));
         Assert.Equal(SceneSkyColorTransform.Identity,
             GpuTonemapSettings.ResolveSceneSkyColorTransform(
-                gamma, BethesdaGame.Skyrim, false, false));
+                clamp, BethesdaGame.Skyrim, false, false));
 
         var authored = new Vector3(0.1f, 0.2f, 0.3f);
         var transformed = AtmosphereState.ApplySkyColorTransform(
@@ -586,11 +573,12 @@ public sealed class GpuTonemapSettingsTests
     }
 
     [Fact]
-    public void GammaAcesDefaults_BloomOff()
+    public void ClampDefaults_BloomOff()
     {
-        // Skyrim/FO4/76 bloom rides their imagespace port; the ACES stand-in must not bloom.
-        Assert.False(GpuTonemapSettings.GammaAcesDefaults.BloomEnabled);
-        Assert.Equal(1f, GpuTonemapSettings.GammaAcesDefaults.EmissiveMult);
+        // Skyrim/FO4/76 bloom rides their imagespace port; the plain clamp must not bloom.
+        Assert.Equal(GpuTonemapMode.LegacyClamp, GpuTonemapSettings.ClampDefaults.Mode);
+        Assert.False(GpuTonemapSettings.ClampDefaults.BloomEnabled);
+        Assert.Equal(1f, GpuTonemapSettings.ClampDefaults.EmissiveMult);
     }
 
     [Fact]
@@ -627,11 +615,11 @@ public sealed class GpuTonemapSettingsTests
         var previous = Environment.GetEnvironmentVariable("FALLOUT_VIEWER_TONEMAP");
         try
         {
-            Environment.SetEnvironmentVariable("FALLOUT_VIEWER_TONEMAP", "aces");
+            Environment.SetEnvironmentVariable("FALLOUT_VIEWER_TONEMAP", "off");
             var s = GpuTonemapSettings.ApplyOverrides(
                 GpuTonemapSettings.EngineExteriorDefaults with { EmissiveMult = 0f });
 
-            Assert.Equal(GpuTonemapMode.GammaAces, s.Mode);
+            Assert.Equal(GpuTonemapMode.LegacyClamp, s.Mode);
             Assert.Equal(0f, s.EmissiveMult);
         }
         finally
@@ -647,6 +635,7 @@ public sealed class GpuTonemapSettingsTests
     [InlineData(BethesdaGame.Skyrim, (int)GpuTonemapMode.EngineSkyrim, true)]
     [InlineData(BethesdaGame.Fallout4, (int)GpuTonemapMode.EngineFallout4, false)]
     [InlineData(BethesdaGame.Morrowind, (int)GpuTonemapMode.LegacyClamp, false)]
+    [InlineData(BethesdaGame.Starfield, (int)GpuTonemapMode.LegacyClamp, false)]
     public void ForGame_BloomFollowsEngineMode(BethesdaGame game, int expectedMode, bool expectedBloom)
     {
         var s = GpuTonemapSettings.ForGame(game);
@@ -712,15 +701,15 @@ public sealed class GpuTonemapSettingsTests
     }
 
     [Fact]
-    public void ApplyOverrides_ForceOn_EnablesBloomOnAcesPreset()
+    public void ApplyOverrides_ForceOn_EnablesBloomOnClampPreset()
     {
         var previous = Environment.GetEnvironmentVariable("FALLOUT_VIEWER_BLOOM");
         try
         {
             Environment.SetEnvironmentVariable("FALLOUT_VIEWER_BLOOM", "1");
-            var s = GpuTonemapSettings.ApplyOverrides(GpuTonemapSettings.GammaAcesDefaults);
+            var s = GpuTonemapSettings.ApplyOverrides(GpuTonemapSettings.ClampDefaults);
             Assert.True(s.BloomEnabled);
-            // The ACES preset carries usable engine bloom params so the force-on actually blooms.
+            // The clamp preset carries usable engine bloom params so the force-on actually blooms.
             Assert.True(s.BrightScale > 0f);
             Assert.True(s.BlurPasses >= 1f);
         }
@@ -751,8 +740,9 @@ public sealed class GpuTonemapSettingsTests
     /// <summary>
     ///     FO4-NIGHT R1: Fallout 4 always draws its read ImageSpaceEffectHDR stage with DefaultImageSpace 0x167's
     ///     values, exteriors and interiors alike, whatever FALLOUT_VIEWER_MODERN_IMAGESPACE says, and bloom stays off
-    ///     even under FALLOUT_VIEWER_BLOOM=1. Fallout 76 keeps GammaAces unless the variable opts it into
-    ///     CreationModern (owner call 7.3). Near miss: HEAD's GammaAces for Fallout 4.
+    ///     even under FALLOUT_VIEWER_BLOOM=1. Fallout 76 ends with the plain clamp unless the variable opts it into
+    ///     CreationModern (owner call 7.3; the plain clamp since the owner ruling of December 17, 2026). Near miss: the
+    ///     plain clamp for Fallout 4.
     /// </summary>
     [Fact]
     public void Fallout4UsesTheEngineStage_Fallout76KeepsTheModernOptIn()
@@ -771,9 +761,9 @@ public sealed class GpuTonemapSettingsTests
             Assert.True(skyrimDefault.BloomEnabled);
             AssertFallout4EngineDefaults(GpuTonemapSettings.ForGame(BethesdaGame.Fallout4));
             AssertFallout4EngineDefaults(GpuTonemapSettings.ForGame(BethesdaGame.Fallout4, interior: true));
-            Assert.NotEqual(GpuTonemapMode.GammaAces, GpuTonemapSettings.ForGame(BethesdaGame.Fallout4).Mode);
+            Assert.NotEqual(GpuTonemapMode.LegacyClamp, GpuTonemapSettings.ForGame(BethesdaGame.Fallout4).Mode);
             var fallout76Default = GpuTonemapSettings.ForGame(BethesdaGame.Fallout76);
-            Assert.Equal(GpuTonemapMode.GammaAces, fallout76Default.Mode);
+            Assert.Equal(GpuTonemapMode.LegacyClamp, fallout76Default.Mode);
             Assert.Null(fallout76Default.ModernFamily);
 
             Environment.SetEnvironmentVariable("FALLOUT_VIEWER_MODERN_IMAGESPACE", "1");

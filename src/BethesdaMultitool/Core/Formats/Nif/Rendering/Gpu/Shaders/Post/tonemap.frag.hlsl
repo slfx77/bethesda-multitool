@@ -1,14 +1,12 @@
 // Tonemap resolve pass. Samples the HDR scene color (R16G16B16A16_FLOAT, values may exceed 1 —
 // emissive glow, sun specular) and maps it to the 8-bit display range.
 //
-// Eight operators (uParams0.z = mode):
-//   0 LegacyClamp — plain saturate in this composite. Morrowind and the static
-//     FALLOUT_VIEWER_HDR=0 8-bit scene-target kill-switch land here.
-//   1 GammaAces — decode 2.2 -> exposure -> ACES filmic -> encode 1/2.2. The scene renders in
-//     gamma space (engine-faithful for these D3D9-era games; no sRGB SRVs anywhere), so the
-//     curve must run in display-linear and re-encode — running ACES directly on gamma values
-//     lifted midtones and desaturated ("washed out"). Stand-in for FO76 until its imagespace
-//     stage is ported.
+// Seven operators (uParams0.z = mode):
+//   0 LegacyClamp — plain saturate in this composite, no exposure. Every standalone viewer scene and tile, Morrowind,
+//     every game whose own display stage is not drawn, and the static FALLOUT_VIEWER_HDR=0 8-bit scene-target
+//     kill-switch land here.
+//   1 unused: GammaAces until the owner ruling of December 17, 2026 (nothing uses it any more). The number is not
+//     reused, and a stray 1 clamps like 0.
 //   2 EngineFo3Fnv — the classic FO3/FNV/TES4 engine HDR stage, decompile-grounded from shipped ISHDR*
 //     SM3 shaders + ImageSpaceEffectHDR (docs/research/fnv_engine_hdr_imagespace.md):
 //       L = sum(adaptedAvgSceneColor.rgb)   (avg pass below; steady-state = fully adapted eye)
@@ -51,17 +49,6 @@ cbuffer TonemapParams : register(b0)
     float4 uParams4; // modern: x/y exposure min/max, z middle gray, w Tonemap-E; Skyrim: x fast factor, yz source texel
     float4 uParams5; // modern: x white, y eye strength, z receive-bloom threshold, w family (0 Skyrim/1 FO4); classic: -1 TES4
 };
-
-// ACES filmic tonemap (Krzysztof Narkowicz's fitted approximation of the ACES RRT+ODT).
-float3 AcesFilmic(float3 x)
-{
-    const float a = 2.51;
-    const float b = 0.03;
-    const float c = 2.43;
-    const float d = 0.59;
-    const float e = 0.14;
-    return saturate((x * (a * x + b)) / (x * (c * x + d) + e));
-}
 
 struct PSInput
 {
@@ -148,8 +135,8 @@ float3 ApplyFallout4TonemapCinematic(float3 linearScene)
 float4 MapDisplayColor(float4 hdr, PSInput input)
 {
     // OFF / legacy: composite passthrough. Only the static infrastructure kill-switch also restores
-    // the old 8-bit scene target and its per-sample clamp timing.
-    if (uParams0.y < 0.5 || uParams0.z < 0.5)
+    // the old 8-bit scene target and its per-sample clamp timing. The unused mode 1 clamps too.
+    if (uParams0.y < 0.5 || uParams0.z < 1.5)
     {
         return float4(saturate(hdr.rgb), hdr.a);
     }
@@ -160,14 +147,6 @@ float4 MapDisplayColor(float4 hdr, PSInput input)
     {
         float3 linearScene = pow(max(hdr.rgb, 0.0), 2.2) * uParams0.x;
         return float4(pow(saturate(ApplyFallout4TonemapCinematic(linearScene)), 1.0 / 2.2), hdr.a);
-    }
-
-    if (uParams0.z < 1.5)
-    {
-        // GammaAces: the curve expects linear light; the scene is gamma-encoded.
-        float3 lin = pow(max(hdr.rgb, 0.0), 2.2);
-        lin = AcesFilmic(lin * uParams0.x);
-        return float4(pow(lin, 1.0 / 2.2), hdr.a);
     }
 
     // EngineSkyrim is numerically above ClassicSdrBloom, so it must dispatch before mode >= 4.5.

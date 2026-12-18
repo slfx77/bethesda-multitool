@@ -29,12 +29,17 @@ internal sealed class AssetModelThumbnailPersistence(ApplicationThumbnailCache p
     // v5 (MODEL-PREVIEWS): raw NIFs take the brighter preview light of BethesdaViewerPreviewLightPolicy, and
     // an embedded clip is drawn as clip 0 paused at display time zero and may now be stored; every model tile
     // misses once.
-    private const string Rule = "bmt-nif-tile/v5;initial-pose-time-zero;embedded-clip0-display-time-zero;" +
+    // v6 (owner ruling of December 17, 2026): model tiles end with the plain clamp, not GammaAces; every model tile
+    // misses once.
+    private const string Rule = "bmt-nif-tile/v6;initial-pose-time-zero;embedded-clip0-display-time-zero;" +
         "fallout-linear-skin;fallout4-lighting-read;iso-front-lower-left;" +
-        BethesdaViewerPreviewLightPolicy.ModelRigToken + ";msaa4;hdr-gamma-aces;rgba8";
+        BethesdaViewerPreviewLightPolicy.ModelRigToken + ";msaa4;hdr-clamp;rgba8";
 
-    /// <summary>Marks a tile drawn opaque over the stated backdrop; bump it when the backdrop changes.</summary>
-    internal const string StatedBackdropTileRule = "stated-backdrop/v1;scene-gray0.425;opaque";
+    /// <summary>
+    ///     Marks a tile drawn opaque over the stated backdrop; bump it when the backdrop changes. v2: the gray the plain
+    ///     clamp shows as 128 (v1 was the scene gray 0.425 under GammaAces).
+    /// </summary>
+    internal const string StatedBackdropTileRule = "stated-backdrop/v2;display-gray128;opaque";
 
     // Starfield tiles alone draw the upper layers of layered materials (SF-LAYERS Part B), so only their identities
     // take this marker and the owner answers in force: stored Starfield tiles miss once, and every other game's

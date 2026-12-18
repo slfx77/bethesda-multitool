@@ -52,7 +52,7 @@ public sealed class WorldTerrainFallout4Tests
         Assert.Equal(0x503u, Assert.Single(result.WeatherEvaluation!.Contributions).ModifierFormId);
     }
 
-    /// <summary>Explicit IMGS is atomic; None retains the command's neutral ACES default and needs no weather records.</summary>
+    /// <summary>Explicit IMGS is atomic; None retains the command's neutral default, the plain clamp, and needs no weather records.</summary>
     [Theory]
     [InlineData("none")]
     [InlineData("SyntheticBase")]
@@ -64,7 +64,7 @@ public sealed class WorldTerrainFallout4Tests
         Assert.Equal("not-requested", result.WeatherSource);
         if (selector == "none")
         {
-            Assert.Equal(GpuTonemapSettings.GammaAcesDefaults, result.Settings);
+            Assert.Equal(GpuTonemapSettings.ClampDefaults, result.Settings);
         }
         else
         {

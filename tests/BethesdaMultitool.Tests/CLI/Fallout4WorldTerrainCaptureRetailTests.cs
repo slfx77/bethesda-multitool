@@ -74,6 +74,6 @@ public sealed class Fallout4WorldTerrainCaptureRetailTests
                 lighting.ResolveSunlightScale(grade), precision: 6);
         }
         var neutral = (context with { Selector = "none" }).Resolve(new Dictionary<(int, int), CellRecord>(), Vector3.Zero);
-        Assert.Equal(GpuTonemapSettings.GammaAcesDefaults, neutral.Settings);
+        Assert.Equal(GpuTonemapSettings.ClampDefaults, neutral.Settings);
     }
 }

@@ -12,18 +12,11 @@ internal enum GpuTonemapMode
     /// <summary>
     ///     Plain clamp in the display composite. The static <c>FALLOUT_VIEWER_HDR=0</c> kill-switch
     ///     additionally restores the legacy 8-bit scene target; a live GUI mode change leaves the
-    ///     float target in place.
+    ///     float target in place. Every standalone viewer scene and tile ends here, and so does every game whose own
+    ///     display stage is not drawn (<see cref="GpuTonemapSettings.ForGame" />). Owner ruling of December 17, 2026:
+    ///     nothing uses GammaAces (pow(ACES(x^2.2), 1/2.2)) any more; its number, 1, is not reused.
     /// </summary>
     LegacyClamp = 0,
-
-    /// <summary>
-    ///     Gamma-corrected ACES filmic: decode 2.2 → exposure → curve → encode 1/2.2. Stand-in for
-    ///     Fallout 76 until its imagespace stage is ported (Fallout 4 draws <see cref="EngineFallout4" />), and a
-    ///     diagnostic override for other games.
-    ///     The decode/encode pair fixes the "washed out" look of running ACES directly on gamma-space
-    ///     scene values.
-    /// </summary>
-    GammaAces = 1,
 
     /// <summary>
     ///     The FO3/FNV engine HDR stage (decompile-grounded, see
@@ -147,7 +140,6 @@ internal readonly record struct GpuTonemapModeTraits(
         if (!enabled) return default;
         return mode switch
         {
-            GpuTonemapMode.GammaAces => new GpuTonemapModeTraits(true, false, false, false),
             GpuTonemapMode.EngineFo3Fnv => new GpuTonemapModeTraits(true, true, true, true),
             GpuTonemapMode.CreationModern => new GpuTonemapModeTraits(true, false, true, false),
             // Oldrim has its own recovered ceiling-/4 reduction and two-lane adaptation. Its blur
@@ -513,9 +505,15 @@ internal readonly record struct GpuTonemapSettings
         UpperLumClamp = 1f // fUpperLUMClamp:BlurShaderHDRInterior
     };
 
-    public static GpuTonemapSettings GammaAcesDefaults { get; } = new()
+    /// <summary>
+    ///     The plain clamp (<see cref="GpuTonemapMode.LegacyClamp" />) with neutral exposure and a neutral grade: every
+    ///     standalone viewer scene and tile, the offscreen and swap-chain targets before a world sets its own, and every
+    ///     game whose own display stage is not drawn. Its other fields are also the base of
+    ///     <see cref="ModernNeutralDefaults" />.
+    /// </summary>
+    public static GpuTonemapSettings ClampDefaults { get; } = new()
     {
-        Mode = GpuTonemapMode.GammaAces,
+        Mode = GpuTonemapMode.LegacyClamp,
         Exposure = 1f,
         EmissiveMult = 1f,
         TargetLum = 1f,
@@ -529,9 +527,8 @@ internal readonly record struct GpuTonemapSettings
         TintG = 1f,
         TintB = 1f,
         TintAmount = 0f,
-        // Bloom params carry the engine exterior values but stay DISABLED: the ACES stand-in has no
-        // bloom until the Skyrim/FO4 imagespace port. FALLOUT_VIEWER_BLOOM=1 (+TONEMAP=engine)
-        // force-enables for NIF-harness A/Bs.
+        // Bloom params carry the engine exterior values but stay DISABLED: the clamp has no bloom.
+        // FALLOUT_VIEWER_BLOOM=1 (+TONEMAP=engine) force-enables for NIF-harness A/Bs.
         BloomEnabled = false,
         BlurRadius = 8f,
         BlurPasses = 2f,
@@ -784,9 +781,9 @@ internal readonly record struct GpuTonemapSettings
     }
 
     /// <summary>
-    ///     The GammaAces input is gamma-encoded and is linearized with pow(color, 2.2) in the composite.
-    ///     Encoding a physical scale by 1/2.2 therefore makes that later linear value change by exactly
-    ///     the authored multiplier instead of accidentally raising the multiplier itself to 2.2.
+    ///     BMT's scene is gamma-encoded, and a display stage that works on linear light (Fallout 4's) linearizes it with
+    ///     pow(color, 2.2) in the composite. Encoding a physical scale by 1/2.2 therefore makes that later linear value
+    ///     change by exactly the authored multiplier instead of accidentally raising the multiplier itself to 2.2.
     /// </summary>
     internal static float EncodePhysicalScaleForGammaScene(float authoredScale)
     {
@@ -796,7 +793,7 @@ internal readonly record struct GpuTonemapSettings
 
     public static GpuTonemapSettings ModernNeutralDefaults(ImageSpaceModernFamily family)
     {
-        return GammaAcesDefaults with
+        return ClampDefaults with
         {
             Mode = GpuTonemapMode.CreationModern,
             ModernFamily = family,
@@ -1049,16 +1046,17 @@ internal readonly record struct GpuTonemapSettings
     ///     Default operator per game family: FO3/FNV = their IMGS-driven engine HDR stage; Oblivion =
     ///     the same recovered HDR operator with neutral cinematic grading (its values come from WTHR HNAM),
     ///     Skyrim = its recovered retail HDR route, Fallout 4 = its read ImageSpaceEffectHDR stage
-    ///     (<see cref="Fallout4EngineDefaults" />, FO4-NIGHT), Morrowind = legacy clamp (pre-HDR engine), and
-    ///     the remaining families = gamma-corrected ACES unless their diagnostic route is enabled (Fallout 76:
+    ///     (<see cref="Fallout4EngineDefaults" />, FO4-NIGHT), Morrowind = the plain clamp (pre-HDR engine), and
+    ///     the remaining families = the plain clamp (<see cref="ClampDefaults" />; GammaAces until the owner ruling of
+    ///     December 17, 2026) unless their diagnostic route is enabled (Fallout 76:
     ///     <c>FALLOUT_VIEWER_MODERN_IMAGESPACE</c>, owner call 7.3).
-    ///     <c>FALLOUT_VIEWER_TONEMAP=off|aces|engine|modern|skyrim-retail</c> overrides for A/Bs.
+    ///     <c>FALLOUT_VIEWER_TONEMAP=off|engine|modern|skyrim-retail</c> overrides for A/Bs.
     /// </summary>
     public static GpuTonemapSettings ForGame(BethesdaGame game, bool interior = false, bool skyrimSeStockDisplay = false)
     {
         var settings = game switch
         {
-            BethesdaGame.Morrowind => GammaAcesDefaults with { Mode = GpuTonemapMode.LegacyClamp },
+            BethesdaGame.Morrowind => ClampDefaults,
             BethesdaGame.Oblivion => interior ? EngineTes4InteriorDefaults : ForOblivionWeather(null),
             BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas =>
                 interior ? EngineInteriorDefaults : EngineExteriorDefaults,
@@ -1070,7 +1068,7 @@ internal readonly record struct GpuTonemapSettings
             BethesdaGame.Fallout4 => Fallout4EngineDefaults,
             BethesdaGame.Fallout76 when ModernPipelineEnabled =>
                 ModernNeutralDefaults(ImageSpaceModernFamily.Fallout4),
-            _ => GammaAcesDefaults
+            _ => ClampDefaults
         };
         return ApplyOverrides(settings);
     }
@@ -1165,7 +1163,6 @@ internal readonly record struct GpuTonemapSettings
         return value?.ToLowerInvariant() switch
         {
             "off" => GpuTonemapMode.LegacyClamp,
-            "aces" => GpuTonemapMode.GammaAces,
             "engine" => GpuTonemapMode.EngineFo3Fnv,
             "modern" => GpuTonemapMode.CreationModern,
             "skyrim" or "skyrim-retail" => GpuTonemapMode.EngineSkyrim,

@@ -41,13 +41,11 @@ public sealed class ReferencePipelineGpuTests
             AssertPixel(straight, 16, 16, 191, 128, 64, 128);
             AssertPixel(straight, 0, 0, 0, 0, 0, 0);
 
-            // Unassociation must precede the nonlinear display operator: full and half coverage
-            // retain the same visible foreground color. Fixed analytic codes also anchor the curve.
-            var mapped = fixture.CaptureSeparatedCoverage(separated, true, true, GpuTonemapMode.GammaAces);
-            var full = fixture.CaptureSeparatedCoverage(separated, true, false, GpuTonemapMode.GammaAces, true);
-            AssertPixel(mapped, 16, 16, GammaAcesCode(0.75), GammaAcesCode(0.5), GammaAcesCode(0.25), 128);
-            AssertPixel(full, 16, 16, GammaAcesCode(0.75), GammaAcesCode(0.5), GammaAcesCode(0.25), 255);
-            AssertPixel(mapped, 0, 0, 0, 0, 0, 0);
+            // Unassociation precedes the display operator: full and half coverage retain the same visible foreground
+            // color. The plain clamp is the one operator a straight-alpha capture admits since GammaAces was removed
+            // (owner ruling of December 17, 2026), so the half-coverage pixel is the straight one above.
+            var full = fixture.CaptureSeparatedCoverage(separated, true, false, GpuTonemapMode.LegacyClamp, true);
+            AssertPixel(full, 16, 16, 191, 128, 64, 255);
 
             // Compile and admit the real embedded shader pair as well as the fixed-function oracle.
             var factory = fixture.CreateFactory(BethesdaGame.Skyrim);
@@ -99,16 +97,6 @@ public sealed class ReferencePipelineGpuTests
             throw;
         }
         fixture.Dispose();
-    }
-
-    /// <summary>Evaluates the documented fixed display curve in double precision, independently of GPU storage.</summary>
-    /// <param name="gammaColor">A known foreground channel before display mapping.</param>
-    /// <returns>The nearest eight-bit display code.</returns>
-    private static int GammaAcesCode(double gammaColor)
-    {
-        var linear = Math.Pow(gammaColor, 2.2);
-        var mapped = (linear * (2.51 * linear + 0.03)) / (linear * (2.43 * linear + 0.59) + 0.14);
-        return (int)Math.Round(255 * Math.Pow(Math.Clamp(mapped, 0, 1), 1 / 2.2));
     }
 
     /// <summary>Hair coverage replaces RGB without punching fractional-alpha holes in opaque backing.</summary>

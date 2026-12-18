@@ -15,14 +15,12 @@ namespace BethesdaMultitool;
 ///     model preview: one full-target triangle into the scene target after the frame's clear and before the scene's
 ///     draws, depth test and writes off (the depth target stays bound, so every model draws over it), no blending, the
 ///     scene's sample count. The pixel shader (viewer_backdrop.frag.hlsl) samples the picture through the clamp
-///     sampler (s2) over the fill crop (<see cref="ViewerBackdropImageRules.FillCrop" />) and writes, opaque, the scene
-///     value the scene's canonical display transform (<see cref="BethesdaViewerDisplayTransformPolicy.Canonical" />)
-///     shows as each texel: the inverse of GammaAces of the texel
-///     (<see cref="BethesdaViewerPresentationPolicy.InverseGammaAces" />) under GammaAces, the texel itself under the
-///     plain clamp of a Fallout 3 or New Vegas actor, so the tonemap shows the picture's own sRGB values. It inverts
-///     the canonical transform, never a FALLOUT_VIEWER_TONEMAP override. Uses the viewer's own root signature and
-///     bindless table, as the sky billboards draw (<c>SkyBillboardRenderer12</c>); nothing of Shared's renderer is
-///     involved.
+///     sampler (s2) over the fill crop (<see cref="ViewerBackdropImageRules.FillCrop" />) and writes, opaque, each
+///     texel itself: every scene that takes the backdrop ends with the plain clamp
+///     (<see cref="BethesdaViewerDisplayTransformPolicy.Canonical" />), which shows a scene value from 0 to 1 as itself,
+///     so the tonemap shows the picture's own sRGB values. A FALLOUT_VIEWER_TONEMAP override never changes what is
+///     written. Uses the viewer's own root signature and bindless table, as the sky billboards draw
+///     (<c>SkyBillboardRenderer12</c>); nothing of Shared's renderer is involved.
 ///     <para>
 ///         The picture's texture is made once per decoded picture, on the UI thread, through
 ///         <see cref="GpuSolidTextureFactory12.CreateFromMipChain" /> (one-shot upload on its own command list of the
@@ -91,11 +89,6 @@ internal sealed class BethesdaViewerBackdropPass12 : IDisposable
     /// <param name="picture">The decoded picture; a new version is uploaded first.</param>
     /// <param name="targetWidth">The scene target's width in pixels.</param>
     /// <param name="targetHeight">The scene target's height in pixels.</param>
-    /// <param name="inverseGammaAces">
-    ///     Whether the scene's canonical transform is GammaAces, so each texel is written as its inverse of GammaAces
-    ///     (<see cref="BethesdaViewerPresentationPolicy.InvertsGammaAces" />); false writes the texel as it is, which
-    ///     the plain clamp shows as itself.
-    /// </param>
     /// <exception cref="ObjectDisposedException">The pass was retired.</exception>
     /// <exception cref="InvalidOperationException">Called on another thread than the one that made it.</exception>
     internal void Draw(
@@ -104,8 +97,7 @@ internal sealed class BethesdaViewerBackdropPass12 : IDisposable
         GpuRingBuffer12 ringBuffer,
         ViewerBackdropPicture picture,
         uint targetWidth,
-        uint targetHeight,
-        bool inverseGammaAces)
+        uint targetHeight)
     {
         ArgumentNullException.ThrowIfNull(commandList);
         ArgumentNullException.ThrowIfNull(ringBuffer);
@@ -121,8 +113,7 @@ internal sealed class BethesdaViewerBackdropPass12 : IDisposable
         var constants = new BackdropConstants
         {
             Crop = ViewerBackdropImageRules.FillCrop(_textureWidth, _textureHeight, targetWidth, targetHeight),
-            TexIndex = texture.BindlessIndex,
-            InverseGammaAces = inverseGammaAces ? 1u : 0u
+            TexIndex = texture.BindlessIndex
         };
         Marshal.StructureToPtr(constants, allocation.CpuPtr, false);
 
@@ -252,8 +243,9 @@ internal sealed class BethesdaViewerBackdropPass12 : IDisposable
     }
 
     /// <summary>
-    ///     The pixel shader's constants (b0): the crop, then the picture's bindless index (uTexIndex.x) and whether
-    ///     each texel goes through the inverse of GammaAces, 1, or is written as it is, 0 (uTexIndex.y).
+    ///     The pixel shader's constants (b0): the crop, then the picture's bindless index (uTexIndex.x) and three unused
+    ///     lanes (uTexIndex.yzw, written 0). The y lane chose the inverse of GammaAces until the owner ruling of December
+    ///     17, 2026; the buffer keeps its size.
     /// </summary>
     [StructLayout(LayoutKind.Sequential)]
     private struct BackdropConstants
@@ -262,7 +254,7 @@ internal sealed class BethesdaViewerBackdropPass12 : IDisposable
 
         public System.Numerics.Vector4 Crop;
         public uint TexIndex;
-        public uint InverseGammaAces;
+        public uint Pad0;
         public uint Pad1;
         public uint Pad2;
     }

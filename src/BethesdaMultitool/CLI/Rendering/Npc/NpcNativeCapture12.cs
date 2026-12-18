@@ -51,8 +51,6 @@ internal sealed class NpcNativeCapture12 : IDisposable
     private System.Numerics.Vector3? _modelEyeDirection;
     private bool _straightAlphaCapture;
     private bool _statedBackdropCapture;
-    // The stated backdrop's scene value under the current scene's canonical display transform, set by SetCaptureScene.
-    private float _statedBackdropSceneValue;
     private float _animationTime;
     private float? _idleAnimationTime;
     private float? _materialTime;
@@ -90,12 +88,13 @@ internal sealed class NpcNativeCapture12 : IDisposable
     internal bool CanContinue => !_disposed && !_unfencedSubmission && !_nativeUseUnproven && !_sequenceActive;
 
     /// <summary>
-    ///     The opaque clear of a model tile drawn over the stated backdrop: the gray scene value the scene's canonical
-    ///     display transform shows as 128 (BethesdaViewerDisplayTransformPolicy.StatedBackdropSceneValue), set with
-    ///     each scene.
+    ///     The opaque clear of a model tile drawn over the stated backdrop: the gray scene value the plain clamp shows
+    ///     as 128 (BethesdaViewerDisplayTransformPolicy.StatedBackdropSceneValue), the same for every scene.
     /// </summary>
-    private Vortice.Mathematics.Color4 StatedBackdropClear =>
-        new(_statedBackdropSceneValue, _statedBackdropSceneValue, _statedBackdropSceneValue, 1f);
+    private static Vortice.Mathematics.Color4 StatedBackdropClear =>
+        new(BethesdaViewerDisplayTransformPolicy.StatedBackdropSceneValue,
+            BethesdaViewerDisplayTransformPolicy.StatedBackdropSceneValue,
+            BethesdaViewerDisplayTransformPolicy.StatedBackdropSceneValue, 1f);
 
     /// <summary>Retries only the stopped capture owned by this calling thread; other owners remain untouched.</summary>
     internal static void RetryRetirementOnCurrentThread()
@@ -293,8 +292,7 @@ internal sealed class NpcNativeCapture12 : IDisposable
                 owner._target is { } target && receiptSession is { } session &&
                 NativeActorTilePersistencePolicy.AdmitsTarget(target.SampleCount,
                     GpuSceneFormats.SceneColor == Vortice.DXGI.Format.R16G16B16A16_Float,
-                    NativeActorTilePersistencePolicy.HasCanonicalDisplayTransform(target.TonemapSettings, scene.Game,
-                        scene.Purpose),
+                    NativeActorTilePersistencePolicy.HasCanonicalDisplayTransform(target.TonemapSettings),
                     modelThumbnail ? session.HasDefaultModelTilePresentation : session.HasDefaultTilePresentation);
             statedBackdrop = owner._statedBackdropCapture;
         }, waitForCapture: true, cancellationToken);
@@ -629,21 +627,20 @@ internal sealed class NpcNativeCapture12 : IDisposable
         // until the final fence succeeds, an exception must prevent another actor from reusing it.
         _nativeUseUnproven = true;
         session.SetScene(scene);
-        // The scene's display transform (BethesdaViewerDisplayTransformPolicy: the plain clamp for a Fallout 3 or New
-        // Vegas actor, GammaAces otherwise), set for every scene, since one batch owner captures actor after actor.
-        target.TonemapSettings = BethesdaViewerDisplayTransformPolicy.Resolve(scene.Game, scene.Purpose);
-        var canonical = BethesdaViewerDisplayTransformPolicy.Canonical(scene.Game, scene.Purpose);
+        // The scene's display transform (BethesdaViewerDisplayTransformPolicy: the plain clamp for every scene), set
+        // for every scene, since one batch owner captures actor after actor and the overrides are read afresh.
+        target.TonemapSettings = BethesdaViewerDisplayTransformPolicy.Resolve();
+        var canonical = BethesdaViewerDisplayTransformPolicy.Canonical;
         token.ThrowIfCancellationRequested();
         RequireReady(session);
-        var tonemapAdmitted = target.TonemapSettings.Mode is GpuTonemapMode.LegacyClamp or GpuTonemapMode.GammaAces;
+        var tonemapAdmitted = target.TonemapSettings.Mode is GpuTonemapMode.LegacyClamp;
         // A model tile with added light keeps its stated backdrop; an actor's picture stays transparent.
         _straightAlphaCapture = session.SupportsStraightAlphaCapture && tonemapAdmitted &&
             !(_modelThumbnail && session.CaptureAddsLight);
         // MODEL-PREVIEWS: a model tile whose only obstacle is a blend other than SRC_ALPHA/INV_SRC_ALPHA is drawn
         // opaque over the stated backdrop with the live blend pipelines; every other obstacle still refuses it. Only
-        // the scene's canonical transform with the HDR tonemap pass shows the gray as stated: under a tonemap override
-        // that changes the settings, or FALLOUT_VIEWER_HDR=0, the model keeps its refusal.
-        _statedBackdropSceneValue = BethesdaViewerDisplayTransformPolicy.StatedBackdropSceneValue(canonical);
+        // the canonical transform with the HDR tonemap pass is admitted: under a tonemap override that changes the
+        // settings, or FALLOUT_VIEWER_HDR=0, the model keeps its refusal.
         _statedBackdropCapture = !_straightAlphaCapture && _modelThumbnail &&
             BethesdaViewerPresentationPolicy.AdmitsStatedBackdrop(target.TonemapSettings, canonical,
                 GpuSceneFormats.SceneColor == Vortice.DXGI.Format.R16G16B16A16_Float) &&

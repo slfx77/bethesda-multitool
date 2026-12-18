@@ -117,7 +117,7 @@ internal sealed unsafe class GpuOffscreenSceneTarget12 : IDisposable, IReadableS
         Height = height;
         SampleCount = gpu.SceneSampleCount;
         IsMsaa = SampleCount > 1;
-        TonemapSettings = GpuTonemapSettings.ApplyOverrides(GpuTonemapSettings.GammaAcesDefaults);
+        TonemapSettings = GpuTonemapSettings.ApplyOverrides(GpuTonemapSettings.ClampDefaults);
         _tonemapEnabled = HdrActive && Environment.GetEnvironmentVariable("FALLOUT_VIEWER_HDR") != "0";
         retain?.Invoke(this);
         try
@@ -237,7 +237,7 @@ internal sealed unsafe class GpuOffscreenSceneTarget12 : IDisposable, IReadableS
     }
 
     /// <summary>
-    ///     Tonemap operator + parameters for this target. Defaults to gamma-corrected ACES; world-aware
+    ///     Tonemap operator + parameters for this target. Defaults to the plain clamp; world-aware
     ///     callers (frame/capture paths) override per game + active imagespace before rendering.
     ///     FALLOUT_VIEWER_TONEMAP / FALLOUT_VIEWER_EXPOSURE overrides are folded in at construction; a
     ///     setter value should already have <see cref="GpuTonemapSettings.ApplyOverrides" /> applied.

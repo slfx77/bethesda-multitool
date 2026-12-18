@@ -2,15 +2,13 @@
 using System.Collections;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
-using BethesdaMultitool.Core.Games;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Thumbnails;
 
 /// <summary>Admits only the canonical native tile profile to the existing persistent cache.</summary>
 /// <remarks>
-/// The recipe requests four samples, HDR scene color and the scene's canonical display transform, unmodified:
-/// BethesdaViewerDisplayTransformPolicy.Canonical, the plain clamp for a Fallout 3 or New Vegas actor and GammaAces for
-/// every other scene. Capability fallbacks still draw but never populate this recipe's disk entry. Process renderer
+/// The recipe requests four samples, HDR scene color and the canonical display transform, unmodified:
+/// BethesdaViewerDisplayTransformPolicy.Canonical, the plain clamp for every scene. Capability fallbacks still draw but never populate this recipe's disk entry. Process renderer
 /// overrides conservatively disable both disk reads and writes, including overrides whose current value resembles a
 /// default.
 /// </remarks>
@@ -40,24 +38,21 @@ internal static class NativeActorTilePersistencePolicy
     }
 
     /// <summary>
-    ///     Whether a capture target kept its scene's canonical display transform exactly, the <c>defaultTonemap</c>
-    ///     input of <see cref="AdmitsTarget" />. Every field counts, not only the mode, so an exposure or bloom
-    ///     override that keeps the mode still refuses persistence; a Fallout 3 or New Vegas actor captured under
-    ///     GammaAces (the transform before the ruling of December 8, 2026) is refused too.
+    ///     Whether a capture target kept the canonical display transform exactly, the <c>defaultTonemap</c> input of
+    ///     <see cref="AdmitsTarget" />. Every field counts, not only the mode, so an exposure or bloom override that
+    ///     keeps the mode still refuses persistence, and so does any other mode. Tiles drawn under GammaAces, before the
+    ///     owner ruling of December 17, 2026, miss by their recipe revision and tile rule instead.
     /// </summary>
     /// <param name="settings">The target's effective tonemap settings.</param>
-    /// <param name="game">The captured scene's game.</param>
-    /// <param name="purpose">The captured scene's purpose.</param>
     /// <returns>True when the settings equal <see cref="BethesdaViewerDisplayTransformPolicy.Canonical" />.</returns>
-    internal static bool HasCanonicalDisplayTransform(GpuTonemapSettings settings, BethesdaGame game,
-        BethesdaViewerScenePurpose purpose) =>
-        settings == BethesdaViewerDisplayTransformPolicy.Canonical(game, purpose);
+    internal static bool HasCanonicalDisplayTransform(GpuTonemapSettings settings) =>
+        settings == BethesdaViewerDisplayTransformPolicy.Canonical;
 
     /// <summary>Checks the effective target and session, rather than assuming a requested profile was admitted.</summary>
     /// <param name="sampleCount">Actual target sample count.</param>
     /// <param name="hdrColor">Whether the actual scene color is the canonical HDR format.</param>
     /// <param name="defaultTonemap">
-    ///     Whether the target retained its scene's canonical display transform exactly
+    ///     Whether the target retained the canonical display transform exactly
     ///     (<see cref="HasCanonicalDisplayTransform" />).
     /// </param>
     /// <param name="defaultSession">Whether the static composed pose has no diagnostic, live deformation or coverage fallback.</param>

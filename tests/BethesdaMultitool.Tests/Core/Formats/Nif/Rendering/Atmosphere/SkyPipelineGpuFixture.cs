@@ -44,7 +44,7 @@ internal sealed class SkyPipelineGpuFixture : IDisposable
             Geometry = SkyPipelineFactory12.CreateGeometryPipelines(_gpu, GeometryResources);
             Billboards = SkyPipelineFactory12.CreateBillboardPipelines(_gpu, BillboardResources);
             _target = Own(new GpuOffscreenSceneTarget12(_gpu, Size, Size));
-            _target.TonemapSettings = GpuTonemapSettings.GammaAcesDefaults with { Mode = GpuTonemapMode.LegacyClamp };
+            _target.TonemapSettings = GpuTonemapSettings.ClampDefaults;
             _constants = Upload<byte>(new byte[256]);
             _vertices = Upload<byte>(CreateVertices());
             _indices = Upload<ushort>([0, 1, 2, 2, 1, 3]);

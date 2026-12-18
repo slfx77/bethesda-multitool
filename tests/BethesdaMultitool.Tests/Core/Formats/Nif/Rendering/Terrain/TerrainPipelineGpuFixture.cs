@@ -52,7 +52,7 @@ internal sealed class TerrainPipelineGpuFixture : IDisposable
             _root = Own(GpuRootSignature12.Create(_gpu), 4);
             Pipelines = Own(_root.CreatePipelineResources(10), 3);
             _target = Own(new GpuOffscreenSceneTarget12(_gpu, Size, Size), 1);
-            _target.TonemapSettings = GpuTonemapSettings.GammaAcesDefaults with { Mode = GpuTonemapMode.LegacyClamp };
+            _target.TonemapSettings = GpuTonemapSettings.ClampDefaults;
             _frame = Upload<Matrix4x4>([Matrix4x4.Identity], 256);
             _cell = Upload<byte>(new byte[256]);
             _mode = Upload<Vector4>([new Vector4(0, 1, 1, 0)], 256);

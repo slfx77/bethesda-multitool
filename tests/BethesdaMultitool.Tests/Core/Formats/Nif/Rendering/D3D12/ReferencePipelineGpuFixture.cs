@@ -80,7 +80,7 @@ internal sealed class ReferencePipelineGpuFixture : IDisposable
             Alternate = Own(new ReferenceShaderRoute12(_root, _vertexShader, alternatePixelShader), 3);
             Production = Own(new ReferenceShaderRoute12(_root), 3);
             _target = Own(new GpuOffscreenSceneTarget12(_gpu, Size, Size));
-            _target.TonemapSettings = GpuTonemapSettings.GammaAcesDefaults with { Mode = GpuTonemapMode.LegacyClamp };
+            _target.TonemapSettings = GpuTonemapSettings.ClampDefaults;
             _vertices = Upload<GpuMeshUploader.GpuVertex>(CreateVertices());
             _colors[0] = Upload<Vector4>([new Vector4(0.75f, 0.5f, 0.25f, 0.5f)], 256);
             _colors[1] = Upload<Vector4>([new Vector4(1, 0, 0, 0.5f)], 256);
@@ -279,7 +279,7 @@ internal sealed class ReferencePipelineGpuFixture : IDisposable
     internal byte[] CaptureSeparatedCoverage(ID3D12PipelineState pipeline, bool transparent,
         bool straightAlpha = false, GpuTonemapMode mode = GpuTonemapMode.LegacyClamp, bool fullCoverage = false)
     {
-        _target.TonemapSettings = GpuTonemapSettings.GammaAcesDefaults with { Mode = mode };
+        _target.TonemapSettings = GpuTonemapSettings.ClampDefaults with { Mode = mode };
         BeginRaster(0.5f, transparent ? 0f : 1f, transparent ? new Color4(0, 0, 0, 0) : null);
         try
         {
@@ -311,7 +311,7 @@ internal sealed class ReferencePipelineGpuFixture : IDisposable
     internal byte[] CaptureOverlappingLayers(ID3D12PipelineState pipeline, bool transparent, bool straightAlpha,
         ID3D12PipelineState? addedLight = null)
     {
-        _target.TonemapSettings = GpuTonemapSettings.GammaAcesDefaults with { Mode = GpuTonemapMode.LegacyClamp };
+        _target.TonemapSettings = GpuTonemapSettings.ClampDefaults;
         BeginRaster(0.25f, transparent ? 0f : 1f, transparent ? new Color4(0, 0, 0, 0) : null);
         Draw(pipeline, 2, 1);
         Draw(addedLight ?? pipeline, 0, 2);

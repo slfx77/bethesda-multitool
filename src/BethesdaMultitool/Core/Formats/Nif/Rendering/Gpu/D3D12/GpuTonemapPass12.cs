@@ -13,7 +13,7 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
 ///     Self-contained fullscreen display-composite pass: samples the float scene color
 ///     (<see cref="GpuSceneFormats.SceneColor" /> — a float target that preserves values &gt; 1) and
 ///     maps it to the 8-bit display target (<see cref="GpuSceneFormats.LdrOutput" />). The selected
-///     operator is LegacyClamp, GammaAces, recovered classic FO3/FNV HDR, Oldrim's or Fallout 4's read HDR stage, the
+///     operator is LegacyClamp (the plain clamp), recovered classic FO3/FNV HDR, Oldrim's or Fallout 4's read HDR stage, the
 ///     partial Creation-era path, or FO3/FNV's standalone non-HDR cinematic grade (<c>tonemap.frag.hlsl</c>). HDR modes
 ///     retain above-1 scene energy for exposure/bloom; the standalone cinematic path instead grades
 ///     a clamped LDR input without adaptation or bloom.
@@ -470,8 +470,7 @@ internal sealed class GpuTonemapPass12 : IDisposable, IGpuCommandSubmissionParti
             return;
         }
 
-        if (straightAlpha && enabled &&
-            settings.Mode is not (GpuTonemapMode.LegacyClamp or GpuTonemapMode.GammaAces))
+        if (straightAlpha && enabled && settings.Mode is not GpuTonemapMode.LegacyClamp)
         {
             throw new ArgumentException("Straight-alpha capture requires a nonadaptive display curve.", nameof(settings));
         }

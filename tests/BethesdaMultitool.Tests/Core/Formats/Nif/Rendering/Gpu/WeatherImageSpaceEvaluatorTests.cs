@@ -473,7 +473,7 @@ public sealed class WeatherImageSpaceEvaluatorTests
     }
 
     [Fact]
-    public void ModernEvaluation_IsSemanticAndPreservesGammaAcesDisplayMode()
+    public void ModernEvaluation_IsSemanticAndPreservesTheDisplayMode()
     {
         var weather = new WeatherRecord
         {
@@ -512,14 +512,14 @@ public sealed class WeatherImageSpaceEvaluatorTests
         };
         var basis = GpuTonemapSettings.ModernNeutralDefaults(ImageSpaceModernFamily.Skyrim) with
         {
-            Mode = GpuTonemapMode.GammaAces
+            Mode = GpuTonemapMode.LegacyClamp
         };
 
         var result = WeatherImageSpaceEvaluator.EvaluateModern(
             basis, 12f, Timing, weather, null, 1f,
             new Dictionary<uint, ImageSpaceRecord> { [day.FormId] = day }, BethesdaGame.Skyrim);
 
-        Assert.Equal(GpuTonemapMode.GammaAces, result.Settings.Mode);
+        Assert.Equal(GpuTonemapMode.LegacyClamp, result.Settings.Mode);
         Assert.Equal(ImageSpaceModernFamily.Skyrim, result.Settings.ModernFamily);
         Assert.Equal(2.7f, result.Settings.SunlightScale);
         Assert.Equal(0.235f, result.Settings.SkyScale);

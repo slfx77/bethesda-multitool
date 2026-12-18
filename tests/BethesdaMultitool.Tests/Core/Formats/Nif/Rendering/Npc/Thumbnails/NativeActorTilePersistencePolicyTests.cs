@@ -2,8 +2,6 @@
 using System.Collections;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Thumbnails;
-using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
-using BethesdaMultitool.Core.Games;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Npc.Thumbnails;
@@ -48,35 +46,30 @@ public sealed class NativeActorTilePersistencePolicyTests
     }
 
     /// <summary>
-    ///     NPC-FACE-2 test (f): a tile persists only under its scene's canonical display transform. A Fallout 3 actor
-    ///     captured under its plain clamp is admitted; the same actor under GammaAcesDefaults is refused (catches the
-    ///     old comparison with GammaAcesDefaults), and so is an Oblivion actor under the clamp (catches a test of the
-    ///     mode alone, such as the straight-alpha LegacyClamp-or-GammaAces admission). An exposure override that keeps
-    ///     the clamp is refused too (catches a comparison of the mode with the canonical's mode). No environment
-    ///     variable is read: the settings are passed in.
+    ///     NPC-FACE-2 test (f): a tile persists only under the canonical display transform, the plain clamp for every
+    ///     scene since the owner ruling of December 17, 2026. ClampDefaults is admitted; an exposure or bloom override
+    ///     that keeps the clamp is refused (catches a comparison of the mode alone), and so is another mode over the
+    ///     clamp's other fields (catches a comparison that skips the mode), and a clamp built on another preset. No
+    ///     environment variable is read: the settings are passed in.
     /// </summary>
     [Fact]
-    public void TheTileTransformIsTheScenesCanonical()
+    public void TheTileTransformIsThePlainClamp()
     {
-        var clamp = GpuTonemapSettings.GammaAcesDefaults with { Mode = GpuTonemapMode.LegacyClamp };
-        var aces = GpuTonemapSettings.GammaAcesDefaults;
-        var npc = BethesdaViewerScenePurpose.NpcAppearance;
+        var clamp = GpuTonemapSettings.ClampDefaults;
 
-        Assert.True(NativeActorTilePersistencePolicy.HasCanonicalDisplayTransform(clamp, BethesdaGame.Fallout3, npc));
+        Assert.True(NativeActorTilePersistencePolicy.HasCanonicalDisplayTransform(clamp));
         Assert.True(NativeActorTilePersistencePolicy.AdmitsTarget(4, true,
-            NativeActorTilePersistencePolicy.HasCanonicalDisplayTransform(clamp, BethesdaGame.Fallout3, npc), true));
-        Assert.True(NativeActorTilePersistencePolicy.HasCanonicalDisplayTransform(clamp, BethesdaGame.FalloutNewVegas,
-            BethesdaViewerScenePurpose.CreatureAppearance));
+            NativeActorTilePersistencePolicy.HasCanonicalDisplayTransform(clamp), true));
 
-        Assert.False(NativeActorTilePersistencePolicy.HasCanonicalDisplayTransform(aces, BethesdaGame.Fallout3, npc));
+        Assert.False(NativeActorTilePersistencePolicy.HasCanonicalDisplayTransform(clamp with { Exposure = 2f }));
         Assert.False(NativeActorTilePersistencePolicy.AdmitsTarget(4, true,
-            NativeActorTilePersistencePolicy.HasCanonicalDisplayTransform(aces, BethesdaGame.Fallout3, npc), true));
-        Assert.False(NativeActorTilePersistencePolicy.HasCanonicalDisplayTransform(clamp, BethesdaGame.Oblivion, npc));
-        Assert.False(NativeActorTilePersistencePolicy.HasCanonicalDisplayTransform(clamp with { Exposure = 2f },
-            BethesdaGame.Fallout3, npc));
-
-        Assert.True(NativeActorTilePersistencePolicy.HasCanonicalDisplayTransform(aces, BethesdaGame.Oblivion, npc));
-        Assert.True(NativeActorTilePersistencePolicy.HasCanonicalDisplayTransform(aces, BethesdaGame.Fallout3,
-            BethesdaViewerScenePurpose.RawNif));
+            NativeActorTilePersistencePolicy.HasCanonicalDisplayTransform(clamp with { Exposure = 2f }), true));
+        Assert.False(NativeActorTilePersistencePolicy.HasCanonicalDisplayTransform(clamp with { BloomEnabled = true }));
+        Assert.False(NativeActorTilePersistencePolicy.HasCanonicalDisplayTransform(
+            clamp with { Mode = GpuTonemapMode.EngineFo3Fnv }));
+        Assert.False(NativeActorTilePersistencePolicy.HasCanonicalDisplayTransform(
+            clamp with { Mode = GpuTonemapMode.CinematicFo3Fnv }));
+        Assert.False(NativeActorTilePersistencePolicy.HasCanonicalDisplayTransform(
+            GpuTonemapSettings.EngineExteriorDefaults with { Mode = GpuTonemapMode.LegacyClamp }));
     }
 }

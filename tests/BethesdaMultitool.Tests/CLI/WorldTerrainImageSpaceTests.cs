@@ -20,7 +20,7 @@ public sealed class WorldTerrainImageSpaceTests
     {
         var context = Context("none");
         var result = context.Resolve(new Dictionary<(int, int), CellRecord>(), Vector3.Zero);
-        Assert.Equal(GpuTonemapSettings.GammaAcesDefaults, result.Settings);
+        Assert.Equal(GpuTonemapSettings.ClampDefaults, result.Settings);
         Assert.Null(result.FormId);
         Assert.Equal("neutral", result.Source);
         Assert.False(result.UsesBuiltInDefault);
@@ -179,7 +179,7 @@ public sealed class WorldTerrainImageSpaceTests
     {
         var context = WeatherContext(selector) with { Climates = [] };
         var result = context.Resolve(new Dictionary<(int, int), CellRecord>(), Vector3.Zero);
-        Assert.Equal(selector == "none" ? GpuTonemapSettings.GammaAcesDefaults.Saturation : 0.55f,
+        Assert.Equal(selector == "none" ? GpuTonemapSettings.ClampDefaults.Saturation : 0.55f,
             result.Settings.Saturation);
         Assert.Null(result.WeatherEvaluation);
         Assert.Equal("not-requested", result.WeatherSource);

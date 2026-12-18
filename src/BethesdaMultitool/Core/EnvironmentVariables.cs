@@ -150,8 +150,8 @@ internal static class EnvironmentVariables
         public const string ModernWater = "FALLOUT_VIEWER_MODERN_WATER";
 
         /// <summary>
-        ///     Explicit opt-in for Fallout 76's modern imagespace stand-in (CreationModern). Unset retains
-        ///     GammaACES there. Fallout 4 always draws its read ImageSpaceEffectHDR stage (FO4-NIGHT) and Skyrim
+        ///     Explicit opt-in for Fallout 76's modern imagespace stand-in (CreationModern). Unset, Fallout 76 ends
+        ///     with the plain clamp. Fallout 4 always draws its read ImageSpaceEffectHDR stage (FO4-NIGHT) and Skyrim
         ///     its recovered retail route, whatever this says.
         /// </summary>
         public const string ModernImageSpace = "FALLOUT_VIEWER_MODERN_IMAGESPACE";

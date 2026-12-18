@@ -111,7 +111,7 @@ internal static class Fallout76ExteriorAmbient
         IReadOnlyDictionary<uint, ImageSpaceRecord> imageSpacesByFormId,
         out IReadOnlyList<WeatherImageSpaceContribution> contributions)
     {
-        contributions = WeatherImageSpaceEvaluator.EvaluateModern(GpuTonemapSettings.GammaAcesDefaults, gameHour,
+        contributions = WeatherImageSpaceEvaluator.EvaluateModern(GpuTonemapSettings.ClampDefaults, gameHour,
             timing, currentWeather, outgoingWeather, currentWeatherWeight, imageSpacesByFormId,
             BethesdaGame.Fallout76).Contributions;
         var flags = Fallout76SkyLightDefaults.None;

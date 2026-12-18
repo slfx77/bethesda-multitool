@@ -145,14 +145,14 @@ public sealed class BethesdaViewerPresentationPolicyTests
     [InlineData((int)BethesdaViewerScenePurpose.NpcAppearance)]
     [InlineData((int)BethesdaViewerScenePurpose.CreatureAppearance)]
     [InlineData((int)BethesdaViewerScenePurpose.ClassicMesh)]
-    public void ModelAndActorSceneClearTonemapsToLegacyPurpleNavyBackground(int purposeValue)
+    public void ModelAndActorSceneClearShowsAsLegacyPurpleNavyBackground(int purposeValue)
     {
         var sceneClear = BethesdaViewerPresentationPolicy.ResolveSceneClearColor(
             (BethesdaViewerScenePurpose)purposeValue);
         var displayed = new Vector3(
-            ApplyGammaAces(sceneClear.X),
-            ApplyGammaAces(sceneClear.Y),
-            ApplyGammaAces(sceneClear.Z));
+            ApplyClamp(sceneClear.X),
+            ApplyClamp(sceneClear.Y),
+            ApplyClamp(sceneClear.Z));
 
         Assert.Equal(26f / 255f, displayed.X, 5);
         Assert.Equal(26f / 255f, displayed.Y, 5);
@@ -177,7 +177,7 @@ public sealed class BethesdaViewerPresentationPolicyTests
             BethesdaViewerPresentationPolicy.ResolveSceneClearColor(
                 (BethesdaViewerScenePurpose)purposeValue));
         Assert.Equal(
-            new Vector4(0.14683776f, 0.14683776f, 0.21248831f, 1f),
+            new Vector4(26f / 255f, 26f / 255f, 46f / 255f, 1f),
             BethesdaViewerPresentationPolicy.NavySceneClearColor);
     }
 
@@ -197,14 +197,9 @@ public sealed class BethesdaViewerPresentationPolicyTests
                 (BethesdaViewerScenePurpose)purposeValue));
     }
 
-    private static float ApplyGammaAces(float gammaEncodedSceneValue)
-    {
-        var linear = MathF.Pow(gammaEncodedSceneValue, 2.2f);
-        var mapped = Math.Clamp(
-            linear * (2.51f * linear + 0.03f) /
-            (linear * (2.43f * linear + 0.59f) + 0.14f),
-            0f,
-            1f);
-        return MathF.Pow(mapped, 1f / 2.2f);
-    }
+    /// <summary>
+    ///     The plain clamp every standalone scene ends with (tonemap.frag.hlsl mode 0: saturate, no exposure; owner
+    ///     ruling of December 17, 2026).
+    /// </summary>
+    private static float ApplyClamp(float sceneValue) => Math.Clamp(sceneValue, 0f, 1f);
 }

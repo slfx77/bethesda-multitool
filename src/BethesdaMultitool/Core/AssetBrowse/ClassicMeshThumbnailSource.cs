@@ -31,10 +31,13 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 /// </summary>
 internal static class ClassicMeshThumbnailSource
 {
-    /// <summary>The versioned tile rule; bump it when the route, the eye rule or the capture profile changes.</summary>
-    internal const string Rule = "bmt-classic-mesh-tile/v5;ClassicMeshPreviewSource.LoadFromBytes;" +
+    /// <summary>
+    ///     The versioned tile rule; bump it when the route, the eye rule or the capture profile changes. v6: the plain
+    ///     clamp replaces GammaAces (owner ruling of December 17, 2026).
+    /// </summary>
+    internal const string Rule = "bmt-classic-mesh-tile/v6;ClassicMeshPreviewSource.LoadFromBytes;" +
                                  "CreateModelThumbnailFrame;ClassicMeshThumbnailEye.best-octant-2x;" +
-                                 "straight-alpha-or-stated-backdrop-unstored;msaa4;hdr-gamma-aces;rgba8";
+                                 "straight-alpha-or-stated-backdrop-unstored;msaa4;hdr-clamp;rgba8";
 
     /// <summary>The decline of an entry that is not a mesh this build reads.</summary>
     internal const string NotAMeshKey = "AssetGallery_ClassicMeshNotRead";

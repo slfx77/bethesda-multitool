@@ -16,67 +16,65 @@ public sealed class BethesdaViewerDisplayTransformSourceContractTests
 {
     /// <summary>The statement every capture scene runs after installing the scene.</summary>
     private const string CaptureSceneStatement =
-        "target.TonemapSettings = BethesdaViewerDisplayTransformPolicy.Resolve(scene.Game, scene.Purpose);";
+        "target.TonemapSettings = BethesdaViewerDisplayTransformPolicy.Resolve();";
 
     /// <summary>
-    ///     Test (c): the live frame sets the surface's transform from Resolve(scene.Game, scene.Purpose) before the
-    ///     tonemap resolve, and passes the canonical transform, not the resolved settings, to the frame clear and to
-    ///     the background picture. Near miss: keying the backdrop on an override (the resolved settings) would change
-    ///     Oblivion's or Skyrim's backdrop under FALLOUT_VIEWER_TONEMAP=off.
+    ///     Test (c): the live frame sets the surface's transform from Resolve() before the tonemap resolve. The frame
+    ///     clear and the background picture take no transform: every standalone scene ends with the plain clamp, so
+    ///     their scene values are their display values (owner ruling of December 17, 2026). Near miss: keying the
+    ///     backdrop on the resolved settings would change it under a FALLOUT_VIEWER_TONEMAP override.
     /// </summary>
     [Fact]
-    public void LiveFrameResolvesTheGamesTransformAndKeysTheBackdropOnTheCanonical()
+    public void LiveFrameResolvesTheTransformAndKeepsTheBackdropOffIt()
     {
         var render = SourceContract.Extract(SourceContract.ReadAppSource("BethesdaSceneViewerControl.Lifecycle.cs"),
             "private void RenderNativeFrame(", "private void ReleasePanelSurface()");
 
         SourceContract.AssertOrder(render,
-            "var canonical = BethesdaViewerDisplayTransformPolicy.Canonical(scene.Game, scene.Purpose);",
-            "surface.TonemapSettings = BethesdaViewerDisplayTransformPolicy.Resolve(scene.Game, scene.Purpose);",
-            "BethesdaViewerPresentationPolicy.ResolveSceneClearColor(scene.Purpose, backdrop, canonical)",
+            "surface.TonemapSettings = BethesdaViewerDisplayTransformPolicy.Resolve();",
+            "BethesdaViewerPresentationPolicy.ResolveSceneClearColor(scene.Purpose, backdrop);",
             "commandList.ClearRenderTargetView(",
             "graphics.Backdrop.Draw(",
-            "BethesdaViewerPresentationPolicy.InvertsGammaAces(canonical));",
             "session.Render(frame);",
             "surface.ResolveTo(graphics.Recorder, backBuffer);");
         Assert.Equal(1, SourceContract.CountOccurrences(render, "surface.TonemapSettings = "));
         Assert.Equal(1, SourceContract.CountOccurrences(render, "BethesdaViewerDisplayTransformPolicy.Resolve("));
-        Assert.Equal(1, SourceContract.CountOccurrences(render, "BethesdaViewerDisplayTransformPolicy.Canonical("));
-        Assert.DoesNotContain("surface.TonemapSettings = canonical", render, StringComparison.Ordinal);
+        Assert.DoesNotContain("Canonical", render, StringComparison.Ordinal);
+        Assert.DoesNotContain("canonical", render, StringComparison.Ordinal);
+        Assert.DoesNotContain("GammaAces", render, StringComparison.Ordinal);
         Assert.DoesNotContain("surface.TonemapSettings)", render, StringComparison.Ordinal);
-        Assert.DoesNotContain("canonical = ", render.Replace("var canonical = ", "", StringComparison.Ordinal),
-            StringComparison.Ordinal);
     }
 
     /// <summary>
-    ///     D3: the background pass writes the switch into the constant the shader reads (the former Pad0, uTexIndex.y,
-    ///     the buffer still 32 bytes), and the shader inverts GammaAces only when it is set, writing the texel as it is
-    ///     otherwise. Near miss: a shader that always inverts would show the picture brighter under the clamp.
+    ///     D3: the background pass writes the picture's texel as it is, since the plain clamp shows it unchanged; the
+    ///     constant buffer keeps its 32 bytes and layout, the y lane (which chose the inverse of GammaAces until the
+    ///     owner ruling of December 17, 2026) now unused. Near miss: a shader that still inverts GammaAces would show
+    ///     the picture brighter under the clamp.
     /// </summary>
     [Fact]
-    public void BackgroundPassInvertsGammaAcesOnlyForAGammaAcesCanonical()
+    public void BackgroundPassWritesThePictureAsItIs()
     {
         var pass = SourceContract.ReadAppSource("BethesdaViewerBackdropPass12.cs");
-        Assert.Contains("bool inverseGammaAces)", pass, StringComparison.Ordinal);
-        Assert.Contains("InverseGammaAces = inverseGammaAces ? 1u : 0u", pass, StringComparison.Ordinal);
+        Assert.DoesNotContain("inverseGammaAces", pass, StringComparison.Ordinal);
+        Assert.Contains("uint targetHeight)", pass, StringComparison.Ordinal);
         var layout = SourceContract.Extract(pass, "private struct BackdropConstants", "}");
         SourceContract.AssertOrder(layout, "public const uint ByteSize = 32;", "public System.Numerics.Vector4 Crop;",
-            "public uint TexIndex;", "public uint InverseGammaAces;", "public uint Pad1;", "public uint Pad2;");
-        Assert.DoesNotContain("Pad0", layout, StringComparison.Ordinal);
+            "public uint TexIndex;", "public uint Pad0;", "public uint Pad1;", "public uint Pad2;");
+        Assert.DoesNotContain("InverseGammaAces", layout, StringComparison.Ordinal);
 
         var shader = SourceContract.ReadShaderSource("viewer_backdrop.frag.hlsl");
         var main = SourceContract.Extract(shader, "float4 main(PSInput input) : SV_Target", "\n}");
-        Assert.Contains("return float4(uTexIndex.y != 0u ? InverseGammaAces(display) : display, 1.0);", main,
-            StringComparison.Ordinal);
-        Assert.Equal(1, SourceContract.CountOccurrences(main, "InverseGammaAces("));
+        Assert.Contains("return float4(display, 1.0);", main, StringComparison.Ordinal);
+        Assert.DoesNotContain("InverseGammaAces", shader, StringComparison.Ordinal);
+        Assert.DoesNotContain("uTexIndex.y", main, StringComparison.Ordinal);
     }
 
     /// <summary>
     ///     D4: every capture scene (render npc --gpu, the Actors tab's native tiles, dialogue speak, model tiles) sets
     ///     the target's transform from Resolve right after installing the scene, and the one-time initialization never
-    ///     does, so an owner that captures one actor after another takes each scene's transform (catches setting it
-    ///     once). The stated backdrop is admitted against the canonical transform and clears to its value; the tile
-    ///     persistence compares the target with the canonical, not with GammaAcesDefaults.
+    ///     does, so an owner that captures one actor after another reads the overrides afresh for each (catches setting
+    ///     it once). The stated backdrop is admitted against the canonical transform; the tile persistence compares the
+    ///     target with the canonical. Straight alpha is admitted under the plain clamp alone.
     /// </summary>
     [Fact]
     public void CaptureTakesEachScenesTransformAndComparesTilesWithTheCanonical()
@@ -88,10 +86,9 @@ public sealed class BethesdaViewerDisplayTransformSourceContractTests
         SourceContract.AssertOrder(setScene,
             "session.SetScene(scene);",
             CaptureSceneStatement,
-            "var canonical = BethesdaViewerDisplayTransformPolicy.Canonical(scene.Game, scene.Purpose);",
+            "var canonical = BethesdaViewerDisplayTransformPolicy.Canonical;",
             "RequireReady(session);",
-            "var tonemapAdmitted = target.TonemapSettings.Mode is",
-            "_statedBackdropSceneValue = BethesdaViewerDisplayTransformPolicy.StatedBackdropSceneValue(canonical);",
+            "var tonemapAdmitted = target.TonemapSettings.Mode is GpuTonemapMode.LegacyClamp;",
             "BethesdaViewerPresentationPolicy.AdmitsStatedBackdrop(target.TonemapSettings, canonical,");
         Assert.Equal(1, SourceContract.CountOccurrences(capture, "TonemapSettings = "));
         Assert.Equal(1, SourceContract.CountOccurrences(capture, CaptureSceneStatement));
@@ -109,11 +106,10 @@ public sealed class BethesdaViewerDisplayTransformSourceContractTests
         var core = SourceContract.Extract(capture, "CapturePreparedCore(BethesdaViewerScene scene",
             "private static void RunOwned(");
         Assert.Contains(
-            "NativeActorTilePersistencePolicy.HasCanonicalDisplayTransform(target.TonemapSettings, scene.Game,", core,
+            "NativeActorTilePersistencePolicy.HasCanonicalDisplayTransform(target.TonemapSettings),", core,
             StringComparison.Ordinal);
-        Assert.DoesNotContain("GpuTonemapSettings.GammaAcesDefaults", capture, StringComparison.Ordinal);
-        Assert.DoesNotContain("BethesdaViewerPresentationPolicy.StatedBackdropSceneGray", capture,
-            StringComparison.Ordinal);
+        Assert.DoesNotContain("GammaAces", capture, StringComparison.Ordinal);
+        Assert.DoesNotContain("StatedBackdropSceneGray", capture, StringComparison.Ordinal);
 
         // Every capture route installs its scene through SetCaptureScene.
         Assert.Equal(2, SourceContract.CountOccurrences(capture, "SetCaptureScene(scene, token);"));
@@ -138,8 +134,8 @@ public sealed class BethesdaViewerDisplayTransformSourceContractTests
         Assert.Contains(CaptureSceneStatement, helper, StringComparison.Ordinal);
         Assert.Equal(1, SourceContract.CountOccurrences(device, "TonemapSettings = "));
         SourceContract.AssertOrder(device,
-            "SetCaptureSceneTransform(target, scene);",
-            "Assert.Equal(settings, target.TonemapSettings);",
+            "SetCaptureSceneTransform(target);",
+            "Assert.Equal(clamp, target.TonemapSettings);",
             "target.Bind(recorder.CommandList,",
             "private static void SetCaptureSceneTransform(");
     }

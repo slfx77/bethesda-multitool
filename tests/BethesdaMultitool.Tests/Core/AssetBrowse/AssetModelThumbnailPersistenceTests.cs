@@ -160,7 +160,7 @@ public sealed class AssetModelThumbnailPersistenceTests : IDisposable
 
         // Starfield: the marker and the answer string, as one string written right after the game.
         var (starfieldRule, starfieldGame, starfieldNext) = ReadThroughGame(starfield);
-        Assert.StartsWith("bmt-nif-tile/v5;", starfieldRule, StringComparison.Ordinal);
+        Assert.StartsWith("bmt-nif-tile/v6;", starfieldRule, StringComparison.Ordinal);
         Assert.Equal((int)BethesdaGame.Starfield, starfieldGame);
         Assert.Equal(expected, starfieldNext);
         Assert.True(starfield.AsSpan().IndexOf(Encoding.UTF8.GetBytes(expected)) > 0);
@@ -181,7 +181,7 @@ public sealed class AssetModelThumbnailPersistenceTests : IDisposable
 
         // The marker is written once: one length byte (94 < 128) plus its 94 bytes.
         Assert.Equal(fallout3.Length + 1 + expected.Length, starfield.Length);
-        Assert.DoesNotContain("bmt-nif-tile/v6", Encoding.UTF8.GetString(starfield), StringComparison.Ordinal);
+        Assert.DoesNotContain("bmt-nif-tile/v7", Encoding.UTF8.GetString(starfield), StringComparison.Ordinal);
     }
 
     /// <summary>Rejects old opaque Starfield pixels even while their missing-read receipts still match.</summary>
@@ -221,7 +221,8 @@ public sealed class AssetModelThumbnailPersistenceTests : IDisposable
     /// <summary>
     ///     FO4-MESHLOD (design 6.1 test 14): Fallout 4 tiles draw every mesh detail step, so a Fallout 4 identity alone
     ///     takes the marker <c>fallout4-mesh-lod-level3/v1</c>, written once right after the game. Near miss: a further
-    ///     global rule bump (<c>bmt-nif-tile/v6</c>; v5 was MODEL-PREVIEWS' light and saved embedded clip) would
+    ///     global rule bump (<c>bmt-nif-tile/v7</c>; v6 was the plain clamp of December 17, 2026, v5 MODEL-PREVIEWS'
+    ///     light and saved embedded clip) would
     ///     change every game's identity, and a marker written for every game
     ///     would change Fallout 3's; <see cref="OtherGames_KeepTheirIdentityByteForByte" /> pins those unchanged.
     /// </summary>
@@ -235,7 +236,7 @@ public sealed class AssetModelThumbnailPersistenceTests : IDisposable
         var fallout3 = GameIdentity(BethesdaGame.Fallout3);
 
         var (fallout4Rule, fallout4Game, fallout4Next) = ReadThroughGame(fallout4);
-        Assert.Equal(TileRuleV5, fallout4Rule);
+        Assert.Equal(TileRuleV6, fallout4Rule);
         Assert.Equal((int)BethesdaGame.Fallout4, fallout4Game);
         Assert.Equal(marker, fallout4Next);
         Assert.Equal(-1, fallout4.AsSpan().IndexOf("starfield-layer-stack/"u8));
@@ -244,7 +245,7 @@ public sealed class AssetModelThumbnailPersistenceTests : IDisposable
         Assert.Equal(-1, fallout3.AsSpan().IndexOf("fallout4-mesh-lod"u8));
         Assert.Equal(-1, fallout3.AsSpan().IndexOf("fallout4-default-diffuse"u8));
         Assert.Equal(fallout3.Length + 1 + marker.Length, fallout4.Length);
-        Assert.DoesNotContain("bmt-nif-tile/v6", Encoding.UTF8.GetString(fallout4), StringComparison.Ordinal);
+        Assert.DoesNotContain("bmt-nif-tile/v7", Encoding.UTF8.GetString(fallout4), StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -282,7 +283,7 @@ public sealed class AssetModelThumbnailPersistenceTests : IDisposable
         var blended = HairIdentity(game, blend: true, bsVersion: 34);
 
         var (rule, writtenGame, next) = ReadThroughGame(blended);
-        Assert.Equal(TileRuleV5, rule);
+        Assert.Equal(TileRuleV6, rule);
         Assert.Equal((int)game, writtenGame);
         Assert.Equal(marker, next);
         // One length byte (28 < 128) plus the marker's 28 bytes.
@@ -370,6 +371,22 @@ public sealed class AssetModelThumbnailPersistenceTests : IDisposable
         Assert.Equal(211, TileRuleV5.Length);
     }
 
+    /// <summary>
+    ///     A tile stored under the v5 rule (drawn through GammaAces) is a miss under today's identity of the same model:
+    ///     every model tile ends with the plain clamp since the owner ruling of December 17, 2026. Near miss: forgetting
+    ///     the bump would serve tiles drawn in the removed transform.
+    /// </summary>
+    [Fact]
+    public void V5TilesMissAfterTheBump()
+    {
+        var old = IdentityBeforeMeshLod(BethesdaGame.Fallout3, TileRuleV5);
+        Assert.True(Store().TryStore(old, PrimaryHash, [], true, Image, Token));
+        Assert.NotNull(Store().TryLoad(old, PrimaryHash, Plan, 1, Token));
+        Assert.Null(Store().TryLoad(GameIdentity(BethesdaGame.Fallout3), PrimaryHash, Plan, 1, Token));
+        Assert.Equal(IdentityBeforeMeshLod(BethesdaGame.Fallout3), GameIdentity(BethesdaGame.Fallout3));
+        Assert.Equal(207, TileRuleV6.Length);
+    }
+
     private const string TileRuleV4 =
         "bmt-nif-tile/v4;initial-pose-time-zero;fallout-linear-skin;fallout4-lighting-read;iso-front-lower-left;msaa4;hdr-gamma-aces;rgba8";
 
@@ -378,13 +395,18 @@ public sealed class AssetModelThumbnailPersistenceTests : IDisposable
         "fallout4-lighting-read;iso-front-lower-left;preview-light/v2:key(-0.35,0.6,1)x0.6+ambient0.7;" +
         "msaa4;hdr-gamma-aces;rgba8";
 
+    private const string TileRuleV6 =
+        "bmt-nif-tile/v6;initial-pose-time-zero;embedded-clip0-display-time-zero;fallout-linear-skin;" +
+        "fallout4-lighting-read;iso-front-lower-left;preview-light/v3:key(-0.35,0.6,1)x0.7+ambient0.84;" +
+        "msaa4;hdr-clamp;rgba8";
+
     /// <summary>
-    ///     The identity <see cref="GameIdentity" />'s inputs had before FO4-MESHLOD, under today's v5 rule unless
+    ///     The identity <see cref="GameIdentity" />'s inputs had before FO4-MESHLOD, under today's v6 rule unless
     ///     <paramref name="rule" /> names another: the rule, the code, the source, the path, the primary and
     ///     preparation hashes (both <see cref="PrimaryHash" />), extent 1, scale 1, the game, the source policy and the
     ///     two texture source paths, with no marker.
     /// </summary>
-    private byte[] IdentityBeforeMeshLod(BethesdaGame game, string rule = TileRuleV5)
+    private byte[] IdentityBeforeMeshLod(BethesdaGame game, string rule = TileRuleV6)
     {
         using var buffer = new MemoryStream();
         using (var writer = new BinaryWriter(buffer, new UTF8Encoding(false, true), leaveOpen: true))

@@ -347,12 +347,11 @@ public sealed partial class BethesdaSceneViewerControl
 
             var backdrop = ViewerBackdropState.Effective;
             // The scene's display transform, set every frame (BethesdaViewerDisplayTransformPolicy: the plain clamp
-            // for a Fallout 3 or New Vegas actor, GammaAces otherwise). The backdrop follows the canonical transform,
-            // not the resolved one, so a FALLOUT_VIEWER_TONEMAP override never changes the backdrop's scene values.
-            var canonical = BethesdaViewerDisplayTransformPolicy.Canonical(scene.Game, scene.Purpose);
-            surface.TonemapSettings = BethesdaViewerDisplayTransformPolicy.Resolve(scene.Game, scene.Purpose);
+            // for every scene). The backdrop's scene values are its display values over 255, so a
+            // FALLOUT_VIEWER_TONEMAP override never changes them.
+            surface.TonemapSettings = BethesdaViewerDisplayTransformPolicy.Resolve();
             var sceneClear =
-                BethesdaViewerPresentationPolicy.ResolveSceneClearColor(scene.Purpose, backdrop, canonical);
+                BethesdaViewerPresentationPolicy.ResolveSceneClearColor(scene.Purpose, backdrop);
             commandList.ClearRenderTargetView(
                 sceneRtv,
                 new Color4(sceneClear.X, sceneClear.Y, sceneClear.Z, sceneClear.W));
@@ -371,8 +370,7 @@ public sealed partial class BethesdaSceneViewerControl
                         graphics.RingBuffer,
                         picture,
                         surface.Width,
-                        surface.Height,
-                        BethesdaViewerPresentationPolicy.InvertsGammaAces(canonical));
+                        surface.Height);
                 }
                 catch (Exception backdropError) when (backdropError is not OutOfMemoryException)
                 {

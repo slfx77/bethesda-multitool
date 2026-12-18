@@ -195,8 +195,8 @@ For example, `--asset geometries/03a359b50512e9d05bda/73bdc462c6f68bfe9304.mesh`
                                             #   every draw a tile refuses. Since `067a93b88` a model whose only
                                             #   obstacle is a part that blends other than by SRC_ALPHA/INV_SRC_ALPHA
                                             #   is drawn opaque over the stated gray backdrop (exit 0) and prints
-                                            #   "Drawn opaque over a neutral gray backdrop (scene value 0.425, shown
-                                            #   as 128 of 255): ..." (Cli_ModelNative_StatedBackdrop); under a
+                                            #   "Drawn opaque over a neutral gray backdrop (shown as 128 of 255):
+                                            #   ..." (Cli_ModelNative_StatedBackdrop); under a
                                             #   FALLOUT_VIEWER_* tonemap, exposure or bloom override, or
                                             #   FALLOUT_VIEWER_HDR=0, it stays refused (exit 2) (Read; not run).
                                             #   --animation <path.kf> [--clip i] [--time s]
@@ -479,7 +479,7 @@ render classic-world-compare <accepted.png> <candidate.png> [--report <new.json>
                                             #   Landscape\Ground\DebrisGroundTile.BGSM). --cells 1..32 (4), --size
                                             #   64..4096 (1024), --textures-archive (ordered; replaces discovery).
                                             #   --imagespace (`255e90c0e`; FO3, NV, Skyrim; FO4 since `8ed5f0ce2`): none
-                                            #   (default: the neutral ACES grade), automatic (the viewer's precedence
+                                            #   (default: the plain clamp, no grade), automatic (the viewer's precedence
                                             #   for the CELL under the projection's focus; an unresolved parent route or
                                             #   a missing authored IMGS refuses) or one exact IMGS; one fresh
                                             #   adaptation; on FO3, NV and FO4 automatic adds the weather's grade (see
@@ -671,7 +671,8 @@ the integrator's (its records `docs/complexity/fo76-cli-regex-20261112.json`,
   `render world-terrain` remains terrain-only and validates the source itself. ⚠ REFUSED (exit 2): a --load-order
   (PluginLoadOrder.Open, reached through SelectedViewCli, admits only Fallout
   3 and New Vegas, a single plugin included), --water (ValidateWaterSupport), --hour, and every --imagespace but none
-  (the default, the neutral ACES grade).
+  (the default, the plain clamp with no grade; GammaAces until the owner ruling of December 17, 2026, which removed
+  that mode: nothing uses it any more).
 - Scope, printed after a Fallout 76 capture in place of the usual scope line: `render world-terrain`
   (Cli_WorldTerrain_Fallout76Scope) "Fallout 76 near terrain and materials from attached BTD data, with a fitted
   orthographic camera and neutral lighting. Actors, water, distant terrain/object LOD, atmosphere and runtime state are

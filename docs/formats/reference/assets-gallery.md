@@ -64,21 +64,22 @@ another reference file (the table in CLAUDE.md lists them).
 #   tile: sky, water, an additive eye overlay, an alpha-to-coverage fallback and an active ADT material. Since
 #   `067a93b88` a model whose only obstacle is a part that blends other than by SRC_ALPHA/INV_SRC_ALPHA (adding,
 #   multiplying or any other factor pair; some Fallout 3 refuse piles and eggs multiply, ZERO/SRC_COLOR) is drawn opaque
-#   over the STATED BACKDROP, a neutral gray of scene value 0.425 that GammaAces shows as 128 of 255 (Arithmetic,
-#   StatedBackdropTests), with the live blend pipelines (never as alpha); the tile's tooltip says so, and the backdrop
-#   is ours, not a game's. It is used only under the display transform every model capture starts with, its scene's
-#   canonical one (BethesdaViewerDisplayTransformPolicy.Canonical: GpuTonemapSettings.GammaAcesDefaults for every
-#   model tile purpose), with the HDR tonemap pass on (BethesdaViewerPresentationPolicy.AdmitsStatedBackdrop); under a
-#   FALLOUT_VIEWER_* tonemap, exposure or bloom override that changes it, or FALLOUT_VIEWER_HDR=0 (no tonemap pass:
-#   the gray would show as 108), the model keeps its refusal. Limit,
+#   over the STATED BACKDROP, a neutral gray of scene value 128 / 255 that the plain clamp shows as 128 of 255
+#   (Arithmetic, StatedBackdropTests; 0.425 under GammaAces until the owner ruling of December 17, 2026), with the live
+#   blend pipelines (never as alpha); the tile's tooltip says so, and the backdrop is ours, not a game's. It is used
+#   only under the display transform every model capture starts with, the canonical one
+#   (BethesdaViewerDisplayTransformPolicy.Canonical: GpuTonemapSettings.ClampDefaults, the plain clamp, for every
+#   scene), with the HDR tonemap pass on (BethesdaViewerPresentationPolicy.AdmitsStatedBackdrop); under a
+#   FALLOUT_VIEWER_* tonemap, exposure or bloom override that changes it, or FALLOUT_VIEWER_HDR=0 (no tonemap pass),
+#   the model keeps its refusal. Limit,
 #   ours: over the backdrop the destination alpha is the clear's 1, so a DEST_ALPHA or INV_DEST_ALPHA factor (8/9) reads
 #   that value of ours; no count was taken of shipped models that use them. The preview pane and Model Tools keep their
 #   own backdrop. VIEWER BACKDROP (ours, not a game's: a standalone model has no cell, sky or weather behind it;
 #   `f98b6758c`): the live viewer clears a raw NIF (Model Tools > Viewer, the Assets preview), one
 #   classic model in the Assets preview pane (purpose ClassicMesh) and an actor to one navy,
-#   BethesdaViewerPresentationPolicy.NavySceneClearColor, the scene value chosen so that GammaAces shows #1a1a2e (26,
-#   26, 46); a Fallout 3 or New Vegas actor, whose canonical display transform is the plain clamp, clears to
-#   #1A1A2E / 255, which the clamp shows as the same bytes. The navy is the background of the compatibility page
+#   BethesdaViewerPresentationPolicy.NavySceneClearColor, #1A1A2E / 255, which the plain clamp every standalone scene
+#   ends with shows as #1a1a2e (26, 26, 46) (until December 17, 2026 every scene but a Fallout 3, New Vegas or Skyrim
+#   actor cleared to the inverse of GammaAces instead, 0.14683776, 0.14683776, 0.21248831). The navy is the background of the compatibility page
 #   npc-viewer.html (the shown pixels are not measured), in the light
 #   and the dark theme alike; a classic level (its own purpose, ClassicLevel, read like ClassicMesh everywhere else)
 #   keeps the near-black. No capture or tile clears to it: `render model` and `render classic-model` wrote
@@ -95,18 +96,18 @@ another reference file (the table in CLAUDE.md lists them).
 #   centered, cropped). Stored in workflows.json (Viewer.Backdrop.Kind absent/color/image, .Color #RRGGBB, .Image the
 #   copy's name, .ImageName the chosen name), not preferences.json (Shared keeps that for theme and language); a value
 #   not taken reads as absent with one log line, a kind without a usable color or copy reads as the navy
-#   (ViewerBackdropSettingsStore.Parse). The color is the frame clear: the INVERSE of the scene's canonical display
-#   transform of the chosen sRGB value (SceneClearForDisplayColor). Under GammaAces: x^2.2, the ACES fit solved for its
-#   root of 0 or more, ^(1/2.2); #1A1A2E gives NavySceneClearColor to five decimals; every byte 0 to 255 round-trips.
-#   Under the plain clamp of a Fallout 3 or New Vegas actor: the byte over 255. The image is a BMT pass
+#   (ViewerBackdropSettingsStore.Parse). The color is the frame clear: the chosen sRGB bytes over 255
+#   (SceneClearForDisplayColor), which the plain clamp shows as themselves; #1A1A2E gives NavySceneClearColor; every
+#   byte 0 to 255 round-trips. The image is a BMT pass
 #   (BethesdaViewerBackdropPass12, viewer_backdrop.*.hlsl): one full-target triangle after the clear and before the
 #   scene, depth and blending off, the scene's sample count, sampled through s2 (linear clamp) with a CPU box mip chain,
-#   each texel written as its inverse GammaAces, opaque. The viewer's tone curve is fixed per game and purpose
-#   (BethesdaViewerDisplayTransformPolicy.Canonical: GammaAcesDefaults, exposure 1, no bloom; since the owner's ruling
-#   of December 8, 2026 a Fallout 3 or New Vegas actor ends with the plain clamp instead, and there the clear is the
-#   chosen byte over 255 and each texel is written as it is), so no preset changes the shown background; the
-#   background's scene values follow that canonical transform, never the transform a FALLOUT_VIEWER_TONEMAP override
-#   resolves. Shared's screen background is not used: it belongs to
+#   each texel written as it is, opaque. The viewer's tone curve is fixed (BethesdaViewerDisplayTransformPolicy.Canonical:
+#   GpuTonemapSettings.ClampDefaults, the plain clamp, saturate with no exposure and no bloom, for every game and
+#   purpose). Owner ruling of December 17, 2026, "Nothing should be using that anymore": GammaAces,
+#   pow(ACES(x^2.2), 1/2.2), ends nowhere and the mode is removed (Fallout 3 and New Vegas actors had left it on
+#   December 8, Skyrim's on December 16; FALLOUT_VIEWER_TONEMAP=aces names nothing now). So no preset changes the shown
+#   background; its scene values are its display values, never keyed on the transform a FALLOUT_VIEWER_TONEMAP
+#   override resolves. Shared's screen background is not used: it belongs to
 #   Shared's scene renderer, not BMT's viewer. Adding and multiplying parts blend over the person's background in the
 #   live view as they blended over the navy; tiles keep the stated gray. NEVER READ by tiles, thumbnails, windowless
 #   captures or gates: the live frame (BethesdaSceneViewerControl.RenderNativeFrame, called only by
@@ -135,12 +136,14 @@ another reference file (the table in CLAUDE.md lists them).
 #   the winning source, path, primary SHA-256, that digest, size, scale, game and texture-source order, and stored
 #   pixels are served only after every recorded texture read or miss matches by content (no size or date shortcut: a
 #   same-size rewrite misses, a touched file hits). Stored only from a complete preparation (every external blob found),
-#   complete texture reads and the canonical profile (NativeActorTilePersistencePolicy: 4 samples, HDR, the default
-#   gamma-ACES transform) and, since `067a93b88`, a session whose selected clip, if any, is the scene's first embedded
+#   complete texture reads and the canonical profile (NativeActorTilePersistencePolicy: 4 samples, HDR, the canonical
+#   transform, the plain clamp) and, since `067a93b88`, a session whose selected clip, if any, is the scene's first embedded
 #   clip, paused at display time zero, with no neutral or Havok pose, no pose failure or upload fallback, and no speech
 #   or diagnostic: such a tile of an animated model is saved like any other (tile rule v5, which also names the new
 #   preview light, so every earlier model tile redraws once; the old entries stay until Settings > Thumbnail cache >
-#   Clear). A backdrop tile is stored under its own identity (marker stated-backdrop/v1) and comes back with its label.
+#   Clear); tile rule v6 (hdr-clamp; the owner ruling of December 17, 2026) redraws every model tile once more. A
+#   backdrop tile is stored under its own identity (marker stated-backdrop/v2;display-gray128; v1 named the GammaAces
+#   gray 0.425) and comes back with its label.
 #   Any FALLOUT_VIEWER_* variable turns reads and writes off. `render model` (below)
 #   captures the same frame from the command line. Accepted 2026-10-27: Fallout 3 barrel piles and Vertibird (preview,
 #   tiles, reload, shutdown, disk hits after a restart) and Oblivion's bear and black bear (skeleton and head
@@ -167,7 +170,7 @@ another reference file (the table in CLAUDE.md lists them).
 #   same frame) and lit by the earlier neutral key the pane gives a classic mesh (BethesdaViewerPreviewLightPolicy:
 #   normalize(0.5, 0.5, 1) at 0.6, ambient 0.4), not the raw-NIF rig above: OURS, not any game's light. PERSISTENCE: in
 #   the application store under PersistentThumbnailKey (the source, the path, the winning layer, a SHA-256 of the mesh
-#   bytes, the tile size and scale) with the recipe bmt-classic-mesh-tile/v5 and the tile's eye, the light, the code identity and a SHA-256
+#   bytes, the tile size and scale) with the recipe bmt-classic-mesh-tile/v6 (v6: the plain clamp, December 17, 2026) and the tile's eye, the light, the code identity and a SHA-256
 #   of the drawn scene (parts with their node transforms, positions, normals, UVs, triangles, texture paths, emissive,
 #   double-sided and alpha flags; generated textures with size and pixels; notes), so a palette, companion, light or reader change misses.
 #   EYE (rule v2, 2026-11-24, ClassicMeshThumbnailEye): the tile looks from the default diagonal (-1, 1, 1) unless
