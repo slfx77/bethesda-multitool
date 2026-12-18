@@ -122,9 +122,28 @@ internal static class Tes3NamedEnums
         [
             .. records.Select(record => record with
             {
-                Members = [.. record.Members.Select(member => Resolve(member, record.Signature))]
+                Members =
+                [
+                    .. record.Members.SelectMany(member => Expand(member, record.Signature)),
+                    .. record.Signature == "PGRD" ? PathGrid() : []
+                ]
             })
         ];
+    }
+
+    /// <summary>
+    ///     A record member as the walk reads it. A game setting's value is a union of STRV, INTV and FLTV with no
+    ///     decider, so the walk printed the stored one as raw bytes; as three optional members the stored one is read.
+    /// </summary>
+    private static IEnumerable<MemberDef> Expand(MemberDef member, string signature)
+    {
+        return signature == "GMST" && member is UnionDef
+        {
+            Signature: null,
+            Variants: [FieldDef { Signature: "STRV" }, FieldDef { Signature: "INTV" }, FieldDef { Signature: "FLTV" }]
+        } value
+            ? value.Variants
+            : [Resolve(member, signature)];
     }
 
     private static MemberDef Resolve(MemberDef member, string signature)
@@ -171,6 +190,33 @@ internal static class Tes3NamedEnums
         }
 
         return group with { Members = [Resolve(scvr, signature), intValue, floatValue] };
+    }
+
+    /// <summary>
+    ///     A path grid's points and connections (PGRD PGRP and PGRC), which the generator leaves out (xEdit declares
+    ///     them inside an IfThen): a point is its position, whether it was placed by hand, its connection count and two
+    ///     unused bytes; a connection is a u32 point index. SchemaRecordDecoder.DecodeTes3PathGrid unpacks both.
+    /// </summary>
+    private static MemberDef[] PathGrid()
+    {
+        return
+        [
+            new ArrayDef(new StructDef(
+            [
+                new StructDef(
+                [
+                    new FieldDef(PrimType.S32) { Name = "X" }, new FieldDef(PrimType.S32) { Name = "Y" },
+                    new FieldDef(PrimType.S32) { Name = "Z" }
+                ]) { Name = "Position" },
+                new FieldDef(PrimType.U8) { Name = "User Created", InlineEnum = Bool },
+                new FieldDef(PrimType.U8) { Name = "Connection Count" },
+                new UnusedDef(2)
+            ]) { Name = "Point" }) { Signature = "PGRP", Name = "Points", Count = -1 },
+            new ArrayDef(new FieldDef(PrimType.U32) { Name = "Point" })
+            {
+                Signature = "PGRC", Name = "Point Connections", Count = -1
+            }
+        ];
     }
 
     /// <summary>One SCVR part: the generated schema gives its characters empty tables.</summary>

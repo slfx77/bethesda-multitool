@@ -6,6 +6,7 @@ using BethesdaMultitool.Core.Formats.Esm.Localization;
 using BethesdaMultitool.Core.Formats.Esm.RecordModel.Schema;
 using BethesdaMultitool.Core.Formats.Esm.Script.Conditions;
 using BethesdaMultitool.Core.Formats.Esm.Subrecords.Vmad;
+using BethesdaMultitool.Core.Formats.Tes3;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Utils;
 
@@ -78,7 +79,8 @@ public static class SchemaRecordDecoder
 
         var ctx = new DecodeContext(bigEndian, resolveName, game, schema.Signature, formVersion, localizedStrings)
         {
-            Tes3Text = tes3Text
+            Tes3Text = tes3Text,
+            Tes3SkillIndex = tes3Text && schema.Signature == "SKIL" ? Tes3SkillIndexOf(subrecords) : null
         };
         ctx.Observations = observeFormId is null ? null : [];
 
@@ -252,6 +254,14 @@ public static class SchemaRecordDecoder
                 var sub = subrecords[i];
                 ctx.SubrecordOrdinal = i;
                 ctx.SubrecordSignature = sub.Signature;
+                if (ctx is { Tes3Text: true, RecordSignature: "PGRD" } &&
+                    array is { Signature: "PGRP" or "PGRC", Count: -1 })
+                {
+                    children.AddRange(DecodeTes3PathGrid(array, sub, ctx));
+                    i++;
+                    continue;
+                }
+
                 // Original Skyrim OTFT stores its items together in one INAM payload (for example
                 // PlayerHousecarlOutfit has four FormIDs in sixteen bytes), rather than one physical
                 // subrecord per item. Keep this correction local to the exact known schema shape.
@@ -343,6 +353,64 @@ public static class SchemaRecordDecoder
             Value = $"{children.Count} item(s)",
             Children = children
         };
+    }
+
+    /// <summary>
+    ///     Morrowind's path grid packs every point in one PGRP (16 bytes a point) and every connection in one PGRC (a
+    ///     u32 point index), each point's run as long as its Connection Count, as xEdit reads them (wbCalcPGRCSize;
+    ///     wbDefinitionsTES3.pas:107-122 and 1961-1984). In the three masters' 1,386 grids both fit exactly and all
+    ///     156,145 connections come back mirrored (with the counts moved one point along, 54 percent do). A payload
+    ///     that does not fit stays raw.
+    /// </summary>
+    private static List<DecodedNode> DecodeTes3PathGrid(ArrayDef array, RawSubrecord sub, DecodeContext ctx)
+    {
+        var data = sub.Data;
+        var nodes = new List<DecodedNode>();
+        if (array is { Signature: "PGRP", Element: StructDef point } && data.Length % 16 == 0)
+        {
+            var counts = new List<int>();
+            for (var offset = 0; offset < data.Length; offset += 16)
+            {
+                var fields = new List<DecodedNode>();
+                DecodeStructInto(point, data, offset, offset + 16, ctx, null, fields);
+                counts.Add(data[offset + 13]);
+                nodes.Add(new DecodedNode
+                {
+                    Label = $"{point.Name ?? "Point"} [{offset / 16}]",
+                    Children = fields,
+                    Signature = sub.Signature
+                });
+            }
+
+            ctx.Tes3PathConnectionCounts = counts;
+            return nodes;
+        }
+
+        if (array.Signature == "PGRC" && ctx.Tes3PathConnectionCounts is { } runs && data.Length == 4 * runs.Sum())
+        {
+            var offset = 0;
+            for (var index = 0; index < runs.Count; index++)
+            {
+                var targets = new List<string>();
+                for (var link = 0; link < runs[index]; link++, offset += 4)
+                {
+                    targets.Add(BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(offset))
+                        .ToString(CultureInfo.InvariantCulture));
+                }
+
+                nodes.Add(new DecodedNode
+                {
+                    Label = $"Point Connection [{index}]",
+                    Value = targets.Count == 0 ? "none" : string.Join(", ", targets),
+                    Signature = sub.Signature
+                });
+            }
+
+            return nodes;
+        }
+
+        nodes.Add(RawNode(sub.Signature, sub.Signature, data));
+        return nodes;
     }
 
     private static bool GroupContainsSignature(StructDef group, string signature, DecodeContext ctx)
@@ -568,6 +636,12 @@ public static class SchemaRecordDecoder
                 DecodeStructInto(structDef, data, 0, data.Length, ctx, leMap, children);
                 return new DecodedNode { Label = label, Children = children, Signature = sig };
             }
+            case UnionDef { DeciderName: "wbNPCDataDecider", Variants: [var full, var autoCalculated] }:
+                // Morrowind's NPC_ NPDT: 12 bytes are the autocalculated layout (level, disposition, reputation,
+                // rank, gold) and any other size the full 52-byte one, as xEdit's decider chooses
+                // (wbDefinitionsTES3.pas:378-384); the three masters store only these two sizes.
+                var npcData = DecodeSignedMember(data.Length == 12 ? autoCalculated : full, sig, data, ctx);
+                return npcData with { Label = label, Signature = sig };
             case UnionDef union when TrySelectSignedFormVersionVariant(
                 union, data.Length, ctx, out var selected):
             {
@@ -589,6 +663,39 @@ public static class SchemaRecordDecoder
             default:
                 return RawNode(label, sig, data);
         }
+    }
+
+    /// <summary>A Morrowind skill record's INDX (its skill index), or null when it stores none of four bytes.</summary>
+    private static int? Tes3SkillIndexOf(IReadOnlyList<RawSubrecord> subrecords)
+    {
+        foreach (var subrecord in subrecords)
+        {
+            if (subrecord is { Signature: "INDX", Data.Length: 4 })
+            {
+                return BitConverter.ToInt32(subrecord.Data, 0);
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    ///     Morrowind's SKIL SKDT: four use values, named per skill as the Construction Set names them
+    ///     (Tes3RecordLabels.SkillUses); a slot no use names is not shown, as the editor shows none.
+    /// </summary>
+    private static DecodedNode DecodeTes3SkillUses(
+        UnionDef union, int skill, byte[] data, int offset, DecodeContext ctx,
+        IReadOnlyDictionary<int, LeFieldKind>? leMap)
+    {
+        var uses = Tes3RecordLabels.SkillUses[skill];
+        var actions = new StructDef(
+        [
+            .. uses.Select(use => new FieldDef(PrimType.Float) { Name = use }),
+            new UnusedDef(16 - (4 * uses.Count))
+        ]);
+        var values = new List<DecodedNode>();
+        DecodeStructInto(actions, data, offset, offset + 16, ctx, leMap, values);
+        return new DecodedNode { Label = union.Name ?? "Actions", Children = values };
     }
 
     private static bool TrySelectSignedFormVersionVariant(
@@ -776,6 +883,11 @@ public static class SchemaRecordDecoder
                     // An actually empty CTDA parameter union is different: its physical slot is still
                     // four bytes and TryDecodeConditionUnion below preserves those bits for alignment.
                     // Emit no placeholder node here, so a later active sibling starts at this offset.
+                    break;
+                case UnionDef { DeciderName: "wbSkillDecider" } union
+                    when ctx.Tes3SkillIndex is int skill and >= 0 and < 27 && limit - offset == 16:
+                    output.Add(DecodeTes3SkillUses(union, skill, data, offset, ctx, leMap));
+                    offset = limit;
                     break;
                 case UnionDef { DeciderName: "wbPKDTSpecificFlagsDecider" } union
                     when ctx.Game == BethesdaGame.FalloutNewVegas && FindSiblingRawValue(output, "Type") == 14
@@ -2771,6 +2883,12 @@ public static class SchemaRecordDecoder
         ///     localized-string field holds its text. False for every other caller.
         /// </summary>
         public bool Tes3Text { get; init; }
+
+        /// <summary>A Morrowind skill's INDX, read before the walk: it names the SKDT use values.</summary>
+        public int? Tes3SkillIndex { get; init; }
+
+        /// <summary>A Morrowind path grid's connection count of each point, read from its PGRP for its PGRC.</summary>
+        public IReadOnlyList<int>? Tes3PathConnectionCounts { get; set; }
 
         /// <summary>
         ///     The BFCB string of the component block being decoded (Starfield, R-D4), or null outside a block. Read by

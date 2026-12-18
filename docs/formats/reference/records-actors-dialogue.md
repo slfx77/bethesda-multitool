@@ -2532,6 +2532,26 @@ outside their condition as raw bytes and split the list; read as two optional me
 (each of the 36,656 has exactly one). The function numbers agree with the skill order: functions 11 to 37 are the PC
 skills in index order, and xEdit's own function table names 36 PC Speechcraft.
 
+**The last raw fields of the Morrowind field list** (TES3-PLAIN-FIELDS). An NPC's stored data (NPC_ NPDT) is decided by
+its size, as xEdit's wbNPCDataDecider decides it (wbDefinitionsTES3.pas:378-384): 12 bytes are the autocalculated layout
+(level, disposition, reputation, rank, three unused bytes, gold), any other size the full 52-byte one (level, eight
+attributes, the 27 skills in index order, one unused byte, health, magicka, fatigue, disposition, reputation, rank, one
+unused byte, gold); the three masters store 1,106 of 52 bytes and 1,943 of 12 and no other size. A game setting's value
+is the one STRV, INTV or FLTV it stores (Morrowind.esm 1,034, 85 and 216; 114 store none; STRV has no terminating NUL).
+A skill's four use values (SKIL SKDT) are named by the Construction Set's own table (TES Construction Set.exe of
+September 2002, 27 rows of four string pointers at file offset 0x2A7E1C), verbatim ("Second of running", "Successful
+pick-pock"); the slots it leaves empty are not shown, as the editor shows none, though Morrowind.esm stores 1.0 in them
+for 26 of the 27 skills. The table agrees with the skill order too: its row 24 is Successful bargain and Successful
+bribe, row 25 Successful persuasion and Failed persuasion. A path grid's points (PGRP, 16 bytes each: position, User
+Created, connection count, two unused bytes that vary) and connections (PGRC, one u32 point index each) were left out by
+the generator, as xEdit declares them inside an IfThen; they are read as xEdit reads them
+(wbDefinitionsTES3.pas:1961-1984): each point's connections are the next run of PGRC as long as its count
+(wbCalcPGRCSize, lines 107-122). In the three masters' 1,386 grids both fit exactly, and all 156,145 connections come
+back mirrored (a point joined joins back); with the counts moved one point along, 54 percent do. A PGRC that does not
+fit the counts stays raw. All four read "<n bytes>" before. Tests: Tes3PlainFieldsTests (records as Morrowind.esm stores
+them; the use table's SHA-256 equals a read of the Construction Set,
+TestOutput/matrix-plan-20261116/TES3-PLAIN-FIELDS/oracle).
+
 ## New Vegas people and creatures in a memory dump
 
 Measured December 15, 2026 over the 50 dumps under `Sample/MemoryDumps` with a reader outside the app

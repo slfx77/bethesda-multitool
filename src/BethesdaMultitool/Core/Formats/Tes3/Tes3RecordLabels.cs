@@ -33,6 +33,24 @@ internal static class Tes3RecordLabels
         "Mercantile", "Speechcraft", "Hand-to-Hand"
     ];
 
+    /// <summary>
+    ///     The names of a skill's use values (SKIL SKDT's four floats), by skill index: the Construction Set's own
+    ///     table (TES Construction Set.exe of September 2002, 27 rows of four string pointers at file offset 0x2A7E1C),
+    ///     verbatim, the slots it leaves empty left out. xEdit's wbSkillDecider groups the skills the same way.
+    /// </summary>
+    internal static readonly IReadOnlyList<string>[] SkillUses =
+    [
+        ["Successful block"], ["Successful repair"], ["Hit by opponent"], ["Hit by opponent"],
+        ["Successful attack"], ["Successful attack"], ["Successful attack"], ["Successful attack"],
+        ["Second of running", "Second of swimming"],
+        ["Recharge item", "Use magic item", "Create magic item", "Cast When Strikes"],
+        ["Successful cast"], ["Successful cast"], ["Successful cast"], ["Successful cast"], ["Successful cast"],
+        ["Successful cast"], ["Potion creation", "Ingredient use"], ["Hit by opponent"], ["Defeat trap", "Pick lock"],
+        ["Avoid notice", "Successful pick-pock"], ["Jump", "Fall"], ["Hit by opponent"], ["Successful attack"],
+        ["Successful attack"], ["Successful bargain", "Successful bribe"],
+        ["Successful persuasion", "Failed persuasion"], ["Successful attack"]
+    ];
+
     /// <summary>The three CREA skills (Tes3Schema.g.cs:405-409).</summary>
     internal static readonly string[] CreatureSkills = ["Combat", "Magic", "Stealth"];
 
