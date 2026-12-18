@@ -209,7 +209,7 @@ Columns: **Records**: record views, formatting and scripts; **Dialogue**: conver
   - Mesh (◐): Textured meshes and .3DC stacks
   - World (✓): 27 maps: shaded terrain, sky, textured actors
   - NPC construction (◐): Placed actors textured at their rest frame
-  - Saves (◐): Saves read in CLI, Explore: items, flags, player, objects; pictures in CLI (tests)
+  - Saves (◐): Saves read in CLI, Explore: items, flags, player, objects, map state; pictures in CLI (tests)
 - **PC demo:** Demo 1998-11-25.
   - Records (◐): Records as on Steam, every script as text (tests)
   - Dialogue (◐): All 46 conversation menus, each answer to its end; 172 voiced records (tests)
