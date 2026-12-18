@@ -173,6 +173,13 @@ public sealed class TopDownOverlayWaterSourceContractTests
             StringComparison.Ordinal);
         Assert.Contains("tonemapOverride: tonemap", bindCall, StringComparison.Ordinal);
         Assert.Contains("followViewToggles: false", bindCall, StringComparison.Ordinal);
+
+        // The overlay is shown through the plain clamp, as the map's ground is (MapGroundLight runs no image space).
+        // Near miss (owner report of December 18): the weather's image space tinted the meshes and not the ground.
+        var overlay = SourceContract.Extract(topDown, "_topDownWaterDepth.TryPrepare(", "target.Bind(cmd);");
+        SourceContract.AssertOrder(overlay, "var tonemap = GpuTonemapSettings.ClampDefaults;",
+            "target.TonemapSettings = tonemap;");
+        Assert.DoesNotContain("ResolveTonemapSettings(", overlay, StringComparison.Ordinal);
     }
 
     [Fact]

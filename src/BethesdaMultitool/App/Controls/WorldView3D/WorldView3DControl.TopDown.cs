@@ -269,8 +269,11 @@ public sealed partial class WorldView3DControl
                 // ambient from its weather at the map's hour; off is the map's labelled flat-shade
                 // diagnostic. This view's Lighting and Sky toggles do not apply (followViewToggles: false).
                 // No shadows: the overlay records no shadow pass, so the live view's map would be stale.
-                // The readback takes the engine tonemap b3 is scaled for, as the 3D export does.
-                var tonemap = ResolveTonemapSettings(topDownInputs.World) with { AdaptFactor = 1f };
+                // The readback and b3 take the plain clamp, as the map's ground does (MapGroundLight runs no image
+                // space): no weather tint, no sunlight, grass or emissive dimmer. Near miss (owner report of
+                // December 18): the game's image space, which drew New Vegas's meshes orange over a neutral ground,
+                // Lighting off included.
+                var tonemap = GpuTonemapSettings.ClampDefaults;
                 target.TonemapSettings = tonemap;
                 BindAtmosphereConstants(cmd, recorder.FrameIndex, topDownInputs.World, enableFog: false,
                     enableLighting: enableLighting, gameHourOverride: gameHour, enableShadows: false,
