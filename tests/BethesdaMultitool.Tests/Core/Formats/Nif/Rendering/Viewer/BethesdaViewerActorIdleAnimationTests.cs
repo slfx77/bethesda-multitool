@@ -31,7 +31,10 @@ public sealed class BethesdaViewerActorIdleAnimationTests
         "Viewer_ActorIdleOurRules"
     ];
 
-    /// <summary>Accum root and NonAccum suppressed (2), the held arm dropped (1), the spine played (1).</summary>
+    /// <summary>
+    ///     Accum root suppressed (1), the held arm dropped (1), the spine played and the NonAccum child played from its
+    ///     static value (2; see BethesdaViewerNonAccumRebase).
+    /// </summary>
     [Fact]
     public void AttachedIdleHoldsRootAndHeldBonesAndPlaysTheRest()
     {
@@ -43,14 +46,14 @@ public sealed class BethesdaViewerActorIdleAnimationTests
         Assert.Equal(BethesdaViewerActorIdleOutcome.Playing, report.Outcome);
         Assert.Equal("Idle", report.ClipName);
         Assert.Equal(1f, report.DurationSeconds);
-        Assert.Equal(1, report.BoundTrackCount);
+        Assert.Equal(2, report.BoundTrackCount);
         Assert.Equal(1, report.HeldTrackCount);
-        Assert.Equal(2, report.SuppressedRootTrackCount);
+        Assert.Equal(1, report.SuppressedRootTrackCount);
         Assert.Equal(1, report.FollowingRigidPartCount);
         Assert.Equal(0, report.StillRigidPartCount);
         Assert.Equal(IdlePath, report.SourcePath);
         var clip = Assert.Single(scene.AnimationClips);
-        Assert.Equal(3, Assert.Single(clip.NodeTracks).NodeIndex);
+        Assert.Equal([2, 3], clip.NodeTracks.Select(static track => track.NodeIndex).Order().ToArray());
     }
 
     /// <summary>The eye is re-hung under the head (local T(-10), world identity) and turns with the spine.</summary>
@@ -138,8 +141,9 @@ public sealed class BethesdaViewerActorIdleAnimationTests
                 BethesdaViewerActorIdleReason.SkeletonControllers, []),
             "movement" => new BethesdaViewerActorIdlePose(@"meshes\creatures\x\locomotion\mtforward.kf",
                 BethesdaViewerActorIdleReason.MovementClip, []),
+            // NonAccum plays from its static value since 2026-12-17, so "all held" holds it too.
             _ => new BethesdaViewerActorIdlePose(IdlePath, BethesdaViewerActorIdleReason.SkeletonFolderIdle,
-                ["Bip01 Spine", "Bip01 R UpperArm"])
+                ["Bip01 NonAccum", "Bip01 Spine", "Bip01 R UpperArm"])
         };
 
         var report = BethesdaViewerActorIdleAnimation.AttachSequences(scene, [IdleSequence()],
@@ -262,8 +266,8 @@ public sealed class BethesdaViewerActorIdleAnimationTests
     ///     mtidle.kf's first Bip01 Spine key (w, x, y, z) = (-0.493619, 0.497989, 0.497678, 0.509897) has a squared
     ///     length of 0.999331: the static pose (NifSceneGraphWalker.ComposePoseOverrideLocal) and the clip evaluator
     ///     must both turn it into the same rotation, the normalized one, which is the game's. The held accumulated
-    ///     root and its NonAccum child, keyed away from their skeleton values in the KF, stay at the skeleton's
-    ///     values in both.
+    ///     root, keyed away from its skeleton value in the KF, stays at the skeleton's value in both, and its NonAccum
+    ///     child, keyed away as well, starts from the skeleton's value (it is played relative to its first key).
     /// </summary>
     [Fact]
     public void FirstFrameEqualsTheStaticPoseForAKeyThatIsNotUnitLength()
@@ -305,7 +309,7 @@ public sealed class BethesdaViewerActorIdleAnimationTests
         evaluator.EvaluateNodeWorlds(0f, worlds);
 
         Assert.Equal(BethesdaViewerActorIdleOutcome.Playing, report.Outcome);
-        Assert.Equal(2, report.SuppressedRootTrackCount);
+        Assert.Equal(1, report.SuppressedRootTrackCount);
         for (var index = 0; index < worlds.Length; index++)
         {
             Assert.True(LargestElement(worlds[index] - stored[index]) <= 1e-5f,
@@ -316,6 +320,69 @@ public sealed class BethesdaViewerActorIdleAnimationTests
         var rawRotation = Matrix4x4.CreateFromQuaternion(spineKey);
         rawRotation.Translation = spineBind.Translation;
         Assert.True(LargestElement(rawRotation - spineStatic) > 1e-4f);
+    }
+
+    /// <summary>
+    ///     The feet stay planted while the NonAccum node carries the weight shift (owner, 2026-12-17: "the feet sway, as
+    ///     if the character was strafing in midair"). As in New Vegas mtidle.kf, the KF moves Bip01 NonAccum sideways and
+    ///     keys the foot against it so the foot's world position is constant in the game. Holding NonAccum as well as
+    ///     the root (the earlier rule) moved the foot by the full 1.6; played from its static value it stays put and
+    ///     the NonAccum node sways instead.
+    /// </summary>
+    [Fact]
+    public void FeetStayPlantedWhileNonAccumCarriesTheWeightShift()
+    {
+        var first = new Vector3(0f, -0.296f, 66.33f);
+        var shifted = new Vector3(-1.6f, -0.15f, 66.33f);
+        var plantedInGame = new Vector3(5f, 0f, 6f);
+        var rootLocal = Matrix4x4.CreateRotationZ(MathF.PI / 2f) * Matrix4x4.CreateTranslation(0f, 0.657f, 67.77f);
+        var footStatic = Matrix4x4.CreateTranslation(plantedInGame - first);
+        var scene = new BethesdaViewerScene("synthetic actor", BethesdaViewerScenePurpose.NpcAppearance,
+            game: BethesdaGame.FalloutNewVegas);
+        var identity = Matrix4x4.Identity;
+        scene.AddNode("Bip01", 0, rootLocal, rootLocal, BethesdaViewerNodeRole.Skeleton, "Bip01");
+        scene.AddNode("Bip01 NonAccum", 1, identity, rootLocal, BethesdaViewerNodeRole.Skeleton, "Bip01 NonAccum");
+        scene.AddNode("Bip01 L Foot", 2, footStatic, footStatic * rootLocal, BethesdaViewerNodeRole.Skeleton,
+            "Bip01 L Foot");
+        scene.ActorIdlePose = new BethesdaViewerActorIdlePose(IdlePath,
+            BethesdaViewerActorIdleReason.SkeletonFolderIdle, []);
+        NifNodeTrack Moving(string name, Vector3 a, Vector3 b) => new(
+            name, 1f, 0f,
+            NifKeyInterpolation.Linear, [],
+            NifKeyInterpolation.Linear, [new NifVec3Key(0f, a), new NifVec3Key(0.5f, b), new NifVec3Key(1f, a)],
+            NifKeyInterpolation.Linear, []);
+        var sequence = new NifNameTargetedAnimationClip(
+            "Idle", 1f, 0f, 1f, NifCycleType.Loop, "Bip01",
+            [Moving("Bip01", Vector3.Zero, new Vector3(0f, 3f, 0f)), Moving("Bip01 NonAccum", first, shifted),
+                Moving("Bip01 L Foot", plantedInGame - first, plantedInGame - shifted)],
+            [], 0);
+        var stored = scene.Nodes.Select(static node => node.WorldTransform).ToArray();
+
+        var report = BethesdaViewerActorIdleAnimation.AttachSequences(scene, [sequence],
+            TestContext.Current.CancellationToken);
+        var evaluator = new BethesdaViewerAnimationPoseEvaluator(
+            scene.Nodes.Select(static node => node.LocalTransform).ToArray(),
+            scene.Nodes.Select(static node => node.ParentIndex).ToArray(),
+            Assert.Single(scene.AnimationClips));
+        var worlds = new Matrix4x4[scene.Nodes.Count];
+
+        Assert.Equal(BethesdaViewerActorIdleOutcome.Playing, report.Outcome);
+        Assert.Equal(1, report.SuppressedRootTrackCount);
+        evaluator.EvaluateNodeWorlds(0f, worlds);
+        for (var index = 0; index < worlds.Length; index++)
+        {
+            Assert.True(LargestElement(worlds[index] - stored[index]) <= 1e-4f, $"Node {index} differs at t = 0.");
+        }
+
+        for (var step = 1; step <= 10; step++)
+        {
+            evaluator.EvaluateNodeWorlds(step / 10f, worlds);
+            AssertNear(stored[3].Translation, worlds[3].Translation, 1e-4f);
+            AssertNear(stored[1].Translation, worlds[1].Translation, 1e-5f);
+        }
+
+        evaluator.EvaluateNodeWorlds(0.5f, worlds);
+        Assert.InRange(Vector3.Distance(stored[2].Translation, worlds[2].Translation), 1.5f, 1.7f);
     }
 
     private static NifNodeTrack KeyedRotation(string nodeName, Quaternion first, Quaternion second) => new(
@@ -398,8 +465,16 @@ public sealed class BethesdaViewerActorIdleAnimationTests
     /// <summary>One sequence, accum root Bip01: a quarter turn about Z over one second on each named node.</summary>
     private static NifNameTargetedAnimationClip IdleSequence() => new(
         "Idle", 1f, 0f, 1f, NifCycleType.Clamp, "Bip01",
-        [Rotation("Bip01"), Rotation("Bip01 NonAccum"), Rotation("Bip01 Spine"), Rotation("Bip01 R UpperArm")],
+        [Rotation("Bip01"), Still("Bip01 NonAccum"), Rotation("Bip01 Spine"), Rotation("Bip01 R UpperArm")],
         [], 0);
+
+    /// <summary>A NonAccum track that keeps its first key: bound, and the shared fixtures' poses do not move.</summary>
+    private static NifNodeTrack Still(string nodeName) => new(
+        nodeName, 1f, 0f,
+        NifKeyInterpolation.Linear,
+        [new NifQuatKey(0f, Quaternion.Identity), new NifQuatKey(1f, Quaternion.Identity)],
+        NifKeyInterpolation.Linear, [],
+        NifKeyInterpolation.Linear, []);
 
     private static NifNodeTrack Rotation(string nodeName) => new(
         nodeName, 1f, 0f,

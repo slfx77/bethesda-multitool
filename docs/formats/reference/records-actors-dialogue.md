@@ -1671,8 +1671,10 @@ Data > Actors (`1c054b670`) plays the KF the actor's static pose is sampled from
 pose is that KF's first key, so time zero is the old still): NPCs `_Male\locomotion\mtidle.kf` (Fallout; female
 skeletons take the male file, no build ships a female KF) or `_Male\idle.kf` (Oblivion, every actor: the weapon stands
 sheathed on its Prn node and follows that node; oblivion-engine.md); creatures the KFFZ idle, the folder
-idle, the skeleton's embedded sequence, then the Fallout fallback idles. OURS, not the game's: the accum root and its
-NonAccum node are held (no root motion), automatic playback starts with the base idle (the game chooses special idles by IDLE conditions,
+idle, the skeleton's embedded sequence, then the Fallout fallback idles. OURS, not the game's: the accum root is held
+(no root motion) and its NonAccum node plays relative to its first key from its static value (since 2026-12-17; holding
+it as well slid the feet 1.77 sideways in mtidle, whose legs are keyed against the NonAccum weight shift; the game plays
+NonAccum as an ordinary target, `NiControllerSequence::StoreTargets` 0x82D80928 in the X360 MemDebug build), automatic playback starts with the base idle (the game chooses special idles by IDLE conditions,
 not read), bones a holster layer posed keep their pose, and rigid parts are re-hung under the bone they were placed on
 (head parts `Bip01 Head`, Prn and wrist equipment their node, weapons the holster `prn:` bone or the attachment node); a
 rigid shape inside a skinned NIF and a weapon addon stay still and are counted. The automatic idle excludes movement

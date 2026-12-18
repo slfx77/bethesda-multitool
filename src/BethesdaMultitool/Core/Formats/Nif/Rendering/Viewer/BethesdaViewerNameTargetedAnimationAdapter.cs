@@ -106,13 +106,17 @@ internal static class BethesdaViewerNameTargetedAnimationAdapter
                 return Fail("The KF clip contains an unnamed or null transform track.", out report);
             }
 
-            if (suppressAccumulatedRootMotion && IsAccumulatedRootTarget(
+            if (suppressAccumulatedRootMotion && IsAccumulationRoot(
                     sourceCandidate.NodeName,
                     source.AccumRootName))
             {
                 suppressed++;
                 continue;
             }
+
+            var rebaseOntoStatic = suppressAccumulatedRootMotion && IsNonAccumOfAccumulationRoot(
+                sourceCandidate.NodeName,
+                source.AccumRootName);
 
             if (duplicateNames.Contains(sourceCandidate.NodeName))
             {
@@ -133,7 +137,7 @@ internal static class BethesdaViewerNameTargetedAnimationAdapter
                 continue;
             }
 
-            candidates.Add(new BindingCandidate(resolution.NodeIndex, sourceCandidate));
+            candidates.Add(new BindingCandidate(resolution.NodeIndex, sourceCandidate, rebaseOntoStatic));
         }
 
         var collidedNodes = candidates
@@ -181,6 +185,22 @@ internal static class BethesdaViewerNameTargetedAnimationAdapter
                 return Fail(
                     $"KF target '{candidate.Source.NodeName}' contains malformed key data.",
                     out report);
+            }
+
+            if (candidate.RebaseOntoStatic)
+            {
+                // The accumulation root stays held, so its NonAccum child plays from its static value
+                // (BethesdaViewerNonAccumRebase); a track that cannot be rebased exactly is dropped as before.
+                if (!BethesdaViewerNonAccumRebase.TryRebase(
+                        converted,
+                        scene.Nodes[candidate.NodeIndex].LocalTransform,
+                        out var rebased))
+                {
+                    suppressed++;
+                    continue;
+                }
+
+                converted = rebased;
             }
 
             boundTracks.Add(converted);
@@ -492,15 +512,18 @@ internal static class BethesdaViewerNameTargetedAnimationAdapter
         return new NodeResolution(nodeIndex, matchCount);
     }
 
-    private static bool IsAccumulatedRootTarget(string targetName, string? accumRootName)
+    private static bool IsAccumulationRoot(string targetName, string? accumRootName) =>
+        !string.IsNullOrWhiteSpace(accumRootName) &&
+        string.Equals(targetName, accumRootName, StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsNonAccumOfAccumulationRoot(string targetName, string? accumRootName)
     {
         if (string.IsNullOrWhiteSpace(accumRootName))
         {
             return false;
         }
 
-        if (string.Equals(targetName, accumRootName, StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(targetName, accumRootName + " NonAccum", StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(targetName, accumRootName + " NonAccum", StringComparison.OrdinalIgnoreCase))
         {
             return true;
         }
@@ -518,7 +541,7 @@ internal static class BethesdaViewerNameTargetedAnimationAdapter
         NifNodeTrack? KeyTrack,
         NifNameTargetedBsplineTransformTrack? BsplineTrack);
 
-    private readonly record struct BindingCandidate(int NodeIndex, SourceCandidate Source);
+    private readonly record struct BindingCandidate(int NodeIndex, SourceCandidate Source, bool RebaseOntoStatic);
 
     private readonly record struct NodeResolution(int NodeIndex, int MatchCount);
 }

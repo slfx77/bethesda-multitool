@@ -77,9 +77,10 @@ internal sealed record BethesdaViewerActorIdleLine(string ResourceKey, object[] 
 
 /// <summary>
 ///     Plays the authored idle an Oblivion, Fallout 3 or New Vegas actor's static pose was sampled from (the static
-///     pose is that file's first key, so time zero is the static picture). Ours: the accumulated root and its
-///     NonAccum node are held, only the base idle plays, bones another pose layer posed keep their pose, and rigid
-///     parts are re-hung under the bone the assembler placed them on only when a clip is accepted.
+///     pose is that file's first key, so time zero is the static picture). Ours: the accumulated root is held and its
+///     NonAccum node plays from its static value (<see cref="BethesdaViewerNonAccumRebase" />), only the base idle
+///     plays, bones another pose layer posed keep their pose, and rigid parts are re-hung under the bone the assembler
+///     placed them on only when a clip is accepted.
 /// </summary>
 internal static class BethesdaViewerActorIdleAnimation
 {
