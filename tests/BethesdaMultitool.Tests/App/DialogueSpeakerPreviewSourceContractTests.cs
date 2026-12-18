@@ -66,8 +66,9 @@ public sealed class DialogueSpeakerPreviewSourceContractTests
         // The -12 above offsets exactly this inset; a change to it in Shared must change the offset with it.
         var waveform = SourceContract.ReadSource("shared", "Multitool.Shared", "src", "Slfx77.Multitool.WinUI",
             "Playback", "NativeAudioWaveform.cs");
-        Assert.Contains("var panel = new StackPanel { Spacing = 4, Margin = new Thickness(12, 0, 12, 0) };", waveform,
-            StringComparison.Ordinal);
+        Assert.Contains(
+            "private readonly StackPanel _layout = new() { Spacing = 4, Margin = new Thickness(12, 0, 12, 0) };",
+            waveform, StringComparison.Ordinal);
     }
 
     /// <summary>
