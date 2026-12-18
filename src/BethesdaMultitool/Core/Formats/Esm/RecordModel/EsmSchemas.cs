@@ -1,5 +1,6 @@
 using BethesdaMultitool.Core.Formats.Esm.RecordModel.Generated;
 using BethesdaMultitool.Core.Formats.Esm.RecordModel.Schema;
+using BethesdaMultitool.Core.Formats.Tes3;
 using BethesdaMultitool.Core.Games;
 
 namespace BethesdaMultitool.Core.Formats.Esm.RecordModel;
@@ -14,7 +15,11 @@ public static class EsmSchemas
 {
     // Each game's schema is built on its first use: a plugin of one game never pays for the other seven (the
     // Fallout 76, Starfield and Fallout 4 tables alone took most of a second when they were built together).
-    private static readonly Lazy<Dictionary<string, RecordDef>> Tes3ByType = new(() => Index(Tes3Schema.Records));
+    // Morrowind's named enums (wbSkillEnum and the rest) get their tables and its NPC_ skill bytes their index-order
+    // names (Tes3NamedEnums); the generated schema writes no table for a named enum.
+    private static readonly Lazy<IReadOnlyList<RecordDef>> Tes3Records =
+        new(() => Tes3NamedEnums.Apply(Tes3Schema.Records));
+    private static readonly Lazy<Dictionary<string, RecordDef>> Tes3ByType = new(() => Index(Tes3Records.Value));
     private static readonly Lazy<IReadOnlyList<RecordDef>> OblivionRecords = new(() =>
         OblivionSchema.Records.Select(record => record.Signature == "CELL" ? AddOblivionCellOwner(record) : record)
             .ToArray());
@@ -57,7 +62,7 @@ public static class EsmSchemas
     {
         return game switch
         {
-            BethesdaGame.Morrowind => Tes3Schema.Records,
+            BethesdaGame.Morrowind => Tes3Records.Value,
             BethesdaGame.Oblivion => OblivionRecords.Value,
             BethesdaGame.Skyrim => SkyrimRecords.Value,
             BethesdaGame.Fallout3 => Fallout3Schema.Records,

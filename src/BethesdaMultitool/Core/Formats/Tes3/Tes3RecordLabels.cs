@@ -20,13 +20,17 @@ internal static class Tes3RecordLabels
         "Strength", "Intelligence", "Willpower", "Agility", "Speed", "Endurance", "Personality", "Luck"
     ];
 
-    /// <summary>The 27 NPC_ skills in stored order (Tes3Schema.g.cs:972-998).</summary>
+    /// <summary>
+    ///     The 27 skills in index order, the order NPC_ NPDT and a save's CHRD store them: Morrowind.exe's game-setting
+    ///     table runs sSkillBlock to sSkillHandtohand in this order and SKIL INDX 24 describes Mercantile. xEdit's NPC_
+    ///     field names (Tes3Schema.g.cs:972-998) swap 24 and 25 (TES3-CODED-VALUES, records-actors-dialogue.md).
+    /// </summary>
     internal static readonly string[] Skills =
     [
         "Block", "Armorer", "Medium Armor", "Heavy Armor", "Blunt Weapon", "Long Blade", "Axe", "Spear",
         "Athletics", "Enchant", "Destruction", "Alteration", "Illusion", "Conjuration", "Mysticism", "Restoration",
         "Alchemy", "Unarmored", "Security", "Sneak", "Acrobatics", "Light Armor", "Short Blade", "Marksman",
-        "Speechcraft", "Mercantile", "Hand-to-Hand"
+        "Mercantile", "Speechcraft", "Hand-to-Hand"
     ];
 
     /// <summary>The three CREA skills (Tes3Schema.g.cs:405-409).</summary>
@@ -290,16 +294,7 @@ internal static class Tes3RecordLabels
     /// </summary>
     internal static string FormatCondition(Tes3InfoCondition condition)
     {
-        var op = condition.OperatorCode switch
-        {
-            "0" => "=",
-            "1" => "!=",
-            "2" => ">",
-            "3" => ">=",
-            "4" => "<",
-            "5" => "<=",
-            _ => $"op {condition.OperatorCode}"
-        };
+        var op = ConditionOperator(condition.OperatorCode);
         var value = ConditionValue(condition);
         var type = ConditionType(condition.TypeCode);
         switch (condition.TypeCode)
@@ -329,8 +324,23 @@ internal static class Tes3RecordLabels
             : "?";
     }
 
+    /// <summary>The SCVR operator character as its symbol, as <see cref="FormatCondition" /> reads it.</summary>
+    internal static string ConditionOperator(string operatorCode)
+    {
+        return operatorCode switch
+        {
+            "0" => "=",
+            "1" => "!=",
+            "2" => ">",
+            "3" => ">=",
+            "4" => "<",
+            "5" => "<=",
+            _ => $"op {operatorCode}"
+        };
+    }
+
     /// <summary>The SCVR type character (xEdit wbDefinitionsTES3.pas:1393-1407).</summary>
-    private static string ConditionType(string typeCode)
+    internal static string ConditionType(string typeCode)
     {
         return typeCode switch
         {
