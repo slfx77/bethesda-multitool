@@ -53,9 +53,6 @@
   <data name="NavHeader_Tools.Content" xml:space="preserve">
     <value>Tools</value>
   </data>
-  <data name="NavHeader_Recovery.Content" xml:space="preserve">
-    <value>Recovery</value>
-  </data>
   <data name="NavHeader_MemoryDumps.Content" xml:space="preserve">
     <value>Memory Dumps</value>
   </data>
@@ -981,9 +978,9 @@
   <data name="Explore_CarverNavigation.Content" xml:space="preserve"><value>File Carver</value></data>
   <data name="Explore_SourcePath.PlaceholderText" xml:space="preserve"><value>Open a folder, archive, plugin, dump, or save</value></data>
   <data name="Explore_SourcePath.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Explore source</value></data>
-  <data name="Explore_Open.Content" xml:space="preserve"><value>Open</value></data>
-  <data name="Explore_OpenFile.Text" xml:space="preserve"><value>Open file or archive...</value></data>
-  <data name="Explore_OpenFolder.Text" xml:space="preserve"><value>Open folder or game install...</value></data>
+  <data name="Explore_OpenFileButton.Content" xml:space="preserve"><value>Open file</value></data>
+  <data name="Explore_OpenFolderButton.Content" xml:space="preserve"><value>Open folder</value></data>
+  <data name="Explore_LoadOrderButton.Content" xml:space="preserve"><value>Load order</value></data>
   <data name="Explore_Reload.Content" xml:space="preserve"><value>Reload</value></data>
   <data name="Explore_Cancel.Content" xml:space="preserve"><value>Cancel</value></data>
   <data name="Explore_Data.Text" xml:space="preserve"><value>Data</value></data>
@@ -2433,7 +2430,6 @@ Type: {2}
   <data name="AssetKind_Sprite" xml:space="preserve"><value>Sprite</value></data>
   <data name="HelpShortcuts.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Keyboard shortcuts</value></data>
   <data name="AssetGallery_KindFramesAndBytes" xml:space="preserve"><value>{0}; {1:N0} × {2:N0} pixels; {3:N0} frames; {4:N0} bytes</value></data>
-  <data name="Explore_LoadOrder.Content" xml:space="preserve"><value>Load Order...</value></data>
   <data name="AssetGallery_CacheClearing" xml:space="preserve"><value>Clearing thumbnail cache...</value></data>
   <data name="AssetKind_Text" xml:space="preserve"><value>Text</value></data>
   <data name="Assets_TreePanel" xml:space="preserve"><value>Asset tree</value></data>

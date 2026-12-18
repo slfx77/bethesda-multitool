@@ -5,22 +5,15 @@
   xmlns:live="using:BethesdaMultitool.Localization"
   xmlns:local="using:BethesdaMultitool"
   xmlns:shared="using:Slfx77.Multitool.WinUI.Controls"
-  xmlns:browsing="using:Slfx77.Multitool.WinUI.Browsing"
-  xmlns:layout="using:Slfx77.Multitool.WinUI.Layout"
   AllowDrop="True" DragOver="Workspace_DragOver" Drop="Workspace_Drop">
   <!--  A file or folder dropped anywhere on Explore opens through the same planner as Open (Workspace_Drop).  -->
   <shared:ExploreShell x:Name="WorkspaceShell" Margin="12,8,12,8">
     <shared:ExploreShell.SourceHeader>
-      <layout:ExplorePageHeader x:Name="WorkspaceSourceHeader">
-        <layout:ExplorePageHeader.Toolbar>
-          <browsing:SourceToolbar x:Name="WorkspaceSourceToolbar">
-            <browsing:SourceToolbar.ContextContent>
-              <InfoBar x:Name="WorkspaceStatus" IsClosable="True" Margin="0,8,0,0"
-                       Visibility="{x:Bind WorkspaceStatus.IsOpen, Mode=OneWay}" />
-            </browsing:SourceToolbar.ContextContent>
-          </browsing:SourceToolbar>
-        </layout:ExplorePageHeader.Toolbar>
-      </layout:ExplorePageHeader>
+      <!--  The shared SourceBar (path, commands, detected game) is inserted first in code; the status bar stays beneath it.  -->
+      <StackPanel x:Name="WorkspaceSourceHeader">
+        <InfoBar x:Name="WorkspaceStatus" IsClosable="True" Margin="0,8,0,0"
+                 Visibility="{x:Bind WorkspaceStatus.IsOpen, Mode=OneWay}" />
+      </StackPanel>
     </shared:ExploreShell.SourceHeader>
     <shared:ExploreShell.WorkspaceContent>
     <Grid>

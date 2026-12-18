@@ -35,27 +35,31 @@ public sealed class ExploreDropSourceContractTests
     }
 
     /// <summary>
-    ///     Explore hosts one shared source header and leaves the contextual status bar beneath its source and game rows.
+    ///     Explore's source header is the shared SourceBar (inserted first in code, with its commands in the design's
+    ///     order: Open file, Open folder, Reload, Load order, then Cancel while an opening runs) above the retained
+    ///     contextual status bar. The near misses are a status bar above the source line and the old Open menu.
     /// </summary>
     [Fact]
-    public void SourceHeader_HostsTheRetainedToolbarAndStatus()
+    public void SourceHeader_HostsTheSharedSourceBarAboveTheStatus()
     {
         XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
         var root = XDocument.Parse(SourceContract.ReadAppSource("ExploreTab.xaml")).Root!;
         var headerSlot = root.Descendants().Single(e => e.Name.LocalName == "ExploreShell.SourceHeader");
         var header = Assert.Single(headerSlot.Elements());
-        Assert.Equal("ExplorePageHeader", header.Name.LocalName);
+        Assert.Equal("StackPanel", header.Name.LocalName);
         Assert.Equal("WorkspaceSourceHeader", (string?)header.Attribute(x + "Name"));
-        var toolbarSlot = Assert.Single(header.Elements());
-        Assert.Equal("ExplorePageHeader.Toolbar", toolbarSlot.Name.LocalName);
-        var toolbar = Assert.Single(toolbarSlot.Elements());
-        Assert.Equal("WorkspaceSourceToolbar", (string?)toolbar.Attribute(x + "Name"));
-        var contextSlot = Assert.Single(toolbar.Elements());
-        Assert.Equal("SourceToolbar.ContextContent", contextSlot.Name.LocalName);
-        var bar = Assert.Single(contextSlot.Elements());
+        var bar = Assert.Single(header.Elements());
         Assert.Equal("WorkspaceStatus", (string?)bar.Attribute(x + "Name"));
         Assert.Equal("0,8,0,0", (string?)bar.Attribute("Margin"));
         Assert.Equal("{x:Bind WorkspaceStatus.IsOpen, Mode=OneWay}", (string?)bar.Attribute("Visibility"));
+
+        var explore = SourceContract.ReadAppSource("ExploreTab.xaml.cs");
+        var constructor = SourceContract.Extract(explore, "public ExploreTab()", "\n    }\n");
+        SourceContract.AssertOrder(constructor, "new SourceBar(localization, \"Explore_SourcePath.PlaceholderText\")",
+            "WorkspaceSourceHeader.Children.Insert(0, _sourceBar);", "\"Explore_OpenFileButton.Content\"",
+            "\"Explore_OpenFolderButton.Content\"", "\"Explore_Reload.Content\"", "\"Explore_LoadOrderButton.Content\"",
+            "\"Explore_Cancel.Content\"");
+        Assert.DoesNotContain("MenuFlyout", constructor, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -69,10 +73,10 @@ public sealed class ExploreDropSourceContractTests
         var explore = SourceContract.ReadAppSource("ExploreTab.xaml.cs");
 
         var over = SourceContract.Extract(explore, "private void Workspace_DragOver(", "\n    }\n");
-        SourceContract.AssertOrder(over, "_openWorkspaceButton.IsEnabled", "DataPackageOperation.Link",
+        SourceContract.AssertOrder(over, "_openFileButton.IsEnabled", "DataPackageOperation.Link",
             "\"OpenSource_DropCaption\"");
         var drop = SourceContract.Extract(explore, "private async void Workspace_Drop(", "\n    }\n");
-        SourceContract.AssertOrder(drop, "_openWorkspaceButton.IsEnabled", "GetStorageItemsAsync()", "items[0].Path",
+        SourceContract.AssertOrder(drop, "_openFileButton.IsEnabled", "GetStorageItemsAsync()", "items[0].Path",
             "deferral.Complete();", "\"OpenSource_DropNoPath\"",
             "await OpenTrackedAsync(path, ExploreOpeningRoute.Other);");
     }
@@ -130,9 +134,8 @@ public sealed class ExploreDropSourceContractTests
         Assert.DoesNotContain("WorkspaceStatus.IsOpen = false;", open, StringComparison.Ordinal);
         var summary = SourceContract.Extract(explore, "private void UpdateRecordSourceSummary()", "\n    }\n");
         Assert.Contains("GameSourceText.FoundLine(", summary, StringComparison.Ordinal);
-        SourceContract.AssertOrder(summary, "GameSourceText.GameKey(resolution)",
-            "WorkspaceSourceHeader.SourceLabel = game;", "GameSourceText.PlatformKey(resolution.Platform)",
-            "WorkspaceSourceHeader.SourceLabel = string.Empty;", "WorkspaceSourceHeader.PlatformLabel = null;");
+        SourceContract.AssertOrder(summary, "GameSourceText.GameKey(resolution)", "_sourceBar.SetDetection(game,",
+            "GameSourceText.PlatformKey(resolution.Platform)", "_sourceBar.SetDetection(null);");
         Assert.Contains("UpdateRecordSourceSummary();",
             SourceContract.Extract(explore, "internal void RefreshLocalization()", "\n    }\n"), StringComparison.Ordinal);
         var status = SourceContract.Extract(explore, "private void ShowResolutionStatus(", "\n    }\n");

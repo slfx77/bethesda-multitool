@@ -10,15 +10,20 @@ public sealed class ExploreShellMarkupSourceContractTests
 {
     /// <summary>Explore owns the only source toolbar and mounts one rich document plus the retained Assets control.</summary>
     [Fact]
-    public void Workspace_OwnsTheOnlySourceToolbarAndBothRetainedPanes()
+    public void Workspace_OwnsTheOnlySourceBarAndBothRetainedPanes()
     {
         var explore = XDocument.Parse(SourceContract.ReadAppSource("ExploreTab.xaml"));
         var assets = XDocument.Parse(SourceContract.ReadAppSource("AssetBrowserTab.xaml"));
-        Assert.Single(explore.Descendants().Where(element => element.Name.LocalName == "SourceToolbar"));
+        XNamespace xaml = "http://schemas.microsoft.com/winfx/2006/xaml";
+        // The Explore page's one source line is Shared's SourceBar, made in code above the status bar (the design's
+        // source line); the markup holds only the header it is inserted into. Near miss: the retired SourceToolbar
+        // left in the markup beside it, two source lines.
+        Assert.DoesNotContain(explore.Descendants(), element => element.Name.LocalName == "SourceToolbar");
+        Assert.Single(explore.Descendants(), element => (string?)element.Attribute(xaml + "Name") == "WorkspaceSourceHeader");
+        Assert.Equal(1, SourceContract.CountOccurrences(SourceContract.ReadAppSource("ExploreTab.xaml.cs"), "new SourceBar("));
         Assert.Single(explore.Descendants().Where(element => element.Name.LocalName == "SingleFileTab"));
         Assert.Single(explore.Descendants().Where(element => element.Name.LocalName == "AssetBrowserTab"));
         Assert.DoesNotContain(assets.Descendants(), element => element.Name.LocalName is "SourceToolbar" or "TabView");
-        XNamespace xaml = "http://schemas.microsoft.com/winfx/2006/xaml";
         Assert.DoesNotContain(assets.Descendants(), element => (string?)element.Attribute(xaml + "Name") is
             "SourcePathTextBox" or "RecordTreeView" or "RecordDetailGrid");
         Assert.DoesNotContain(assets.Descendants(), element => element.Name.LocalName == "KeyboardAccelerator" &&

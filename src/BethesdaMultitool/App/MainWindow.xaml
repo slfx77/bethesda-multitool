@@ -42,13 +42,6 @@
           <FontIcon Glyph="" FontSize="20"/>
         </NavigationViewItem.Icon>
       </NavigationViewItem>
-      <NavigationViewItemSeparator/>
-      <NavigationViewItemHeader live:RuntimeLocalization.Uid="NavHeader_Recovery"/>
-      <NavigationViewItem live:RuntimeLocalization.Uid="Explore_CarverNavigation" Tag="RecoveryFile">
-        <NavigationViewItem.Icon>
-          <FontIcon Glyph="" FontSize="20"/>
-        </NavigationViewItem.Icon>
-      </NavigationViewItem>
       <NavigationViewItem live:RuntimeLocalization.Uid="Nav_Repacker" Tag="Repacker">
         <NavigationViewItem.Icon>
           <FontIcon Glyph="" FontSize="20"/>
@@ -62,6 +55,13 @@
         </NavigationViewItem.Content>
         <NavigationViewItem.Icon>
           <FontIcon Glyph="" FontSize="20"/>
+        </NavigationViewItem.Icon>
+      </NavigationViewItem>
+      <NavigationViewItemSeparator/>
+      <NavigationViewItemHeader live:RuntimeLocalization.Uid="NavHeader_MemoryDumps"/>
+      <NavigationViewItem live:RuntimeLocalization.Uid="Explore_CarverNavigation" Tag="RecoveryFile">
+        <NavigationViewItem.Icon>
+          <FontIcon Glyph="" FontSize="20"/>
         </NavigationViewItem.Icon>
       </NavigationViewItem>
       <NavigationViewItem Tag="DmpToEsmConverter"

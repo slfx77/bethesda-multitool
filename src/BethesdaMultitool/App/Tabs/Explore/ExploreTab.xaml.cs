@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using BethesdaMultitool.Core.Ui;
+using Slfx77.Multitool.WinUI.Workspaces;
 using Slfx77.Multitool.WinUI.Controls;
 using Windows.Storage.Pickers;
 using BethesdaMultitool.Core.Analysis;
@@ -24,10 +25,12 @@ namespace BethesdaMultitool;
 /// <summary>Coordinates one source across the rich data, native map, and asset views.</summary>
 public sealed partial class ExploreTab : UserControl, IAsyncDisposable
 {
-    private readonly AppBarButton _openWorkspaceButton;
-    private readonly AppBarButton _reloadWorkspaceButton;
-    private readonly AppBarButton _cancelWorkspaceButton;
-    private readonly AppBarButton _loadOrderWorkspaceButton;
+    private readonly SourceBar _sourceBar;
+    private readonly Button _openFileButton;
+    private readonly Button _openFolderButton;
+    private readonly Button _reloadWorkspaceButton;
+    private readonly Button _cancelWorkspaceButton;
+    private readonly Button _loadOrderWorkspaceButton;
     private readonly BrowserSession _browser = new();
     private bool _browserRetired;
     private readonly SemaphoreSlim _sourceGate = new(1, 1);
@@ -50,24 +53,17 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
         InfoBarPadding.MakeEven(WorkspaceStatus);
         var localization = MainWindow.Instance?.Localization
             ?? throw new InvalidOperationException("Create the Explore workspace after its owning window.");
-        WorkspaceSourceToolbar.SetLocalization(localization, "Explore_SourcePath.PlaceholderText", "WorkspaceSourcePath",
-            "Explore_SourcePath.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name");
-        _openWorkspaceButton = WorkspaceSourceToolbar.AddCommand("Explore_Open.Content", "OpenWorkspaceButton", new SymbolIcon(Symbol.OpenFile));
-        var openMenu = new MenuFlyout();
-        var openFile = new MenuFlyoutItem();
-        localization.Bind(openFile, MenuFlyoutItem.TextProperty, "Explore_OpenFile.Text");
-        openFile.Click += OpenFile_Click;
-        openMenu.Items.Add(openFile);
-        var openFolder = new MenuFlyoutItem();
-        localization.Bind(openFolder, MenuFlyoutItem.TextProperty, "Explore_OpenFolder.Text");
-        openFolder.Click += OpenFolder_Click;
-        openMenu.Items.Add(openFolder);
-        _openWorkspaceButton.Flyout = openMenu;
-        _reloadWorkspaceButton = WorkspaceSourceToolbar.AddCommand("Explore_Reload.Content", "ReloadWorkspaceButton", new SymbolIcon(Symbol.Refresh), Reload_Click);
+        // The shared source line: path, then Open file, Open folder, Reload (an icon), Load order and, while an opening
+        // runs, Cancel (an icon); the detected game and platform sit beneath the path.
+        _sourceBar = new SourceBar(localization, "Explore_SourcePath.PlaceholderText");
+        WorkspaceSourceHeader.Children.Insert(0, _sourceBar);
+        _openFileButton = _sourceBar.AddCommand("Explore_OpenFileButton.Content", "OpenFileButton", OpenFile_Click);
+        _openFolderButton = _sourceBar.AddCommand("Explore_OpenFolderButton.Content", "OpenFolderButton", OpenFolder_Click);
+        _reloadWorkspaceButton = _sourceBar.AddCommand("Explore_Reload.Content", "ReloadWorkspaceButton", Reload_Click, "\uE72C");
         _reloadWorkspaceButton.IsEnabled = false;
-        _loadOrderWorkspaceButton = WorkspaceSourceToolbar.AddCommand("Explore_LoadOrder.Content", "WorkspaceLoadOrderButton", new SymbolIcon(Symbol.List), LoadOrder_Click);
+        _loadOrderWorkspaceButton = _sourceBar.AddCommand("Explore_LoadOrderButton.Content", "WorkspaceLoadOrderButton", LoadOrder_Click);
         _loadOrderWorkspaceButton.IsEnabled = false;
-        _cancelWorkspaceButton = WorkspaceSourceToolbar.AddCommand("Explore_Cancel.Content", "CancelWorkspaceButton", new SymbolIcon(Symbol.Cancel), Cancel_Click);
+        _cancelWorkspaceButton = _sourceBar.AddCommand("Explore_Cancel.Content", "CancelWorkspaceButton", Cancel_Click, "\uE711");
         _cancelWorkspaceButton.Visibility = Visibility.Collapsed;
         DataBrowser.ConfigureWorkspaceHost(recovery: false);
         DataBrowser.RecordAssets = new RecordAssetLinks(AssetsBrowser, () => WorkspaceShell.SelectedView = "assets");
@@ -211,7 +207,7 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
     /// <param name="e">The drag.</param>
     private void Workspace_DragOver(object sender, DragEventArgs e)
     {
-        if (_disposed || !_openWorkspaceButton.IsEnabled || !e.DataView.Contains(StandardDataFormats.StorageItems))
+        if (_disposed || !_openFileButton.IsEnabled || !e.DataView.Contains(StandardDataFormats.StorageItems))
         {
             return;
         }
@@ -231,7 +227,7 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
     /// <param name="e">The drop.</param>
     private async void Workspace_Drop(object sender, DragEventArgs e)
     {
-        if (_disposed || !_openWorkspaceButton.IsEnabled || !e.DataView.Contains(StandardDataFormats.StorageItems))
+        if (_disposed || !_openFileButton.IsEnabled || !e.DataView.Contains(StandardDataFormats.StorageItems))
         {
             return;
         }
@@ -566,7 +562,7 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
                 sourceTimer.Elapsed.TotalMilliseconds);
             DataBrowser.AttachDialogueAudioSource(_browser.Current!);
             DataBrowser.AttachMusicRecordSource(_browser.Current!);
-            WorkspaceSourceToolbar.SourcePath = staged?.DisplayPath ?? plan.SourcePath;
+            _sourceBar.SourcePath = staged?.DisplayPath ?? plan.SourcePath;
             UpdateRecordSourceSummary();
             var primaryPath = plan.MountedPrimary?.Identity ?? plan.AnalysisPath;
             if (primaryPath is null)
@@ -667,17 +663,15 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
         if (resolution is { Game: not BethesdaGame.Unknown })
         {
             var game = Strings.Get(GameSourceText.GameKey(resolution));
-            WorkspaceSourceHeader.SourceLabel = game;
-            WorkspaceSourceHeader.PlatformLabel = resolution.Platform == GameSourcePlatform.Unknown
+            _sourceBar.SetDetection(game, resolution.Platform == GameSourcePlatform.Unknown
                 ? null
-                : Strings.Get(GameSourceText.PlatformKey(resolution.Platform));
-            ToolTipService.SetToolTip(WorkspaceSourceToolbar, GameSourceText.FoundLine(resolution, Strings.Display) ?? game);
+                : Strings.Get(GameSourceText.PlatformKey(resolution.Platform)));
+            ToolTipService.SetToolTip(_sourceBar, GameSourceText.FoundLine(resolution, Strings.Display) ?? game);
             return;
         }
 
-        WorkspaceSourceHeader.SourceLabel = string.Empty;
-        WorkspaceSourceHeader.PlatformLabel = null;
-        ToolTipService.SetToolTip(WorkspaceSourceToolbar, null);
+        _sourceBar.SetDetection(null);
+        ToolTipService.SetToolTip(_sourceBar, null);
     }
 
     /// <summary>Combines discovered primaries and supplementary ordering without changing the current pane.</summary>
@@ -774,7 +768,7 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
             await _browser.ReplaceAsync(source, token);
             var snapshot = _browser.Current!;
             _plan = plan;
-            WorkspaceSourceToolbar.SourcePath = plan.SourcePath;
+            _sourceBar.SourcePath = plan.SourcePath;
             UpdateRecordSourceSummary();
             _questPreviews.Attach(snapshot);
             DataBrowser.AttachDialogueAudioSource(snapshot);
@@ -925,7 +919,7 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
     /// <summary>Updates source-opening controls and exposes cancellation only while a cancellable operation exists.</summary>
     private void SetBusy(bool busy)
     {
-        _openWorkspaceButton.IsEnabled = !busy;
+        _openFileButton.IsEnabled = _openFolderButton.IsEnabled = !busy;
         _reloadWorkspaceButton.IsEnabled = !busy && _plan is not null;
         _loadOrderWorkspaceButton.IsEnabled = !busy &&
             (_plan?.AnalysisPath is not null || _plan?.RecordCandidates.Count > 0 || _plan?.MountedCandidates.Count > 0);
