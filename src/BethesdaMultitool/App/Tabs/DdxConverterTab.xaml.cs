@@ -5,6 +5,8 @@ using BethesdaMultitool.Core.Orchestration;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Slfx77.Multitool.Core.Concurrency;
+using Slfx77.Multitool.WinUI.Localization;
+using Slfx77.Multitool.WinUI.Workspaces;
 using WinRT.Interop;
 
 namespace BethesdaMultitool;
@@ -26,12 +28,12 @@ public sealed partial class DdxConverterTab : UserControl, IDisposable
     private Func<bool>? _isClosing;
     private long _sourceGeneration;
     private int _activeScans;
+    private ToolWorkspace _page = null!;
 
     public DdxConverterTab()
     {
         InitializeComponent();
-        ToolOptionsPanel.Initialize(ToolOptionsColumn, ToolOptionsSplitter, MainWindow.Instance!.Localization,
-            "Recovery_OptionsTitle", "Recovery.DdxConverterTab.Options", collapseToRight: true);
+        ComposePage(MainWindow.Instance!.Localization);
         // WinUI returns a null DispatcherQueue from this control once its window's XAML is torn down, while scan workers
         // and queued callbacks keep running; they use the queue captured here instead.
         _dispatcherQueue = DispatcherQueue;
@@ -57,17 +59,51 @@ public sealed partial class DdxConverterTab : UserControl, IDisposable
     private bool CanUpdateWindow => !_disposed && !(_isClosing?.Invoke() ?? false);
 
     /// <summary>
-    ///     Helper to route status text to the global status bar.
+    ///     Moves the parts into Shared's tool page (design DD2): the input and output paths at the top, the selection
+    ///     commands over the table, the options and the converter's credit at the right, the run's progress and commands
+    ///     in the footer.
     /// </summary>
-#pragma warning disable CA1822, S2325
-    private StatusTextHelper StatusTextBlock => new();
-#pragma warning restore CA1822, S2325
+    /// <param name="localization">The window's display language.</param>
+    private void ComposePage(LocalizationController localization)
+    {
+        PartsHolder.Children.Clear();
+        var page = _page = new ToolWorkspace(localization, "Recovery.DdxConverterTab");
+        page.AddField("Input", catalog => catalog.GetString("DdxConverterTab_InputField"), InputDirectoryTextBox, BrowseInputButton);
+        page.AddField("Output", catalog => catalog.GetString("DdxConverterTab_Output.Text"), OutputDirectoryTextBox,
+            BrowseOutputButton);
+        page.Bar.Add(SelectAllButton);
+        page.Bar.Add(SelectNoneButton);
+        page.Body = FileTableHost;
+        foreach (var command in RunCommands.Children.ToArray())
+        {
+            RunCommands.Children.Remove(command);
+            page.Actions.Children.Add(command);
+        }
+        page.Options.Children.Add(PanelSection.Untitled(PreserveStructureCheckBox, OverwriteExistingCheckBox,
+            VerboseOutputCheckBox, CreditText));
+        Content = page;
+    }
+
+    /// <summary>Shows the state at the left of the page's footer; a write from a worker goes through the captured queue.</summary>
+    /// <param name="text">The state, one short line.</param>
+    private void ShowStatus(string text)
+    {
+        if (_dispatcherQueue.HasThreadAccess)
+        {
+            if (CanUpdateWindow) { _page.Status.Text = text; }
+            return;
+        }
+        _dispatcherQueue.TryEnqueue(() =>
+        {
+            if (CanUpdateWindow) { _page.Status.Text = text; }
+        });
+    }
 
     /// <summary>Starts shared scan retirement and requests conversion cancellation; the job disposes its own token.</summary>
     /// <remarks>This synchronous entry point does not drain conversion jobs or pending native pickers.</remarks>
     public void Dispose()
     {
-        ToolOptionsPanel.Dispose();
+        _page.Dispose();
         if (_disposed) return;
         _disposed = true;
         _scanJob.Dispose();
@@ -121,7 +157,7 @@ public sealed partial class DdxConverterTab : UserControl, IDisposable
     {
         var total = _ddxFiles.Count;
         var selected = _ddxFiles.Count(f => f.IsSelected);
-        StatusTextBlock.Text = $"{selected} of {total} files selected";
+        _page.Bar.Count.Text = total == 0 ? string.Empty : $"{selected} of {total} files selected";
     }
 
     private async Task ShowDialogAsync(string title, string message)
@@ -235,11 +271,11 @@ public sealed partial class DdxConverterTab : UserControl, IDisposable
     {
         if (!CanUpdateWindow) return;
         ClearScannedFiles();
-        StatusTextBlock.Text = "Scanning for DDX files...";
+        ShowStatus("Scanning for DDX files...");
 
         if (!Directory.Exists(directory))
         {
-            StatusTextBlock.Text = "Directory does not exist.";
+            ShowStatus("Directory does not exist.");
             UpdateFileCount();
             UpdateButtonStates();
             return;
@@ -268,7 +304,7 @@ public sealed partial class DdxConverterTab : UserControl, IDisposable
                         if (!token.IsCancellationRequested && CanUpdateWindow)
                         {
                             Core.Diagnostics.Logger.Instance.Warn("DDX directory scan failed for {0}: {1}", directory, error);
-                            StatusTextBlock.Text = error.Message;
+                            ShowStatus(error.Message);
                         }
 
                         return null;
@@ -293,9 +329,9 @@ public sealed partial class DdxConverterTab : UserControl, IDisposable
                     var xdoCount = _ddxFiles.Count(f => f.FormatDescription == DdxHeaderFormat.Xdo);
                     var xdrCount = _ddxFiles.Count(f => f.FormatDescription == DdxHeaderFormat.Xdr);
                     var pzoCount = _ddxFiles.Count(f => f.FormatDescription == DdxHeaderFormat.Pzo);
-                    StatusTextBlock.Text = pzoCount == 0
+                    ShowStatus(pzoCount == 0
                         ? $"Found {_ddxFiles.Count} DDX files. {xdoCount} 3XDO, {xdrCount} 3XDR."
-                        : $"Found {_ddxFiles.Count} DDX files. {xdoCount} 3XDO, {xdrCount} 3XDR, {pzoCount} 3PZO.";
+                        : $"Found {_ddxFiles.Count} DDX files. {xdoCount} 3XDO, {xdrCount} 3XDR, {pzoCount} 3PZO.");
                 },
                 CancellationToken.None);
         }
@@ -397,7 +433,7 @@ public sealed partial class DdxConverterTab : UserControl, IDisposable
             ConversionProgressBar.IsIndeterminate = false;
             ConversionProgressBar.Maximum = fileCount;
             ConversionProgressBar.Value = 0;
-            StatusTextBlock.Text = $"Scanning {fileCount} DDX files...";
+            ShowStatus($"Scanning {fileCount} DDX files...");
         });
     }
 
@@ -467,7 +503,7 @@ public sealed partial class DdxConverterTab : UserControl, IDisposable
                     foreach (var entry in matchingEntries) { entry.Status = text; }
                 }
                 ConversionProgressBar.Value = completedCount;
-                StatusTextBlock.Text = $"Converting... {completedCount}/{entries.Count}";
+                ShowStatus($"Converting... {completedCount}/{entries.Count}");
             });
         }
 
@@ -507,7 +543,7 @@ public sealed partial class DdxConverterTab : UserControl, IDisposable
             {
                 file.Status = file.IsSelected ? "Queued" : "Skipped (not selected)";
             }
-            StatusTextBlock.Text = $"Converting {entries.Count} selected DDX files...";
+            ShowStatus($"Converting {entries.Count} selected DDX files...");
             var result = await converter.ConvertSelectedFilesAsync(inputDir, outputDir,
                 capturedInputs, preserveStructure, overwrite,
                 OnFileCompleted, jobCancellation.Token);
@@ -515,8 +551,8 @@ public sealed partial class DdxConverterTab : UserControl, IDisposable
             if (!CanPresentJob()) { return; }
             ApplyCompleted("Unknown");
             var skipped = result.TotalFiles - result.Converted - result.Failed - result.Unsupported;
-            StatusTextBlock.Text = $"Conversion complete. Converted: {result.Converted}, Skipped: {skipped}, " +
-                $"Failed: {result.Failed}, Unsupported: {result.Unsupported}";
+            ShowStatus($"Conversion complete. Converted: {result.Converted}, Skipped: {skipped}, " +
+                $"Failed: {result.Failed}, Unsupported: {result.Unsupported}");
         }
         catch (OperationCanceledException) when (jobCancellation.IsCancellationRequested)
         {
@@ -524,7 +560,7 @@ public sealed partial class DdxConverterTab : UserControl, IDisposable
             if (CanPresentJob())
             {
                 ApplyCompleted("Canceled");
-                StatusTextBlock.Text = "Conversion canceled.";
+                ShowStatus("Conversion canceled.");
             }
         }
         catch (Exception error)
@@ -533,7 +569,7 @@ public sealed partial class DdxConverterTab : UserControl, IDisposable
             if (CanPresentJob())
             {
                 ApplyCompleted($"Failed: {error.Message}");
-                StatusTextBlock.Text = $"Conversion failed: {error.Message}";
+                ShowStatus($"Conversion failed: {error.Message}");
             }
         }
         finally
@@ -553,7 +589,7 @@ public sealed partial class DdxConverterTab : UserControl, IDisposable
     {
         if (!CanUpdateWindow || _cts is not { } job) { return; }
         CancelButton.IsEnabled = false;
-        StatusTextBlock.Text = "Canceling...";
+        ShowStatus("Canceling...");
         job.Cancel();
     }
 

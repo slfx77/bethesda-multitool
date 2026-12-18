@@ -3,287 +3,186 @@
 <UserControl
   x:Class="BethesdaMultitool.DdxConverterTab"
   xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-  xmlns:layout="using:Slfx77.Multitool.WinUI.Layout"
   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
   xmlns:live="using:BethesdaMultitool.Localization"
-  xmlns:toolkit="using:CommunityToolkit.WinUI.Controls"
   xmlns:local="using:BethesdaMultitool">
 
-  <Grid>
-    <Grid.ColumnDefinitions>
-      <ColumnDefinition Width="*" MinWidth="400" />
-      <ColumnDefinition Width="8" />
-      <ColumnDefinition x:Name="ToolOptionsColumn" Width="280" MinWidth="220" />
-    </Grid.ColumnDefinitions>
-    <Grid.RowDefinitions>
-      <RowDefinition Height="Auto" />
-      <RowDefinition Height="*" />
-    </Grid.RowDefinitions>
-    <local:RecoverySourceBar Grid.ColumnSpan="3">
-      <local:RecoverySourceBar.PathInput>
-        <TextBox x:Name="InputDirectoryTextBox" live:RuntimeLocalization.Uid="Input_DdxInputDir"
-                 Margin="0" MinWidth="0" Style="{StaticResource MultitoolIoTextBoxStyle}"
-                 TextChanged="InputDirectoryTextBox_TextChanged" />
-      </local:RecoverySourceBar.PathInput>
-      <local:RecoverySourceBar.Commands>
-        <AppBarButton Width="40" Icon="OpenLocal" Tag="Recovery_OpenFolder" Click="BrowseInputButton_Click" />
-      </local:RecoverySourceBar.Commands>
-    </local:RecoverySourceBar>
-    <layout:CollapsiblePanel x:Name="ToolOptionsPanel" Grid.Row="1" Grid.Column="2">
-      <layout:CollapsiblePanel.PanelContent>
-      <ScrollViewer VerticalScrollBarVisibility="Auto">
-        <StackPanel Spacing="16">
-          <StackPanel Spacing="4">
-            <TextBlock live:RuntimeLocalization.Uid="DdxConverterTab_Output" FontWeight="SemiBold" FontSize="13"
-                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-            <CheckBox
-              x:Name="PreserveStructureCheckBox"
-              live:RuntimeLocalization.Uid="Checkbox_PreserveFolderStructure"
-              MinWidth="0"
-              IsChecked="True" />
-            <CheckBox
-              x:Name="OverwriteExistingCheckBox"
-              live:RuntimeLocalization.Uid="Checkbox_OverwriteExisting"
-              MinWidth="0" />
-            <CheckBox
-              x:Name="VerboseOutputCheckBox"
-              live:RuntimeLocalization.Uid="Checkbox_VerboseOutput"
-              MinWidth="0" />
-          </StackPanel>
-        </StackPanel>
-      </ScrollViewer>
-      </layout:CollapsiblePanel.PanelContent>
-    </layout:CollapsiblePanel>
+  <!-- The parts below move into Shared's tool page (ComposePage): the paths at the top, the selection commands over the
+       table, the options at the right, the run's progress and commands in the footer (design DD2). -->
+  <Grid x:Name="PartsHolder">
+    <TextBox x:Name="InputDirectoryTextBox" live:RuntimeLocalization.Uid="Input_DdxInputDir" MinWidth="0"
+             TextChanged="InputDirectoryTextBox_TextChanged" />
+    <Button x:Name="BrowseInputButton" live:RuntimeLocalization.Uid="DdxConverterTab_BrowseForInputDirectory"
+            Click="BrowseInputButton_Click" />
+    <TextBox x:Name="OutputDirectoryTextBox" live:RuntimeLocalization.Uid="Input_ConvertOutputDir" MinWidth="0"
+             TextChanged="OutputDirectoryTextBox_TextChanged" />
+    <Button x:Name="BrowseOutputButton" live:RuntimeLocalization.Uid="DdxConverterTab_BrowseForOutputDirectory"
+            Click="BrowseOutputButton_Click" />
 
-    <toolkit:GridSplitter x:Name="ToolOptionsSplitter" Grid.Row="1" Grid.Column="1" Style="{StaticResource MultitoolColumnSplitterStyle}" />
+    <Button x:Name="SelectAllButton" live:RuntimeLocalization.Uid="Button_SelectAll" Click="SelectAllButton_Click" />
+    <Button x:Name="SelectNoneButton" live:RuntimeLocalization.Uid="Button_SelectNone" Click="SelectNoneButton_Click" />
 
-    <!--  Main content  -->
-    <Grid Grid.Row="1" Padding="16"
-          VerticalAlignment="Stretch">
+    <Grid x:Name="FileTableHost" VerticalAlignment="Stretch">
       <Grid.RowDefinitions>
         <RowDefinition Height="Auto" />
         <RowDefinition Height="*" />
-        <RowDefinition Height="Auto" />
-        <RowDefinition Height="Auto" />
       </Grid.RowDefinitions>
 
-      <!-- Header row: Title + Select buttons (outside card) -->
+      <!-- Column headers -->
       <Grid Grid.Row="0"
-            Margin="0,0,0,8">
+            Style="{StaticResource ColumnHeaderGridStyle}">
         <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="40" />
           <ColumnDefinition Width="*" />
-          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="80" />
+          <ColumnDefinition Width="120" />
+          <ColumnDefinition Width="200" />
         </Grid.ColumnDefinitions>
-        <StackPanel Style="{StaticResource TabHeaderStackPanelStyle}">
-          <TextBlock
-            live:RuntimeLocalization.Uid="Header_DdxConverter"
-            AutomationProperties.HeadingLevel="Level1"
-            Style="{StaticResource SubtitleTextBlockStyle}" />
-          <TextBlock
-            live:RuntimeLocalization.Uid="Subtitle_DdxConvBy"
-            Style="{StaticResource TabSubtitleStyle}" />
-        </StackPanel>
-        <StackPanel
+        <TextBlock Grid.Column="0"
+                   FontWeight="SemiBold"
+                   Text="" />
+        <Button
           Grid.Column="1"
-          Style="{StaticResource SelectButtonsPanelStyle}">
-          <Button
-            live:RuntimeLocalization.Uid="Button_SelectAll"
-            Click="SelectAllButton_Click" />
-          <Button
-            live:RuntimeLocalization.Uid="Button_SelectNone"
-            Click="SelectNoneButton_Click" />
-        </StackPanel>
+          Style="{StaticResource SortableColumnHeaderButtonStyle}"
+          live:RuntimeLocalization.Uid="DdxConverterTab_SortByFilePath"
+          Click="SortByFilePath_Click">
+          <StackPanel Orientation="Horizontal"
+                      Spacing="4">
+            <TextBlock live:RuntimeLocalization.Uid="Col_FilePath" FontWeight="SemiBold" />
+            <FontIcon
+              x:Name="FilePathSortIcon"
+              Style="{StaticResource SortIconStyle}" />
+          </StackPanel>
+        </Button>
+        <Button
+          Grid.Column="2"
+          Style="{StaticResource SortableColumnHeaderButtonStyle}"
+          live:RuntimeLocalization.Uid="DdxConverterTab_SortBySize"
+          Click="SortBySize_Click">
+          <StackPanel Orientation="Horizontal"
+                      Spacing="4">
+            <TextBlock live:RuntimeLocalization.Uid="Col_Size" FontWeight="SemiBold" />
+            <FontIcon
+              x:Name="SizeSortIcon"
+              Style="{StaticResource SortIconStyle}" />
+          </StackPanel>
+        </Button>
+        <Button
+          Grid.Column="3"
+          Style="{StaticResource SortableColumnHeaderButtonStyle}"
+          live:RuntimeLocalization.Uid="DdxConverterTab_SortByFormat"
+          Click="SortByFormat_Click">
+          <StackPanel Orientation="Horizontal"
+                      Spacing="4">
+            <TextBlock live:RuntimeLocalization.Uid="Col_Format" FontWeight="SemiBold" />
+            <FontIcon
+              x:Name="FormatSortIcon"
+              Style="{StaticResource SortIconStyle}" />
+          </StackPanel>
+        </Button>
+        <Button
+          Grid.Column="4"
+          Style="{StaticResource SortableColumnHeaderButtonStyle}"
+          live:RuntimeLocalization.Uid="DdxConverterTab_SortByStatus"
+          Click="SortByStatus_Click">
+          <StackPanel Orientation="Horizontal"
+                      Spacing="4">
+            <TextBlock live:RuntimeLocalization.Uid="Col_Status" FontWeight="SemiBold" />
+            <FontIcon
+              x:Name="StatusSortIcon"
+              Style="{StaticResource SortIconStyle}" />
+          </StackPanel>
+        </Button>
       </Grid>
 
-      <!-- Files List Card -->
-      <Border
+      <!-- Files ListView -->
+      <ListView
+        x:Name="DdxFilesListView"
         Grid.Row="1"
-        VerticalAlignment="Stretch"
-        Style="{StaticResource CardBorderStyle}">
-        <Grid VerticalAlignment="Stretch">
-          <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
-          </Grid.RowDefinitions>
+        live:RuntimeLocalization.Uid="DdxConverterTab_DdxFilesListView"
+        Style="{StaticResource FileListViewStyle}">
+        <ListView.ItemTemplate>
+          <DataTemplate x:DataType="local:DdxFileEntry">
+            <Grid Style="{StaticResource ListItemRowGridStyle}">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="40" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="80" />
+                <ColumnDefinition Width="120" />
+                <ColumnDefinition Width="200" />
+              </Grid.ColumnDefinitions>
+              <CheckBox
+                Grid.Column="0"
+                IsChecked="{x:Bind IsSelected, Mode=TwoWay}"
+                AutomationProperties.Name="{x:Bind RelativePath}" />
+              <TextBlock
+                Grid.Column="1"
+                VerticalAlignment="Center"
+                Text="{x:Bind RelativePath}"
+                TextTrimming="CharacterEllipsis"
+                ToolTipService.ToolTip="{x:Bind FullPath}" />
+              <TextBlock
+                Grid.Column="2"
+                VerticalAlignment="Center"
+                Text="{x:Bind FileSizeDisplay}" />
+              <TextBlock
+                Grid.Column="3"
+                VerticalAlignment="Center"
+                Foreground="{x:Bind FormatColor}"
+                Text="{x:Bind FormatDescription}" />
+              <TextBlock
+                Grid.Column="4"
+                VerticalAlignment="Center"
+                Foreground="{x:Bind StatusColor, Mode=OneWay}"
+                Text="{x:Bind Status, Mode=OneWay}"
+                TextTrimming="CharacterEllipsis"
+                ToolTipService.ToolTip="{x:Bind Status, Mode=OneWay}" />
+            </Grid>
+          </DataTemplate>
+        </ListView.ItemTemplate>
+      </ListView>
+    </Grid>
 
-          <!-- Column headers -->
-          <Grid Grid.Row="0"
-                Style="{StaticResource ColumnHeaderGridStyle}">
-            <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="40" />
-              <ColumnDefinition Width="*" />
-              <ColumnDefinition Width="80" />
-              <ColumnDefinition Width="120" />
-              <ColumnDefinition Width="200" />
-            </Grid.ColumnDefinitions>
-            <TextBlock Grid.Column="0"
-                       FontWeight="SemiBold"
-                       Text="" />
-            <Button
-              Grid.Column="1"
-              Style="{StaticResource SortableColumnHeaderButtonStyle}"
-              live:RuntimeLocalization.Uid="DdxConverterTab_SortByFilePath"
-              Click="SortByFilePath_Click">
-              <StackPanel Orientation="Horizontal"
-                          Spacing="4">
-                <TextBlock live:RuntimeLocalization.Uid="Col_FilePath" FontWeight="SemiBold" />
-                <FontIcon
-                  x:Name="FilePathSortIcon"
-                  Style="{StaticResource SortIconStyle}" />
-              </StackPanel>
-            </Button>
-            <Button
-              Grid.Column="2"
-              Style="{StaticResource SortableColumnHeaderButtonStyle}"
-              live:RuntimeLocalization.Uid="DdxConverterTab_SortBySize"
-              Click="SortBySize_Click">
-              <StackPanel Orientation="Horizontal"
-                          Spacing="4">
-                <TextBlock live:RuntimeLocalization.Uid="Col_Size" FontWeight="SemiBold" />
-                <FontIcon
-                  x:Name="SizeSortIcon"
-                  Style="{StaticResource SortIconStyle}" />
-              </StackPanel>
-            </Button>
-            <Button
-              Grid.Column="3"
-              Style="{StaticResource SortableColumnHeaderButtonStyle}"
-              live:RuntimeLocalization.Uid="DdxConverterTab_SortByFormat"
-              Click="SortByFormat_Click">
-              <StackPanel Orientation="Horizontal"
-                          Spacing="4">
-                <TextBlock live:RuntimeLocalization.Uid="Col_Format" FontWeight="SemiBold" />
-                <FontIcon
-                  x:Name="FormatSortIcon"
-                  Style="{StaticResource SortIconStyle}" />
-              </StackPanel>
-            </Button>
-            <Button
-              Grid.Column="4"
-              Style="{StaticResource SortableColumnHeaderButtonStyle}"
-              live:RuntimeLocalization.Uid="DdxConverterTab_SortByStatus"
-              Click="SortByStatus_Click">
-              <StackPanel Orientation="Horizontal"
-                          Spacing="4">
-                <TextBlock live:RuntimeLocalization.Uid="Col_Status" FontWeight="SemiBold" />
-                <FontIcon
-                  x:Name="StatusSortIcon"
-                  Style="{StaticResource SortIconStyle}" />
-              </StackPanel>
-            </Button>
-          </Grid>
+    <CheckBox
+      x:Name="PreserveStructureCheckBox"
+      live:RuntimeLocalization.Uid="Checkbox_PreserveFolderStructure"
+      MinWidth="0"
+      IsChecked="True" />
+    <CheckBox
+      x:Name="OverwriteExistingCheckBox"
+      live:RuntimeLocalization.Uid="Checkbox_OverwriteExisting"
+      MinWidth="0" />
+    <CheckBox
+      x:Name="VerboseOutputCheckBox"
+      live:RuntimeLocalization.Uid="Checkbox_VerboseOutput"
+      MinWidth="0" />
+    <!-- The converter's credit, kept from the page heading the design drops. -->
+    <TextBlock
+      x:Name="CreditText"
+      live:RuntimeLocalization.Uid="Subtitle_DdxConvBy"
+      TextWrapping="Wrap"
+      Style="{StaticResource CaptionTextBlockStyle}"
+      Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
 
-          <!-- Files ListView -->
-          <ListView
-            x:Name="DdxFilesListView"
-            Grid.Row="1"
-            live:RuntimeLocalization.Uid="DdxConverterTab_DdxFilesListView"
-            Style="{StaticResource FileListViewStyle}">
-            <ListView.ItemTemplate>
-              <DataTemplate x:DataType="local:DdxFileEntry">
-                <Grid Style="{StaticResource ListItemRowGridStyle}">
-                  <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="40" />
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="80" />
-                    <ColumnDefinition Width="120" />
-                    <ColumnDefinition Width="200" />
-                  </Grid.ColumnDefinitions>
-                  <CheckBox
-                    Grid.Column="0"
-                    IsChecked="{x:Bind IsSelected, Mode=TwoWay}"
-                    AutomationProperties.Name="{x:Bind RelativePath}" />
-                  <TextBlock
-                    Grid.Column="1"
-                    VerticalAlignment="Center"
-                    Text="{x:Bind RelativePath}"
-                    TextTrimming="CharacterEllipsis"
-                    ToolTipService.ToolTip="{x:Bind FullPath}" />
-                  <TextBlock
-                    Grid.Column="2"
-                    VerticalAlignment="Center"
-                    Text="{x:Bind FileSizeDisplay}" />
-                  <TextBlock
-                    Grid.Column="3"
-                    VerticalAlignment="Center"
-                    Foreground="{x:Bind FormatColor}"
-                    Text="{x:Bind FormatDescription}" />
-                  <TextBlock
-                    Grid.Column="4"
-                    VerticalAlignment="Center"
-                    Foreground="{x:Bind StatusColor, Mode=OneWay}"
-                    Text="{x:Bind Status, Mode=OneWay}"
-                    TextTrimming="CharacterEllipsis"
-                    ToolTipService.ToolTip="{x:Bind Status, Mode=OneWay}" />
-                </Grid>
-              </DataTemplate>
-            </ListView.ItemTemplate>
-          </ListView>
-        </Grid>
-      </Border>
-
-      <!--  Progress Bar (above I/O)  -->
+    <!-- The run's progress stands before its commands; Cancel is enabled while a conversion runs. -->
+    <StackPanel x:Name="RunCommands" Orientation="Horizontal" Spacing="6">
       <ProgressBar
         x:Name="ConversionProgressBar"
-        Grid.Row="2"
-        Style="{StaticResource TabProgressBarStyle}" />
-
-      <!-- Input/Output Section -->
-      <Grid
-        Grid.Row="3"
-        Style="{StaticResource IoSectionGridStyle}">
-        <Grid.RowDefinitions>
-          <RowDefinition Height="Auto" />
-        </Grid.RowDefinitions>
-        <Grid.ColumnDefinitions>
-          <ColumnDefinition Width="Auto" />
-          <ColumnDefinition Width="*" />
-          <ColumnDefinition Width="Auto" />
-          <ColumnDefinition Width="Auto" />
-          <ColumnDefinition Width="Auto" />
-        </Grid.ColumnDefinitions>
-
-        <Button
-          x:Name="ConvertButton"
-          live:RuntimeLocalization.Uid="Button_Convert"
-          Grid.Row="0"
-          Grid.Column="3"
-          MinWidth="120"
-          Margin="8,0,0,0"
-          Click="ConvertButton_Click"
-          IsEnabled="False"
-          Style="{StaticResource AccentButtonStyle}" />
-
-        <!-- Output Directory -->
-        <TextBlock
-          x:Name="DdxOutputDirectoryLabel"
-          live:RuntimeLocalization.Uid="Label_OutputDirectory"
-          Grid.Row="0"
-          Grid.Column="0"
-          Style="{StaticResource IoLabelStyle}" />
-        <TextBox
-          x:Name="OutputDirectoryTextBox"
-          live:RuntimeLocalization.Uid="Input_ConvertOutputDir"
-          Grid.Row="0"
-          Grid.Column="1"
-          Style="{StaticResource IoTextBoxStyle}"
-          AutomationProperties.LabeledBy="{Binding ElementName=DdxOutputDirectoryLabel}"
-          TextChanged="OutputDirectoryTextBox_TextChanged" />
-        <Button
-          live:RuntimeLocalization.Uid="DdxConverterTab_BrowseForOutputDirectory"
-          Grid.Row="0"
-          Grid.Column="2"
-          Click="BrowseOutputButton_Click" />
-        <Button
-          x:Name="CancelButton"
-          live:RuntimeLocalization.Uid="Button_Cancel"
-          Grid.Row="0"
-          Grid.Column="4"
-          Margin="8,0,0,0"
-          HorizontalAlignment="Stretch"
-          Click="CancelButton_Click"
-          IsEnabled="False" />
-      </Grid>
-    </Grid>
+        Width="120"
+        VerticalAlignment="Center"
+        Visibility="Collapsed" />
+      <Button
+        x:Name="CancelButton"
+        live:RuntimeLocalization.Uid="Button_Cancel"
+        Click="CancelButton_Click"
+        IsEnabled="False" />
+      <Button
+        x:Name="ConvertButton"
+        live:RuntimeLocalization.Uid="Button_Convert"
+        MinWidth="120"
+        Click="ConvertButton_Click"
+        IsEnabled="False"
+        Style="{StaticResource AccentButtonStyle}" />
+    </StackPanel>
   </Grid>
 </UserControl>

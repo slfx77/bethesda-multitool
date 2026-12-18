@@ -21,7 +21,7 @@ public sealed class DdxConverterTabPs3SourceContractTests
             source, StringComparison.Ordinal);
         Assert.Contains("var pzoCount = _ddxFiles.Count(f => f.FormatDescription == DdxHeaderFormat.Pzo);", source,
             StringComparison.Ordinal);
-        Assert.Contains("StatusTextBlock.Text = pzoCount == 0", source, StringComparison.Ordinal);
+        Assert.Contains("ShowStatus(pzoCount == 0", source, StringComparison.Ordinal);
         Assert.Contains("? $\"Found {_ddxFiles.Count} DDX files. {xdoCount} 3XDO, {xdrCount} 3XDR.\"", source,
             StringComparison.Ordinal);
         Assert.Contains("{xdoCount} 3XDO, {xdrCount} 3XDR, {pzoCount} 3PZO.", source, StringComparison.Ordinal);

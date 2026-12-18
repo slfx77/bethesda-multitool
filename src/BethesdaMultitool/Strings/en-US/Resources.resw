@@ -6219,6 +6219,9 @@ Creature type: {3}</value></data>
   <data name="DdxConverterTab_SortByFormat.AutomationProperties.Name" xml:space="preserve"><value>Sort by format</value><comment>DdxConverterTab.xaml: Button; accessible name</comment></data>
   <data name="DdxConverterTab_SortByStatus.AutomationProperties.Name" xml:space="preserve"><value>Sort by status</value><comment>DdxConverterTab.xaml: Button; accessible name</comment></data>
   <data name="DdxConverterTab_DdxFilesListView.AutomationProperties.Name" xml:space="preserve"><value>DDX files to convert</value><comment>DdxConverterTab.xaml: ListView DdxFilesListView; accessible name</comment></data>
+  <data name="DdxConverterTab_BrowseForInputDirectory.Content" xml:space="preserve"><value>Browse...</value><comment>DdxConverterTab.xaml: Button; text</comment></data>
+  <data name="DdxConverterTab_BrowseForInputDirectory.AutomationProperties.Name" xml:space="preserve"><value>Browse for the folder of DDX files</value><comment>DdxConverterTab.xaml: Button; accessible name</comment></data>
+  <data name="DdxConverterTab_InputField" xml:space="preserve"><value>Input</value><comment>DdxConverterTab.xaml.cs: the tool page's input folder line; label</comment></data>
   <data name="DdxConverterTab_BrowseForOutputDirectory.Content" xml:space="preserve"><value>Browse...</value><comment>DdxConverterTab.xaml: Button; caption</comment></data>
   <data name="DdxConverterTab_BrowseForOutputDirectory.AutomationProperties.Name" xml:space="preserve"><value>Browse for output directory</value><comment>DdxConverterTab.xaml: Button; accessible name</comment></data>
   <!-- App/Tabs/DiagnosticsTab.xaml -->
