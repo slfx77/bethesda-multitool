@@ -6,6 +6,7 @@ using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 using BethesdaMultitool.Core.Formats.Esm.Models.World;
 using BethesdaMultitool.Core.Formats.Esm.Parsing;
+using BethesdaMultitool.Core.Formats.Esm.Plugin;
 using BethesdaMultitool.Core.Formats.Esm.Records;
 using BethesdaMultitool.Core.Formats.Esm.Runtime;
 using BethesdaMultitool.Core.Formats.Esm.Utilities;
@@ -48,6 +49,8 @@ internal sealed record PlacementOccurrence
     public uint? EnableParentFormId { get; init; }
     public byte? EnableParentFlags { get; init; }
     public bool? OppositeEnableParent => EnableParentFlags is byte flags ? (flags & 1) != 0 : null;
+    /// <summary>A room or multibound marker's XMBO field. Not public: the JSON and CSV outputs do not carry it.</summary>
+    internal PlacementBoundHalfExtents? BoundHalfExtents { get; init; }
     public bool IsPersistentOverlay { get; init; }
     public required string PayloadStatus { get; init; }
     public uint? FileLocalFormId { get; init; }
@@ -216,7 +219,8 @@ internal static class PlacementQuery
                 SourcePath = Path.GetFullPath(source.FilePath), SourceKind = kind, RecordType = header.RecordType,
                 FormId = header.FormId, Offset = header.Offset, IsBigEndian = header.IsBigEndian, Flags = header.Flags,
                 EditorId = raw?.EditorId, BaseFormId = raw is { BaseFormId: > 0 } ? raw.BaseFormId : null,
-                BaseEditorId = raw is null ? null : source.Resolver.GetEditorId(raw.BaseFormId),
+                BaseEditorId = raw is null ? null : source.Resolver.GetEditorId(raw.BaseFormId) ??
+                    EngineDefaultObjectMarkers.EditorIdForUnnamedBase(source.Records.Game, raw.BaseFormId),
                 BaseName = raw is null ? null : source.Resolver.GetBestNameWithRefChain(raw.BaseFormId),
                 Category = raw?.IsMapMarker == true ? "MapMarker" : header.RecordType == "ACHR" ? "Npc" :
                     header.RecordType == "ACRE" ? "Creature" :
@@ -225,7 +229,8 @@ internal static class PlacementQuery
                 AssignmentSource = assignment, X = raw?.Position?.X, Y = raw?.Position?.Y, Z = raw?.Position?.Z,
                 RotX = raw?.Position?.RotX, RotY = raw?.Position?.RotY, RotZ = raw?.Position?.RotZ,
                 Scale = raw?.Scale, EnableParentFormId = raw?.EnableParentFormId,
-                EnableParentFlags = raw?.EnableParentFlags, PayloadStatus = status
+                EnableParentFlags = raw?.EnableParentFlags, PayloadStatus = status,
+                BoundHalfExtents = PlacementBoundHalfExtents.From(raw?.StructuralData)
             });
         }
     }

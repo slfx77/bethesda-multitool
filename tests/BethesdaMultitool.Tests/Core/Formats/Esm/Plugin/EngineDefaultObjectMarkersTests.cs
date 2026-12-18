@@ -1,4 +1,5 @@
 using BethesdaMultitool.Core.Formats.Esm.Plugin;
+using BethesdaMultitool.Core.Games;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.Formats.Esm.Plugin;
@@ -40,5 +41,31 @@ public class EngineDefaultObjectMarkersTests
     {
         Assert.False(EngineDefaultObjectMarkers.TryGetCanonicalFormId(editorId, out var formId));
         Assert.Equal(0u, formId);
+    }
+
+    [Theory]
+    [InlineData(BethesdaGame.FalloutNewVegas, 0x00000020u, "PortalMarker")]
+    [InlineData(BethesdaGame.Fallout3, 0x00000020u, "PortalMarker")]
+    [InlineData(BethesdaGame.FalloutNewVegas, 0x00000017u, "OcclusionMarker")]
+    [InlineData(BethesdaGame.Fallout3, 0x00000017u, "OcclusionMarker")]
+    public void EditorIdForUnnamedBase_NamesTheEngineOnlyMarkersAsTheTableSpellsThem(BethesdaGame game, uint baseFormId,
+        string expected)
+    {
+        var editorId = EngineDefaultObjectMarkers.EditorIdForUnnamedBase(game, baseFormId);
+        Assert.Equal(expected, editorId);
+        Assert.True(EngineDefaultObjectMarkers.TryGetCanonicalFormId(editorId, out var canonical));
+        Assert.Equal(baseFormId, canonical);
+    }
+
+    [Theory]
+    [InlineData(BethesdaGame.FalloutNewVegas, 0x0000001Fu)] // RoomMarker: its record names it
+    [InlineData(BethesdaGame.FalloutNewVegas, 0x00000014u)] // the player
+    [InlineData(BethesdaGame.FalloutNewVegas, 0u)]
+    [InlineData(BethesdaGame.Oblivion, 0x00000020u)] // only Fallout 3 and New Vegas were checked
+    [InlineData(BethesdaGame.Skyrim, 0x00000017u)]
+    [InlineData(BethesdaGame.Unknown, 0x00000020u)]
+    public void EditorIdForUnnamedBase_AnotherFormIdOrAnotherGame_ReturnsNull(BethesdaGame game, uint baseFormId)
+    {
+        Assert.Null(EngineDefaultObjectMarkers.EditorIdForUnnamedBase(game, baseFormId));
     }
 }

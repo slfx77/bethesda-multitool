@@ -8,6 +8,7 @@ using BethesdaMultitool.CLI.Show;
 using BethesdaMultitool.Core.Analysis;
 using BethesdaMultitool.Core.Formats.Esm.Inspection;
 using BethesdaMultitool.Core.Formats.Esm.Models;
+using BethesdaMultitool.Core.Formats.Esm.Models.World;
 using BethesdaMultitool.Core.Formats.Esm.Records;
 using BethesdaMultitool.Core.Semantic.LoadOrder;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
@@ -248,6 +249,56 @@ public sealed class PlacementInspectionTests
         Assert.Equal("keep me", await File.ReadAllTextAsync(output, TestContext.Current.CancellationToken));
     }
 
+    [Theory]
+    [InlineData(0f, true)]
+    [InlineData(1.5f, false)]
+    public async Task Show_ReportsAMarkersBound_AndItsBoxOnlyWhenTheMarkerIsNotTurned(float rotZ, bool box)
+    {
+        using var temp = CliExeRunner.CreateTempDirectory();
+        var path = CliExeRunner.WriteFalloutNvEsm(temp, new EsmTestFileBuilder()
+            .AddRawChunk(CellGroup(CellId, "AuditCellOne", Marker(rotZ))));
+        using var source = await UnifiedAnalyzer.AnalyzeAsync(path, cancellationToken: TestContext.Current.CancellationToken);
+        var row = Assert.Single(PlacementQuery.Read(source, RefId));
+        Assert.Equal(new PlacementBoundHalfExtents(256f, 512f, 288f), row.BoundHalfExtents);
+        var (status, text) = Render(source, "0x200", row.Offset);
+        Assert.Equal(0, status);
+        Assert.Contains("Marker bound", text, StringComparison.Ordinal);
+        Assert.Contains("Half extents: (256, 512, 288)", text, StringComparison.Ordinal);
+        if (box) { Assert.Contains("Box: X 3712 to 4224, Y 1408 to 2432, Z 8128 to 8704", text, StringComparison.Ordinal); }
+        else { Assert.DoesNotContain("Box:", text, StringComparison.Ordinal); }
+    }
+
+    [Fact]
+    public async Task Show_SaysNothingOfABound_ForAReferenceWithoutOne()
+    {
+        using var temp = CliExeRunner.CreateTempDirectory();
+        var path = CliExeRunner.WriteFalloutNvEsm(temp, Fixture("REFR"));
+        using var source = await UnifiedAnalyzer.AnalyzeAsync(path, cancellationToken: TestContext.Current.CancellationToken);
+        var row = Assert.Single(PlacementQuery.Read(source, RefId));
+        Assert.Null(row.BoundHalfExtents);
+        var (status, text) = Render(source, "0x200", row.Offset);
+        Assert.Equal(0, status);
+        Assert.DoesNotContain("Marker bound", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Half extents", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void BoundHalfExtents_ComeFromTheFirstWholeXmboField()
+    {
+        var whole = new byte[12];
+        BinaryPrimitives.WriteSingleLittleEndian(whole, 1f);
+        BinaryPrimitives.WriteSingleLittleEndian(whole.AsSpan(4), 2f);
+        BinaryPrimitives.WriteSingleLittleEndian(whole.AsSpan(8), 3f);
+        var marker = new PlacedReferenceStructuralData
+        {
+            Subrecords = [new("XPRM", new byte[32]), new("XMBO", new byte[8]), new("XMBO", whole), new("XMBO", new byte[12])]
+        };
+        Assert.Equal(new PlacementBoundHalfExtents(1f, 2f, 3f), PlacementBoundHalfExtents.From(marker));
+        Assert.Null(PlacementBoundHalfExtents.From(new PlacedReferenceStructuralData { Subrecords = [new("XMBO", new byte[8])] }));
+        Assert.Null(PlacementBoundHalfExtents.From(new PlacedReferenceStructuralData { Subrecords = [new("XPRM", whole)] }));
+        Assert.Null(PlacementBoundHalfExtents.From(null));
+    }
+
     private static (int? Status, string Text) Render(UnifiedAnalysisResult source, string query, long? offset)
     {
         using var text = new StringWriter(CultureInfo.InvariantCulture);
@@ -353,6 +404,18 @@ public sealed class PlacementInspectionTests
         for (var i = 0; i < values.Length; i++) { BinaryPrimitives.WriteSingleLittleEndian(coordinates.AsSpan(i * 4), values[i]); }
         return EsmTestFileBuilder.BuildRecord(signature, RefId, 0xC00, ("NAME", BitConverter.GetBytes(BaseId)),
             ("EDID", Encoding.UTF8.GetBytes(editorId + '\0')), ("DATA", coordinates), ("XESP", new byte[] { 0, 4, 0, 0, 1, 0, 0, 0 }));
+    }
+
+    private static byte[] Marker(float rotZ)
+    {
+        var bound = new byte[12];
+        float[] half = [256f, 512f, 288f];
+        for (var i = 0; i < half.Length; i++) { BinaryPrimitives.WriteSingleLittleEndian(bound.AsSpan(i * 4), half[i]); }
+        var coordinates = new byte[24];
+        float[] values = [3968f, 1920f, 8416f, 0f, 0f, rotZ];
+        for (var i = 0; i < values.Length; i++) { BinaryPrimitives.WriteSingleLittleEndian(coordinates.AsSpan(i * 4), values[i]); }
+        return EsmTestFileBuilder.BuildRecord("REFR", RefId, 0x400, ("NAME", BitConverter.GetBytes(BaseId)),
+            ("XMBO", bound), ("DATA", coordinates));
     }
 
     private static byte[] CellGroup(uint cellId, string name, byte[] placement) => Group(0, 0,

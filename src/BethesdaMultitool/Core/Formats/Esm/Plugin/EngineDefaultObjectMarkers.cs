@@ -1,3 +1,5 @@
+using BethesdaMultitool.Core.Games;
+
 namespace BethesdaMultitool.Core.Formats.Esm.Plugin;
 
 /// <summary>
@@ -44,5 +46,29 @@ internal static class EngineDefaultObjectMarkers
         canonicalFormId = 0;
         return !string.IsNullOrEmpty(editorId)
                && ByEditorId.TryGetValue(editorId, out canonicalFormId);
+    }
+
+    /// <summary>
+    ///     The editor ID to print for a placement whose base no record names. Fallout 3 and New Vegas only: their
+    ///     masters place references of the two engine-only markers and hold no record for them, so a listing would
+    ///     show such a base without a name. No other game was checked, and the markers that have a record are named
+    ///     by it.
+    /// </summary>
+    /// <param name="game">The game the placement was read from.</param>
+    /// <param name="baseFormId">The placement's base FormID.</param>
+    /// <returns>The marker's editor ID as this table spells it, or null for another FormID or another game.</returns>
+    public static string? EditorIdForUnnamedBase(BethesdaGame game, uint baseFormId)
+    {
+        if (game is not (BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas))
+        {
+            return null;
+        }
+
+        return baseFormId switch
+        {
+            0x00000017 => "OcclusionMarker",
+            0x00000020 => "PortalMarker",
+            _ => null
+        };
     }
 }

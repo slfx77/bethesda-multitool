@@ -461,7 +461,7 @@ public static class GeckReportGenerator
         // World
         if (result.Cells.Count > 0)
         {
-            Write("cells.csv", () => CsvMiscWriter.GenerateCellsCsv(result.Cells, resolver));
+            Write("cells.csv", () => CsvMiscWriter.GenerateCellsCsv(result.Cells, resolver, result.Game));
             Write("cell_report.txt", () => GeckWorldWriter.GenerateCellsReport(result.Cells, resolver));
         }
 

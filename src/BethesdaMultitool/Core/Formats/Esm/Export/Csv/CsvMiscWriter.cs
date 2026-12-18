@@ -7,6 +7,7 @@ using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 using BethesdaMultitool.Core.Formats.Esm.Models.World;
+using BethesdaMultitool.Core.Formats.Esm.Plugin;
 using BethesdaMultitool.Core.Games;
 
 namespace BethesdaMultitool.Core.Formats.Esm.Export.Csv;
@@ -174,7 +175,7 @@ internal static class CsvMiscWriter
     }
 
     /// <summary>Builds a CSV of Cells.</summary>
-    public static string GenerateCellsCsv(List<CellRecord> cells, FormIdResolver resolver)
+    public static string GenerateCellsCsv(List<CellRecord> cells, FormIdResolver resolver, BethesdaGame game)
     {
         var sb = new StringBuilder();
         sb.AppendLine(
@@ -207,16 +208,20 @@ internal static class CsvMiscWriter
 
             foreach (var obj in cell.PlacedObjects.OrderBy(o => o.RecordType).ThenBy(o => o.BaseEditorId ?? ""))
             {
+                // An engine-only marker has no record, so neither the parser nor the resolver names it.
+                var markerEditorId = string.IsNullOrEmpty(obj.BaseEditorId) && resolver.GetEditorId(obj.BaseFormId) is null
+                    ? EngineDefaultObjectMarkers.EditorIdForUnnamedBase(game, obj.BaseFormId)
+                    : null;
                 sb.AppendLine(string.Join(",",
                     "OBJ",
                     Fmt.FId(cell.FormId),
                     "", "", "", "", "", "", "", "", "", "", "", "", "", "",
                     "", "",
                     Fmt.FId(obj.FormId),
-                    Fmt.CsvEscape(obj.BaseEditorId),
+                    Fmt.CsvEscape(markerEditorId ?? obj.BaseEditorId),
                     Fmt.CsvEscape(obj.RecordType),
                     Fmt.FId(obj.BaseFormId),
-                    resolver.ResolveCsv(obj.BaseFormId),
+                    markerEditorId is null ? resolver.ResolveCsv(obj.BaseFormId) : Fmt.CsvEscape(markerEditorId),
                     resolver.ResolveDisplayNameCsv(obj.BaseFormId),
                     obj.X.ToString("F2"),
                     obj.Y.ToString("F2"),
