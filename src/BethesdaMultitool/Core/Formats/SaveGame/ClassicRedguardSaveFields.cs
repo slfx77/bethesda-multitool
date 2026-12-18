@@ -15,8 +15,8 @@ namespace BethesdaMultitool.Core.Formats.SaveGame;
 ///     reads them: the world's map from <c>WORLD.INI</c>, a flag's name from its line of <c>SOUP386.DEF</c>'s
 ///     <c>[flags]</c> section (<see cref="RedguardScriptNames.Flags" />), an item's name from its
 ///     <c>ITEM.INI</c> <c>name[x]</c> label in the text database; a saved object is named by its map's placement
-///     (<see cref="ObjectFields" />). A save outside an install shows numbers. Its two pictures are drawn in the
-///     palette <c>WORLD.INI</c> names for the save's world.
+///     (<see cref="ObjectFields" />); the map state is summed up by <see cref="MapFields" />. A save outside an
+///     install shows numbers. Its two pictures are drawn in the palette <c>WORLD.INI</c> names for the save's world.
 /// </summary>
 internal static class ClassicRedguardSaveFields
 {
@@ -171,12 +171,14 @@ internal static class ClassicRedguardSaveFields
             }
         }
 
+        IReadOnlyList<RedguardRgmPlacement>? placements = null;
         if (save.Objects is { } objects)
         {
-            var placements = dataRoot is null ? null : PlacementsOf(dataRoot, save.World, fields);
+            placements = dataRoot is null ? null : PlacementsOf(dataRoot, save.World, fields);
             fields.AddRange(ObjectFields(objects, placements));
         }
 
+        fields.AddRange(MapFields(save.Map, save.Objects, placements));
         return fields;
     }
 
@@ -194,13 +196,88 @@ internal static class ClassicRedguardSaveFields
     internal static IEnumerable<ClassicSaveField> ObjectFields(IReadOnlyList<RedguardSaveObject> objects,
         IReadOnlyList<RedguardRgmPlacement>? placements)
     {
-        var byStart = placements?.GroupBy(static placement => placement.Position)
-            .ToDictionary(static group => group.Key, static group => group.ToList());
+        var byStart = ByStart(placements);
         foreach (var item in objects.Where(static item => item.Id != RedguardSaveObject.PlayerId))
         {
             yield return new("Objects", ObjectName(item, byStart), Place(item), IsSourceName: true);
         }
     }
+
+    /// <summary>
+    ///     The map state's rows (<see cref="RedguardSaveMap" />): the current camera view by its SYSTEM.INI name and
+    ///     the object it follows, named as the saved objects are; the running shell scripts by name; how many map
+    ///     grids, code objects, ropes and families are saved. A part the save does not hold, and a rope or family
+    ///     count of none, has no row.
+    /// </summary>
+    /// <param name="map">The save's map state.</param>
+    /// <param name="objects">The save's objects, or null.</param>
+    /// <param name="placements">The map's placements, or null.</param>
+    /// <returns>The rows.</returns>
+    internal static IEnumerable<ClassicSaveField> MapFields(RedguardSaveMap map,
+        IReadOnlyList<RedguardSaveObject>? objects, IReadOnlyList<RedguardRgmPlacement>? placements)
+    {
+        const string section = "Map state";
+        if (map is { CameraTargets: not null, CurrentCamera: { } current })
+        {
+            yield return new(section, "Camera view",
+                current >= 0 && current < RedguardSaveMap.CameraViews.Count &&
+                RedguardSaveMap.CameraViews[current] is { } view
+                    ? string.Create(CultureInfo.InvariantCulture, $"{view} (camera {current})")
+                    : string.Create(CultureInfo.InvariantCulture, $"Camera {current}"));
+        }
+
+        if (map.CurrentCameraTarget is { } target && target != RedguardSaveMap.NoObject)
+        {
+            yield return new(section, "Camera target", TargetName(target, objects, ByStart(placements)));
+        }
+
+        if (map.Shells is { Count: > 0 } shells)
+        {
+            yield return new(section, "Shell scripts", string.Join(", ", shells.Select(static shell => shell.Name)));
+        }
+
+        if (map.GridsInUse is { } grids and > 0)
+        {
+            yield return new(section, "Map grids", Number(grids));
+        }
+
+        if (map.CodeObjects is { Count: > 0 } codes)
+        {
+            yield return new(section, "Code objects", Number(codes.Count));
+        }
+
+        if (map.Ropes is { } ropes and > 0)
+        {
+            yield return new(section, "Ropes", Number(ropes));
+        }
+
+        if (map.FamilyObjects?.Count(static id => id != RedguardSaveMap.NoObject) is { } families and > 0)
+        {
+            yield return new(section, "Families", Number(families));
+        }
+    }
+
+    /// <summary>
+    ///     An object id of the map state (0x9E285's: -2 the player, -3 the second player object, otherwise a saved
+    ///     object's id) by the name its saved object has, or "Object" and the id when the save holds no such object.
+    /// </summary>
+    private static string TargetName(int id, IReadOnlyList<RedguardSaveObject>? objects,
+        Dictionary<RedguardRgmVector, List<RedguardRgmPlacement>>? byStart)
+    {
+        if (id == RedguardSaveObject.PlayerId)
+        {
+            return RedguardSaveObject.PlayerName;
+        }
+
+        return objects?.FirstOrDefault(item => item.Id == id) is { } item
+            ? ObjectName(item, byStart)
+            : string.Create(CultureInfo.InvariantCulture, $"Object {id}");
+    }
+
+    private static Dictionary<RedguardRgmVector, List<RedguardRgmPlacement>>? ByStart(
+        IReadOnlyList<RedguardRgmPlacement>? placements) =>
+        placements?.GroupBy(static placement => placement.Position)
+            .ToDictionary(static group => group.Key, static group => group.ToList());
 
     private static string ObjectName(RedguardSaveObject item,
         Dictionary<RedguardRgmVector, List<RedguardRgmPlacement>>? byStart)

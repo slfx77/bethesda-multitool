@@ -410,15 +410,42 @@ our own LE loader applies its 51,570 fixups, then capstone). `RedguardSaveGame` 
   triples one word before and after the start match none. BMT names a saved object by that placement (its rule, not
   the game's: RG.EXE finds the object by its slot, which the MPOB row does not store); `save decode` shows the player
   as Location > Player and the others under Objects, each where it is and facing which way.
+- **The map state** (read December 17, 2026, `RedguardSaveMap`; RG.EXE read with our own LE loader and capstone, then
+  checked in REA 7.0.0's Ghidra 12.2 on a PE32 copy of the fixed-up image: TestOutput/rea-sessions/
+  redguard-rgexe-20261217, wrap_le_pe.py), written by PutSaveMap (0x9C566) after the objects, values LITTLE-endian.
+  SMGR (0x9E961, read back by 0x9EB9E): a u32 count n, n pairs (grid number, id of the grid's first saved object),
+  then the "map system grids" cell map, 128 x 128 u16 grid numbers row by row; RemapObject (0x6C2A4) files an object
+  by ((pos >> 8) & 0xFFFF) / 512 in x (the column) and z (the row), and an empty grid is zeroed (0x9EB01). SMRP
+  (0x9E7A1, "rope chain"): no count, a u32 and the 0x8A-byte rope, 142 bytes a rope. SMCO (0x9E534, "code objects"):
+  no count, the code object's u32 id (+8) and its 0xCC bytes. SMSH (0x9C95D, 0x9EC74, "shell heap"): a u32 count, then
+  per shell its 0xBA-byte record, the shell script's name in the first 14 bytes (OpenShell, 0xA1C09, splits it from
+  the path) and at +0x28 the count of u32 values that follow. SVCM (0x9A464, "camera data"): a u32 count (9), the
+  0x70-byte cameras of the table at 0x3B62D4 with the followed object at +0x50 turned into an id (0x9E285: -1 none,
+  -2 the player, -3 GREMLIN), then the current camera's index. The cameras are the views SYSTEM.INI's [camera]
+  section sets up (0x1DD92): 0 the default (camera_distance, offset_pos_x and the other unprefixed keys; 0x20027
+  starts there), 1 the copy of the current view the player turns while looking around (0x1F68A), 2 the one
+  cameraEndscript selects (no keys of its own), 3 to 8 camera_combat_, camera_hang_, camera_rope_, camera_rope_above_,
+  camera_rope_below_ and camera_debug_. A camera holds offset_pos at +0, offset_angle at +0xC, camera_left_pos at
+  +0x24, camera_right_pos (negated) at +0x30, pointers to the target's position (+0x9A) and angles (+0xEF) at +0x3C
+  and +0x4C, which the loader (0x9A598) rebuilds, target_offset at +0x54, camera_distance at +0x60,
+  camera_min_distance at +0x64, flags at +0x68 and max_vel at +0x6C. SMFM (0x9EED9, "family data"): 256 families of
+  28 bytes, each an object id (0x3C809C) and two 12-byte entries (0x3C689C, 0x3C749C), which MapFamily and
+  MapSlaveMasters build. Both Steam saves hold the same map state: 19 grid heads, 37 cells in use (each grid 1 to 37
+  once), no ropes, code objects 0 to 4, the shell COMMON with the values 2 and 0, nine cameras following the player
+  and camera 3, combat, current, no family. Every head's first object stands, now
+  or at its start, in a cell holding the head's grid when a cell spans 512 units (19 of 19); at 256 or 1,024 none
+  does. `save decode` shows the camera view, its target, the shell scripts and the counts under Map state.
 - **SVGV and SVG2** (measured December 17, 2026): raw engine globals, copied back to back from two static tables of
   (address, size) pairs that end at a zero address: SVGV ("Writing game variables", 0x996FF) from the table at
   0x3AA6DF, 164 globals of 1,542 bytes; SVG2 ("Writing real variables", 0x997B8) from 0x3AAC07, 16 globals of 1,666
   bytes, among them the player switch (0x3AA2F5, see SMOB) and a 1,600-byte block (0x3C56E8). Both Steam saves' sections
   are exactly these lengths. RG.EXE names none of them, so BMT does not show them.
-- **Not read:** what each SVGV and SVG2 global means, SVCB, SVMV and SVMD, and the parts an SMOB record holds after its
-  object.
+- **Not read:** what each SVGV and SVG2 global means, SVCB, SVMV and SVMD, the parts an SMOB record holds after its
+  object, and the bytes of a rope, a code object and a family past their ids.
 - Tests: RedguardSaveGameTests and RedguardSavePicturesTests (default suite), RedguardSavePicturesRetailTests
   (opt-in: both Steam saves' pictures against an independent Python reader, which walks the sections and reads
   WORLD.INI and the .COL itself) and RedguardSaveGameRetailTests (opt-in: both Steam saves against an
   independent Python reader; the flag types against SOUP386.DEF, where one line off matches 311 of 369, and the item
-  totals against ITEM.INI, where one item off matches 68 of 86). Not yet looked at in the app window.
+  totals against ITEM.INI, where one item off matches 68 of 86). RedguardSaveMapTests (default suite) and
+  RedguardSaveMapRetailTests (opt-in: both Steam saves' map state against an independent Python reader, with the
+  cell-size control above). Not yet looked at in the app window.

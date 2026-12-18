@@ -46,6 +46,9 @@ internal sealed record RedguardSaveObject(
     /// <summary>The player's id: OpenPlayer (0x87713) opens the player as CYRUS, then a second object.</summary>
     public const int PlayerId = -2;
 
+    /// <summary>The name OpenPlayer opens the player with.</summary>
+    public const string PlayerName = "CYRUS";
+
     /// <summary>The id of the second object OpenPlayer opens, hidden (its byte <c>+0x207</c> set).</summary>
     public const int SecondPlayerId = -3;
 
@@ -79,7 +82,9 @@ internal sealed record RedguardSaveObject(
 ///         a byte, then the <see cref="ObjectLength" />-byte object and the parts it owns; see
 ///         <see cref="RedguardSaveObject" />).
 ///         The loader (0x99AB7..0x99C25) checks the version, compares the map version ("Map V%d.%d") and logs the
-///         world number "from savegame". The other sections are listed by tag and length only.
+///         world number "from savegame". The map state beside the objects (<c>SMGR</c>, <c>SMRP</c>, <c>SMCO</c>,
+///         <c>SMSH</c>, <c>SVCM</c>, <c>SMFM</c>) is <see cref="Map" />; the other sections are listed by tag and
+///         length only.
 ///     </para>
 ///     <para>
 ///         The two pictures (read December 17, 2026) are palette indices, row by row from the top: <c>THMB</c> is the
@@ -192,6 +197,12 @@ internal sealed class RedguardSaveGame
     ///     when the save holds none of that size.
     /// </summary>
     public byte[]? Screen { get; private init; }
+
+    /// <summary>
+    ///     The map state PutSaveMap writes beside the objects (<see cref="RedguardSaveMap" />); each part is null when
+    ///     the save holds no section for it.
+    /// </summary>
+    public RedguardSaveMap Map { get; private init; } = new(null, null, null, null, null, null, null, null);
 
     /// <summary>True when the bytes begin as a Redguard save does, with the <c>SVGM</c> header tag.</summary>
     /// <param name="prefix">The file's first bytes.</param>
@@ -334,7 +345,8 @@ internal sealed class RedguardSaveGame
         {
             Thumbnail = Picture(data, sections, "THMB", ThumbnailWidth * ThumbnailHeight),
             Screen = Picture(data, sections, "SCRN", ScreenWidth * ScreenHeight),
-            Objects = Find(sections, "SMOB") is { } objects ? ReadObjects(Payload(data, objects), name) : null
+            Objects = Find(sections, "SMOB") is { } objects ? ReadObjects(Payload(data, objects), name) : null,
+            Map = RedguardSaveMap.Read(data, sections, name)
         };
     }
 

@@ -87,7 +87,9 @@ public sealed class RedguardSaveGameRetailTests
         "Objects|SHARK (MPOB row 22)|x 29813, y -2, z 34337, facing 0\u00B0",
         "Objects|Object 2|x 32868.73, y -432.59, z 33820.13, facing 0\u00B0",
         "Objects|GREMLIN|x 32706, y -274, z 33646, facing 180\u00B0",
-        "Objects|SBRENNAN (MPOB row 17)|x 33054.98, y -288, z 33201.01, facing 45\u00B0"
+        "Objects|SBRENNAN (MPOB row 17)|x 33054.98, y -288, z 33201.01, facing 45\u00B0",
+        "Map state|Camera view|Combat (camera 3)", "Map state|Camera target|CYRUS",
+        "Map state|Shell scripts|COMMON", "Map state|Map grids|37", "Map state|Code objects|5"
     ];
 
     /// <summary>The second oracle's SHA-256 of its object lines (id;position;start;angles;start angles).</summary>
@@ -237,7 +239,7 @@ public sealed class RedguardSaveGameRetailTests
         Assert.Empty(ClassicSaveSlotRecord.Find(BethesdaGame.Daggerfall, wrapper));
     }
 
-    private static string DataRoot()
+    internal static string DataRoot()
     {
         var root = RealAssetPaths.SampleDirectory(Path.Combine(SteamBuild, "Redguard")) ??
                    RealAssetPaths.Classics.Redguard();

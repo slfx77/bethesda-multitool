@@ -4928,6 +4928,8 @@ Creature type: {3}</value></data>
   <data name="ClassicSave_Field_Bracer1" xml:space="preserve"><value>Bracer 1</value></data>
   <data name="ClassicSave_Field_Bracer2" xml:space="preserve"><value>Bracer 2</value></data>
   <data name="ClassicSave_Field_Build" xml:space="preserve"><value>Build</value></data>
+  <data name="ClassicSave_Field_Cameratarget" xml:space="preserve"><value>Camera target</value></data>
+  <data name="ClassicSave_Field_Cameraview" xml:space="preserve"><value>Camera view</value></data>
   <data name="ClassicSave_Field_Camp" xml:space="preserve"><value>Camp</value></data>
   <data name="ClassicSave_Field_CampWard" xml:space="preserve"><value>Camp Ward</value></data>
   <data name="ClassicSave_Field_Campaign" xml:space="preserve"><value>Campaign</value></data>
@@ -4946,6 +4948,7 @@ Creature type: {3}</value></data>
   <data name="ClassicSave_Field_Cloak2" xml:space="preserve"><value>Cloak 2</value></data>
   <data name="ClassicSave_Field_Clueflags" xml:space="preserve"><value>Clue flags</value></data>
   <data name="ClassicSave_Field_Clues" xml:space="preserve"><value>Clues</value></data>
+  <data name="ClassicSave_Field_Codeobjects" xml:space="preserve"><value>Code objects</value></data>
   <data name="ClassicSave_Field_Commoners" xml:space="preserve"><value>Commoners</value></data>
   <data name="ClassicSave_Field_Compression" xml:space="preserve"><value>Compression</value></data>
   <data name="ClassicSave_Field_Conjuration" xml:space="preserve"><value>Conjuration</value></data>
@@ -4976,6 +4979,7 @@ Creature type: {3}</value></data>
   <data name="ClassicSave_Field_Experience" xml:space="preserve"><value>Experience</value></data>
   <data name="ClassicSave_Field_Facing" xml:space="preserve"><value>Facing</value></data>
   <data name="ClassicSave_Field_Factions" xml:space="preserve"><value>Factions</value></data>
+  <data name="ClassicSave_Field_Families" xml:space="preserve"><value>Families</value></data>
   <data name="ClassicSave_Field_Fatigue" xml:space="preserve"><value>Fatigue</value></data>
   <data name="ClassicSave_Field_Format" xml:space="preserve"><value>Format</value></data>
   <data name="ClassicSave_Field_Formversion" xml:space="preserve"><value>Form version</value></data>
@@ -5048,8 +5052,10 @@ Creature type: {3}</value></data>
   <data name="ClassicSave_Field_Majorskills" xml:space="preserve"><value>Major skills</value></data>
   <data name="ClassicSave_Field_Map" xml:space="preserve"><value>Map</value></data>
   <data name="ClassicSave_Field_Mapdimensions" xml:space="preserve"><value>Map dimensions</value></data>
+  <data name="ClassicSave_Field_Mapgrids" xml:space="preserve"><value>Map grids</value></data>
   <data name="ClassicSave_Field_Maplevel" xml:space="preserve"><value>Map level</value></data>
   <data name="ClassicSave_Field_Maplevels" xml:space="preserve"><value>Map levels</value></data>
+  <data name="ClassicSave_Field_Mapstate" xml:space="preserve"><value>Map state</value></data>
   <data name="ClassicSave_Field_Mapversion" xml:space="preserve"><value>Map version</value></data>
   <data name="ClassicSave_Field_Mark1" xml:space="preserve"><value>Mark 1</value></data>
   <data name="ClassicSave_Field_Mark2" xml:space="preserve"><value>Mark 2</value></data>
@@ -5105,6 +5111,7 @@ Creature type: {3}</value></data>
   <data name="ClassicSave_Field_Righthand" xml:space="preserve"><value>Right hand</value></data>
   <data name="ClassicSave_Field_Ring1" xml:space="preserve"><value>Ring 1</value></data>
   <data name="ClassicSave_Field_Ring2" xml:space="preserve"><value>Ring 2</value></data>
+  <data name="ClassicSave_Field_Ropes" xml:space="preserve"><value>Ropes</value></data>
   <data name="ClassicSave_Field_Rumorquestreferences" xml:space="preserve"><value>Rumor quest references</value></data>
   <data name="ClassicSave_Field_Running" xml:space="preserve"><value>Running</value></data>
   <data name="ClassicSave_Field_Sanctuaryarmorbonus" xml:space="preserve"><value>Sanctuary armor bonus</value></data>
@@ -5116,6 +5123,7 @@ Creature type: {3}</value></data>
   <data name="ClassicSave_Field_Selecteditem" xml:space="preserve"><value>Selected item</value></data>
   <data name="ClassicSave_Field_Settings" xml:space="preserve"><value>Settings</value></data>
   <data name="ClassicSave_Field_Sex" xml:space="preserve"><value>Sex</value></data>
+  <data name="ClassicSave_Field_Shellscripts" xml:space="preserve"><value>Shell scripts</value></data>
   <data name="ClassicSave_Field_Shield" xml:space="preserve"><value>Shield</value></data>
   <data name="ClassicSave_Field_Ship" xml:space="preserve"><value>Ship</value></data>
   <data name="ClassicSave_Field_ShortBlade" xml:space="preserve"><value>Short Blade</value></data>
