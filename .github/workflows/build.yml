@@ -5,9 +5,8 @@ on:
     branches: [main, develop]
   workflow_dispatch:
 
-# Validate packaging without distributing the private Foundation dependency.
-# Restore release/tag triggers and artifact publication only after Foundation's
-# intended NuGet distribution is available and a release is explicitly prepared.
+# Publish each program from a clean checkout and keep the folders as run artifacts; release
+# archives are assembled from these artifacts.
 permissions:
   contents: read
 
@@ -44,6 +43,14 @@ jobs:
           Copy-Item LICENSE publish/win-gui/
           Copy-Item THIRD_PARTY_LICENSES publish/win-gui/
 
+      - name: Upload BethesdaMultitool-Windows-GUI-x64
+        uses: actions/upload-artifact@v6
+        with:
+          name: BethesdaMultitool-Windows-GUI-x64
+          path: publish/win-gui/
+          if-no-files-found: error
+          retention-days: 30
+
   build-windows-cli:
     if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop'
     name: Windows CLI (x64)
@@ -70,6 +77,14 @@ jobs:
         run: |
           Copy-Item LICENSE publish/win-cli/
           Copy-Item THIRD_PARTY_LICENSES publish/win-cli/
+
+      - name: Upload BethesdaMultitool-Windows-CLI-x64
+        uses: actions/upload-artifact@v6
+        with:
+          name: BethesdaMultitool-Windows-CLI-x64
+          path: publish/win-cli/
+          if-no-files-found: error
+          retention-days: 30
 
   build-linux-cli:
     if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop'
@@ -98,6 +113,18 @@ jobs:
           cp LICENSE publish/linux-cli/
           cp THIRD_PARTY_LICENSES publish/linux-cli/
 
+      # Artifact upload normalizes file modes. Archive on the publishing host to preserve executables.
+      - name: Archive Linux CLI
+        run: tar -czf BethesdaMultitool-Linux-CLI-x64.tar.gz -C publish linux-cli
+
+      - name: Upload BethesdaMultitool-Linux-CLI-x64
+        uses: actions/upload-artifact@v6
+        with:
+          name: BethesdaMultitool-Linux-CLI-x64
+          path: BethesdaMultitool-Linux-CLI-x64.tar.gz
+          if-no-files-found: error
+          retention-days: 30
+
   build-audio-transcriber:
     if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop'
     name: Audio Transcriber (Windows x64)
@@ -124,3 +151,11 @@ jobs:
         run: |
           Copy-Item LICENSE publish/audio-transcriber/
           Copy-Item THIRD_PARTY_LICENSES publish/audio-transcriber/
+
+      - name: Upload BethesdaAudioTranscriber-Windows-x64
+        uses: actions/upload-artifact@v6
+        with:
+          name: BethesdaAudioTranscriber-Windows-x64
+          path: publish/audio-transcriber/
+          if-no-files-found: error
+          retention-days: 30
