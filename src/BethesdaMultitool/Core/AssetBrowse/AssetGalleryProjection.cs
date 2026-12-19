@@ -32,13 +32,17 @@ internal sealed class AssetGalleryProjection : IDisposable
     /// <param name="kinds">The retained type filter, independent of the source generation.</param>
     /// <param name="recursive">Whether a folder lists its subfolders' files after its own.</param>
     /// <param name="deferLargeSearch">The UI owns a request worker for a retained query when changing large folders.</param>
+    /// <param name="treeVisibility">Visibility of folders under the current file filter.</param>
+    /// <param name="includeFolders">Include immediate child folders as navigation items.</param>
     internal AssetGalleryProjection(AssetTreeSelection selection, string query, AssetKindFilter kinds,
-        bool recursive = false, bool deferLargeSearch = false, AssetTreeVisibility? treeVisibility = null)
+        bool recursive = false, bool deferLargeSearch = false, AssetTreeVisibility? treeVisibility = null,
+        bool includeFolders = false)
     {
         ArgumentNullException.ThrowIfNull(selection);
         ArgumentNullException.ThrowIfNull(query);
         ArgumentNullException.ThrowIfNull(kinds);
         Recursive = recursive;
+        IncludeFolders = includeFolders;
         _deferLargeSearch = deferLargeSearch;
         _treeVisibility = treeVisibility ?? (kinds.IsActive ? AssetTreeVisibility.Compute(selection.Session.Root, kinds) : null);
         _selection = selection;
@@ -56,6 +60,8 @@ internal sealed class AssetGalleryProjection : IDisposable
     ///     the next folder applies it.
     /// </summary>
     internal bool Recursive { get; private set; }
+    private bool IncludeFolders { get; set; }
+
     /// <summary>Original rows admitted by the committed search and type filter, in listing order.</summary>
     internal IReadOnlyList<AssetNode> VisibleItems { get; private set; } = Array.Empty<AssetNode>();
     /// <summary>
@@ -104,6 +110,19 @@ internal sealed class AssetGalleryProjection : IDisposable
         }
 
         Recursive = recursive;
+        return RelistFolder();
+    }
+
+    /// <summary>Changes immediate navigation rows independently of recursive leaf browsing and tree visibility.</summary>
+    internal bool TrySetIncludeFolders(bool include)
+    {
+        if (!IsCurrent || IncludeFolders == include) return false;
+        IncludeFolders = include;
+        return RelistFolder();
+    }
+
+    private bool RelistFolder()
+    {
         if (Actors is not null || Folder is not { } folder)
         {
             return false;
@@ -359,7 +378,7 @@ internal sealed class AssetGalleryProjection : IDisposable
     }
 
     private void CountExcludedKinds() =>
-        OtherCount = Kinds.IsActive ? Items.Count(node => !Kinds.Admits(node.Kind)) : 0;
+        OtherCount = Kinds.IsActive ? Items.Count(node => node.Kind != AssetNodeKind.Folder && !Kinds.Admits(node.Kind)) : 0;
 
     private void ApplyKindsToMatches() =>
         VisibleItems = !Kinds.IsActive && string.IsNullOrWhiteSpace(Query)
@@ -385,7 +404,7 @@ internal sealed class AssetGalleryProjection : IDisposable
             for (var index = 0; index < children.Count; index++)
             {
                 var child = children[index];
-                if (child.Kind != AssetNodeKind.Folder)
+                if (child.Kind != AssetNodeKind.Folder || (IncludeFolders && ReferenceEquals(current, folder)))
                 {
                     listing.Add(child);
                 }
@@ -423,10 +442,15 @@ internal sealed class AssetGalleryProjection : IDisposable
             return actors.Contains(node);
         }
 
-        if (Folder is not { } folder || node.Kind is AssetNodeKind.Actor or AssetNodeKind.Folder ||
+        if (Folder is not { } folder || node.Kind == AssetNodeKind.Actor ||
             !_selection.Checks.ContainsNode(node))
         {
             return false;
+        }
+
+        if (node.Kind == AssetNodeKind.Folder)
+        {
+            return IncludeFolders && ReferenceEquals(node.Parent, folder);
         }
 
         if (!Recursive)
@@ -484,5 +508,5 @@ internal sealed class AssetGalleryProjection : IDisposable
 
     /// <summary>Whether the current type filter admits this row.</summary>
     private bool Admits(AssetNode node) =>
-        node.Kind == AssetNodeKind.Folder ? _treeVisibility?.IsVisible(node) ?? true : Kinds.Admits(node.Kind);
+        Kinds.Admits(node.Kind);
 }

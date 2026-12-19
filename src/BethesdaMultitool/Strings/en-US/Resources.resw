@@ -362,6 +362,9 @@
     <value>Loading map: {0:N0} of {1:N0} models</value>
     <comment>{0} = models drawn, {1} = models to show</comment>
   </data>
+  <data name="Status_MapLoaded" xml:space="preserve">
+    <value>Map loaded</value>
+  </data>
   <data name="Status_MapLoadedCellsModels" xml:space="preserve">
     <value>Map loaded: {0:N0} cells, {1:N0} models</value>
     <comment>{0} = ground cells in view, {1} = models drawn</comment>

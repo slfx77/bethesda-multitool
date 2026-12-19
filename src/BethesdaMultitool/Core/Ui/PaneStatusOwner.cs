@@ -30,6 +30,9 @@ internal sealed class PaneStatusOwner
         return _controller.CreateReporter(_paneId, () => !_retired && generation == _generation);
     }
 
+    /// <summary>Discard expired request messages when the active view changes within this source.</summary>
+    internal void RefreshValidity() => _controller.RefreshValidity();
+
     /// <summary>Expires prior-source messages before source clearing or analysis replacement starts.</summary>
     internal void RenewSource()
     {

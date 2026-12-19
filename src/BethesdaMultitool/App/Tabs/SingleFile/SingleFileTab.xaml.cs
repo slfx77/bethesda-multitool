@@ -309,11 +309,8 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
         NpcSceneViewer.AttachRenderSession(new BethesdaViewerRenderSession12());
         UpdatePresentationActivity();
         WorldMapControl.BeforeNavigate += WorldMap_BeforeNavigate;
-        // The 2D map's load counts go to the bottom-left status line (design-claude, owner ruling of December 19).
-        WorldMapControl.LoadProgressChanged += progress =>
-        {
-            if (progress.ToStatus() is { } status) CaptureStatus()?.SetStatusResource(status.Key, status.Arguments);
-        };
+        WorldMapControl.LoadProgressChanged += progress => ReportWorldProgress(progress, is3D: false);
+        WorldView3DControl.LoadProgressChanged += progress => ReportWorldProgress(progress, is3D: true);
         // Choosing another row in Layouts leaves the entry shown: record it, as a record click does in Records.
         LayoutsPanel.Initialize(MainWindow.Instance!.Localization);
         LayoutsPanel.EntryChanging += (_, _) => PushUnifiedNav();

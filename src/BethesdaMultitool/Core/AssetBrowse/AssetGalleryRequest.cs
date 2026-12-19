@@ -175,7 +175,8 @@ internal sealed class AssetGalleryRequest
             }
 
             next++;
-            if (node.Kind == AssetNodeKind.Folder ? TreeVisibility?.IsVisible(node) ?? true : Kinds.Admits(node))
+            // The listing already applies the independent Folders choice.
+            if (Kinds.Admits(node))
             {
                 rows.Add(row);
             }

@@ -417,6 +417,14 @@ public sealed partial class WorldMapControl
         }
     }
 
+    /// <summary>Reissue the counts after switching back to a map whose viewport timer may already have stopped.</summary>
+    internal void RefreshLoadProgress()
+    {
+        _lastLoadProgress = null;
+        _lastLoadProgressTick = 0;
+        ReportLoadProgress();
+    }
+
     /// <summary>
     ///     Raises <see cref="LoadProgressChanged" /> with the counts of the status line (design-claude, on the owner's
     ///     ruling of December 19): the cells of the view drawn or found empty, of those in view, and the last overlay

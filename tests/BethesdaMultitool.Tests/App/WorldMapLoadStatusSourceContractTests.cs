@@ -75,8 +75,38 @@ public sealed class WorldMapLoadStatusSourceContractTests
 
         var tab = SourceContract.ReadAppSource("SingleFileTab.xaml.cs");
         SourceContract.AssertOrder(tab,
-            "WorldMapControl.LoadProgressChanged += progress =>",
-            "CaptureStatus()?.SetStatusResource(status.Key, status.Arguments);");
+            "WorldMapControl.LoadProgressChanged += progress => ReportWorldProgress(progress, is3D: false);",
+            "WorldView3DControl.LoadProgressChanged += progress => ReportWorldProgress(progress, is3D: true);");
+
+        var maps = SourceContract.ReadAppSource("SingleFileTab.WorldMap.cs");
+        SourceContract.AssertOrder(maps,
+            "if (!CanReportWorldProgress(is3D)",
+            "CaptureStatus()?.WithAuthority(",
+            "generation == Volatile.Read(ref _worldMapLoadGeneration)",
+            "scene == WorldView3DControl.Profiler_SceneLoadStamps.Generation",
+            ".SetStatusResource(status.Key, status.Arguments);");
+    }
+
+    [Fact]
+    public void A_new_scene_resets_the_live_counts_and_samples_only_presented_frames_at_the_settlement_cadence()
+    {
+        var profiling = SourceContract.ReadAppSource("WorldView3DControl.Profiling.cs");
+        SourceContract.AssertOrder(profiling,
+            "private int BeginSceneSelection()",
+            "_sceneSettlement = new SceneSettlementMonitor();",
+            "RefreshLoadProgress();",
+            "_sceneFirstPresentedTimestamp = 0;");
+
+        var monitor = SourceContract.ReadAppSource("WorldView3DControl.SceneCapture.cs");
+        SourceContract.AssertOrder(monitor,
+            "private void ObserveSceneSettlement()",
+            "_sceneFirstPresentedTimestamp == 0 || !_sceneSettlement.IsSampleDue(timestamp)",
+            "_sceneSettlement.Observe(",
+            "MapLoadProgress.FromLiveFrame(",
+            "_showTerrain && !_terrainClipmapLiveFrameDrawn && _selectedInterior is null",
+            "_showReferences ? _references?.LastStats : null",
+            "if (_lastLoadProgress == progress) return;",
+            "LoadProgressChanged(progress);");
     }
 
     [Fact]

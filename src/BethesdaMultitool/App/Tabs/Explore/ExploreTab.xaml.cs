@@ -498,8 +498,8 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
             await _sourceGate.WaitAsync(cancellation.Token);
             entered = true;
             SetBusy(true);
-            ShowLocalizedStatus("Explore_Opening", InfoBarSeverity.Informational);
             if (member is not null && !ReferenceEquals(member.Snapshot, _browser.Current)) return;
+            ShowLoadStatus("Explore_Opening");
             _stagedArchives.TryGetValue(path, out var staged);
             if (member?.IsEmbedded == true)
             {
@@ -598,7 +598,7 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         {
             if (ReferenceEquals(_openCancellation, cancellation))
-                ShowLocalizedStatus("Explore_LoadCanceled", InfoBarSeverity.Informational);
+                ShowLoadStatus("Explore_LoadCanceled");
         }
         catch (Exception exception)
         {
@@ -729,11 +729,11 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
             cancellation.Token.ThrowIfCancellationRequested();
             if (sourcePlan.AssetKind == ExploreAssetSourceKind.MemoryDump || DataBrowser.SourceType == AnalysisFileType.Minidump)
                 await RefreshDumpAssetsAsync(path, cancellation.Token);
-            WorkspaceStatus.IsOpen = false;
+            MainWindow.Instance?.SetLoadStatus(null);
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         {
-            ShowLocalizedStatus("Explore_RecordsCanceled", InfoBarSeverity.Informational);
+            if (ReferenceEquals(_openCancellation, cancellation)) ShowLoadStatus("Explore_RecordsCanceled");
         }
         catch (Exception exception) { ShowStatus(exception.Message, InfoBarSeverity.Error); }
         finally
@@ -792,7 +792,7 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
     private async Task LoadRecordsAsync(string path, bool autoOpen, Core.Vfs.InstallerPluginSource? mounted,
         CancellationToken cancellationToken)
     {
-        ShowLocalizedStatus("Explore_LoadingRecords", InfoBarSeverity.Informational);
+        ShowLoadStatus("Explore_LoadingRecords");
         RecordPlaceholder.Visibility = Visibility.Collapsed;
         _allowLoadNavigation = autoOpen;
         try { await DataBrowser.LoadExploreSourceAsync(path, cancellationToken, autoOpen, mounted); }
@@ -926,9 +926,18 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
         _cancelWorkspaceButton.Visibility = busy && _openCancellation is not null ? Visibility.Visible : Visibility.Collapsed;
     }
 
+    // Let the active pane replace the summary as soon as it has more specific progress.
+    // Keep actionable source diagnostics and failures available in the workspace.
+    private void ShowLoadStatus(string key)
+    {
+        WorkspaceStatus.IsOpen = false;
+        MainWindow.Instance?.SetLoadStatus(key);
+    }
+
     /// <summary>Displays the current source operation's localized status or error in the workspace infobar.</summary>
     private void ShowStatus(string message, InfoBarSeverity severity)
     {
+        MainWindow.Instance?.SetLoadStatus(null);
         // Raw, so a language change does not put back a sentence or status bound before this message.
         RuntimeLocalization.SetRaw(WorkspaceStatus, InfoBar.MessageProperty, message);
         WorkspaceStatus.Severity = severity;
@@ -943,6 +952,7 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
     /// <param name="resolution">The plan's resolution, or null where the planner did not ask the resolver.</param>
     private void ShowResolutionStatus(GameSourceResolution? resolution)
     {
+        MainWindow.Instance?.SetLoadStatus(null);
         if (resolution is null || GameSourceText.Sentence(resolution, Strings.Display) is null)
         {
             WorkspaceStatus.IsOpen = false;

@@ -43,6 +43,8 @@ public sealed partial class AssetBrowserTab
     {
         ArgumentNullException.ThrowIfNull(localization);
         _assetTypes.Changed += AssetTypes_Changed;
+        AssetTypeFilters.ShowFolderOption = true;
+        AssetTypeFilters.FoldersChanged += OnFolderVisibilityChanged;
         AssetTypeFilters.Initialize(_assetTypes, localization, "Assets.Types");
     }
 
@@ -98,6 +100,7 @@ public sealed partial class AssetBrowserTab
     private void DisposeTypeFilter()
     {
         _assetTypes.Changed -= AssetTypes_Changed;
+        AssetTypeFilters.FoldersChanged -= OnFolderVisibilityChanged;
         AssetTypeFilters.Dispose();
     }
 

@@ -44,8 +44,11 @@ public sealed class RetainedDataPresentationSourceContractTests
         Assert.Contains("_actorGallery?.SetPresentationActive(actorsActive);", activity, StringComparison.Ordinal);
         Assert.Contains("DialogueAudioPanel.SetPresentationActive(_presentationActive && ReferenceEquals(selected, DialogueViewerTab));",
             activity, StringComparison.Ordinal);
-        Assert.Contains("WorldView3DControl.SetPresentationActive(_presentationActive && ReferenceEquals(selected, WorldMapTab));",
-            activity, StringComparison.Ordinal);
+        SourceContract.AssertOrder(activity,
+            "var mapActive = _presentationActive && ReferenceEquals(selected, WorldMapTab);",
+            "WorldView3DControl.SetPresentationActive(mapActive);",
+            "_worldProgressActive = mapActive;",
+            "RefreshWorldProgress();");
         Assert.Contains("UpdatePresentationActivity();", SourceContract.Extract(host,
             "private async Task HandleSubTabSelectionAsync(", "#endregion"), StringComparison.Ordinal);
         SourceContract.AssertOrder(SourceContract.Extract(host, "private void TrySelectSubTab(AnalysisSubTab tab)", "#endregion"),

@@ -138,6 +138,11 @@ public sealed class ExploreDropSourceContractTests
             "GameSourceText.PlatformKey(resolution.Platform)", "_sourceBar.SetDetection(null);");
         Assert.Contains("UpdateRecordSourceSummary();",
             SourceContract.Extract(explore, "internal void RefreshLocalization()", "\n    }\n"), StringComparison.Ordinal);
+        Assert.Contains("ShowLoadStatus(\"Explore_Opening\");", open, StringComparison.Ordinal);
+        Assert.Contains("ShowLoadStatus(\"Explore_LoadingRecords\");", explore, StringComparison.Ordinal);
+        var loading = SourceContract.Extract(explore, "private void ShowLoadStatus(", "\n    }\n");
+        Assert.Contains("MainWindow.Instance?.SetLoadStatus(key);", loading, StringComparison.Ordinal);
+        Assert.DoesNotContain("IsOpen = true", loading, StringComparison.Ordinal);
         var status = SourceContract.Extract(explore, "private void ShowResolutionStatus(", "\n    }\n");
         SourceContract.AssertOrder(status, "GameSourceText.Sentence(", "InfoBarSeverity.Informational");
     }

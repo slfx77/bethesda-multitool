@@ -36,6 +36,33 @@ public sealed partial class SingleFileTab
     // Only an explicit preview borrows missing LAND from the retail build.
     private bool _useMasterTerrainPreview;
 
+    private bool _worldProgressActive;
+
+    private bool CanReportWorldProgress(bool is3D) =>
+        _retirement?.IsStopping != true && _worldProgressActive && _session.WorldMapPopulated &&
+        WorldViewerHost.Visibility == Visibility.Visible && !_transferringWorldFocus &&
+        (WorldViewModeComboBox.SelectedIndex == 1) == is3D;
+
+    private void ReportWorldProgress(MapLoadProgress progress, bool is3D)
+    {
+        if (!CanReportWorldProgress(is3D) || progress.ToStatus() is not { } status) return;
+
+        // A queued status can outlive a view swap, world selection, map reset or source replacement.
+        var generation = Volatile.Read(ref _worldMapLoadGeneration);
+        var scene = WorldView3DControl.Profiler_SceneLoadStamps.Generation;
+        CaptureStatus()?.WithAuthority(() =>
+            generation == Volatile.Read(ref _worldMapLoadGeneration) && CanReportWorldProgress(is3D) &&
+            (!is3D || scene == WorldView3DControl.Profiler_SceneLoadStamps.Generation))
+            .SetStatusResource(status.Key, status.Arguments);
+    }
+
+    private void RefreshWorldProgress()
+    {
+        _statusOwner?.RefreshValidity();
+        if (CanReportWorldProgress(is3D: true)) WorldView3DControl.RefreshLoadProgress();
+        else if (CanReportWorldProgress(is3D: false)) WorldMapControl.RefreshLoadProgress();
+    }
+
     private async Task PopulateWorldMapAsync(CancellationToken cancellationToken)
     {
         // The populate is single-flight (RunExclusiveAsync "populate-worldmap" returns the
@@ -268,6 +295,7 @@ public sealed partial class SingleFileTab
         WorldMapPlaceholder.Visibility = Visibility.Collapsed;
         WorldViewerHost.Visibility = Visibility.Visible;
         WorldViewModeComboBox.IsEnabled = true;
+        RefreshWorldProgress();
         WorldPanelRail.SettingsToggle.IsEnabled = WorldPanelRail.InspectionToggle.IsEnabled = WorldPanelRail.ExportToggle.IsEnabled = true;
 
         // World data is the single largest CPU-cache load; give trimmable caches a chance to
@@ -1084,6 +1112,7 @@ public sealed partial class SingleFileTab
         WorldViewModeComboBox.IsEnabled = false;
         WorldPanelRail.SettingsToggle.IsEnabled = WorldPanelRail.InspectionToggle.IsEnabled = WorldPanelRail.ExportToggle.IsEnabled = false;
         WorldMapControl.TopDownProvider = null;
+        _statusOwner?.RefreshValidity();
         WorldMapControl?.Reset();
         WorldView3DControl?.ResetData();
         WorldPerformance.SetWorld(null);
@@ -1133,6 +1162,7 @@ public sealed partial class SingleFileTab
         // incoming viewer recomputes its captured bounds + output-size readout from the active worldspace. Each
         // viewer keeps owning its export panel, so its Expander state and typed folder/name survive the switch.
         _worldExportPane?.SetView(show3D);
+        RefreshWorldProgress();
     }
 
     /// <summary>

@@ -128,13 +128,20 @@ public sealed partial class WorldView3DControl
     internal bool IsSceneSettled => _sceneSettlement.IsSettled;
 
     // Sampled after every live frame at the capture gate's cadence (SceneSettlementMonitor.SampleInterval).
-    private readonly SceneSettlementMonitor _sceneSettlement = new();
+    private SceneSettlementMonitor _sceneSettlement = new();
+    private MapLoadProgress? _lastLoadProgress;
+
+    /// <summary>Sampled live view counts for the active document's window status line.</summary>
+    internal event Action<MapLoadProgress>? LoadProgressChanged;
+
+    /// <summary>Reissue the next sample when returning to this view, even if the camera has not moved.</summary>
+    internal void RefreshLoadProgress() => _lastLoadProgress = null;
 
     /// <summary>Samples the scene-ready flag after a live frame, when a sample is due (four times a second).</summary>
     private void ObserveSceneSettlement()
     {
         var timestamp = Stopwatch.GetTimestamp();
-        if (!_sceneSettlement.IsSampleDue(timestamp))
+        if (_sceneFirstPresentedTimestamp == 0 || !_sceneSettlement.IsSampleDue(timestamp))
         {
             return;
         }
@@ -143,6 +150,23 @@ public sealed partial class WorldView3DControl
             Profiler_CaptureSceneCensus,
             _showReferences ? _references?.LastStats.ReferenceBatchBuildTrigger ?? 0 : 0,
             timestamp);
+
+        if (LoadProgressChanged is null) return;
+        var progress = MapLoadProgress.FromLiveFrame(
+            _showTerrain && !_terrainClipmapLiveFrameDrawn && _selectedInterior is null ? _terrain?.LastStats : null,
+            _showReferences ? _references?.LastStats : null,
+            IsSceneSettled);
+        if (_lastLoadProgress == progress) return;
+        _lastLoadProgress = progress;
+        try
+        {
+            LoadProgressChanged(progress);
+        }
+        catch (Exception ex)
+        {
+            // A notification failure is not a failed GPU frame.
+            Log.Warn("WorldView3DControl: failed to report map load progress: {0}", ex.Message);
+        }
     }
 
     /// <summary>

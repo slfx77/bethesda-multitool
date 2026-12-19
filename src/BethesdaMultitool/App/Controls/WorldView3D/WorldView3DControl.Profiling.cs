@@ -481,6 +481,9 @@ public sealed partial class WorldView3DControl
     private int BeginSceneSelection()
     {
         _sceneReadyGeneration = -1;
+        // Even two worlds with identical counts need independent clean samples before reporting completion.
+        _sceneSettlement = new SceneSettlementMonitor();
+        RefreshLoadProgress();
         // A new selection is a new load: drop the previous selection's load stamps (Profiler_SceneLoadStamps).
         _sceneReadyTimestamp = 0;
         _sceneFirstPresentedFrame = 0;

@@ -83,6 +83,7 @@ public sealed partial class AssetBrowserTab
         // enumerating the lazy source if one is ever added.
         AssetGalleryView.MeasuresUnrealizedRows = false;
         AssetGalleryView.ItemsView.SelectionChanged += GallerySelectionChanged;
+        AssetGalleryView.ItemsView.KeyDown += GalleryFolderKeyDown;
         _thumbnailViewport = new AssetGalleryThumbnailViewport(AssetGalleryView, GalleryThumbnailRequested);
         AssetGalleryView.ThumbnailScaleChanged += GalleryThumbnailScaleChanged;
         AssetGalleryFilter.SearchChanged += GallerySearchChanged;
@@ -178,7 +179,8 @@ public sealed partial class AssetBrowserTab
         RefreshKindOptions(selection);
         _treeVisibility = _kindFilter.IsActive ? AssetTreeVisibility.Compute(selection.Session.Root, _kindFilter, actors: null) : null;
         _galleryProjection = new AssetGalleryProjection(selection, AssetGalleryFilter.Query, _kindFilter,
-            _galleryRecursive, deferLargeSearch: true, treeVisibility: _treeVisibility);
+            _galleryRecursive, deferLargeSearch: true, treeVisibility: _treeVisibility,
+            includeFolders: AssetTypeFilters.IncludeFolders);
         _sourceColumns = selection.SourceColumns;
         ShowGalleryColumns();
         _consoleFormats?.Attach(selection);
@@ -729,9 +731,24 @@ public sealed partial class AssetBrowserTab
             return;
         }
 
+        RefreshGalleryListing(projection, recursive);
+    }
+
+    private void OnFolderVisibilityChanged(object? sender, EventArgs args)
+    {
+        if (!_disposed && CurrentAssetSelection is not null && _galleryProjection is { } projection)
+        {
+            RefreshGalleryListing(projection, null);
+        }
+    }
+
+    private void RefreshGalleryListing(AssetGalleryProjection projection, bool? recursive)
+    {
         var timer = Stopwatch.StartNew();
         ShowGalleryColumns();
-        var changed = projection.TrySetRecursive(recursive);
+        var changed = recursive is { } recurse
+            ? projection.TrySetRecursive(recurse)
+            : projection.TrySetIncludeFolders(AssetTypeFilters.IncludeFolders);
         if (changed)
         {
             ReleaseGalleryTiles();
@@ -800,11 +817,10 @@ public sealed partial class AssetBrowserTab
     {
         if (_updatingGallery || CurrentAssetSelection is null || AssetGalleryView.ItemsView.SelectedItem is not AssetGalleryItem item ||
             _galleryProjection?.TryFocus(item.Node) != true) return;
-        if (FindTreePath(item.Node) is { } treeNode)
-        {
-            SelectTreeNodeSilently(treeNode);
-            UpdateArchiveOpenCommand();
-        }
+        // Mirror selection without entering the folder. Even a filtered-out tree row must
+        // retire the previous file's Open command and preview.
+        SelectTreeNodeSilently(FindTreePath(item.Node));
+        UpdateArchiveOpenCommand();
 
         if (ReferenceEquals(item.Node, _previewNode)) return;
         ShowLevel2D(item.Node);
@@ -1118,6 +1134,7 @@ public sealed partial class AssetBrowserTab
         _thumbnailViewport?.Dispose();
         AssetGalleryView.ThumbnailScaleChanged -= GalleryThumbnailScaleChanged;
         AssetGalleryView.ItemsView.SelectionChanged -= GallerySelectionChanged;
+        AssetGalleryView.ItemsView.KeyDown -= GalleryFolderKeyDown;
         AssetGalleryView.ItemsView.RemoveHandler(UIElement.DoubleTappedEvent, _galleryArchiveDoubleTap);
         AssetGalleryFilter.SearchChanged -= GallerySearchChanged;
         AssetGalleryFilter.SettingsFailed -= GallerySettingsFailed;

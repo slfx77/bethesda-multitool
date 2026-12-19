@@ -150,7 +150,13 @@ public sealed partial class SingleFileTab
         ClassicActorPanel.SetPresentationActive(actorsActive && ClassicActorPanel.Visibility == Visibility.Visible);
         _actorGallery?.SetPresentationActive(actorsActive);
         DialogueAudioPanel.SetPresentationActive(_presentationActive && ReferenceEquals(selected, DialogueViewerTab));
-        WorldView3DControl.SetPresentationActive(_presentationActive && ReferenceEquals(selected, WorldMapTab));
+        var mapActive = _presentationActive && ReferenceEquals(selected, WorldMapTab);
+        WorldView3DControl.SetPresentationActive(mapActive);
+        if (_worldProgressActive != mapActive)
+        {
+            _worldProgressActive = mapActive;
+            RefreshWorldProgress();
+        }
     }
 
     /// <summary>Identifies the authored Dialogue Views tab whose picker and states work without a record source.</summary>

@@ -208,7 +208,7 @@ public sealed partial class AssetBrowserTab
 
     private void SelectGalleryFolderContents()
     {
-        if (CurrentAssetSelection is { } selection && _chipFolder is { } folder)
+        if (CurrentAssetSelection is { } selection && _galleryProjection is { Actors: null, Folder: { } folder })
         {
             selection.SelectFolderContents(selection.Snapshot, folder);
         }

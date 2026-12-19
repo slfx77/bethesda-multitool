@@ -14,6 +14,32 @@ public sealed class AssetGalleryProjectionRecursionTests
     /// <summary>Immediate assets in a, followed by the assets under b, b\c and d.</summary>
     private static readonly string[] RecursiveListing = ["pack.bsa", "w.dds", "x.dds", "y.dds", "z.dds", "v.dds"];
 
+    [Fact]
+    public async Task FoldersAreIndependentOfRecursiveFilesAndOnlyImmediateChildrenAreNavigable()
+    {
+        await using var fixture = RecursionFixture.Standard();
+        await fixture.PublishAsync();
+        using var gallery = new AssetGalleryProjection(new AssetTreeSelection(fixture.Browser.Current!), "",
+            AssetKindFilter.All, recursive: true, includeFolders: true);
+
+        Assert.True(gallery.TryShowFolder(Folder(fixture.Source, "a")));
+        var children = gallery.VisibleItems.Where(node => node.Kind == AssetNodeKind.Folder).ToArray();
+        Assert.Equal(new[] { "b", "d" }, children.Select(node => node.Name));
+        var foldersOnly = AssetKindFilter.All.With(AssetNodeKind.Texture, false).With(AssetNodeKind.Archive, false);
+        Assert.True(gallery.TrySetKinds(foldersOnly));
+        Assert.Equal(children, gallery.VisibleItems);
+        Assert.True(gallery.TrySetKinds(AssetKindFilter.All));
+        Assert.True(gallery.TryFocus(children[0]));
+        Assert.True(gallery.TrySetIncludeFolders(false));
+        Assert.Null(gallery.VisibleFocus);
+        Assert.Equal(RecursiveListing, gallery.VisibleItems.Select(node => node.Name));
+        Assert.False(gallery.TryFocus(children[0]));
+        Assert.True(gallery.TrySetRecursive(false));
+        Assert.True(gallery.TrySetIncludeFolders(true));
+        Assert.True(gallery.TryShowFolder(children[0]));
+        Assert.Contains(gallery.VisibleItems, node => node.Name == "c");
+    }
+
     /// <summary>Immediate assets in a, the recursive listing's prefix.</summary>
     private static readonly string[] DirectListing = ["pack.bsa", "w.dds", "x.dds"];
 

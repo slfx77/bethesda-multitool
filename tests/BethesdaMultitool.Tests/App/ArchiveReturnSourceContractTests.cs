@@ -62,6 +62,22 @@ public sealed class ArchiveReturnSourceContractTests
         SourceContract.AssertOrder(show, "projection.TryShowScope(", "UpdateUpOneLevel();");
     }
 
+    [Fact]
+    public void FolderSelectionRetiresArchiveActionsBeforeEnterOpensTheFocusedFolder()
+    {
+        var gallery = SourceContract.ReadAppSource("AssetBrowserTab.Gallery.cs");
+        SourceContract.AssertOrder(gallery, "ItemsView.KeyDown += GalleryFolderKeyDown;",
+            "ItemsView.KeyDown -= GalleryFolderKeyDown;");
+        var selection = SourceContract.Extract(gallery, "private void GallerySelectionChanged(", "\n    }\n");
+        SourceContract.AssertOrder(selection, "TryFocus(item.Node)", "SelectTreeNodeSilently(FindTreePath(item.Node));",
+            "UpdateArchiveOpenCommand();", "ShowPreview(item.Node);");
+        Assert.DoesNotContain("RevealNode(", selection, StringComparison.Ordinal);
+        var enter = SourceContract.Extract(SourceContract.ReadAppSource("AssetBrowserTab.Archives.cs"),
+            "private void GalleryFolderKeyDown(", "\n    }\n");
+        SourceContract.AssertOrder(enter, "VirtualKey.Enter", "args.OriginalSource is GridViewItem container",
+            "TappedAssetNode(container)", "AssetNodeKind.Folder", "IsCurrentAssetNode(folder)", "RevealNode(folder)");
+    }
+
     /// <summary>
     ///     A double-click opens the container whose row it landed on, through the request the Open archive button
     ///     builds (AssetArchiveOpenRequest.TryCreate), never the selected node. The near miss is a double-click on an

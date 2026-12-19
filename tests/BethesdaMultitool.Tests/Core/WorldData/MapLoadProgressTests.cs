@@ -86,6 +86,37 @@ public sealed class MapLoadProgressTests
     }
 
     [Fact]
+    public void Live_counts_use_pending_cells_and_the_reference_cull_and_wait_for_settlement()
+    {
+        var terrain = new WorldRenderStats { VisibleCandidates = 640, TerrainCellsPending = 428 };
+        var references = new WorldRenderStats
+        {
+            ReferenceCandidates = 141_050, ReferenceCulled = 4, ReferenceDrawn = 98_412
+        };
+
+        Assert.Equal("Loading map: 212 of 640 cells, 98,412 of 141,046 models",
+            Line(MapLoadProgress.FromLiveFrame(terrain, references, false)));
+        terrain.TerrainCellsPending = 0;
+        Assert.Equal("Loading map: 640 of 640 cells", Line(MapLoadProgress.FromLiveFrame(terrain, null, false)));
+        Assert.Equal("Map loaded: 640 cells, 98,412 models",
+            Line(MapLoadProgress.FromLiveFrame(terrain, references, true)));
+        Assert.Equal("Map loaded: 98,412 models", Line(MapLoadProgress.FromLiveFrame(null, references, true)));
+    }
+
+    [Fact]
+    public void Live_counts_omit_incomplete_demand_abandoned_passes_and_unavailable_layers()
+    {
+        var terrain = new WorldRenderStats { VisibleCandidates = 30, TerrainDemandIncomplete = true };
+        var references = new WorldRenderStats { ReferenceCandidates = 85, ReferencePassAbandoned = true };
+
+        Assert.Equal("Loading map", Line(MapLoadProgress.FromLiveFrame(terrain, references, false)));
+        Assert.Equal("Loading map", Line(MapLoadProgress.FromLiveFrame(terrain, null, true)));
+        Assert.Equal("Loading map", Line(MapLoadProgress.FromLiveFrame(null, references, true)));
+        Assert.Equal("Loading map", Line(MapLoadProgress.FromLiveFrame(null, null, false)));
+        Assert.Equal("Map loaded", Line(MapLoadProgress.FromLiveFrame(null, null, true)));
+    }
+
+    [Fact]
     public void Cell_counts_outside_the_view_are_clamped()
     {
         // Applies of a superseded stream can briefly outnumber the cells left: the count never goes below 0 or past

@@ -18,7 +18,6 @@ public sealed partial class AssetBrowserTab
 
     /// <summary>The way back out of the current container (Explore's trail), or null outside one.</summary>
     private ExploreArchiveTrail.Step? _levelHolding;
-    private AssetNode? _chipFolder;
 
     /// <summary>Lets the workspace retain ownership of cancellation, record state and source retirement.</summary>
     internal event Action<AssetArchiveOpenRequest>? ArchiveOpenRequested;
@@ -83,6 +82,16 @@ public sealed partial class AssetBrowserTab
         {
             args.Handled = true;
             _ = PlayAssetPreviewAsync(node);
+        }
+    }
+
+    /// <summary>Opens the focused gallery folder without consuming Enter on its export check.</summary>
+    private void GalleryFolderKeyDown(object sender, KeyRoutedEventArgs args)
+    {
+        if (!args.Handled && args.Key == Windows.System.VirtualKey.Enter && args.OriginalSource is GridViewItem container &&
+            TappedAssetNode(container) is { Kind: AssetNodeKind.Folder } folder && IsCurrentAssetNode(folder))
+        {
+            args.Handled = RevealNode(folder);
         }
     }
 
@@ -192,28 +201,6 @@ public sealed partial class AssetBrowserTab
         GalleryLocation.CanGoUp = canGoUp;
         GalleryLocation.UpDestination = upName;
         GalleryLocation.SelectFolderContentsVisible = folder is not null;
-        if (!ReferenceEquals(_chipFolder, folder))
-        {
-            _chipFolder = folder;
-            var children = folder?.Children.Where(node => node.Kind is AssetNodeKind.Folder or AssetNodeKind.Archive)
-                .ToArray() ?? [];
-            GalleryLocation.ShowChildLocations(children, static node => node.Name, OpenGalleryLocation);
-        }
-    }
-
-    private void OpenGalleryLocation(AssetNode node)
-    {
-        if (CurrentAssetSelection is not { } selection || !ReferenceEquals(node.Parent, _chipFolder) ||
-            !selection.ContainsCurrentNode(selection.Snapshot, node)) return;
-        if (node.Kind == AssetNodeKind.Folder)
-        {
-            _ = RevealNode(node);
-        }
-        else if (ArchiveOpenRequested is { } open &&
-            AssetArchiveOpenRequest.TryCreate(selection, selection.Snapshot, node) is { } request)
-        {
-            open(request);
-        }
     }
 
     /// <summary>

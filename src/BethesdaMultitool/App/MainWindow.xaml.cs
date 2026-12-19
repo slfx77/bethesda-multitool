@@ -384,6 +384,10 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    /// <summary>Shows a load message until the active pane reports its own status.</summary>
+    internal void SetLoadStatus(string? key) =>
+        _workflowStatus?.SetTransientMessage(key is null ? null : WorkflowStatusMessage.Resource(key));
+
     /// <summary>Publishes a keyed global status that can be reformatted without rerunning its operation.</summary>
     /// <param name="key">The UI resource identifier.</param>
     /// <param name="arguments">Immutable status arguments.</param>
