@@ -12,7 +12,7 @@
     <OutputType>Exe</OutputType>
     <RootNamespace>BethesdaMultitool</RootNamespace>
     <AssemblyName>BethesdaMultitool</AssemblyName>
-    <Version>4.0.0-alpha.1</Version>
+    <Version>4.0.0-alpha.2</Version>
     <Platforms>x64;AnyCPU</Platforms>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
