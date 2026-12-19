@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Formats.Esm.Plugin.AssetPacking;
 using BethesdaMultitool.Core.Games;
 
 namespace BethesdaMultitool.Core.AssetBrowse;
@@ -27,7 +28,7 @@ internal sealed record RecordAssetPath(AssetNodeKind Kind, IReadOnlyList<string>
         var isIcon = field?.Contains("icon", StringComparison.OrdinalIgnoreCase) == true;
         var candidates = new List<string>(4) { path };
         if (parts.Length > 1 && Roots.Contains(parts[0]) && !(parts[0].Equals("interface", StringComparison.OrdinalIgnoreCase) &&
-            kind == AssetNodeKind.Texture)) return new(kind, candidates);
+            kind == AssetNodeKind.Texture)) return WithOtherSpelling(kind, candidates);
         string? directory = kind switch
         {
             AssetNodeKind.Model => "meshes",
@@ -48,6 +49,29 @@ internal sealed record RecordAssetPath(AssetNodeKind Kind, IReadOnlyList<string>
         if (kind == AssetNodeKind.Raw && directory is null) return null;
         if (directory is not null) candidates.Add(directory + "\\" + path);
         if (isIcon && kind == AssetNodeKind.Texture && directory != "textures") candidates.Add(@"textures\" + path);
+        return WithOtherSpelling(kind, candidates);
+    }
+
+    /// <summary>
+    ///     The candidates, then each picture's and sound's path in its other spellings (AssetPathRules' interchangeable
+    ///     formats, the rule the Data folder resolver uses), after every stored spelling. The Xbox 360 builds hold what a
+    ///     record names .dds as .ddx, and what it names .wav or .mp3 as .xma (New Vegas X360 Final: the master stores the
+    ///     PC's 1,478 .wav and 463 .mp3 names; its sound archive holds 6,095 .xma files, its Music folder 154).
+    ///     Still exact paths, never a search by name.
+    /// </summary>
+    private static RecordAssetPath WithOtherSpelling(AssetNodeKind kind, List<string> candidates)
+    {
+        if (kind is AssetNodeKind.Texture or AssetNodeKind.Sprite or AssetNodeKind.Audio)
+        {
+            var stored = candidates.Count;
+            for (var index = 0; index < stored; index++)
+            {
+                foreach (var other in AssetPathRules.EnumerateExtensionSwaps(candidates[index]))
+                {
+                    if (!candidates.Contains(other, StringComparer.OrdinalIgnoreCase)) candidates.Add(other);
+                }
+            }
+        }
         return new(kind, candidates);
     }
 }

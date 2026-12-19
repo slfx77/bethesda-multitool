@@ -23,10 +23,43 @@ public sealed class RecordAssetPathTests
 
     [Theory]
     [InlineData(@"Data\meshes\clutter\cue.nif", @"meshes\clutter\cue.nif")]
-    [InlineData(@"Data Files\textures\a.dds", @"textures\a.dds")]
-    [InlineData(@"sound\fx\lever.wav", @"sound\fx\lever.wav")]
+    [InlineData(@"Data Files\textures\a.dds", @"textures\a.dds|textures\a.ddx")]
+    [InlineData(@"sound\fx\lever.wav", @"sound\fx\lever.wav|sound\fx\lever.ogg|sound\fx\lever.xwm|sound\fx\lever.xma|sound\fx\lever.mp3")]
     public void FullyQualifiedPathsUseOnlyThatLocation(string path, string expected) =>
-        Assert.Equal(expected, Assert.Single(RecordAssetPath.FromField("Asset", path, BethesdaGame.FalloutNewVegas)!.Candidates));
+        Assert.Equal(expected.Split('|'), RecordAssetPath.FromField("Asset", path, BethesdaGame.FalloutNewVegas)!.Candidates);
+
+    /// <summary>
+    ///     A picture's paths are also tried in the other DDS/DDX spelling, after every stored spelling (the Xbox 360 builds
+    ///     of Fallout 3 and New Vegas hold a record's .dds as .ddx); a model is not. Fails a lookup that tries only the
+    ///     stored extension, or tries the other spelling before the stored one.
+    /// </summary>
+    [Fact]
+    public void PicturesAreAlsoTriedInTheOtherDdsSpelling()
+    {
+        Assert.Equal(
+            [@"weapons\PoolCue.dds", @"textures\weapons\PoolCue.dds", @"weapons\PoolCue.ddx", @"textures\weapons\PoolCue.ddx"],
+            RecordAssetPath.FromField("Diffuse", "weapons/PoolCue.dds", BethesdaGame.FalloutNewVegas)!.Candidates);
+        Assert.Equal([@"textures\a.ddx", @"textures\a.dds"],
+            RecordAssetPath.FromField("Diffuse", @"textures\a.ddx", BethesdaGame.FalloutNewVegas)!.Candidates);
+        Assert.Equal([@"meshes\clutter\cue.nif"],
+            RecordAssetPath.FromField("Model", @"meshes\clutter\cue.nif", BethesdaGame.FalloutNewVegas)!.Candidates);
+    }
+
+    /// <summary>
+    ///     A sound's paths are also tried in the other audio spellings, after every stored spelling: New Vegas X360 Final's
+    ///     master names the PC's .wav and .mp3 files and its archive holds them as .xma. Fails a lookup that tries only
+    ///     the stored extension, or another spelling before a stored one.
+    /// </summary>
+    [Fact]
+    public void SoundsAreAlsoTriedInTheOtherAudioSpellings()
+    {
+        Assert.Equal(
+            [@"fx\slot.wav", @"sound\fx\slot.wav", @"fx\slot.ogg", @"fx\slot.xwm", @"fx\slot.xma", @"fx\slot.mp3",
+                @"sound\fx\slot.ogg", @"sound\fx\slot.xwm", @"sound\fx\slot.xma", @"sound\fx\slot.mp3"],
+            RecordAssetPath.FromField("Sound File", @"fx\slot.wav", BethesdaGame.FalloutNewVegas)!.Candidates);
+        Assert.Equal(@"music\ambient\menu.xma",
+            RecordAssetPath.FromField("Music", "ambient/menu.mp3", BethesdaGame.FalloutNewVegas)!.Candidates[^1]);
+    }
 
     [Theory]
     [InlineData("../../guest.wav")]
