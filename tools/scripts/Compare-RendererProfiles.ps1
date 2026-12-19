@@ -253,6 +253,45 @@ function ConvertTo-ConfigurationMap {
   return $map
 }
 
+# Refit work is counted once per cascade per frame, including each slice of a spread build.
+# Only the reference span is attributed. A batch change does not prove the casters stayed the same.
+# Keep this diagnostic separate from Gate A and leave pre-instrumentation traces unmeasured.
+function Get-ShadowRefitSummary {
+  param([object[]]$GpuFrames)
+
+  $seen = [Collections.Generic.HashSet[long]]::new()
+  $refits = 0
+  $batchOnly = 0
+  $batchRefMs = 0.0
+  foreach ($row in $GpuFrames) {
+    if (-not $seen.Add([long]$row.frame)) { return $null }
+    $all = 0
+    foreach ($name in 'Initial', 'Forced', 'Pose', 'Visibility', 'References', 'Terrain') {
+      $mask = $row.PSObject.Properties["shadowRefit${name}Mask"]
+      if ($null -eq $mask -or $null -eq $mask.Value) { return $null }
+      $all = $all -bor [int]$mask.Value
+    }
+    $only = $row.PSObject.Properties['shadowRefitReferencesOnlyMask']
+    if ($null -eq $only -or $null -eq $only.Value) { return $null }
+    for ($i = 0; $i -lt 4; $i++) {
+      $bit = 1 -shl $i
+      if ($all -band $bit) { $refits++ }
+      if ($only.Value -band $bit) {
+        $span = $row.PSObject.Properties["gpuShadowC${i}RefMs"]
+        if ($null -eq $span -or $null -eq $span.Value) { return $null }
+        $batchOnly++
+        $batchRefMs += [double]$span.Value
+      }
+    }
+  }
+  return [ordered]@{
+    refitCascadeFrames = $refits
+    referencesOnlyCascadeFrames = $batchOnly
+    referencesOnlyPercent = if ($refits -gt 0) { 100.0 * $batchOnly / $refits } else { $null }
+    referencesOnlyRefMsPerFrame = $batchRefMs / $GpuFrames.Count
+  }
+}
+
 function Read-ProfilerTrace {
   param([Parameter(Mandatory = $true)][string]$Path)
 
@@ -391,6 +430,7 @@ function Read-ProfilerTrace {
     AggregateCount = $aggregates.Count
     Frames = $frameCount
     GpuFrameRows = $gpuFrames.Count
+    ShadowRefits = if ($gpuComplete -and $frameCount -gt 0) { Get-ShadowRefitSummary $gpuFrames } else { $null }
     SceneLoadSummary = $sceneLoadSummary
     Configuration = ConvertTo-ConfigurationMap -Startup $startup[0]
     Workload = $workload
@@ -496,7 +536,7 @@ function Assert-ComparableConfiguration {
   param(
     [Parameter(Mandatory = $true)][object[]]$Runs,
     [Parameter(Mandatory = $true)]$Baseline,
-    [Parameter(Mandatory = $true)][Collections.Generic.HashSet[string]]$Allowed
+    [Parameter(Mandatory = $true)][AllowEmptyCollection()][Collections.Generic.HashSet[string]]$Allowed
   )
 
   $baselineConfiguration = $Baseline.Configuration
@@ -1025,6 +1065,7 @@ function ConvertTo-RunReport {
     aggregates = $Run.AggregateCount
     frames = $Run.Frames
     gpuFrameRows = $Run.GpuFrameRows
+    shadowRefits = $Run.ShadowRefits
     metrics = $Run.Metrics
     sceneLoadSummary = $Run.SceneLoadSummary
   }

@@ -236,6 +236,8 @@ public sealed partial class WorldView3DControl
                 fields[$"gpuShadowC{i}DynamicRefMs"] = cascade.DynamicReferencesMilliseconds;
             }
 
+            // Timestamps belong to an earlier submission. The live refit masks now describe a different frame.
+            timings.ShadowRefits.WriteTo(fields);
             RendererProfilerTrace.Event("gpu-frame", fields);
         }
     }
@@ -348,6 +350,7 @@ public sealed partial class WorldView3DControl
         fields["deltaSeconds"] = sample.DeltaSeconds;
         fields["shadowMode"] = _lastShadowMode.ToString();
         fields["shadowCascadeMask"] = _lastShadowCascadeMask;
+        _lastShadowRefits.WriteTo(fields);
         // Near cascades whose static cache was refilled, and animated refreshes left untouched because nothing
         // in the cascade moved and its map already equalled the cache.
         fields["shadowStaticFillMask"] = _lastShadowStaticFillMask;

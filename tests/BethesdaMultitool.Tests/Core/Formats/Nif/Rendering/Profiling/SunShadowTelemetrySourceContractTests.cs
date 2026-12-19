@@ -10,6 +10,27 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Profiling;
 public sealed class SunShadowTelemetrySourceContractTests
 {
     [Fact]
+    public void RefitCountersFollowActualWorkAfterDeferralAndTheCascadeCap()
+    {
+        var frame = SourceContract.ReadAppSource("WorldView3DControl.Frame.cs");
+        SourceContract.AssertOrder(frame,
+            "private void ResetShadowPassTelemetry()",
+            "_lastShadowRefits = default;",
+            "private void RecordSunShadowPass(",
+            "refitCauses[i] = ShadowRefitTelemetry.Classify(",
+            "if (_lastShadowReferenceExtentChanged || captureSunChanged || diagnosticDefer)",
+            "sceneCenter, poseKeys[i], contentKey, slices, refitCauses[i]",
+            "cascadeDue[leastOverdue] = false;",
+            "if (i == slicedCascade || cascadeDue[i])",
+            "_lastShadowRefits.Record(i, i == slicedCascade ? build.Cause : refitCauses[i]);",
+            "RecordShadowRefitSlice(cmd, i, terrainCasts, drawsClipmap, lastRadius)");
+        var profiling = SourceContract.ReadAppSource("WorldView3DControl.Profiling.cs");
+        Assert.Contains("_lastShadowRefits.WriteTo(fields);", profiling, StringComparison.Ordinal);
+        SourceContract.AssertOrder(profiling, "TryCollectCompleted(out var timings)",
+            "timings.ShadowRefits.WriteTo(fields);", "RendererProfilerTrace.Event(\"gpu-frame\", fields);");
+    }
+
+    [Fact]
     public void ReferenceReplayReportsExactPostFilterDrawsAndInstances()
     {
         var source = SourceContract.ReadSource(

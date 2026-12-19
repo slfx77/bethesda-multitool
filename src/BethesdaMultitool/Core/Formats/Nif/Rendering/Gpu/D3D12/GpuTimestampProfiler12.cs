@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Profiling;
 using Vortice.Direct3D12;
 using Range = Vortice.Direct3D12.Range;
 
@@ -93,6 +94,9 @@ internal readonly record struct GpuFrameTimings(
     GpuShadowCascadeTimings Cascade2,
     GpuShadowCascadeTimings Cascade3)
 {
+    /// <summary>Refit triggers copied from this frame at submission, before the timestamp readback delay.</summary>
+    public ShadowRefitTelemetry ShadowRefits { get; init; }
+
     /// <summary>
     ///     Sum of every instrumented top-level pass. Cascade slots are NOT added — they are a
     ///     breakdown of <see cref="ShadowMilliseconds" />, not additional work.
@@ -246,7 +250,10 @@ internal sealed unsafe class GpuTimestampProfiler12 : IDisposable
                 continue;
             }
 
-            timings = ReadFrame(i, pending.FrameNumber, pending.WrittenMask);
+            timings = ReadFrame(i, pending.FrameNumber, pending.WrittenMask) with
+            {
+                ShadowRefits = pending.ShadowRefits
+            };
             _pendingFrames[i] = default;
             return true;
         }
@@ -292,7 +299,7 @@ internal sealed unsafe class GpuTimestampProfiler12 : IDisposable
     ///     Records the frame number and fence value for the active frame so its timings can be collected once the fence
     ///     signals.
     /// </summary>
-    public void MarkActiveFrameSubmitted(long frameNumber, ulong fenceValue)
+    public void MarkActiveFrameSubmitted(long frameNumber, ulong fenceValue, ShadowRefitTelemetry shadowRefits)
     {
         ThrowIfDisposed();
         if (_activeFrameIndex < 0)
@@ -300,7 +307,7 @@ internal sealed unsafe class GpuTimestampProfiler12 : IDisposable
             return;
         }
 
-        _pendingFrames[_activeFrameIndex] = new PendingFrame(frameNumber, fenceValue, _writtenMask);
+        _pendingFrames[_activeFrameIndex] = new PendingFrame(frameNumber, fenceValue, _writtenMask, shadowRefits);
         _activeFrameIndex = -1;
         _writtenMask = 0;
     }
@@ -379,7 +386,8 @@ internal sealed unsafe class GpuTimestampProfiler12 : IDisposable
         ObjectDisposedException.ThrowIf(_disposed, this);
     }
 
-    private readonly record struct PendingFrame(long FrameNumber, ulong FenceValue, ulong WrittenMask)
+    private readonly record struct PendingFrame(
+        long FrameNumber, ulong FenceValue, ulong WrittenMask, ShadowRefitTelemetry ShadowRefits)
     {
         public bool HasValue => FenceValue != 0;
     }

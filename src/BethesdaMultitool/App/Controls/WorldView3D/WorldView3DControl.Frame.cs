@@ -210,6 +210,7 @@ public sealed partial class WorldView3DControl
             .ToArray();
 
     private int _lastShadowSliceMask;
+    private ShadowRefitTelemetry _lastShadowRefits;
     private int _lastShadowSliceCompletedMask;
     private int _lastShadowSliceCascade = -1;
     private int _lastShadowSliceNumber;
@@ -892,6 +893,7 @@ public sealed partial class WorldView3DControl
         _lastShadowStaticFillMask = 0;
         _lastShadowUnchangedRefreshMask = 0;
         _lastShadowSliceMask = 0;
+        _lastShadowRefits = default;
         _lastShadowSliceCompletedMask = 0;
         _lastShadowSliceCascade = -1;
         _lastShadowSliceNumber = 0;
@@ -1056,6 +1058,7 @@ public sealed partial class WorldView3DControl
         // 31 ms alternation is what a pulsing frame rate feels like.
         var firstPublish = !_shadowMap.HasContent;
         Span<bool> cascadeDue = stackalloc bool[cascadeCount];
+        Span<ShadowRefitCause> refitCauses = stackalloc ShadowRefitCause[cascadeCount];
         Span<bool> visibilityPending = stackalloc bool[cascadeCount];
         Span<float> cascadeOverdue = stackalloc float[cascadeCount];
         var poseKeys = new SunShadowMath.ShadowKey[cascadeCount];
@@ -1069,7 +1072,8 @@ public sealed partial class WorldView3DControl
                 _lastResolvedSunDirection, anchor, radius, 0, _shadowCascadeSnapScaled[i]);
             _shadowContentThrottles[i]++;
 
-            var posePending = !_shadowMap.IsCascadePublished(i) || poseKeys[i] != _shadowPoseKeys[i];
+            var published = _shadowMap.IsCascadePublished(i);
+            var posePending = !published || poseKeys[i] != _shadowPoseKeys[i];
             // Coarser cascades also tolerate stale CONTENT for longer: a mesh streaming in 2 s ago is
             // imperceptible at 16-64 units per texel, and the far cascades are the expensive gathers.
             // Visibility is a direct user action and is therefore never held behind that throttle.
@@ -1081,17 +1085,17 @@ public sealed partial class WorldView3DControl
             var referenceContentChanged = contentKey.ReferenceBatchContentVersion !=
                                           _shadowContentKeys[i].ReferenceBatchContentVersion;
             referenceExtentIdentityChanged |= referenceVisibilityChanged || referenceContentChanged;
-            var residentContentChanged = referenceContentChanged ||
-                                         contentKey.TerrainContentVersion !=
-                                         _shadowContentKeys[i].TerrainContentVersion;
-            var contentPending = visibilityPending[i] ||
-                                 (residentContentChanged &&
-                                  _shadowContentThrottles[i] >= ShadowContentRerenderFrames << i);
+            var terrainContentChanged = contentKey.TerrainContentVersion != _shadowContentKeys[i].TerrainContentVersion;
+            var streamingDue = (referenceContentChanged || terrainContentChanged) &&
+                               _shadowContentThrottles[i] >= ShadowContentRerenderFrames << i;
+            var contentPending = visibilityPending[i] || streamingDue;
             // A saved image must not inherit live-frame throttling or an older animation clock.
             // The default (live) schedule is unchanged; only a coherent capture prime forces refits.
             cascadeDue[i] = forceCurrentLadder || posePending || contentPending;
             if (cascadeDue[i])
             {
+                refitCauses[i] = ShadowRefitTelemetry.Classify(published, forceCurrentLadder, posePending,
+                    visibilityPending[i], streamingDue, referenceContentChanged, terrainContentChanged);
                 dueCount++;
                 // Rank by how far past its own quantum the cascade is, so the most stale renders first
                 // when the per-frame cap defers the rest.
@@ -1158,7 +1162,7 @@ public sealed partial class WorldView3DControl
                 if (slices > 1)
                 {
                     build.Start(FitShadowCascade(i, anchor, renderOrigin, lastRadius), renderOrigin, anchor,
-                        sceneCenter, poseKeys[i], contentKey, slices);
+                        sceneCenter, poseKeys[i], contentKey, slices, refitCauses[i]);
                 }
             }
 
@@ -1278,9 +1282,14 @@ public sealed partial class WorldView3DControl
         {
             // A spread refit draws its slice first. On the frame its build finishes, the cascade publishes the build's
             // frozen frustum with the finished map instead of fitting a new one.
+            var build = _shadowRefitBuilds[i];
+            if (i == slicedCascade || cascadeDue[i])
+            {
+                _lastShadowRefits.Record(i, i == slicedCascade ? build.Cause : refitCauses[i]);
+            }
+
             var completing = i == slicedCascade &&
                              RecordShadowRefitSlice(cmd, i, terrainCasts, drawsClipmap, lastRadius);
-            var build = _shadowRefitBuilds[i];
             if (completing)
             {
                 frustums[i] = build.Frustum;
@@ -2636,7 +2645,8 @@ public sealed partial class WorldView3DControl
         _gpuTimestampProfiler12?.ResolveActiveFrame(cmd);
         _gpuReferencePipelineStatistics12?.ResolveActiveFrame(cmd);
         recorder.EndFrame();
-        _gpuTimestampProfiler12?.MarkActiveFrameSubmitted(frameNumber, recorder.LastSubmittedFenceValue);
+        _gpuTimestampProfiler12?.MarkActiveFrameSubmitted(frameNumber, recorder.LastSubmittedFenceValue,
+            _lastShadowRefits);
         _gpuReferencePipelineStatistics12?.MarkActiveFrameSubmitted(
             frameNumber,
             recorder.LastSubmittedFenceValue);

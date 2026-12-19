@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Atmosphere;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Profiling;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.D3D12;
 
@@ -108,6 +109,9 @@ internal sealed class ShadowRefitBuild<TContentKey> where TContentKey : struct, 
     /// <summary>The content key when the build started: content that changes later is caught by a later refit.</summary>
     public TContentKey ContentKey { get; private set; }
 
+    /// <summary>The trigger frozen with the keys, even if newer changes are pending when a slice runs.</summary>
+    public ShadowRefitCause Cause { get; private set; }
+
     public int SliceCount { get; private set; }
 
     public int NextSlice { get; private set; }
@@ -122,7 +126,7 @@ internal sealed class ShadowRefitBuild<TContentKey> where TContentKey : struct, 
     public ShadowSlice CurrentSlice => new(NextSlice, SliceCount);
 
     public void Start(in SunShadowMath.LightFrustum frustum, Vector3 origin, Vector3 anchor, Vector3 sceneCenter,
-        SunShadowMath.ShadowKey poseKey, TContentKey contentKey, int sliceCount)
+        SunShadowMath.ShadowKey poseKey, TContentKey contentKey, int sliceCount, ShadowRefitCause cause)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(sliceCount, 2);
 
@@ -132,6 +136,7 @@ internal sealed class ShadowRefitBuild<TContentKey> where TContentKey : struct, 
         SceneCenter = sceneCenter;
         PoseKey = poseKey;
         ContentKey = contentKey;
+        Cause = cause;
         SliceCount = sliceCount;
         NextSlice = 0;
         Drew = false;

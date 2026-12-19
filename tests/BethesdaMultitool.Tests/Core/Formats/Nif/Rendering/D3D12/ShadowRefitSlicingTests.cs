@@ -1,6 +1,7 @@
 using System.Numerics;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Atmosphere;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.D3D12;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Profiling;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.D3D12;
@@ -153,6 +154,20 @@ public sealed class ShadowRefitSlicingTests
     public void AOneSliceBuildIsRefused() =>
         Assert.Throws<ArgumentOutOfRangeException>(() => Start(1));
 
+    [Fact]
+    public void ReplayedSlicesKeepTheOriginalReasonUntilReplaced()
+    {
+        var build = Start(3);
+        Assert.False(build.Advance(drew: true, completed: true));
+        Assert.False(build.Advance(drew: false, completed: false));
+        Assert.Equal(ShadowRefitCause.References, build.Cause);
+        build.Abandon(lostCoverage: true);
+        build.Start(default, Vector3.Zero, Vector3.One, Vector3.One, PoseB, 8, 2, ShadowRefitCause.Pose);
+        Assert.False(build.Advance(drew: true, completed: true));
+        Assert.True(build.Advance(drew: true, completed: true));
+        Assert.Equal(ShadowRefitCause.Pose, build.Cause);
+    }
+
     private static ShadowRefitBuild<int> Start(int slices)
     {
         var build = new ShadowRefitBuild<int>();
@@ -161,5 +176,5 @@ public sealed class ShadowRefitSlicingTests
     }
 
     private static void Start(ShadowRefitBuild<int> build, int slices) =>
-        build.Start(default, Vector3.Zero, Vector3.One, Vector3.One, PoseA, 7, slices);
+        build.Start(default, Vector3.Zero, Vector3.One, Vector3.One, PoseA, 7, slices, ShadowRefitCause.References);
 }
