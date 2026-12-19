@@ -62,7 +62,10 @@ jobs:
       # RUN_BUCKET_B / RUN_GPU_TESTS stay off: they need retail game assets and a GPU respectively.
       env:
         RUN_SHADER_COMPILE_TESTS: '1'
+      # Spectre.Console switches colour codes on whenever GITHUB_ACTIONS is set, even for the plain-text
+      # consoles the command tests capture, so the tests run without it.
       run: |
+        Remove-Item Env:GITHUB_ACTIONS -ErrorAction SilentlyContinue
         dotnet test --project tests/BethesdaMultitool.Tests/BethesdaMultitool.Tests.csproj `
           --configuration Release `
           -p:AnalyzerProfile=Full `
