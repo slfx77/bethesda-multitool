@@ -75,6 +75,8 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
         SingleFileRetirement.RetainAttempt(() => DialogueAudioPanel.DisposeAsync().AsTask()),
         SingleFileRetirement.RetainAttempt(() => RetireSynchronous(() => _dialogueLines?.Dispose())),
         SingleFileRetirement.RetainAttempt(RetireClassicSpeakerAsync),
+        // The Records page lets go of the quest page and the player before they retire.
+        SingleFileRetirement.RetainAttempt(RetireRecordsPageForCloseAsync),
         SingleFileRetirement.RetainAttempt(() => _questDetails is { } quest ? quest.DisposeAsync().AsTask() : Task.CompletedTask),
         SingleFileRetirement.RetainAttempt(() => MusicRecordPanel.DisposeAsync().AsTask()),
         SingleFileRetirement.RetainAttempt(() => LayoutsPanel.DisposeAsync().AsTask()),

@@ -237,6 +237,7 @@ public sealed partial class SingleFileTab
         UpdateLoadOrderStatusText();
 
         // Reset data browser so it rebuilds with new resolver
+        CloseRecordsPage();
         DataBrowserContent.Visibility = Visibility.Collapsed;
         DataBrowserPlaceholder.Visibility = Visibility.Visible;
         _esmBrowserTree = null;

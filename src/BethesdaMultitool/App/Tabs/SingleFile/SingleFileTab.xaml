@@ -276,7 +276,7 @@
         <!--  Records  -->
         <controls:TabViewItem x:Name="DataBrowserTab" Style="{StaticResource ExploreDataTabStyle}" live:RuntimeLocalization.Uid="Tab_DataBrowser"
                               IsClosable="False">
-          <Grid Padding="0,16,0,0">
+          <Grid>
             <!--  Placeholder: loading indicator  -->
             <StackPanel x:Name="DataBrowserPlaceholder"
                         HorizontalAlignment="Center" VerticalAlignment="Center"
@@ -293,241 +293,253 @@
                       Style="{StaticResource AccentButtonStyle}" />
             </StackPanel>
 
-            <!--  Browser content: toolbar + tree + properties  -->
+            <!--  Browser content: Shared's Records page (BethesdaRecordSource: record types, table, record panels) under
+                  the InfoBar for a link that found nothing. The old tree and panel stay in the markup, collapsed
+                  (RecordsLegacyParts), until the owner has tested the page; the page takes the record buttons, the
+                  quest page and the song and voice player out of them when it is made.  -->
             <Grid x:Name="DataBrowserContent" Visibility="Collapsed">
-              <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="2*" MinWidth="350" />
-                <ColumnDefinition Width="8" />
-                <ColumnDefinition Width="3*" MinWidth="400" />
-              </Grid.ColumnDefinitions>
+              <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+              </Grid.RowDefinitions>
+              <!--  A record link or a file link that found nothing says so here; the message is set in code. Platform
+                    pattern: winapp find-ui, gallery-infobar-1.  -->
+              <InfoBar x:Name="RecordsErrorBar" IsOpen="False" IsClosable="True" Severity="Warning"
+                       live:RuntimeLocalization.Uid="Records_Error"
+                       AutomationProperties.AutomationId="Records.Error" />
+              <ContentControl x:Name="RecordsPageSlot" Grid.Row="1" IsTabStop="False"
+                              HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
+                              AutomationProperties.AutomationId="Records.Page" />
+              <Grid x:Name="RecordsLegacyParts" Grid.Row="1" Visibility="Collapsed">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="2*" MinWidth="350" />
+                  <ColumnDefinition Width="8" />
+                  <ColumnDefinition Width="3*" MinWidth="400" />
+                </Grid.ColumnDefinitions>
 
-              <toolkit:GridSplitter Grid.Column="1" Style="{StaticResource ResizableSplitterStyle}" />
+                <toolkit:GridSplitter Grid.Column="1" Style="{StaticResource ResizableSplitterStyle}" />
 
-              <!--  Left: search + status + sort + tree  -->
-              <Border Grid.Column="0"
-                      Style="{StaticResource MultitoolCardBorderStyle}" Padding="8"
-                      AutomationProperties.AutomationId="Records.TreePanel">
-                <Grid>
-                  <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
-                  </Grid.RowDefinitions>
+                <!--  Left: search + status + sort + tree  -->
+                <Border Grid.Column="0"
+                        Style="{StaticResource MultitoolCardBorderStyle}" Padding="8"
+                        AutomationProperties.AutomationId="Records.TreePanel">
+                  <Grid>
+                    <Grid.RowDefinitions>
+                      <RowDefinition Height="Auto" />
+                      <RowDefinition Height="Auto" />
+                      <RowDefinition Height="Auto" />
+                      <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
 
-                  <!--  Search bar  -->
-                  <TextBox x:Name="EsmSearchBox" live:RuntimeLocalization.Uid="Input_EsmSearch"
-                           Grid.Row="0"
-                           Margin="0,0,0,8"
-                           TextChanged="EsmSearchBox_TextChanged" />
+                    <!--  Search bar  -->
+                    <TextBox x:Name="EsmSearchBox" live:RuntimeLocalization.Uid="Input_EsmSearch"
+                             Grid.Row="0"
+                             Margin="0,0,0,8"
+                             TextChanged="EsmSearchBox_TextChanged" />
 
-                  <!--  The search's status under its own box (BrowserSearchStatus), recomputed from the query and
-                        collapsed while the box is empty; never the window's status line.  -->
-                  <TextBlock x:Name="EsmSearchStatus"
-                             Grid.Row="1"
-                             Margin="0,-4,0,8"
-                             Style="{StaticResource CaptionTextBlockStyle}"
-                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                             TextWrapping="Wrap"
-                             Visibility="Collapsed"
-                             AutomationProperties.LiveSetting="Polite"
-                             AutomationProperties.AutomationId="Records.SearchStatus" />
+                    <!--  The search's status under its own box (BrowserSearchStatus), recomputed from the query and
+                          collapsed while the box is empty; never the window's status line.  -->
+                    <TextBlock x:Name="EsmSearchStatus"
+                               Grid.Row="1"
+                               Margin="0,-4,0,8"
+                               Style="{StaticResource CaptionTextBlockStyle}"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                               TextWrapping="Wrap"
+                               Visibility="Collapsed"
+                               AutomationProperties.LiveSetting="Polite"
+                               AutomationProperties.AutomationId="Records.SearchStatus" />
 
-                  <!--  Sort controls  -->
-                  <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8"
-                              Margin="0,0,0,8">
-                    <TextBlock live:RuntimeLocalization.Uid="Label_Sort" VerticalAlignment="Center" FontSize="12"
-                               Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                    <ComboBox x:Name="EsmSortComboBox"
-                              MinWidth="140"
-                              SelectedIndex="0"
-                              live:RuntimeLocalization.Uid="SingleFileTab_EsmSortComboBox"
-                              SelectionChanged="EsmSortComboBox_SelectionChanged">
-                      <ComboBoxItem live:RuntimeLocalization.Uid="Sort_ByName" />
-                      <ComboBoxItem live:RuntimeLocalization.Uid="Sort_ByEditorId" />
-                      <ComboBoxItem live:RuntimeLocalization.Uid="Sort_ByFormId" />
-                    </ComboBox>
-                  </StackPanel>
-
-                  <!--  Nothing found: said where the rows would be (BrowserSearchStatus), in Body text  -->
-                  <TextBlock x:Name="EsmSearchEmptyText"
-                             Grid.Row="3"
-                             Margin="0,8,0,0"
-                             Style="{StaticResource BodyTextBlockStyle}"
-                             Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                             TextWrapping="Wrap"
-                             Visibility="Collapsed"
-                             AutomationProperties.LiveSetting="Polite"
-                             AutomationProperties.AutomationId="Records.SearchEmpty" />
-
-                  <!--  Tree view. A row: icon (its record type in the tooltip on a type row), name in Body (2*),
-                        detail in Caption (*, at most 288), and a right column of the count's digits (Auto, at least
-                        56), raw to UI Automation because the row's name says the count in words
-                        (EsmBrowserNode.ToString). Type-ahead, the row menu and Ctrl+C are SingleFileTab.TreeBuilder's.
-                        -->
-                  <TreeView x:Name="EsmTreeView"
-                            Grid.Row="3"
-                            ItemContainerStyle="{StaticResource BrowserTreeViewItemStyle}"
-                            live:RuntimeLocalization.Uid="Records_Tree"
-                            CanDragItems="False"
-                            CanReorderItems="False"
-                            Expanding="EsmTreeView_Expanding"
-                            ItemInvoked="EsmTreeView_ItemInvoked"
-                            CharacterReceived="BrowserTree_CharacterReceived"
-                            ContextRequested="BrowserTree_ContextRequested"
-                            SelectionMode="Single">
-                    <TreeView.KeyboardAccelerators>
-                      <KeyboardAccelerator Key="C" Modifiers="Control"
-                                           ScopeOwner="{x:Bind EsmTreeView}"
-                                           Invoked="BrowserTree_CopyInvoked" />
-                    </TreeView.KeyboardAccelerators>
-                    <TreeView.ItemTemplate>
-                      <DataTemplate>
-                        <!--  A type row's record signatures ("Record type: DIAL") on the row, its icon gone (R2-4)  -->
-                        <Grid ToolTipService.ToolTip="{Binding Content.TypeTooltip}">
-                          <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="2*" />
-                            <ColumnDefinition Width="*" MaxWidth="288" />
-                            <ColumnDefinition Width="Auto" MinWidth="56" />
-                          </Grid.ColumnDefinitions>
-                          <!--  The icon only on a row that has one (the Records tree's categories: R2-4)  -->
-                          <FontIcon Grid.Column="0" FontSize="16"
-                                    Glyph="{Binding Content.IconGlyph}"
-                                    Visibility="{Binding Content.IconGlyph, Converter={StaticResource GlyphShown}}"
-                                    VerticalAlignment="Center"
-                                    AutomationProperties.AccessibilityView="Raw"
-                                    Margin="0,0,8,0" />
-                          <TextBlock Grid.Column="1"
-                                     Style="{StaticResource BodyTextBlockStyle}"
-                                     TextWrapping="NoWrap"
-                                     VerticalAlignment="Center"
-                                     Text="{Binding Content.DisplayName}"
-                                     TextTrimming="CharacterEllipsis"
-                                     IsTextTrimmedChanged="BrowserTreeName_IsTextTrimmedChanged"
-                                     Margin="0,0,8,0">
-                            <!--  The full name, shown only while the name is trimmed (the handler enables it)  -->
-                            <ToolTipService.ToolTip>
-                              <ToolTip Content="{Binding Content.DisplayName}" IsEnabled="False" />
-                            </ToolTipService.ToolTip>
-                          </TextBlock>
-                          <TextBlock Grid.Column="2"
-                                     Style="{StaticResource CaptionTextBlockStyle}"
-                                     TextWrapping="NoWrap"
-                                     VerticalAlignment="Center"
-                                     HorizontalAlignment="Left"
-                                     Margin="0,0,8,0"
-                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                     Text="{Binding Content.Detail}"
-                                     TextTrimming="CharacterEllipsis" />
-                          <TextBlock Grid.Column="3"
-                                     Style="{StaticResource CaptionTextBlockStyle}"
-                                     TextWrapping="NoWrap"
-                                     VerticalAlignment="Center"
-                                     HorizontalAlignment="Right"
-                                     Margin="0,0,12,0"
-                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                     Text="{Binding Content.CountText}"
-                                     AutomationProperties.AccessibilityView="Raw" />
-                        </Grid>
-                      </DataTemplate>
-                    </TreeView.ItemTemplate>
-                  </TreeView>
-                </Grid>
-              </Border>
-
-              <!--  Property detail panel (design P3 4.3, 5.2): the InfoBar for a link that found nothing, the record's
-                    name with its kind line, the record buttons, the Quest | Fields switch, then the fields, whose
-                    Advanced area (developer facts, Go to Offset) is built last inside the panel.  -->
-              <Border Grid.Column="2"
-                      Style="{StaticResource MultitoolCardBorderStyle}" Padding="8"
-                      AutomationProperties.AutomationId="Records.PropertiesPanel">
-                <Grid>
-                  <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
-                    <RowDefinition Height="Auto" />
-                  </Grid.RowDefinitions>
-
-                  <StackPanel Grid.Row="0" Margin="0,0,0,8" Spacing="8">
-                    <!--  A record link that found no record says so here (Records_NavigationFailed); the message is set
-                          in code. Platform pattern: winapp find-ui, gallery-infobar-1.  -->
-                    <InfoBar x:Name="RecordsErrorBar" IsOpen="False" IsClosable="True" Severity="Warning"
-                             live:RuntimeLocalization.Uid="Records_Error"
-                             AutomationProperties.AutomationId="Records.Error" />
-                    <StackPanel>
-                      <!--  Hidden while nothing is selected: the panel area says what to pick (RecordsEmptyText).  -->
-                      <TextBlock x:Name="SelectedRecordTitle" Visibility="Collapsed"
-                                 AutomationProperties.HeadingLevel="Level2"
-                                 Style="{StaticResource SubtitleTextBlockStyle}"
-                                 TextWrapping="Wrap"
-                                 MaxLines="2"
-                                 TextTrimming="CharacterEllipsis" />
-                      <!--  The kind line: the record's kind and editor ID (PanelRowRules.KindLine); set in code.  -->
-                      <TextBlock x:Name="SelectedRecordKind" Visibility="Collapsed"
-                                 Style="{StaticResource CaptionTextBlockStyle}"
-                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                 TextWrapping="Wrap"
-                                 AutomationProperties.AutomationId="Records.Kind" />
+                    <!--  Sort controls  -->
+                    <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8"
+                                Margin="0,0,0,8">
+                      <TextBlock live:RuntimeLocalization.Uid="Label_Sort" VerticalAlignment="Center" FontSize="12"
+                                 Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                      <ComboBox x:Name="EsmSortComboBox"
+                                MinWidth="140"
+                                SelectedIndex="0"
+                                live:RuntimeLocalization.Uid="SingleFileTab_EsmSortComboBox"
+                                SelectionChanged="EsmSortComboBox_SelectionChanged">
+                        <ComboBoxItem live:RuntimeLocalization.Uid="Sort_ByName" />
+                        <ComboBoxItem live:RuntimeLocalization.Uid="Sort_ByEditorId" />
+                        <ComboBoxItem live:RuntimeLocalization.Uid="Sort_ByFormId" />
+                      </ComboBox>
                     </StackPanel>
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                      <Button x:Name="ViewNpcButton"
-                              live:RuntimeLocalization.Uid="Records_ViewNpc"
-                              Click="ViewNpc_Click"
-                              AutomationProperties.AutomationId="Records.OpenActor"
-                              Visibility="Collapsed" />
-                      <Button x:Name="ViewWorldspaceButton"
-                              live:RuntimeLocalization.Uid="Records_ViewWorldspace"
-                              Click="ViewWorldspace_Click"
-                              Visibility="Collapsed" />
-                      <Button x:Name="ViewInWorldButton"
-                              live:RuntimeLocalization.Uid="Records_ViewInWorld"
-                              Click="ViewInWorld_Click"
-                              Visibility="Collapsed" />
-                      <!--  A record the Layouts tab can draw (a Daggerfall book): opens it there, through the
-                            navigation history.  -->
-                      <Button x:Name="ViewLayoutButton"
-                              live:RuntimeLocalization.Uid="Records_ViewLayout"
-                              AutomationProperties.AutomationId="Records.ViewLayout"
-                              Click="ViewLayout_Click"
-                              Visibility="Collapsed" />
-                    </StackPanel>
-                    <!--  Quest | Fields (QuestRecordDetails): shown for a Daggerfall quest record (DQST) and, with P3-4
-                          QUEST-VIEW, for a quest of Oblivion, Fallout 3 or New Vegas whose record holds stage entries;
-                          Fields is the property list. Hidden for every other record.  -->
-                    <SelectorBar x:Name="QuestModeSelector" Visibility="Collapsed"
-                                 live:RuntimeLocalization.Uid="Records_QuestMode"
-                                 AutomationProperties.AutomationId="Records.QuestMode">
-                      <SelectorBarItem x:Name="QuestModeQuestItem" live:RuntimeLocalization.Uid="Records_QuestModeQuest"
-                                       AutomationProperties.AutomationId="Records.QuestMode.Quest" />
-                      <SelectorBarItem x:Name="QuestModeFieldsItem" live:RuntimeLocalization.Uid="Records_QuestModeFields"
-                                       AutomationProperties.AutomationId="Records.QuestMode.Fields" />
-                    </SelectorBar>
-                  </StackPanel>
 
-                  <Border x:Name="RecordFieldsHost" Grid.Row="1" CornerRadius="4"
-                          Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
-                    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="8">
+                    <!--  Nothing found: said where the rows would be (BrowserSearchStatus), in Body text  -->
+                    <TextBlock x:Name="EsmSearchEmptyText"
+                               Grid.Row="3"
+                               Margin="0,8,0,0"
+                               Style="{StaticResource BodyTextBlockStyle}"
+                               Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                               TextWrapping="Wrap"
+                               Visibility="Collapsed"
+                               AutomationProperties.LiveSetting="Polite"
+                               AutomationProperties.AutomationId="Records.SearchEmpty" />
+
+                    <!--  Tree view. A row: icon (its record type in the tooltip on a type row), name in Body (2*),
+                          detail in Caption (*, at most 288), and a right column of the count's digits (Auto, at least
+                          56), raw to UI Automation because the row's name says the count in words
+                          (EsmBrowserNode.ToString). Type-ahead, the row menu and Ctrl+C are SingleFileTab.TreeBuilder's.
+                          -->
+                    <TreeView x:Name="EsmTreeView"
+                              Grid.Row="3"
+                              ItemContainerStyle="{StaticResource BrowserTreeViewItemStyle}"
+                              live:RuntimeLocalization.Uid="Records_Tree"
+                              CanDragItems="False"
+                              CanReorderItems="False"
+                              Expanding="EsmTreeView_Expanding"
+                              ItemInvoked="EsmTreeView_ItemInvoked"
+                              CharacterReceived="BrowserTree_CharacterReceived"
+                              ContextRequested="BrowserTree_ContextRequested"
+                              SelectionMode="Single">
+                      <TreeView.KeyboardAccelerators>
+                        <KeyboardAccelerator Key="C" Modifiers="Control"
+                                             ScopeOwner="{x:Bind EsmTreeView}"
+                                             Invoked="BrowserTree_CopyInvoked" />
+                      </TreeView.KeyboardAccelerators>
+                      <TreeView.ItemTemplate>
+                        <DataTemplate>
+                          <!--  A type row's record signatures ("Record type: DIAL") on the row, its icon gone (R2-4)  -->
+                          <Grid ToolTipService.ToolTip="{Binding Content.TypeTooltip}">
+                            <Grid.ColumnDefinitions>
+                              <ColumnDefinition Width="Auto" />
+                              <ColumnDefinition Width="2*" />
+                              <ColumnDefinition Width="*" MaxWidth="288" />
+                              <ColumnDefinition Width="Auto" MinWidth="56" />
+                            </Grid.ColumnDefinitions>
+                            <!--  The icon only on a row that has one (the Records tree's categories: R2-4)  -->
+                            <FontIcon Grid.Column="0" FontSize="16"
+                                      Glyph="{Binding Content.IconGlyph}"
+                                      Visibility="{Binding Content.IconGlyph, Converter={StaticResource GlyphShown}}"
+                                      VerticalAlignment="Center"
+                                      AutomationProperties.AccessibilityView="Raw"
+                                      Margin="0,0,8,0" />
+                            <TextBlock Grid.Column="1"
+                                       Style="{StaticResource BodyTextBlockStyle}"
+                                       TextWrapping="NoWrap"
+                                       VerticalAlignment="Center"
+                                       Text="{Binding Content.DisplayName}"
+                                       TextTrimming="CharacterEllipsis"
+                                       IsTextTrimmedChanged="BrowserTreeName_IsTextTrimmedChanged"
+                                       Margin="0,0,8,0">
+                              <!--  The full name, shown only while the name is trimmed (the handler enables it)  -->
+                              <ToolTipService.ToolTip>
+                                <ToolTip Content="{Binding Content.DisplayName}" IsEnabled="False" />
+                              </ToolTipService.ToolTip>
+                            </TextBlock>
+                            <TextBlock Grid.Column="2"
+                                       Style="{StaticResource CaptionTextBlockStyle}"
+                                       TextWrapping="NoWrap"
+                                       VerticalAlignment="Center"
+                                       HorizontalAlignment="Left"
+                                       Margin="0,0,8,0"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                       Text="{Binding Content.Detail}"
+                                       TextTrimming="CharacterEllipsis" />
+                            <TextBlock Grid.Column="3"
+                                       Style="{StaticResource CaptionTextBlockStyle}"
+                                       TextWrapping="NoWrap"
+                                       VerticalAlignment="Center"
+                                       HorizontalAlignment="Right"
+                                       Margin="0,0,12,0"
+                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                       Text="{Binding Content.CountText}"
+                                       AutomationProperties.AccessibilityView="Raw" />
+                          </Grid>
+                        </DataTemplate>
+                      </TreeView.ItemTemplate>
+                    </TreeView>
+                  </Grid>
+                </Border>
+
+                <!--  Property detail panel (design P3 4.3, 5.2): the InfoBar for a link that found nothing, the record's
+                      name with its kind line, the record buttons, the Quest | Fields switch, then the fields, whose
+                      Advanced area (developer facts, Go to Offset) is built last inside the panel.  -->
+                <Border Grid.Column="2"
+                        Style="{StaticResource MultitoolCardBorderStyle}" Padding="8"
+                        AutomationProperties.AutomationId="Records.PropertiesPanel">
+                  <Grid>
+                    <Grid.RowDefinitions>
+                      <RowDefinition Height="Auto" />
+                      <RowDefinition Height="*" />
+                      <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <StackPanel Grid.Row="0" Margin="0,0,0,8" Spacing="8">
                       <StackPanel>
-                        <!--  Nothing selected (design P3 5.2): what to pick, in Body, at the pane's padding.  -->
-                        <TextBlock x:Name="RecordsEmptyText" live:RuntimeLocalization.Uid="Empty_SelectRecord"
-                                   Style="{StaticResource BodyTextBlockStyle}"
+                        <!--  Hidden while nothing is selected: the panel area says what to pick (RecordsEmptyText).  -->
+                        <TextBlock x:Name="SelectedRecordTitle" Visibility="Collapsed"
+                                   AutomationProperties.HeadingLevel="Level2"
+                                   Style="{StaticResource SubtitleTextBlockStyle}"
+                                   TextWrapping="Wrap"
+                                   MaxLines="2"
+                                   TextTrimming="CharacterEllipsis" />
+                        <!--  The kind line: the record's kind and editor ID (PanelRowRules.KindLine); set in code.  -->
+                        <TextBlock x:Name="SelectedRecordKind" Visibility="Collapsed"
+                                   Style="{StaticResource CaptionTextBlockStyle}"
                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                    TextWrapping="Wrap"
-                                   AutomationProperties.AutomationId="Records.Empty" />
-                        <StackPanel x:Name="PropertyPanel" Spacing="2" />
+                                   AutomationProperties.AutomationId="Records.Kind" />
                       </StackPanel>
-                    </ScrollViewer>
-                  </Border>
-                  <!--  The quest page of a DQST record in Quest mode, created on first use (DaggerfallQuestPageHost).  -->
-                  <ContentControl x:Name="QuestPageSlot" Grid.Row="1" Visibility="Collapsed" IsTabStop="False"
-                                  HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
-                                  AutomationProperties.AutomationId="Records.QuestPage" />
-                  <!--  A Daggerfall song record (DMUS) plays its General MIDI render here, or says why it does not
-                        (MusicRecordControl, the Assets pane's song preview). Hidden for every other record.  -->
-                  <local:MusicRecordControl x:Name="MusicRecordPanel" Grid.Row="2" />
-                </Grid>
-              </Border>
+                      <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button x:Name="ViewNpcButton"
+                                live:RuntimeLocalization.Uid="Records_ViewNpc"
+                                Click="ViewNpc_Click"
+                                AutomationProperties.AutomationId="Records.OpenActor"
+                                Visibility="Collapsed" />
+                        <Button x:Name="ViewWorldspaceButton"
+                                live:RuntimeLocalization.Uid="Records_ViewWorldspace"
+                                Click="ViewWorldspace_Click"
+                                Visibility="Collapsed" />
+                        <Button x:Name="ViewInWorldButton"
+                                live:RuntimeLocalization.Uid="Records_ViewInWorld"
+                                Click="ViewInWorld_Click"
+                                Visibility="Collapsed" />
+                        <!--  A record the Layouts tab can draw (a Daggerfall book): opens it there, through the
+                              navigation history.  -->
+                        <Button x:Name="ViewLayoutButton"
+                                live:RuntimeLocalization.Uid="Records_ViewLayout"
+                                AutomationProperties.AutomationId="Records.ViewLayout"
+                                Click="ViewLayout_Click"
+                                Visibility="Collapsed" />
+                      </StackPanel>
+                      <!--  Quest | Fields (QuestRecordDetails): shown for a Daggerfall quest record (DQST) and, with P3-4
+                            QUEST-VIEW, for a quest of Oblivion, Fallout 3 or New Vegas whose record holds stage entries;
+                            Fields is the property list. Hidden for every other record.  -->
+                      <SelectorBar x:Name="QuestModeSelector" Visibility="Collapsed"
+                                   live:RuntimeLocalization.Uid="Records_QuestMode"
+                                   AutomationProperties.AutomationId="Records.QuestMode">
+                        <SelectorBarItem x:Name="QuestModeQuestItem" live:RuntimeLocalization.Uid="Records_QuestModeQuest"
+                                         AutomationProperties.AutomationId="Records.QuestMode.Quest" />
+                        <SelectorBarItem x:Name="QuestModeFieldsItem" live:RuntimeLocalization.Uid="Records_QuestModeFields"
+                                         AutomationProperties.AutomationId="Records.QuestMode.Fields" />
+                      </SelectorBar>
+                    </StackPanel>
+
+                    <Border x:Name="RecordFieldsHost" Grid.Row="1" CornerRadius="4"
+                            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}">
+                      <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="8">
+                        <StackPanel>
+                          <!--  Nothing selected (design P3 5.2): what to pick, in Body, at the pane's padding.  -->
+                          <TextBlock x:Name="RecordsEmptyText" live:RuntimeLocalization.Uid="Empty_SelectRecord"
+                                     Style="{StaticResource BodyTextBlockStyle}"
+                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                     TextWrapping="Wrap"
+                                     AutomationProperties.AutomationId="Records.Empty" />
+                          <StackPanel x:Name="PropertyPanel" Spacing="2" />
+                        </StackPanel>
+                      </ScrollViewer>
+                    </Border>
+                    <!--  The quest page of a DQST record in Quest mode, created on first use (DaggerfallQuestPageHost).  -->
+                    <ContentControl x:Name="QuestPageSlot" Grid.Row="1" Visibility="Collapsed" IsTabStop="False"
+                                    HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
+                                    AutomationProperties.AutomationId="Records.QuestPage" />
+                    <!--  A Daggerfall song record (DMUS) plays its General MIDI render here, or says why it does not
+                          (MusicRecordControl, the Assets pane's song preview). Hidden for every other record.  -->
+                    <local:MusicRecordControl x:Name="MusicRecordPanel" Grid.Row="2" />
+                  </Grid>
+                </Border>
+              </Grid>
             </Grid>
           </Grid>
         </controls:TabViewItem>

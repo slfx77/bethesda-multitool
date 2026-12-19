@@ -85,47 +85,8 @@ internal sealed class RecordAssetLinks(AssetBrowserTab assets, Action activateAs
             if (image is not null && picture.IsExpanded) _ = LoadImageAsync(source, image, lifetime.Token);
         }
 
-        async Task<AssetNode?> ResolveAsync(BrowserSnapshot source, CancellationToken token)
-        {
-            foreach (var path in asset.Candidates)
-            {
-                token.ThrowIfCancellationRequested();
-                if (await assets.ResolveRecordAssetAsync(source, path, token) is { } node) return node;
-            }
-            return null;
-        }
-
-        async Task LoadImageAsync(BrowserSnapshot source, Image target, CancellationToken token)
-        {
-            try
-            {
-                if (await ResolveAsync(source, token) is not { } node)
-                {
-                    // The picture was asked for: a path the source does not hold says so, as the link does.
-                    if (!token.IsCancellationRequested) ShowStatus(Strings.Get("Records_AssetUnavailable"));
-                    return;
-                }
-                if (!AssetThumbnailSource.IsPicture(node)) return;
-                token.ThrowIfCancellationRequested();
-                await using var lease = source.AcquireLease();
-                var session = ((BethesdaBrowseSource)source.Source).Session;
-                var scale = row.XamlRoot?.RasterizationScale ?? 1;
-                var pixels = (int)Math.Ceiling(256 * scale);
-                var data = await Task.Run(() =>
-                {
-                    var thumbnail = AssetThumbnailSource.TryRender(session, node, pixels, deviceScale: scale, cancellationToken: token);
-                    return thumbnail is { } t ? (t.Width, t.Height, Bgra: PremultipliedBgra.FromRgba(t.Rgba)) : default;
-                }, token);
-                if (token.IsCancellationRequested || data.Bgra is null) return;
-                target.Source = AssetBitmapFactory.FromPremultipliedBgra(data.Width, data.Height, data.Bgra);
-                target.Visibility = Visibility.Visible;
-            }
-            catch (OperationCanceledException) { }
-            catch (Exception failure) when (failure is not OutOfMemoryException)
-            {
-                Logger.Instance.Debug("Record image {0}: {1}", value, failure.Message);
-            }
-        }
+        Task LoadImageAsync(BrowserSnapshot source, Image target, CancellationToken token) =>
+            LoadPictureAsync(source, asset, value, target, row, ShowStatus, token);
 
         async Task OpenAsync(bool audio)
         {
@@ -192,6 +153,164 @@ internal sealed class RecordAssetLinks(AssetBrowserTab assets, Action activateAs
             if (ReferenceEquals(_playingRow, row)) await StopAudioAsync();
         };
         return row;
+    }
+
+    /// <summary>
+    ///     Opens a file field in Assets (the Records page's link): true when Assets took it or a newer click did, false
+    ///     when no source is open or the source holds none of the field's candidate paths.
+    /// </summary>
+    internal async Task<bool> OpenAsync(string label, string value, BethesdaGame game)
+    {
+        if (RecordAssetPath.FromField(label, value, game) is not { } asset || _source is not { } source) return false;
+        try
+        {
+            return await RevealAsync(source, asset.Candidates, CancellationToken.None);
+        }
+        catch (OperationCanceledException)
+        {
+            // A newer click or the source's retirement took over: nothing to report for this one.
+            return true;
+        }
+    }
+
+    /// <summary>
+    ///     What a file field shows under its row when the row is opened on the Records page: a texture's or sprite's
+    ///     picture, drawn while it is shown, or a sound's Play button and player; null for any other file, whose link
+    ///     opens it in Assets.
+    /// </summary>
+    internal FrameworkElement? Detail(string label, string value, BethesdaGame game)
+    {
+        if (RecordAssetPath.FromField(label, value, game) is not { } asset ||
+            asset.Kind is not (AssetNodeKind.Texture or AssetNodeKind.Sprite or AssetNodeKind.Audio)) return null;
+        var row = new StackPanel { Spacing = 4, HorizontalAlignment = HorizontalAlignment.Left };
+        var status = new TextBlock { TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
+        Image? image = null;
+        CancellationTokenSource? lifetime = null;
+
+        void ShowStatus(string message)
+        {
+            status.Text = message;
+            status.Visibility = Visibility.Visible;
+        }
+
+        if (asset.Kind == AssetNodeKind.Audio)
+        {
+            var play = new Button { Content = new FontIcon { Glyph = "\uE768", FontSize = 14 }, HorizontalAlignment = HorizontalAlignment.Left };
+            AutomationProperties.SetName(play, Strings.Get("Records_PlayAsset"));
+            ToolTipService.SetToolTip(play, Strings.Get("Records_PlayAsset"));
+            play.Click += async (_, _) =>
+            {
+                if (_source is not { } source || lifetime is null) return;
+                var token = lifetime.Token;
+                try
+                {
+                    status.Visibility = Visibility.Collapsed;
+                    // As the row's own Play does: the first candidate that plays, not only the first that exists.
+                    foreach (var path in asset.Candidates)
+                    {
+                        token.ThrowIfCancellationRequested();
+                        if (await assets.ResolveRecordAssetAsync(source, path, token) is { } node && AssetAudioSource.CanPlay(node))
+                        {
+                            await PlayAsync(source, node, row, token);
+                            return;
+                        }
+                    }
+                    if (!token.IsCancellationRequested) ShowStatus(Strings.Get("Records_AssetUnavailable"));
+                }
+                catch (OperationCanceledException) { }
+                catch (Exception failure) when (failure is not OutOfMemoryException)
+                {
+                    if (!token.IsCancellationRequested) ShowStatus(failure.Message);
+                }
+            };
+            row.Children.Add(play);
+            row.Children.Add(status);
+        }
+        else
+        {
+            image = new Image
+            {
+                MaxWidth = 256,
+                MaxHeight = 256,
+                Stretch = Stretch.Uniform,
+                HorizontalAlignment = HorizontalAlignment.Left,
+                Visibility = Visibility.Collapsed
+            };
+            AutomationProperties.SetName(image, value);
+            row.Children.Add(status);
+            row.Children.Add(image);
+        }
+
+        // The picture is read while the opened row is shown: a closed row, another record or another source drops it.
+        void Refresh()
+        {
+            var previous = lifetime;
+            lifetime = null;
+            previous?.Cancel();
+            previous?.Dispose();
+            status.Visibility = Visibility.Collapsed;
+            if (image is not null) { image.Source = null; image.Visibility = Visibility.Collapsed; }
+            if (_source is not { } source || !row.IsLoaded) return;
+            lifetime = CancellationTokenSource.CreateLinkedTokenSource(source.CancellationToken);
+            if (image is not null) _ = LoadPictureAsync(source, asset, value, image, row, ShowStatus, lifetime.Token);
+        }
+
+        row.Loaded += (_, _) => { SourceChanged += Refresh; Refresh(); };
+        row.Unloaded += async (_, _) =>
+        {
+            SourceChanged -= Refresh;
+            var previous = lifetime;
+            lifetime = null;
+            previous?.Cancel();
+            previous?.Dispose();
+            if (ReferenceEquals(_playingRow, row)) await StopAudioAsync();
+        };
+        return row;
+    }
+
+    // Draws a texture's or sprite's picture at 256 epx into its row; a path the source does not hold says so.
+    private async Task LoadPictureAsync(BrowserSnapshot source, RecordAssetPath asset, string value, Image target,
+        FrameworkElement row, Action<string> showStatus, CancellationToken token)
+    {
+        try
+        {
+            if (await ResolveFirstAsync(source, asset.Candidates, token) is not { } node)
+            {
+                // The picture was asked for: a path the source does not hold says so, as the link does.
+                if (!token.IsCancellationRequested) showStatus(Strings.Get("Records_AssetUnavailable"));
+                return;
+            }
+            if (!AssetThumbnailSource.IsPicture(node)) return;
+            token.ThrowIfCancellationRequested();
+            await using var lease = source.AcquireLease();
+            var session = ((BethesdaBrowseSource)source.Source).Session;
+            var scale = row.XamlRoot?.RasterizationScale ?? 1;
+            var pixels = (int)Math.Ceiling(256 * scale);
+            var data = await Task.Run(() =>
+            {
+                var thumbnail = AssetThumbnailSource.TryRender(session, node, pixels, deviceScale: scale, cancellationToken: token);
+                return thumbnail is { } t ? (t.Width, t.Height, Bgra: PremultipliedBgra.FromRgba(t.Rgba)) : default;
+            }, token);
+            if (token.IsCancellationRequested || data.Bgra is null) return;
+            target.Source = AssetBitmapFactory.FromPremultipliedBgra(data.Width, data.Height, data.Bgra);
+            target.Visibility = Visibility.Visible;
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception failure) when (failure is not OutOfMemoryException)
+        {
+            Logger.Instance.Debug("Record image {0}: {1}", value, failure.Message);
+        }
+    }
+
+    // The first of a field's candidate paths the source holds, or null.
+    private async Task<AssetNode?> ResolveFirstAsync(BrowserSnapshot source, IReadOnlyList<string> paths, CancellationToken token)
+    {
+        foreach (var path in paths)
+        {
+            token.ThrowIfCancellationRequested();
+            if (await assets.ResolveRecordAssetAsync(source, path, token) is { } node) return node;
+        }
+        return null;
     }
 
     // The chevron and, after it, its path. The path's column takes what the chevron leaves, so a long path wraps.

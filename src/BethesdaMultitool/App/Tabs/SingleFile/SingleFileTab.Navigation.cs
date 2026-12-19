@@ -506,8 +506,10 @@ public sealed partial class SingleFileTab
 
     private Task<RecordNavigationOutcome> RevealRecordAsync(EsmBrowserNode target, RecordNavigationTicket ticket,
         TriggerListExpansion? triggers) =>
-        RecordTreeReveal.RevealAsync(new RecordTreeSurface(this, triggers), RecordNavigationPause.Default, _navAuthority,
-            ticket, target);
+        _recordsPage is not null
+            ? RevealOnPageAsync(target, ticket)
+            : RecordTreeReveal.RevealAsync(new RecordTreeSurface(this, triggers), RecordNavigationPause.Default,
+                _navAuthority, ticket, target);
 
     /// <summary>
     ///     Returns true if the FormID resolves to a known record in the browser tree
@@ -730,6 +732,12 @@ public sealed partial class SingleFileTab
         {
             // A FormID link cannot choose between physical occurrences. Present the existing
             // searchable list with source/offset labels instead of silently selecting the first.
+            if (tab._recordsPage is not null)
+            {
+                _ = tab.ShowOccurrencesOnPageAsync(formId);
+                return;
+            }
+
             tab.SetSearchTextFromCode($"{formId:X8}");
             tab._currentSearchQuery = tab.EsmSearchBox.Text;
             tab.FilterAndRebuildTreeView(tab._currentSearchQuery);

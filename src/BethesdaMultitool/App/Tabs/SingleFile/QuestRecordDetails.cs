@@ -54,6 +54,7 @@ internal sealed class QuestRecordDetails : IAsyncDisposable
     private readonly QuestSummaryRoutes _summaries;
     private EsmBrowserNode? _node;
     private QuestSummary? _summary;
+    private (EsmBrowserNode Node, QuestSummary? Summary)? _offered;
     private DaggerfallQuestPageMode _mode = DaggerfallQuestPageMode.Quest;
     private DaggerfallQuestPendingRestore? _restore;
     private bool _updating;
@@ -117,7 +118,7 @@ internal sealed class QuestRecordDetails : IAsyncDisposable
 
         if (DaggerfallQuestAssetLocator.QuestNameOf(node.DataObject) is not { } name)
         {
-            if (_summaries.Build(node.DataObject) is { } summary)
+            if (SummaryOf(node) is { } summary)
             {
                 SelectSummary(node, summary);
                 return;
@@ -140,6 +141,31 @@ internal sealed class QuestRecordDetails : IAsyncDisposable
         _parts.Selector.Visibility = Visibility.Visible;
         SelectMode(_mode);
         ShowMode(node, name, anchor);
+    }
+
+    /// <summary>
+    ///     Whether a record node gets a quest page: a DQST record (its page, or why it has none) or a QUST record with a
+    ///     Quest view. The view built to answer is kept for the node's <see cref="Select" />.
+    /// </summary>
+    /// <param name="node">The record node.</param>
+    /// <returns>Whether the Records page offers its Quest page.</returns>
+    internal bool Offers(EsmBrowserNode node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        return !_disposed && (DaggerfallQuestAssetLocator.QuestNameOf(node.DataObject) is not null || SummaryOf(node) is not null);
+    }
+
+    // The Quest view of a node, built once for the node asked about last (Offers, then Select, ask for the same one).
+    private QuestSummary? SummaryOf(EsmBrowserNode node)
+    {
+        if (_offered is { } offered && ReferenceEquals(offered.Node, node))
+        {
+            return offered.Summary;
+        }
+
+        var summary = _summaries.Build(node.DataObject);
+        _offered = (node, summary);
+        return summary;
     }
 
     /// <summary>
@@ -217,6 +243,7 @@ internal sealed class QuestRecordDetails : IAsyncDisposable
     internal async Task ResetAsync()
     {
         _node = null;
+        _offered = null;
         _restore = null;
         HideSummary();
         await _host.ClearAsync();

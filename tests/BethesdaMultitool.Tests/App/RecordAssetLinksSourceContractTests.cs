@@ -20,9 +20,15 @@ public sealed class RecordAssetLinksSourceContractTests
     {
         var row = SourceContract.ReadAppSource("RecordAssetLinks.cs");
         Assert.Contains("MaxWidth = 256, MaxHeight = 256, Stretch = Stretch.Uniform", row, StringComparison.Ordinal);
-        var image = SourceContract.Extract(row, "async Task LoadImageAsync(", "async Task OpenAsync(");
-        SourceContract.AssertOrder(image, "await ResolveAsync(source, token)", "source.AcquireLease()",
-            "Task.Run(", "AssetThumbnailSource.TryRender(", "token.IsCancellationRequested", "target.Source =");
+        // The old row's picture and the Records page's opened row draw it the same way (LoadPictureAsync).
+        var image = SourceContract.Extract(row, "private async Task LoadPictureAsync(", "// The first of a field's");
+        SourceContract.AssertOrder(image, "await ResolveFirstAsync(source, asset.Candidates, token)",
+            "source.AcquireLease()", "Task.Run(", "AssetThumbnailSource.TryRender(", "token.IsCancellationRequested",
+            "target.Source =");
+        Assert.Contains("LoadPictureAsync(source, asset, value, target, row, ShowStatus, token);", row,
+            StringComparison.Ordinal);
+        Assert.Contains("_ = LoadPictureAsync(source, asset, value, image, row, ShowStatus, lifetime.Token);", row,
+            StringComparison.Ordinal);
     }
 
     [Fact]

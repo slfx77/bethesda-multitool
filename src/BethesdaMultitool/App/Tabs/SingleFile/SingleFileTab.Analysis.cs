@@ -119,6 +119,7 @@ public sealed partial class SingleFileTab
                     factionMembersIndex: null, navGeneration);
                 DispatcherQueue.TryEnqueue(() => workflowStatus?.SetStatus(""));
             });
+            await ShowRecordsPageAsync();
         }
         finally
         {
@@ -628,6 +629,7 @@ public sealed partial class SingleFileTab
                     navGeneration);
                 DispatcherQueue.TryEnqueue(() => workflowStatus?.SetStatus(""));
             });
+            await ShowRecordsPageAsync();
         }
         catch (Exception ex)
         {

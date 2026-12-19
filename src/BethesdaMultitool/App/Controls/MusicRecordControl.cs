@@ -130,6 +130,17 @@ public sealed class MusicRecordControl : UserControl, IDisposable, IAsyncDisposa
             : PrepareSoundAsync(snapshot, sound!.Value, generation);
     }
 
+    /// <summary>
+    ///     Whether a record has something to play here (a DMUS record's song, a voiced RTXT record's voice line, a DSND
+    ///     record's sound) while a source is open: the Records page offers its Audio page then.
+    /// </summary>
+    /// <param name="record">The record node's data object.</param>
+    /// <returns>Whether <see cref="Select" /> would show a player.</returns>
+    internal bool Offers(object? record) =>
+        !_disposed && _snapshot is not null && (AssetMusicSource.SongNameOf(record) is not null ||
+                                                RedguardVoiceSource.TagOf(record) is not null ||
+                                                DaggerfallSoundSource.IndexOf(record) is not null);
+
     /// <summary>Hides the control and retires its playback.</summary>
     internal void Leave()
     {

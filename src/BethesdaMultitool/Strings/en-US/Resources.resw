@@ -5709,6 +5709,7 @@ Creature type: {3}</value></data>
   <data name="Records_AssetUnavailable" xml:space="preserve"><value>This file could not be found in the current source or load order.</value></data>
   <data name="Records_ShowPicture" xml:space="preserve"><value>Show picture of {0}</value></data>
   <data name="Records_HidePicture" xml:space="preserve"><value>Hide picture of {0}</value></data>
+  <data name="Records_AudioPage" xml:space="preserve"><value>Audio</value></data>
   <data name="Cli_SaveClassic_SelectSlot" xml:space="preserve"><value>Select a save file or a populated save slot.</value></data>
   <data name="ClassicSave_BrowserGroup" xml:space="preserve"><value>Saved games</value></data>
   <data name="ClassicSave_BrowserKind" xml:space="preserve"><value>Saved game</value></data>

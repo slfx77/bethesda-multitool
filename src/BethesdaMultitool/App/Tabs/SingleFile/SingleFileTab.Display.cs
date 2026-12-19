@@ -373,6 +373,7 @@ public sealed partial class SingleFileTab
     {
         // Closed first, so a second failure while the bar is open is announced again (the bar announces on opening).
         RecordsErrorBar.IsOpen = false;
+        RecordsErrorBar.Severity = InfoBarSeverity.Warning;
         RecordsErrorBar.Message = Strings.GetFormat("Records_NavigationFailed",
             "0x" + formId.ToString("X8", CultureInfo.InvariantCulture));
         RecordsErrorBar.IsOpen = true;
@@ -681,6 +682,7 @@ public sealed partial class SingleFileTab
 
     private void ResetDataBrowser()
     {
+        CloseRecordsPage();
         DataBrowserPlaceholder.Visibility = Visibility.Visible;
         DataBrowserContent.Visibility = Visibility.Collapsed;
         RuntimeLocalization.SetText(ParseStatusText, "Empty_RunAnalysisForEsm");
