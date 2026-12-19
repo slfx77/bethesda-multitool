@@ -4,6 +4,7 @@ using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Camera;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Export;
+using BethesdaMultitool.Core.WorldData;
 using BethesdaMultitool.Localization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -103,6 +104,8 @@ public sealed partial class WorldView3DControl
 
         p.TiledCheckBox.Checked += ExportTiled_Changed;
         p.TiledCheckBox.Unchecked += ExportTiled_Changed;
+        p.NoHeightmapCheckBox.Checked += ExportNoHeightmap_Changed;
+        p.NoHeightmapCheckBox.Unchecked += ExportNoHeightmap_Changed;
 
         p.Scale025Button.Click += ExportScalePreset_Click;
         p.Scale05Button.Click += ExportScalePreset_Click;
@@ -140,6 +143,17 @@ public sealed partial class WorldView3DControl
     }
 
     private void ExportTiled_Changed(object sender, RoutedEventArgs e) => UpdateExportOutputSize();
+
+    private void ExportNoHeightmap_Changed(object sender, RoutedEventArgs e) => RefreshExportBounds();
+
+    /// <summary>
+    ///     The active exterior worldspace's cells the export covers, as the 2D export takes them (WorldMapExportCells):
+    ///     the rectangle of the cells with landscape, or with "Include cells with no heightmap" every gridded cell. Near
+    ///     miss (owner report of December 19): every gridded cell, where one water cell far north of the Mojave made
+    ///     WastelandNV's picture at 1x much smaller than its land.
+    /// </summary>
+    private List<CellRecord> ExportCells(WorldViewData data) =>
+        WorldMapExportCells.Covered(GetSelectedWorldspaceCells(data).Cells, ExportPanel.NoHeightmapCheckBox.IsChecked != true);
 
     private void ExportInclude_Changed(object sender, RoutedEventArgs e) => RefreshExportPreview();
 
@@ -344,8 +358,7 @@ public sealed partial class WorldView3DControl
         _exportBoundsValid = false;
         if (_data is not null && _selectedInterior is null)
         {
-            var cells = GetSelectedWorldspaceCells(_data).Cells
-                .Where(c => c.GridX is int && c.GridY is int).ToList();
+            var cells = ExportCells(_data);
             if (cells.Count > 0)
             {
                 var minGx = cells.Min(c => c.GridX!.Value);
@@ -430,8 +443,7 @@ public sealed partial class WorldView3DControl
             return;
         }
 
-        var cells = GetSelectedWorldspaceCells(_data).Cells
-            .Where(c => c.GridX is int && c.GridY is int).ToList();
+        var cells = ExportCells(_data);
         if (cells.Count == 0)
         {
             ShowStatus("No exterior cells in the active worldspace to export.", autoDismiss: true);

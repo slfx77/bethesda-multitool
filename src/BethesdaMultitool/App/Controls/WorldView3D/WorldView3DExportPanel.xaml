@@ -93,6 +93,8 @@
           <StackPanel Spacing="10">
             <CheckBox x:Name="TiledCheckBox" x:FieldModifier="internal" IsChecked="True"
                       live:RuntimeLocalization.Uid="WorldView3DExportPanel_TiledCheckBox" />
+            <CheckBox x:Name="NoHeightmapCheckBox" x:FieldModifier="internal" IsChecked="False"
+                      live:RuntimeLocalization.Uid="WorldView3DExportPanel_NoHeightmapCheckBox" />
 
             <StackPanel Spacing="4">
               <TextBlock live:RuntimeLocalization.Uid="WorldView3DExportPanel_Folder" FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level4" />

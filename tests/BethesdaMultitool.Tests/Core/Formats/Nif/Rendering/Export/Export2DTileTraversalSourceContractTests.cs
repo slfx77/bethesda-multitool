@@ -31,10 +31,10 @@ public sealed class Export2DTileTraversalSourceContractTests
         Assert.DoesNotContain("maxGx - minGx + 1", click, StringComparison.Ordinal);
         Assert.DoesNotContain("maxGy - minGy + 1", click, StringComparison.Ordinal);
         // The rectangle comes from WorldMapExportCells (WorldMapExportCellsTests), which keeps the plan's bounds check;
-        // with Trim it spans only the cells with landscape.
+        // unless "Include cells with no heightmap" is on, it spans only the cells with landscape.
         var grid = SourceContract.Extract(source, "private bool TryGetExportGrid(", "private void ExportLongEdge_ValueChanged(");
         SourceContract.AssertOrder(grid, "WorldMapExportCells.TryGetGridBounds(",
-            "ExportPanel.TrimCheckBox.IsChecked == true", "Map export rejected invalid grid bounds");
+            "ExportPanel.NoHeightmapCheckBox.IsChecked != true", "Map export rejected invalid grid bounds");
         Assert.Contains("WorldMapExportPlan.TryCreateGridBounds(", SourceContract.ReadSource(
             "src", "BethesdaMultitool", "Core", "WorldData", "WorldMapExportCells.cs"), StringComparison.Ordinal);
         Assert.Contains("Map export rejected an unrepresentable plan", click, StringComparison.Ordinal);

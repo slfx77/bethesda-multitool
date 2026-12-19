@@ -75,6 +75,35 @@ public sealed class Export3DTabMigrationSourceContractTests
         Assert.Contains("RunProjectionExportAsync(", panel, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    ///     "Include cells with no heightmap" (owner report of December 19, 2026), off by default as on the 2D export: the
+    ///     bounds readout and the run both take their cells from WorldMapExportCells (WorldMapExportCellsTests), so a
+    ///     far cell without landscape no longer widens WastelandNV's rectangle unless the box is on.
+    /// </summary>
+    [Fact]
+    public void BoundsAndRunTakeTheCellsOfTheNoHeightmapChoice()
+    {
+        var panel = SourceContract.ReadAppSource("WorldView3DControl.ExportPanel.cs");
+        var xaml = SourceContract.ReadAppSource("WorldView3DExportPanel.xaml");
+
+        Assert.Contains("<CheckBox x:Name=\"NoHeightmapCheckBox\" x:FieldModifier=\"internal\" IsChecked=\"False\"", xaml,
+            StringComparison.Ordinal);
+        Assert.Equal("Include cells with no heightmap",
+            EnglishResources.All["WorldView3DExportPanel_NoHeightmapCheckBox.Content"]);
+        Assert.Contains(
+            "WorldMapExportCells.Covered(GetSelectedWorldspaceCells(data).Cells, ExportPanel.NoHeightmapCheckBox.IsChecked != true)",
+            panel, StringComparison.Ordinal);
+        Assert.Contains("private void ExportNoHeightmap_Changed(object sender, RoutedEventArgs e) => RefreshExportBounds();",
+            panel, StringComparison.Ordinal);
+        SourceContract.AssertOrder(
+            SourceContract.Extract(panel, "internal void RefreshExportBounds()", "private string ExportWorldspaceName()"),
+            "var cells = ExportCells(_data);", "ComputeGridZExtent(cells)");
+        SourceContract.AssertOrder(
+            SourceContract.Extract(panel, "private async void ExportRun_Click", "private ProjectionExportInputs PrepareProjectionExport("),
+            "var cells = ExportCells(_data);", "PrepareProjectionExport(", "cells, SelectedExportMode");
+        Assert.DoesNotContain(".Where(c => c.GridX is int && c.GridY is int)", panel, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void ExportPanelUsesTheFormatAgnosticCollisionLabel()
     {

@@ -116,8 +116,8 @@ public sealed partial class WorldMapControl
 
         p.TiledCheckBox.Checked += ExportTiled_Changed;
         p.TiledCheckBox.Unchecked += ExportTiled_Changed;
-        p.TrimCheckBox.Checked += ExportTrim_Changed;
-        p.TrimCheckBox.Unchecked += ExportTrim_Changed;
+        p.NoHeightmapCheckBox.Checked += ExportNoHeightmap_Changed;
+        p.NoHeightmapCheckBox.Unchecked += ExportNoHeightmap_Changed;
 
         p.Scale025Button.Click += ExportScalePreset_Click;
         p.Scale05Button.Click += ExportScalePreset_Click;
@@ -153,13 +153,13 @@ public sealed partial class WorldMapControl
 
     private void ExportTiled_Changed(object sender, RoutedEventArgs e) => UpdateExportOutputSize();
 
-    private void ExportTrim_Changed(object sender, RoutedEventArgs e) => RefreshExportBounds();
+    private void ExportNoHeightmap_Changed(object sender, RoutedEventArgs e) => RefreshExportBounds();
 
-    /// <summary>The export's cell rectangle: every gridded cell, or with Trim only the cells with landscape.</summary>
+    /// <summary>The export's cell rectangle: the cells with landscape, or with "Include cells with no heightmap" every gridded cell.</summary>
     private bool TryGetExportGrid(out WorldMapExportGridBounds bounds)
     {
         if (WorldMapExportCells.TryGetGridBounds(
-                GetActiveCells(), ExportPanel.TrimCheckBox.IsChecked == true, out bounds, out var boundsError))
+                GetActiveCells(), ExportPanel.NoHeightmapCheckBox.IsChecked != true, out bounds, out var boundsError))
         {
             return true;
         }

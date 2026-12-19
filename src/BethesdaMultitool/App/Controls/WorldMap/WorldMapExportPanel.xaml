@@ -99,8 +99,8 @@
           <StackPanel Spacing="10">
             <CheckBox x:Name="TiledCheckBox" x:FieldModifier="internal" IsChecked="False"
                       live:RuntimeLocalization.Uid="WorldMapExportPanel_TiledCheckBox" />
-            <CheckBox x:Name="TrimCheckBox" x:FieldModifier="internal" IsChecked="False"
-                      live:RuntimeLocalization.Uid="WorldMapExportPanel_TrimCheckBox" />
+            <CheckBox x:Name="NoHeightmapCheckBox" x:FieldModifier="internal" IsChecked="False"
+                      live:RuntimeLocalization.Uid="WorldMapExportPanel_NoHeightmapCheckBox" />
 
             <StackPanel Spacing="4">
               <TextBlock live:RuntimeLocalization.Uid="WorldMapExportPanel_Folder" FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level4" />

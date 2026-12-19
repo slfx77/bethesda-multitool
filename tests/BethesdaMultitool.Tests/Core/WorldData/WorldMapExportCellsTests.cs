@@ -6,8 +6,8 @@ using Xunit;
 namespace BethesdaMultitool.Tests.Core.WorldData;
 
 /// <summary>
-///     The cells a 2D map export covers (owner report of December 18, 2026): with "Trim cells without landscape" the
-///     rectangle spans only cells whose ground comes from a LAND record's heights. Near misses: a cell holding the
+///     The cells a 2D or 3D map export covers (owner reports of December 18 and 19, 2026): unless "Include cells with no
+///     heightmap" is on, the rectangle spans only cells whose ground comes from a LAND record's heights. Near misses: a cell holding the
 ///     engine's flat default plane counted as landscape, a cell without a grid position widening the rectangle, and a
 ///     worldspace without any landscape left with nothing to export.
 /// </summary>
@@ -42,6 +42,29 @@ public sealed class WorldMapExportCellsTests
 
         Assert.True(WorldMapExportCells.TryGetGridBounds(cells, trimWithoutLandscape: true, out var bounds, out _));
         Assert.Equal((1, 2, 1, 4), (bounds.MinGridX, bounds.MaxGridX, bounds.MinGridY, bounds.MaxGridY));
+    }
+
+    /// <summary>
+    ///     The 3D export's cells: trimmed, the gridded cells inside the landscape's rectangle, a cell without landscape
+    ///     inside it included; untrimmed, every gridded cell. Fails an export that keeps the far cell north of the
+    ///     landscape, or drops the cell without landscape inside the rectangle.
+    /// </summary>
+    [Fact]
+    public void Covered_cells_are_the_gridded_cells_inside_the_rectangle()
+    {
+        CellRecord[] cells =
+        [
+            Cell(0, 0, LandHeightmapOrigin.Record),
+            Cell(3, 2, LandHeightmapOrigin.Record),
+            Cell(1, 1, LandHeightmapOrigin.EngineDefaultNoLand),
+            Cell(4, 20, LandHeightmapOrigin.EngineDefaultNoLand),
+            new CellRecord { FormId = 0x99, Heightmap = Heights(LandHeightmapOrigin.Record) }
+        ];
+
+        Assert.Equal(new[] { (0, 0), (3, 2), (1, 1) },
+            WorldMapExportCells.Covered(cells, trimWithoutLandscape: true).Select(cell => (cell.GridX!.Value, cell.GridY!.Value)));
+        Assert.Equal(new[] { (0, 0), (3, 2), (1, 1), (4, 20) },
+            WorldMapExportCells.Covered(cells, trimWithoutLandscape: false).Select(cell => (cell.GridX!.Value, cell.GridY!.Value)));
     }
 
     [Fact]
