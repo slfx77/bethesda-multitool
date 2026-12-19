@@ -177,13 +177,19 @@ public sealed partial class WorldView3DControl
                 // away, so the fog factor saturates and the whole frame collapses to a flat fog wash.
                 // enableShadows off: this path never records a shadow pass, so sampling the live
                 // view's cached map here would apply stale shadows to a differently-lit ortho export.
+                // The export's own Lighting choice, not this view's toggles (followViewToggles: false), as the 2D
+                // map's overlay binds it: the sky dome is off above (a parallel view never shows it), and with the
+                // view's Sky toggle the water's sky reflection went off too, so lit water reflected only its WATR
+                // colour and came out near black (owner report of December 19, REPCONN at 1x orthographic). Lit, the
+                // water reflects the sky's zenith at the export's hour; unlit it keeps the WATR colour.
                 BindAtmosphereConstants(
-                    cmd, recorder.FrameIndex, exportInputs.World, enableFog: false, enableLighting: true,
+                    cmd, recorder.FrameIndex, exportInputs.World, enableFog: false, enableLighting: opts.EnableLighting,
                     cameraRelative: false, shadingCameraPosOverride: shadingEye, enableShadows: false,
                     lightVisibility: cylinder, tonemapOverride: tonemap,
                     lightViewProjection: viewProj,
                     lightViewportWidth: target.Width,
-                    lightViewportHeight: target.Height);
+                    lightViewportHeight: target.Height,
+                    followViewToggles: false);
 
                 target.Bind(cmd);
 
@@ -227,6 +233,11 @@ public sealed partial class WorldView3DControl
                         exportWaterPartitioned = true;
                     }
 
+                    // Clear the live window's planar sky-reflection binding, as the 2D overlay and SceneCapture do: it
+                    // is a screen-space lookup sized to the live frame, so left bound the tile sampled the window's
+                    // mirrored sky stretched across the export. The gradient fallback under a parallel view is the
+                    // sky's zenith at every pixel, perturbed by the ripple normal. The live frame re-binds it.
+                    _water.SetWaterReflection(null, 0, 0);
                     // Pinned water clock, matching the SetWindForCapture(dir, 0, 0) pose pin this path
                     // already does for references: exports are one-shot snapshots, so a live clock made the
                     // water phase depend on wall-clock at export time (byte-unstable re-exports).
@@ -273,8 +284,10 @@ public sealed partial class WorldView3DControl
                 var terrainStats = opts.ShowTerrain ? _terrain.LastStats : null;
                 isComplete = StreamingQuiescence.IsQuiesced(refStats, terrainStats, strict: false);
                 isFullySettled = StreamingQuiescence.IsQuiesced(refStats, terrainStats, strict: true);
+                // A pass that drew no placed object is never the tile, even at the time box (REPCONN's meshes
+                // missing from an export, December 19): the next pass fills it, up to the last escape.
                 captureReadback = ExportTileCaptureDecision.ShouldCapture(
-                    capturePolicy, isComplete, isFullySettled);
+                    capturePolicy, isComplete, isFullySettled, refStats?.ReferencePassAbandoned == true);
                 if (InheritedStateTrace.IsEnabled)
                 {
                     TraceInheritedState(
@@ -291,6 +304,14 @@ public sealed partial class WorldView3DControl
 
                 if (captureReadback)
                 {
+                    // A tile saved with draws the ring could not hold lacks those objects: say so in the log, as the
+                    // live view's statistics line does, so a missing building is told from one still streaming.
+                    if (opts.ShowReferences && _references.LastFrameDrawsTruncated > 0)
+                    {
+                        Log.Warn("3D export: a tile was saved with {0:N0} object draws left out (the frame's upload ring was full).",
+                            _references.LastFrameDrawsTruncated);
+                    }
+
                     target.RecordReadback(recorder);
                 }
                 else

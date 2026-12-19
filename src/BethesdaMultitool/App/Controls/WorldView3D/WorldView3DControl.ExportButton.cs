@@ -153,8 +153,10 @@ public sealed partial class WorldView3DControl
                             looseCompleteSince?.Elapsed >= ExportTileCaptureDecision.LooseCompleteSettleGrace;
                         var settleTimedOut =
                             settleTimer.Elapsed >= StreamingQuiescence.DefaultSettleTimeout;
+                        var abandonedPassTimedOut = settleTimer.Elapsed >=
+                            StreamingQuiescence.DefaultSettleTimeout * ExportTileCaptureDecision.AbandonedPassTimeoutFactor;
                         var capturePolicy = ExportTileCaptureDecision.ResolveCapturePolicy(
-                            looseGraceElapsed, settleTimedOut);
+                            looseGraceElapsed, settleTimedOut, abandonedPassTimedOut);
 
                         var result = await RenderProjectionTileAsync(
                             viewProj, cylinder, basisRight, basisUp, shadingEye,

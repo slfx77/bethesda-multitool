@@ -100,6 +100,35 @@ public class ExportTileCaptureDecisionTests
             true, true, looseGraceElapsed, settleTimedOut));
     }
 
+    /// <summary>
+    ///     A pass whose reference renderer drew nothing is a blank tile the next pass fills: refused at every rung,
+    ///     the time box included (REPCONN's meshes missing from a 1x export, December 19), until the last escape.
+    /// </summary>
+    [Theory]
+    [InlineData((int)ExportTileCapturePolicy.FullySettledOnly, false)]
+    [InlineData((int)ExportTileCapturePolicy.CompleteOrFullySettled, false)]
+    [InlineData((int)ExportTileCapturePolicy.Always, false)]
+    [InlineData((int)ExportTileCapturePolicy.AlwaysEvenWithoutReferences, true)]
+    public void AnAbandonedPass_IsTakenOnlyByTheLastEscape(int policy, bool expected)
+    {
+        // Even a stats producer reporting it settled cannot make an abandoned pass the tile.
+        Assert.Equal(expected,
+            ExportTileCaptureDecision.ShouldCapture((ExportTileCapturePolicy)policy, true, true, referencesAbandoned: true));
+        Assert.True(ExportTileCaptureDecision.ShouldCapture((ExportTileCapturePolicy)policy, true, true));
+    }
+
+    [Fact]
+    public void TheAbandonedPassEscape_ComesAfterTheTimeBoxAndOnlyWidens()
+    {
+        Assert.Equal(ExportTileCapturePolicy.AlwaysEvenWithoutReferences,
+            ExportTileCaptureDecision.ResolveCapturePolicy(true, true, abandonedPassTimedOut: true));
+        Assert.Equal(ExportTileCapturePolicy.Always,
+            ExportTileCaptureDecision.ResolveCapturePolicy(true, true, abandonedPassTimedOut: false));
+        Assert.True(Admits(ExportTileCaptureDecision.ResolveCapturePolicy(true, true))
+                    < Admits(ExportTileCaptureDecision.ResolveCapturePolicy(true, true, true)));
+        Assert.True(ExportTileCaptureDecision.AbandonedPassTimeoutFactor > 1);
+    }
+
     [Fact]
     public void LooseCompleteSettleGrace_IsShorterThanTheOverallSettleTimeout()
     {
@@ -119,6 +148,7 @@ public class ExportTileCaptureDecisionTests
             ExportTileCapturePolicy.FullySettledOnly => 0,
             ExportTileCapturePolicy.CompleteOrFullySettled => 1,
             ExportTileCapturePolicy.Always => 2,
+            ExportTileCapturePolicy.AlwaysEvenWithoutReferences => 3,
             _ => throw new ArgumentOutOfRangeException(nameof(policy), policy, "Unknown policy.")
         };
     }
