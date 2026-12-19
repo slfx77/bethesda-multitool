@@ -275,7 +275,7 @@ public sealed partial class WorldMapControl
                 projection: TopDownProjection.Straight,
                 contentWorldZ: null, // straight-down frames in XY only
                 trimetricYawDegrees: TrimetricViewProjBuilder.YawDegrees, // unused by Straight
-                ct);
+                ct, interactiveOverlay: true);
 
             if (gen != _topDownGen)
             {
@@ -435,10 +435,8 @@ public sealed partial class WorldMapControl
             }
 
             // While the render reported streaming still in flight, keep the viewport timer alive so it
-            // re-issues the next render. Single-flight + the timer ticking faster than a render
-            // completes already makes these effectively back-to-back; the real load-speed lever is the
-            // unthrottled per-render mesh budget (see WorldView3DControl.RenderTopDownAsync), which lets
-            // each render drain the whole decode backlog — so cadence is not the bottleneck.
+            // re-issues the next render. Each pass drains up to its upload budget, then lets the
+            // dispatcher service other work before rendering the remaining meshes.
             if (_topDownIncomplete) EnsureViewportTimerRunning();
             ReportLoadProgress();
         }

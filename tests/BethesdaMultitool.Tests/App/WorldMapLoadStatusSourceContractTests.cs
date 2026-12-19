@@ -37,6 +37,19 @@ public sealed class WorldMapLoadStatusSourceContractTests
     }
 
     [Fact]
+    public void The_live_overlay_limits_mesh_uploads_without_limiting_export_tiles()
+    {
+        var map = SourceContract.ReadAppSource("WorldMapControl.TopDown.cs");
+        var export = SourceContract.ReadAppSource("WorldMapControl.Export.cs");
+        var renderer = SourceContract.ReadAppSource("WorldView3DControl.TopDown.cs");
+
+        Assert.Contains("interactiveOverlay: true", map, StringComparison.Ordinal);
+        Assert.DoesNotContain("interactiveOverlay: true", export, StringComparison.Ordinal);
+        SourceContract.AssertContainsIgnoringWhitespace(
+            "maxMeshUploads: interactiveOverlay ? InteractiveTopDownMaxMeshUploadsPerPass : int.MaxValue", renderer);
+    }
+
+    [Fact]
     public void Load_counts_go_to_the_status_line_from_the_timer_and_each_pass()
     {
         var streaming = SourceContract.ReadAppSource("WorldMapControl.TerrainStreaming.cs");

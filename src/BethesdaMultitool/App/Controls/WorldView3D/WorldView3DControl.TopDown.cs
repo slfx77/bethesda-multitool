@@ -23,6 +23,7 @@ public sealed partial class WorldView3DControl
         "water is shaded by the depth of the ground beneath it.";
 
     private const string TopDownLavaNotDrawnReason = "Lava not drawn: its look is not read from the game.";
+    private const int InteractiveTopDownMaxMeshUploadsPerPass = 128;
 
     // Interior top-down overlay state: the interior currently loaded for the overlay + its converged
     // ceiling-clip world Z (the height below which the floor plan shows; null until the scene's mesh
@@ -59,7 +60,7 @@ public sealed partial class WorldView3DControl
         IReadOnlyCollection<PlacedObjectCategory> hiddenCategories,
         bool enableLighting, float gameHour, uint? interiorCellFormId, bool includeTerrainColor,
         TopDownProjection projection, (float Min, float Max)? contentWorldZ,
-        float trimetricYawDegrees, CancellationToken ct)
+        float trimetricYawDegrees, CancellationToken ct, bool interactiveOverlay)
     {
         if (!CanRenderTopDownCore) return null;
         if (worldMaxX <= worldMinX || worldMaxY <= worldMinY) return null;
@@ -249,11 +250,8 @@ public sealed partial class WorldView3DControl
             // Apply the 2D map's category filter for this overlay render so the rendered meshes match
             // the map's legend toggles (restored to the 3D view's own set in the finally block).
             _references.SetHiddenCategories(hiddenCategories);
-            // The overlay is on-demand, not a 60fps loop, so lift the live renderers' per-frame
-            // streaming budget: a single render starts every visible decode (CPU-saturating
-            // concurrency) and uploads everything that has decoded. Combined with the caller's
-            // re-render-while-incomplete loop, the overlay loads meshes as fast as the hardware
-            // allows instead of trickling 8/frame. Restored below so the live 3D loop stays smooth.
+            // Let on-demand passes use the full decoding queue. The interactive overlay still caps the
+            // mesh uploads it submits in one pass so a large ready backlog cannot monopolize the UI.
             _references.StreamingThrottled = false;
             _terrain.StreamingThrottled = false;
             UpdateTextureMemoryAdmission(exactPass: true);
@@ -337,7 +335,8 @@ public sealed partial class WorldView3DControl
                     cylinder,
                     deferBlended: true,
                     cameraPosition: cylinder.Position,
-                    cameraForward: sceneCameraForward); // textured objects, depth-tested
+                    cameraForward: sceneCameraForward,
+                    maxMeshUploads: interactiveOverlay ? InteractiveTopDownMaxMeshUploadsPerPass : int.MaxValue);
                 var waterPartitioned = false;
                 if (drawWater && _water is not null)
                 {

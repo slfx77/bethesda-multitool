@@ -98,13 +98,14 @@ internal interface ITopDownSceneRenderer
     ///     Exists so a capture harness can shoot the same subject from several compass directions —
     ///     a single tilted view hides whatever stands behind the near-side walls.
     /// </param>
+    /// <param name="interactiveOverlay">Limits GPU mesh uploads in one pass of the live 2D map.</param>
     Task<TopDownRender?> RenderTopDownAsync(
         float worldMinX, float worldMaxX, float worldMinY, float worldMaxY,
         int pixelWidth, int pixelHeight, bool showDisabled, bool showWater, uint? worldspaceFormId,
         IReadOnlyCollection<PlacedObjectCategory> hiddenCategories,
         bool enableLighting, float gameHour, uint? interiorCellFormId, bool includeTerrainColor,
         TopDownProjection projection, (float Min, float Max)? contentWorldZ,
-        float trimetricYawDegrees, CancellationToken ct);
+        float trimetricYawDegrees, CancellationToken ct, bool interactiveOverlay = false);
 }
 
 /// <summary>

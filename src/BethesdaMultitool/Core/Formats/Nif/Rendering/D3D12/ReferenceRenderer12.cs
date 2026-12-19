@@ -1337,7 +1337,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
 
     /// <summary>
     ///     Collects the placed decals that the frame drawn last by
-    ///     <see cref="Render(Matrix4x4, VisibilityCylinder, bool, Matrix4x4?, Vector3, CullCameraPose?, Vector3?, Vector3?, bool, bool)" />
+    ///     <see cref="Render(Matrix4x4, VisibilityCylinder, bool, Matrix4x4?, Vector3, CullCameraPose?, Vector3?, Vector3?, bool, bool, int)" />
     ///     shows.
     /// </summary>
     /// <param name="cylinder">What the viewer draws.</param>
@@ -1812,7 +1812,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
     /// <summary>
     ///     Sets the camera world-space right/up basis used to re-face SpeedTree leaf cards to the camera
     ///     in the leaf-billboard vertex shader. The host computes it from the inverse view matrix (the
-    ///     same source as <c>SkyBillboardRenderer12</c>) and calls this each frame before <see cref="Render(Matrix4x4, VisibilityCylinder, bool, Matrix4x4?, Vector3, CullCameraPose?, Vector3?, Vector3?, bool, bool)" />.
+    ///     same source as <c>SkyBillboardRenderer12</c>) and calls this each frame before <see cref="Render(Matrix4x4, VisibilityCylinder, bool, Matrix4x4?, Vector3, CullCameraPose?, Vector3?, Vector3?, bool, bool, int)" />.
     /// </summary>
     public void SetLeafBillboardBasis(Vector3 cameraRight, Vector3 cameraUp)
     {
@@ -1833,7 +1833,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
     ///     TallGrass still applies its recovered minimum magnitude);
     ///     <paramref name="timeSeconds" /> the animation clock; <paramref name="turbulence" /> is
     ///     the FO4 WTHR DATA byte 19 fraction. Call each frame before
-    ///     <see cref="Render(Matrix4x4, VisibilityCylinder, bool, Matrix4x4?, Vector3, CullCameraPose?, Vector3?, Vector3?, bool, bool)" />.
+    ///     <see cref="Render(Matrix4x4, VisibilityCylinder, bool, Matrix4x4?, Vector3, CullCameraPose?, Vector3?, Vector3?, bool, bool, int)" />.
     ///     <para>
     ///         LIVE-LOOP ONLY. Unlike the leaf billboard basis, this is not per-frame state a later frame
     ///         re-supplies: the rig INTEGRATES its oscillator clocks from the (strength, time) history it
@@ -2357,11 +2357,12 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
     /// </param>
     /// <param name="liveMemoryPolicy">Opt-in for an interactive render; exact capture/export callers leave false.</param>
     /// <param name="liveMemoryGrowthBlocked">Watch hold for attributed mesh bytes; only effective for live policy.</param>
+    /// <param name="maxMeshUploads">Per-pass cap on newly realized GPU meshes.</param>
     public int Render(
         Matrix4x4 viewProj, VisibilityCylinder cylinder, bool deferBlended, Matrix4x4? cullViewProj = null,
         Vector3 renderOrigin = default, CullCameraPose? cullCameraPose = null,
         Vector3? cameraPosition = null, Vector3? cameraForward = null,
-        bool liveMemoryPolicy = false, bool liveMemoryGrowthBlocked = false)
+        bool liveMemoryPolicy = false, bool liveMemoryGrowthBlocked = false, int maxMeshUploads = int.MaxValue)
     {
         if (_liveMemoryPolicy != liveMemoryPolicy)
         {
@@ -2504,7 +2505,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
 
         var drawn = 0;
         var throttled = _streamingThrottled;
-        var uploadBudget = throttled ? MaxNewUploadsPerFrame : int.MaxValue;
+        var uploadBudget = throttled ? Math.Min(MaxNewUploadsPerFrame, maxMeshUploads) : maxMeshUploads;
         var cylinderRadius = cylinder.Radius;
         var cylinderX = cylinder.Position.X;
         var cylinderY = cylinder.Position.Y;
@@ -4856,7 +4857,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
 
     /// <summary>
     ///     3D-8: draws the blended (transparent) reference submeshes accumulated by the most recent
-    ///     <see cref="Render(Matrix4x4, VisibilityCylinder, bool, Matrix4x4?, Vector3, CullCameraPose?, Vector3?, Vector3?, bool, bool)" /> with <c>deferBlended: true</c>. Called AFTER the water pass so water
+    ///     <see cref="Render(Matrix4x4, VisibilityCylinder, bool, Matrix4x4?, Vector3, CullCameraPose?, Vector3?, Vector3?, bool, bool, int)" /> with <c>deferBlended: true</c>. Called AFTER the water pass so water
     ///     never paints over transparent meshes. The water pass rebinds <c>PerFrameCbv</c> to its own
     ///     uniforms (and may change topology), so this re-establishes the reference per-frame state
     ///     before issuing the blended draws. With a scene-depth SRV the host leaves the DSV unbound;
@@ -8088,7 +8089,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
 
     /// <summary>
     ///     Draws the depth-writing blend submeshes (effects-folder foliage the engine marks ZBuffer_Write,
-    ///     e.g. NVSeaPlant02) accumulated by the most recent <see cref="Render(Matrix4x4, VisibilityCylinder, bool, Matrix4x4?, Vector3, CullCameraPose?, Vector3?, Vector3?, bool, bool)" />.
+    ///     e.g. NVSeaPlant02) accumulated by the most recent <see cref="Render(Matrix4x4, VisibilityCylinder, bool, Matrix4x4?, Vector3, CullCameraPose?, Vector3?, Vector3?, bool, bool, int)" />.
     ///     Unlike <see cref="DrawBlended" /> these run INLINE — after the opaque batches but before the
     ///     water pass — with a depth-WRITING blend PSO, so the water surface occludes them from above
     ///     instead of them painting over it. Sorted back-to-front so overlapping cards blend correctly.
