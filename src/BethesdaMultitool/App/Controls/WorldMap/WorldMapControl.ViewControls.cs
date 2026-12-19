@@ -91,6 +91,8 @@ public sealed partial class WorldMapControl
         set => LayerComboBox.SelectedIndex = (int)value;
     }
 
+    internal bool Profiler_RenderedObjectsAvailable => RenderedObjectsCheckBox?.IsEnabled == true;
+
     /// <summary>
     ///     Profiler hook to drive the "Rendered models" top-down overlay (so a headless run is a true
     ///     full-path perf test, not a 2D-only one). Routes through the real checkbox so the existing

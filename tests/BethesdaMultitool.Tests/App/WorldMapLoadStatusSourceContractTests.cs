@@ -80,6 +80,22 @@ public sealed class WorldMapLoadStatusSourceContractTests
     }
 
     [Fact]
+    public void Auto_open_waits_for_the_rendered_models_toggle_before_checking_it()
+    {
+        var tab = SourceContract.ReadAppSource("SingleFileTab.xaml.cs");
+        var autoOpen = SourceContract.Extract(tab, "if (Program.AutoRenderedModels", "[AutoOpen] done:");
+        var controls = SourceContract.ReadAppSource("WorldMapControl.ViewControls.cs");
+
+        SourceContract.AssertOrder(autoOpen,
+            "WaitForAsync(",
+            "() => WorldMapControl.Profiler_RenderedObjectsAvailable,",
+            "cancellationToken.ThrowIfCancellationRequested();",
+            "WorldMapControl.Profiler_ShowRenderedObjects = true;");
+        Assert.Contains("Profiler_RenderedObjectsAvailable => RenderedObjectsCheckBox?.IsEnabled == true", controls,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void The_rendered_models_toggle_follows_the_3D_backend_after_handover()
     {
         var map = SourceContract.ReadAppSource("WorldMapControl.xaml.cs");
