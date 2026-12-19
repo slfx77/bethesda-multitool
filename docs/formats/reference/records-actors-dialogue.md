@@ -1690,11 +1690,13 @@ playable track) publishes the static scene and the status line says why (read fr
 `2ca709e39`). Not read: the games' accumulation interpolators (R1; New Vegas's BSRotAccumTransfInterpolator::Update is
 in `tools/GhidraProject/animation_pipeline_decompiled_xenon.txt` from line 7138, not applied) and whether a standing NPC
 with no package plays only its base idle (R2). Open: whether time zero with the idle equals the static still to the
-pixel (the retail test records the maximum); why one bone of Baurus, 'Bip01 L UpperArmTwist', stands 0.00053 apart in
-local rotation at time zero where every other bone is within 2.3e-5 (measured by the package at build 12, before the
-rebase; Inferred by reading: the static first-key reader takes an NiTransformInterpolator's inline transform where the
-clip plays its keys); whether the Oblivion SKIN2000 head and the eyes draw from the animated vertex buffer, and creature
-bodies with rigid shapes under named bones (robots) stand still (not counted across the games). The static pose's
+pixel (the retail test records the maximum); whether the Oblivion SKIN2000 head and the eyes draw from the animated
+vertex buffer, and creature bodies with rigid shapes under named bones (robots) stand still (not counted across the
+games). Closed 2026-12-18: one bone of Baurus, 'Bip01 L UpperArmTwist', stood 0.00053 apart in local rotation at time
+zero because the static reader took an NiTransformInterpolator's inline rotation where the clip plays its keys; since
+`86510720c` each keyed channel gives its key ("Fallout 3 and New Vegas hand-to-hand weapons on actors" below), and
+OblivionBaurusAndBearPlayTheirFolderIdles measures every Baurus bone within 2.4e-7 in local rotation, the largest world
+difference 2.3e-5 at 'Bip01 Head'. The static pose's
 rotations are normalized since then, as the game does (fallout3-newvegas-engine.md,
 "Fallout 3 / New Vegas actor pose rotations are normalized"). The commit message records the build and the tests. Nobody
 has looked at an idle playing in the app.
