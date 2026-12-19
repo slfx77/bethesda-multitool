@@ -41,7 +41,6 @@ internal sealed class NpcAppearanceFactory
             index.Weapons,
             index.ArmorAddons,
             index.LeveledItems,
-            index.Idles,
             index.CombatStyles,
             index.Game,
             index.LeveledItemRecords);

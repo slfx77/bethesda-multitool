@@ -107,14 +107,13 @@ public sealed class OriginalSkyrimWeaponTests
                 [2] = new() { ModelPath = "bow.nif", SkyrimWeapon = new(OriginalSkyrimWeaponType.Bow, 7, 0.9375f, 0) },
                 [3] = new() { ModelPath = "unused.nif", SkyrimWeapon = new(OriginalSkyrimWeaponType.OneHandAxe, 100, 1, 0x40) }
             }, new Dictionary<uint, ArmaAddonScanEntry>(), new Dictionary<uint, List<uint>>(),
-            new Dictionary<uint, IdleScanEntry>(), game: BethesdaGame.Skyrim);
+            game: BethesdaGame.Skyrim);
         var visual = resolver.Resolve(new NpcScanEntry { IsFemale = true },
             [new InventoryItem(1, 1), new InventoryItem(2, 1), new InventoryItem(3, 1)], concreteInventoryOnly: true);
         Assert.Equal(1u, visual.WeaponFormId);
         Assert.Equal(OriginalSkyrimWeaponType.OneHandSword, visual.SkyrimWeaponType);
         Assert.Equal(WeaponAttachmentMode.HolsterPose, visual.AttachmentMode);
         Assert.Null(visual.HolsterProfileKey);
-        Assert.Null(visual.EquippedPoseKfPath);
         Assert.Null(visual.AmmoFormId);
         var mount = Matrix4x4.CreateTranslation(9, 8, 7);
         var plan = OriginalSkyrimWeaponAttachment.CreatePlan(visual, new NpcSkeletonComposition

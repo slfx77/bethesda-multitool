@@ -28,6 +28,9 @@ public sealed class ActorIdleAnimationRetailTests(ITestOutputHelper output)
     /// <summary>How far the weapon's centre in SideWeapon's frame may sit from its model-space centre.</summary>
     private const float SheathFrameTolerance = 1e-2f;
 
+    /// <summary>How far a fist weapon's centre may sit from the h2hholster.kf placement (the KF keys carry 1e-5 noise).</summary>
+    private const float HolsterFrameTolerance = 1e-2f;
+
     /// <summary>The main session's test-output folder; the tables are also written there when it is set.</summary>
     private const string OutputDirectoryVariable = "BETHESDA_TEST_OUTPUT_DIR";
 
@@ -128,15 +131,19 @@ public sealed class ActorIdleAnimationRetailTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    ///     A hand-to-hand weapon's rigid model follows the forearm it was placed from (owner, 2026-12-17: "Power Fists
-    ///     are not animated along with the NPC"). Before the fix its follow bone was the mount's log text ("Weapon via
-    ///     Bip01 R ForeTwist (equip local)"), no node has that name, and the idle reported Veronica's 9 Power Fist
-    ///     shapes and FortBennyGuard's 2 Ballistic Fist shapes as still.
+    ///     A New Vegas fist weapon is drawn the way the game builds it (New Vegas X360 2010-08-22, Read): the skinned glove
+    ///     from the weapon's biped model list in place of the race's right hand (TESNPC::InitWornObject 0x8243EE28), and
+    ///     the rigid model on the skeleton's Weapon node, which the Holster animation reparents to its "prn:" bone, Bip01 R
+    ///     ForeTwist, at (29.29, 0, -6.499) with no turn (MiddleHighProcess::ReparentWeapon 0x827337C8). In the forearm
+    ///     twist's frame the rigid model's centre is therefore its model-space centre moved by that offset. The rigid model
+    ///     follows the forearm during the idle (owner, 2026-12-17: "Power Fists are not animated along with the NPC").
+    ///     Before 2026-12-18 the glove was missing, so the arm and sleeve showed inside the gauntlet (owner, 2026-12-18).
     /// </summary>
     [Theory]
-    [InlineData(0x000E32AAu, "powerfistrigid")]
-    [InlineData(0x001630C6u, "ballisticfistrigid")]
-    public async Task NewVegasFistWeaponsFollowTheForearmDuringTheIdle(uint npcFormId, string weaponNif)
+    [InlineData(0x000E32AAu, "powerfistrigid", @"hand2hand\powerfist.nif")]
+    [InlineData(0x001630C6u, "ballisticfistrigid", @"hand2hand\ballisticfist.nif")]
+    public async Task NewVegasFistWeaponsAreBuiltLikeTheGameAndFollowTheForearm(uint npcFormId, string weaponNif,
+        string gloveNif)
     {
         BucketBTestGuard.SkipUnlessEnabled();
         var token = TestContext.Current.CancellationToken;
@@ -146,19 +153,34 @@ public sealed class ActorIdleAnimationRetailTests(ITestOutputHelper output)
             master, archives, cancellationToken: token));
         var scene = Assert.IsType<BethesdaViewerScene>(service.BuildViewerScene(npcFormId, false, false, false,
             cancellationToken: token));
+        var stored = scene.Nodes.Select(static node => node.WorldTransform).ToArray();
         var fistParts = scene.MeshParts
             .Where(part => part.Submesh.SourceNifPath?.Contains(weaponNif, StringComparison.OrdinalIgnoreCase) == true)
             .ToArray();
+        var gloveParts = scene.MeshParts
+            .Where(part => part.Submesh.SourceNifPath?.Contains(gloveNif, StringComparison.OrdinalIgnoreCase) == true)
+            .ToArray();
         Assert.NotEmpty(fistParts);
+        Assert.NotEmpty(gloveParts);
+        Assert.DoesNotContain(scene.MeshParts, static part =>
+            part.Submesh.SourceNifPath?.Contains("righthand", StringComparison.OrdinalIgnoreCase) == true);
         Assert.All(fistParts, static part => Assert.Equal("Bip01 R ForeTwist", part.FollowBoneName));
-        Assert.True(scene.TryGetNodeIndex("Bip01 R ForeTwist", out _));
+        Assert.True(scene.TryGetNodeIndex("Bip01 R ForeTwist", out var foreTwist));
+        Assert.True(Matrix4x4.Invert(stored[foreTwist], out var inverseForeTwist));
+        var inForeTwistFrame = Vector3.Transform(Centroid(fistParts), inverseForeTwist);
+        var model = LoadWholeModel(archives, fistParts[0].Submesh.SourceNifPath!);
+        var expected = Centroid(model.Submeshes.Select(static submesh => submesh.Positions)) +
+                       new Vector3(29.29f, 0f, -6.499f);
+        Write($"0x{npcFormId:X8}: {fistParts.Length} {weaponNif} parts, {gloveParts.Length} {gloveNif} parts; centre in " +
+              $"the forearm twist's frame {inForeTwistFrame}, expected {expected}.");
 
         var report = service.AttachAuthoredIdleAnimation(scene, token);
 
         Assert.Equal(BethesdaViewerActorIdleOutcome.Playing, report.Outcome);
-        Write($"0x{npcFormId:X8}: {fistParts.Length} {weaponNif} parts, following {report.FollowingRigidPartCount}, " +
-              $"still {report.StillRigidPartCount}.");
+        Write($"0x{npcFormId:X8}: following {report.FollowingRigidPartCount}, still {report.StillRigidPartCount}.");
         Assert.Equal(0, report.StillRigidPartCount);
+        Assert.True(Vector3.Distance(inForeTwistFrame, expected) <= HolsterFrameTolerance,
+            $"In the forearm twist's frame the fist's centre is {inForeTwistFrame}; h2hholster.kf puts it at {expected}.");
     }
 
     /// <summary>

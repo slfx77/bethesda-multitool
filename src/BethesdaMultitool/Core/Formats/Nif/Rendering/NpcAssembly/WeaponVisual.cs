@@ -22,8 +22,6 @@ internal sealed class WeaponVisual
     public uint? AmmoFormId { get; init; }
     public bool IsEmbeddedWeapon { get; init; }
     public string? EmbeddedWeaponNode { get; init; }
-    public string? EquippedPoseKfPath { get; init; }
-    public bool PreferEquippedForearmMount { get; init; }
     public bool RenderStandaloneMesh { get; init; } = true;
     public List<WeaponAddonVisual>? AddonMeshes { get; init; }
     public WeaponLeveledListTrace? LeveledListTrace { get; init; }

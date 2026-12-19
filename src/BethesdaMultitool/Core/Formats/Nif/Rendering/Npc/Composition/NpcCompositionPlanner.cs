@@ -170,26 +170,16 @@ internal static class NpcCompositionPlanner
             return null;
         }
 
+        // A hand-to-hand weapon gives the arm no stance of its own: an NPC that is not in combat has the weapon
+        // holstered, and Actor::GetAnimGroup (New Vegas X360 2010-08-22, 0x826AE7A8) adds the weapon's "h2h" prefix
+        // only while it is drawn or wanted drawn, so the body plays the plain mtidle. The fist still sits on the
+        // forearm: holstering keeps the Weapon node where h2hholster.kf's "prn:" key put it.
         var bodyBones = cached.BodySkinningBones;
-        var weaponBones = bodyBones;
-        if (ShouldUseHandToHandEquippedArmPose(npc, options))
-        {
-            var h2hBones = NpcSkeletonLoader.BuildHandToHandEquippedArmBones(
-                cached.SkeletonNifPath,
-                meshArchives,
-                bodyBones,
-                npc.WeaponVisual);
-            // Use h2h arm bones for ALL consumers (body, outfit, addon, weapon)
-            // so the sleeve, arm, and weapon share the same equipped arm pose.
-            bodyBones = h2hBones;
-            weaponBones = h2hBones;
-        }
-
         return new NpcSkeletonComposition
         {
             SkeletonNifPath = cached.SkeletonNifPath,
             BodySkinningBones = bodyBones,
-            WeaponAttachmentBones = weaponBones,
+            WeaponAttachmentBones = bodyBones,
             PoseDeltas = cached.PoseDeltas,
             AnimationOverrides = cached.AnimationOverrides,
             BodyPoseKfPath = cached.BodyPoseKfPath,
@@ -874,17 +864,6 @@ internal static class NpcCompositionPlanner
             AddonMeshes = plan.AddonMeshes,
             FollowBoneName = followBoneName
         };
-    }
-
-    private static bool ShouldUseHandToHandEquippedArmPose(
-        NpcAppearance npc,
-        NpcCompositionOptions options)
-    {
-        return !options.BindPose &&
-               options.AnimOverride == null &&
-               npc.WeaponVisual?.IsVisible == true &&
-               npc.WeaponVisual.AttachmentMode == WeaponAttachmentMode.EquippedHandMounted &&
-               npc.WeaponVisual.WeaponType == WeaponType.HandToHandMelee;
     }
 
     /// <summary>

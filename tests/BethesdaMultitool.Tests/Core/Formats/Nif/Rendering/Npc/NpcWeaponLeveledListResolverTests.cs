@@ -194,7 +194,6 @@ public sealed class NpcWeaponLeveledListResolverTests
             weapons,
             new Dictionary<uint, ArmaAddonScanEntry>(),
             flattenedLists,
-            new Dictionary<uint, IdleScanEntry>(),
             game: game,
             leveledItemRecords: detailedLists);
     }

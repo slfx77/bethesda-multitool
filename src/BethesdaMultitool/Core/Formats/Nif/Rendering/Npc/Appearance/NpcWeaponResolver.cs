@@ -41,7 +41,6 @@ internal sealed class NpcWeaponResolver
     private readonly BethesdaGame _game;
 
     private readonly Dictionary<string, List<ArmaAddonScanEntry>> _handToHandAddonsByPath;
-    private readonly Dictionary<string, IdleScanEntry> _idlesByEditorId;
     private readonly IReadOnlyDictionary<uint, LeveledListScanEntry> _leveledItemRecords;
     private readonly IReadOnlyDictionary<uint, List<uint>> _leveledItems;
 
@@ -54,7 +53,6 @@ internal sealed class NpcWeaponResolver
         IReadOnlyDictionary<uint, WeapScanEntry> weapons,
         IReadOnlyDictionary<uint, ArmaAddonScanEntry> armorAddons,
         IReadOnlyDictionary<uint, List<uint>> leveledItems,
-        IReadOnlyDictionary<uint, IdleScanEntry> idles,
         IReadOnlyDictionary<uint, CstyEntry>? combatStyles = null,
         BethesdaGame game = BethesdaGame.Unknown,
         IReadOnlyDictionary<uint, LeveledListScanEntry>? leveledItemRecords = null)
@@ -66,7 +64,6 @@ internal sealed class NpcWeaponResolver
         _leveledItemRecords = leveledItemRecords ?? new Dictionary<uint, LeveledListScanEntry>();
         _combatStyles = combatStyles ?? new Dictionary<uint, CstyEntry>();
         _game = game;
-        _idlesByEditorId = BuildIdleEditorLookup(idles);
         _handToHandAddonsByPath = BuildHandToHandAddonLookup(armorAddons, game);
     }
 
@@ -559,8 +556,6 @@ internal sealed class NpcWeaponResolver
         }
 
         var addonMeshes = BuildWeaponAddons(weapon, isFemale, out var suppressStandaloneMesh);
-        var equippedPoseKfPath = ResolveEquippedPoseKfPath(weapon);
-        var preferEquippedForearmMount = IsPowerFistFamilyModelPath(weapon.ModelPath);
 
         weaponVisual = new WeaponVisual
         {
@@ -577,8 +572,6 @@ internal sealed class NpcWeaponResolver
             AmmoFormId = weapon.AmmoFormId,
             IsEmbeddedWeapon = (weapon.Flags & WeaponEmbeddedFlag) != 0,
             EmbeddedWeaponNode = weapon.EmbeddedWeaponNode,
-            EquippedPoseKfPath = equippedPoseKfPath,
-            PreferEquippedForearmMount = preferEquippedForearmMount,
             RenderStandaloneMesh = !suppressStandaloneMesh,
             AddonMeshes = addonMeshes,
             LeveledListTrace = leveledListTrace
@@ -748,57 +741,6 @@ internal sealed class NpcWeaponResolver
         }
     }
 
-    private static Dictionary<string, IdleScanEntry> BuildIdleEditorLookup(
-        IReadOnlyDictionary<uint, IdleScanEntry> idles)
-    {
-        var lookup = new Dictionary<string, IdleScanEntry>(StringComparer.OrdinalIgnoreCase);
-        foreach (var idle in idles.Values)
-        {
-            if (!string.IsNullOrWhiteSpace(idle.EditorId))
-            {
-                lookup[idle.EditorId] = idle;
-            }
-        }
-
-        return lookup;
-    }
-
-    private string? ResolveEquippedPoseKfPath(WeapScanEntry weapon)
-    {
-        if (weapon.WeaponType != WeaponType.HandToHandMelee ||
-            string.IsNullOrWhiteSpace(weapon.ModelPath))
-        {
-            return null;
-        }
-
-        var normalizedModelPath = weapon.ModelPath
-            .Trim()
-            .Replace('/', '\\')
-            .ToLowerInvariant();
-
-        if (!IsPowerFistFamilyModelPath(normalizedModelPath))
-        {
-            return null;
-        }
-
-        // The scanned Power Fist-specific IDLEs in the shipping data are VATS attack poses.
-        // They visibly misplace held fist weapons when reused as a normal equipped idle.
-        // Only accept a non-VATS fist pose here.
-        var nonVatsFistIdle = _idlesByEditorId.Values
-            .Where(idle =>
-                !string.IsNullOrWhiteSpace(idle.EditorId) &&
-                !string.IsNullOrWhiteSpace(idle.ModelPath) &&
-                idle.EditorId.Contains("PowerFist", StringComparison.OrdinalIgnoreCase) &&
-                !idle.EditorId.Contains("VATS", StringComparison.OrdinalIgnoreCase) &&
-                !idle.ModelPath.Contains("VATS", StringComparison.OrdinalIgnoreCase))
-            .OrderBy(idle => idle.EditorId, StringComparer.OrdinalIgnoreCase)
-            .FirstOrDefault();
-
-        return nonVatsFistIdle != null
-            ? NpcAppearancePathDeriver.AsMeshPath(nonVatsFistIdle.ModelPath)
-            : null;
-    }
-
     private static string? NormalizeHandToHandAddonPath(string? modelPath, bool stripVariantSuffix)
     {
         if (string.IsNullOrWhiteSpace(modelPath))
@@ -851,22 +793,6 @@ internal sealed class NpcWeaponResolver
     /// </summary>
     private static string? WeaponFemaleModelPath(ArmaAddonScanEntry addon, BethesdaGame game) =>
         game is BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas ? null : addon.FemaleModelPath;
-
-    private static bool IsPowerFistFamilyModelPath(string? modelPath)
-    {
-        if (string.IsNullOrWhiteSpace(modelPath))
-        {
-            return false;
-        }
-
-        var normalizedModelPath = modelPath
-            .Trim()
-            .Replace('/', '\\')
-            .ToLowerInvariant();
-
-        return normalizedModelPath.Contains("powerfist", StringComparison.Ordinal) ||
-               normalizedModelPath.Contains("ballisticfist", StringComparison.Ordinal);
-    }
 
     private static WeaponVisual BuildOmitted(
         WeaponVisualSourceKind sourceKind,

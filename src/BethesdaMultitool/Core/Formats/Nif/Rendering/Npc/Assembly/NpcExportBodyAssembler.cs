@@ -397,7 +397,26 @@ internal static class NpcExportBodyAssembler
             return;
         }
 
-        if (!weaponPlan.MainAttachmentTransform.HasValue)
+        // Every entry of a weapon's biped model list is worn like armor, skinned to the skeleton, beside the weapon's
+        // own model (New Vegas X360 2010-08-22: TESNPC::InitWornObject 0x8243EE28 adds each BIPL entry through
+        // TESBipedModelForm::AddToBiped 0x822D0CC8, and LoadBipedParts binds it by bone name). The Power Fist's and the
+        // Ballistic Fist's glove is such an entry; it fills the right-hand slot, so the race's hand is left out.
+        foreach (var addon in weaponPlan.AddonMeshes)
+        {
+            NpcExportSceneBuilder.AddSkinnedNif(
+                scene,
+                addon.MeshPath,
+                meshArchives,
+                skeletonContext.NodeIndicesByBoneName,
+                submesh => ApplyEquipmentTextureOverride(
+                    submesh,
+                    plan.Appearance,
+                    textureResolver,
+                    plan.EffectiveBodyTextures));
+        }
+
+        // A weapon whose own model is its list's glove (the boxing gloves) is drawn once, as the glove.
+        if (!weaponVisual.RenderStandaloneMesh || !weaponPlan.MainAttachmentTransform.HasValue)
         {
             return;
         }

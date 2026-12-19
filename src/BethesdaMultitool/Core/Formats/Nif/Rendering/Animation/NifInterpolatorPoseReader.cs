@@ -50,52 +50,36 @@ internal static class NifInterpolatorPoseReader
         var hasTranslation = MathF.Abs(tx) < 1e30f;
         var hasScale = MathF.Abs(scale) < 1e30f;
 
-        var hasKeyframes = block.Size >= 36 &&
-                           BinaryUtils.ReadInt32(data, pos + 32, be) >= 0;
-        if (UsesFloatSentinels(qw, qx, qy, qz))
+        // Each channel that has keys plays them and the fixed value stands only for a channel without keys (New Vegas
+        // X360 2010-08-22, NiTransformInterpolator::Update 0x82D9D9A8: translation, rotation and scale key counts are
+        // tested one by one). A track with a fixed rotation and keyed translation, h2hholster.kf's Weapon, keeps its keys.
+        var keyed = block.Size >= 36 && BinaryUtils.ReadInt32(data, pos + 32, be) is var dataRef and >= 0
+            ? NifTransformDataKeyframeReader.ReadKeyedChannels(data, nif, dataRef, be, sampleLastKeyframe)
+            : null;
+        Quaternion rotation;
+        if (keyed?.Rotation is { } keyedRotation)
         {
-            if (!hasKeyframes)
-            {
-                return null;
-            }
-
-            var dataRef = BinaryUtils.ReadInt32(data, pos + 32, be);
-            var keyedPose = NifTransformDataKeyframeReader.ReadKeyframe(
-                data,
-                nif,
-                dataRef,
-                be,
-                sampleLastKeyframe);
-            if (keyedPose == null)
-            {
-                return null;
-            }
-
-            if (keyedPose.Value.HasTranslation == hasTranslation &&
-                keyedPose.Value.HasScale == hasScale)
-            {
-                return keyedPose;
-            }
-
-            return keyedPose.Value with
-            {
-                HasTranslation = keyedPose.Value.HasTranslation || hasTranslation,
-                Tx = keyedPose.Value.HasTranslation ? keyedPose.Value.Tx : tx,
-                Ty = keyedPose.Value.HasTranslation ? keyedPose.Value.Ty : ty,
-                Tz = keyedPose.Value.HasTranslation ? keyedPose.Value.Tz : tz,
-                HasScale = keyedPose.Value.HasScale || hasScale,
-                Scale = keyedPose.Value.HasScale ? keyedPose.Value.Scale : scale
-            };
+            rotation = keyedRotation;
+        }
+        else if (UsesFloatSentinels(qw, qx, qy, qz))
+        {
+            return null;
+        }
+        else
+        {
+            rotation = new Quaternion(qx, qy, qz, qw);
         }
 
+        var translation = keyed?.Translation ?? (hasTranslation ? new Vector3(tx, ty, tz) : (Vector3?)null);
+        var poseScale = keyed?.Scale ?? (hasScale ? scale : (float?)null);
         return new NifAnimationParser.AnimPoseOverride(
-            new Quaternion(qx, qy, qz, qw),
-            hasTranslation,
-            hasTranslation ? tx : 0f,
-            hasTranslation ? ty : 0f,
-            hasTranslation ? tz : 0f,
-            hasScale,
-            hasScale ? scale : 1f);
+            rotation,
+            translation.HasValue,
+            translation?.X ?? 0f,
+            translation?.Y ?? 0f,
+            translation?.Z ?? 0f,
+            poseScale.HasValue,
+            poseScale ?? 1f);
     }
 
     private static NifAnimationParser.AnimPoseOverride? ParseBsplineInterpolator(

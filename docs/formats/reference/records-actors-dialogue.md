@@ -1699,6 +1699,36 @@ rotations are normalized since then, as the game does (fallout3-newvegas-engine.
 "Fallout 3 / New Vegas actor pose rotations are normalized"). The commit message records the build and the tests. Nobody
 has looked at an idle playing in the app.
 
+## Fallout 3 and New Vegas hand-to-hand weapons on actors
+
+Read from the New Vegas Xbox 360 build of 2010-08-22 (`Fallout_Release_MemDebug`, with its PDB) and the game's files.
+A fist weapon is two models. Every entry of the weapon's biped model list (`BIPL`, a FLST of ARMA) is worn like armor,
+skinned to the skeleton (TESNPC::InitWornObject 0x8243EE28 through TESBipedModelForm::AddToBiped 0x822D0CC8; a female
+takes the ARMA's `MOD3` unless it is empty). The Power Fist's and the Ballistic Fist's ARMA covers the right hand
+(BMDT 0x10), so the race's right hand is removed (BipedAnim::SetBipedPart 0x822FB710). The weapon's own model is rigid
+and hangs on the skeleton's `Weapon` node with its root rotation and translation reset (BipedAnim::LoadAndAttachAddOn
+0x822FA918; a skinned weapon model is refused there). MiddleHighProcess::ReparentWeapon 0x827337C8 plays the Holster
+group (Equip when drawn) and moves `Weapon` under the bone named by that animation's `prn:` text key
+(TESAnimGroup::LoadAnimGroup 0x82430808). Every `_male` hand-to-hand KF names `Bip01 R ForeTwist` (h2hidle.kf names
+`Bip01 R Hand` but is not used for this), and its Weapon track is (29.29, 0, -6.499) with no turn; PowerFistRigid's
+shapes are authored for that frame (PowerFistRigid:0 at (-29.293, 0, 6.499)). The `##` nodes have no runtime meaning:
+h2hholster.kf's last key equals the Power Fist file's pistons and pivots, and no `_male` KF names a Ballistic Fist
+node, so both show their file pose. Actor::GetAnimGroup 0x826AE7A8 adds the weapon's `h2h` prefix only while the weapon
+is drawn or wanted drawn, so an NPC out of combat stands in the plain mtidle with no fist stance.
+
+BMT since 2026-12-18 (owner: the arms showed through the fists): the scene path (viewer, GLB export, GPU pictures) draws
+the glove beside the rigid model, as the CPU path already did (NpcExportBodyAssembler.AddWeapon); the rigid model sits at
+h2hholster.kf's `prn:` bone and Weapon pose (NpcWeaponAttachmentResolver.TryResolveHandToHandHolsterAttachmentTransform)
+and follows that bone during the idle; the right arm keeps the idle pose. Removed: the h2hequip.kf arm stance laid over
+the idle, the Power Fist idle-record and model-path hints, and the hand-first mount order. OURS, not the game's: the
+glove is still found by matching model paths (NpcWeaponResolver), not through the weapon's `BIPL`, and a female takes the
+male model (the section below). ActorIdleAnimationRetailTests pins Veronica and FortBennyGuard. The holster pose
+needed a reader fix: a KF track with a fixed rotation and keyed translation (h2hholster.kf's Weapon) lost its keys in
+the still-pose reader, which took every channel from the fixed value whenever the rotation had one. Each keyed channel
+now gives its key and the fixed value stands only for a channel without keys, as the game samples them
+(NiTransformInterpolator::Update 0x82D9D9A8 tests the translation, rotation and scale key counts one by one;
+NifInterpolatorPoseReader); idle playback already sampled that way.
+
 ## Fallout 3 and New Vegas armor alternate textures on actors
 
 A worn armor model takes the alternate-texture list authored with it (`cb7c95e9c`): `MODS` with the male biped model

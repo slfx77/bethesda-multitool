@@ -766,96 +766,6 @@ public sealed class NpcAppearanceHelperTests
         Assert.Equal("h2h", visual.HolsterProfileKey);
     }
 
-    [Fact]
-    public void WeaponResolver_PowerFistFamily_DoesNotReuseVatsSpecialIdlePoseForHeldAttachment()
-    {
-        var resolver = CreateWeaponResolver(
-            weapons: new Dictionary<uint, WeapScanEntry>
-            {
-                [2] = BuildWeapon(
-                    @"weapons\hand2hand\powerfistrigid.nif",
-                    WeaponType.HandToHandMelee,
-                    22,
-                    1.5f)
-            },
-            idles: new Dictionary<uint, IdleScanEntry>
-            {
-                [0x000C1105] = new()
-                {
-                    EditorId = "VATSPowerFistLow",
-                    ModelPath = @"Characters\_Male\IdleAnims\VATSH2HAttackPower_PowerFistLow.kf"
-                }
-            });
-
-        var visual = resolver.Resolve(
-            new NpcScanEntry(),
-            [new InventoryItem(2, 1)]);
-
-        Assert.True(visual.IsVisible);
-        Assert.Null(visual.EquippedPoseKfPath);
-        Assert.True(visual.PreferEquippedForearmMount);
-    }
-
-    [Fact]
-    public void WeaponResolver_BallisticFistFamily_DoesNotReuseVatsSpecialIdlePoseForHeldAttachment()
-    {
-        var resolver = CreateWeaponResolver(
-            weapons: new Dictionary<uint, WeapScanEntry>
-            {
-                [2] = BuildWeapon(
-                    @"weapons\hand2hand\ballisticfistrigid.nif",
-                    WeaponType.HandToHandMelee,
-                    22,
-                    1.5f)
-            },
-            idles: new Dictionary<uint, IdleScanEntry>
-            {
-                [0x000C1105] = new()
-                {
-                    EditorId = "VATSPowerFistLow",
-                    ModelPath = @"Characters\_Male\IdleAnims\VATSH2HAttackPower_PowerFistLow.kf"
-                }
-            });
-
-        var visual = resolver.Resolve(
-            new NpcScanEntry(),
-            [new InventoryItem(2, 1)]);
-
-        Assert.True(visual.IsVisible);
-        Assert.Null(visual.EquippedPoseKfPath);
-        Assert.True(visual.PreferEquippedForearmMount);
-    }
-
-    [Fact]
-    public void WeaponResolver_BoxingGloves_DoNotUsePowerFistSpecialIdlePose()
-    {
-        var resolver = CreateWeaponResolver(
-            weapons: new Dictionary<uint, WeapScanEntry>
-            {
-                [2] = BuildWeapon(
-                    @"weapons\hand2hand\boxinggoldlt.nif",
-                    WeaponType.HandToHandMelee,
-                    18,
-                    1.3f)
-            },
-            idles: new Dictionary<uint, IdleScanEntry>
-            {
-                [0x000C1105] = new()
-                {
-                    EditorId = "VATSPowerFistLow",
-                    ModelPath = @"Characters\_Male\IdleAnims\VATSH2HAttackPower_PowerFistLow.kf"
-                }
-            });
-
-        var visual = resolver.Resolve(
-            new NpcScanEntry(),
-            [new InventoryItem(2, 1)]);
-
-        Assert.True(visual.IsVisible);
-        Assert.Null(visual.EquippedPoseKfPath);
-        Assert.False(visual.PreferEquippedForearmMount);
-    }
-
     [Theory]
     [InlineData(WeaponType.OneHandMelee, "1hm")]
     [InlineData(WeaponType.TwoHandMelee, "2hm")]
@@ -1091,184 +1001,52 @@ public sealed class NpcAppearanceHelperTests
     }
 
     [Fact]
-    public void HandToHandProcessAttachment_UsesWeaponLocalOnHeldIdleHandParentBeforeForeTwist()
-    {
-        var idleBoneTransforms = new Dictionary<string, Matrix4x4>(StringComparer.OrdinalIgnoreCase)
-        {
-            ["Bip01 R Hand"] = Matrix4x4.CreateTranslation(33f, 0f, 0f),
-            ["Bip01 R ForeTwist"] = Matrix4x4.CreateTranslation(22f, 0f, 0f)
-        };
-
-        var result = NpcWeaponAttachmentResolver.TryResolveProcessStyleWeaponAttachmentTransform(
-            Matrix4x4.CreateTranslation(1f, 0f, 0f),
-            idleBoneTransforms,
-            ["Bip01 R Hand", "Bip01 R ForeTwist"],
-            out var attachmentNodeName,
-            out var attachmentTransform);
-
-        Assert.True(result);
-        Assert.Equal("Weapon via Bip01 R Hand", attachmentNodeName);
-        Assert.Equal(34f, attachmentTransform.Translation.X);
-    }
-
-    [Fact]
-    public void HandToHandProcessAttachment_FallsBackToForeTwistWhenHandParentMissing()
-    {
-        var idleBoneTransforms = new Dictionary<string, Matrix4x4>(StringComparer.OrdinalIgnoreCase)
-        {
-            ["Bip01 R ForeTwist"] = Matrix4x4.CreateTranslation(22f, 0f, 0f)
-        };
-
-        var result = NpcWeaponAttachmentResolver.TryResolveProcessStyleWeaponAttachmentTransform(
-            Matrix4x4.CreateTranslation(1f, 0f, 0f),
-            idleBoneTransforms,
-            ["Bip01 R Hand", "Bip01 R ForeTwist"],
-            out var attachmentNodeName,
-            out var attachmentTransform);
-
-        Assert.True(result);
-        Assert.Equal("Weapon via Bip01 R ForeTwist", attachmentNodeName);
-        Assert.Equal(23f, attachmentTransform.Translation.X);
-    }
-
-    [Fact]
-    public void HandToHandProcessAttachment_OmitsWhenNoProcessParentBoneExists()
-    {
-        var result = NpcWeaponAttachmentResolver.TryResolveProcessStyleWeaponAttachmentTransform(
-            Matrix4x4.Identity,
-            new Dictionary<string, Matrix4x4>(StringComparer.OrdinalIgnoreCase),
-            ["Bip01 R Hand", "Bip01 R ForeTwist"],
-            out var attachmentNodeName,
-            out _);
-
-        Assert.False(result);
-        Assert.Equal(string.Empty, attachmentNodeName);
-    }
-
-    [Fact]
-    public void HandToHandProcessAttachment_PrefersBindLocalOnHeldHandBeforeEquipLocalForeTwist()
-    {
-        var idleBoneTransforms = new Dictionary<string, Matrix4x4>(StringComparer.OrdinalIgnoreCase)
-        {
-            ["Bip01 R Hand"] = Matrix4x4.CreateTranslation(33f, 0f, 0f),
-            ["Bip01 R ForeTwist"] = Matrix4x4.CreateTranslation(22f, 0f, 0f)
-        };
-
-        var result = NpcWeaponAttachmentResolver.TryResolveHandToHandProcessStyleWeaponAttachmentTransform(
-            Matrix4x4.CreateTranslation(1f, 0f, 0f),
-            idleBoneTransforms,
-            ["Bip01 R Hand", "Bip01 R ForeTwist"],
-            null,
-            "Bip01 R ForeTwist",
-            [],
-            null!,
-            out var attachmentNodeName,
-            out var followBoneName,
-            out var attachmentTransform);
-
-        Assert.True(result);
-        Assert.Equal("Weapon via Bip01 R Hand", attachmentNodeName);
-        Assert.Equal("Bip01 R Hand", followBoneName);
-        Assert.Equal(34f, attachmentTransform.Translation.X);
-    }
-
-    [Fact]
-    public void HandToHandProcessAttachment_PrefersPosedWeaponNodeOnlyWhenTrustedEquippedPoseIsPresent()
+    public void HandToHandHolsterAttachment_PutsTheWeaponAtTheHolsterPoseUnderTheForearmTwist()
     {
         BucketBTestGuard.SkipUnlessEnabled();
 
-        var meshesBsa = ResolveXboxFinalMeshesBsa();
-
-        using var meshArchives = MeshArchiveSet.Open(meshesBsa, null);
-
+        using var meshArchives = MeshArchiveSet.Open(ResolveXboxFinalMeshesBsa(), null);
+        var foreTwist = Matrix4x4.CreateRotationZ(0.5f) * Matrix4x4.CreateTranslation(22f, 3f, -4f);
         var idleBoneTransforms = new Dictionary<string, Matrix4x4>(StringComparer.OrdinalIgnoreCase)
         {
             ["Weapon"] = Matrix4x4.CreateTranslation(44f, 1f, 2f),
             ["Bip01 R Hand"] = Matrix4x4.CreateTranslation(33f, 0f, 0f),
-            ["Bip01 R ForeTwist"] = Matrix4x4.CreateTranslation(22f, 0f, 0f)
+            ["Bip01 R ForeTwist"] = foreTwist
         };
 
-        var result = NpcWeaponAttachmentResolver.TryResolveHandToHandProcessWeaponAttachmentTransform(
+        var result = NpcWeaponAttachmentResolver.TryResolveHandToHandHolsterAttachmentTransform(
             idleBoneTransforms,
             @"meshes\characters\_male\skeleton.nif",
             meshArchives,
-            true,
-            false,
             out var attachmentNodeName,
             out var followBoneName,
             out var attachmentTransform,
             out var omitReason);
 
         Assert.True(result, omitReason);
-        Assert.Equal("Weapon (posed scene graph)", attachmentNodeName);
-        Assert.Equal("Weapon", followBoneName);
-        Assert.Equal(new Vector3(44f, 1f, 2f), attachmentTransform.Translation);
-    }
-
-    [Fact]
-    public void HandToHandProcessAttachment_RebuildsFromHeldHandBeforeUsingUntrustedWeaponNode()
-    {
-        BucketBTestGuard.SkipUnlessEnabled();
-
-        var meshesBsa = ResolveXboxFinalMeshesBsa();
-
-        using var meshArchives = MeshArchiveSet.Open(meshesBsa, null);
-
-        var idleBoneTransforms = new Dictionary<string, Matrix4x4>(StringComparer.OrdinalIgnoreCase)
-        {
-            ["Weapon"] = Matrix4x4.CreateTranslation(44f, 1f, 2f),
-            ["Bip01 R Hand"] = Matrix4x4.CreateTranslation(33f, 0f, 0f),
-            ["Bip01 R ForeTwist"] = Matrix4x4.CreateTranslation(22f, 0f, 0f)
-        };
-
-        var result = NpcWeaponAttachmentResolver.TryResolveHandToHandProcessWeaponAttachmentTransform(
-            idleBoneTransforms,
-            @"meshes\characters\_male\skeleton.nif",
-            meshArchives,
-            false,
-            false,
-            out var attachmentNodeName,
-            out var followBoneName,
-            out var attachmentTransform,
-            out var omitReason);
-
-        Assert.True(result, omitReason);
-        Assert.Equal("Weapon via Bip01 R Hand", attachmentNodeName);
-        Assert.Equal("Bip01 R Hand", followBoneName);
-        Assert.NotEqual(new Vector3(44f, 1f, 2f), attachmentTransform.Translation);
-    }
-
-    [Fact]
-    public void HandToHandProcessAttachment_PowerFistHint_PrefersForeTwistEquipLocalBeforeHeldHand()
-    {
-        BucketBTestGuard.SkipUnlessEnabled();
-
-        var meshesBsa = ResolveXboxFinalMeshesBsa();
-
-        using var meshArchives = MeshArchiveSet.Open(meshesBsa, null);
-
-        var idleBoneTransforms = new Dictionary<string, Matrix4x4>(StringComparer.OrdinalIgnoreCase)
-        {
-            ["Weapon"] = Matrix4x4.CreateTranslation(44f, 1f, 2f),
-            ["Bip01 R Hand"] = Matrix4x4.CreateTranslation(33f, 0f, 0f),
-            ["Bip01 R ForeTwist"] = Matrix4x4.CreateTranslation(22f, 0f, 0f)
-        };
-
-        var result = NpcWeaponAttachmentResolver.TryResolveHandToHandProcessWeaponAttachmentTransform(
-            idleBoneTransforms,
-            @"meshes\characters\_male\skeleton.nif",
-            meshArchives,
-            false,
-            true,
-            out var attachmentNodeName,
-            out var followBoneName,
-            out var attachmentTransform,
-            out var omitReason);
-
-        Assert.True(result, omitReason);
-        Assert.Equal("Weapon via Bip01 R ForeTwist (equip local)", attachmentNodeName);
+        Assert.Equal("Weapon via Bip01 R ForeTwist (h2hholster.kf)", attachmentNodeName);
         Assert.Equal("Bip01 R ForeTwist", followBoneName);
-        Assert.True(attachmentTransform.Translation.X > 22f);
+        // h2hholster.kf's Weapon track in the forearm twist's frame: (29.29, 0, -6.499), no turn, the frame the
+        // Power Fist's rigid model is authored in (PowerFistRigid:0 sits at (-29.293, 0, 6.499)).
+        Assert.True(Matrix4x4.Invert(foreTwist, out var inverseForeTwist));
+        var local = attachmentTransform * inverseForeTwist;
+        Assert.Equal(29.29f, local.Translation.X, 2);
+        Assert.Equal(0f, local.Translation.Y, 2);
+        Assert.Equal(-6.499f, local.Translation.Z, 2);
+        Assert.Equal(1f, local.M11, 3);
+        Assert.Equal(1f, local.M22, 3);
+        Assert.Equal(1f, local.M33, 3);
+    }
+
+    [Fact]
+    public void H2hHolsterSequence_ParsesForeTwistParentOverride()
+    {
+        BucketBTestGuard.SkipUnlessEnabled();
+
+        var holsterKf = LoadMaleNif("h2hholster.kf");
+        Assert.NotNull(holsterKf);
+
+        Assert.Equal("Bip01 R ForeTwist", NpcSkeletonLoader.TryParseSequenceParentBoneName(holsterKf.Value.Info));
     }
 
     [Fact]
@@ -1383,46 +1161,6 @@ public sealed class NpcAppearanceHelperTests
 
         Assert.NotNull(resolvedWeaponWorld);
         Assert.True(Vector3.Distance(naiveWeaponWorld.Translation, resolvedWeaponWorld.Value.Translation) > 0.25f);
-    }
-
-    [Fact]
-    public void H2hEquipSequence_AnimatedWeaponLocalIsOnlyUsedOnForeTwistParent()
-    {
-        BucketBTestGuard.SkipUnlessEnabled();
-
-        var skeleton = LoadMaleNif("skeleton.nif");
-        var equipKf = LoadMaleNif("h2hequip.kf");
-        Assert.NotNull(skeleton);
-        Assert.NotNull(equipKf);
-
-        var equipOverrides = NifAnimationParser.ParseIdlePoseOverrides(
-            equipKf.Value.Data,
-            equipKf.Value.Info,
-            true);
-        Assert.NotNull(equipOverrides);
-        Assert.Contains("Weapon", equipOverrides.Keys, StringComparer.OrdinalIgnoreCase);
-
-        var foreTwistWorldTransforms = new Dictionary<string, Matrix4x4>(StringComparer.OrdinalIgnoreCase)
-        {
-            ["Bip01 R ForeTwist"] = Matrix4x4.CreateTranslation(22f, 0f, 0f)
-        };
-
-        var result = NpcWeaponAttachmentResolver.TryResolveHandToHandProcessStyleWeaponAttachmentTransform(
-            Matrix4x4.CreateTranslation(1f, 0f, 0f),
-            foreTwistWorldTransforms,
-            ["Bip01 R Hand", "Bip01 R ForeTwist"],
-            equipOverrides,
-            "Bip01 R ForeTwist",
-            skeleton.Value.Data,
-            skeleton.Value.Info,
-            out var attachmentNodeName,
-            out var followBoneName,
-            out var resolvedWeaponWorld);
-
-        Assert.True(result);
-        Assert.Equal("Weapon via Bip01 R ForeTwist (equip local)", attachmentNodeName);
-        Assert.Equal("Bip01 R ForeTwist", followBoneName);
-        Assert.True(resolvedWeaponWorld.Translation.X > 22f);
     }
 
     [Fact]
@@ -1573,15 +1311,13 @@ public sealed class NpcAppearanceHelperTests
         IReadOnlyDictionary<uint, PackageScanEntry>? packages = null,
         IReadOnlyDictionary<uint, WeapScanEntry>? weapons = null,
         IReadOnlyDictionary<uint, ArmaAddonScanEntry>? armorAddons = null,
-        IReadOnlyDictionary<uint, List<uint>>? leveledItems = null,
-        IReadOnlyDictionary<uint, IdleScanEntry>? idles = null)
+        IReadOnlyDictionary<uint, List<uint>>? leveledItems = null)
     {
         return new NpcWeaponResolver(
             packages ?? new Dictionary<uint, PackageScanEntry>(),
             weapons ?? new Dictionary<uint, WeapScanEntry>(),
             armorAddons ?? new Dictionary<uint, ArmaAddonScanEntry>(),
-            leveledItems ?? new Dictionary<uint, List<uint>>(),
-            idles ?? new Dictionary<uint, IdleScanEntry>());
+            leveledItems ?? new Dictionary<uint, List<uint>>());
     }
 
     private static WeapScanEntry BuildWeapon(

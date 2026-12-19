@@ -5,11 +5,15 @@ using BethesdaMultitool.Core.Utils;
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Animation;
 
 /// <summary>
-///     Reads the first transform key from NiTransformData blocks.
+///     Reads one transform key (the first or the last) of each channel of an NiTransformData block.
 /// </summary>
 internal static class NifTransformDataKeyframeReader
 {
-    internal static NifAnimationParser.AnimPoseOverride? ReadKeyframe(
+    /// <summary>
+    ///     The first (or last) key of each channel; a channel without keys is null. Null when the block is not
+    ///     NiTransformData or cannot be read (XYZ rotation keys, type 4, are not read).
+    /// </summary>
+    internal static TransformKeyChannels? ReadKeyedChannels(
         byte[] data,
         NifInfo nif,
         int dataRef,
@@ -78,11 +82,6 @@ internal static class NifTransformDataKeyframeReader
             pos += numRotKeys * rotKeyStride;
         }
 
-        if (float.IsNaN(qw))
-        {
-            return null;
-        }
-
         var hasTranslation = false;
         var tx = 0f;
         var ty = 0f;
@@ -147,22 +146,9 @@ internal static class NifTransformDataKeyframeReader
             }
         }
 
-        return new NifAnimationParser.AnimPoseOverride(
-            new Quaternion(qx, qy, qz, qw),
-            hasTranslation,
-            tx,
-            ty,
-            tz,
-            hasScale,
-            scale);
-    }
-
-    internal static NifAnimationParser.AnimPoseOverride? ReadFirstKeyframe(
-        byte[] data,
-        NifInfo nif,
-        int dataRef,
-        bool be)
-    {
-        return ReadKeyframe(data, nif, dataRef, be, false);
+        return new TransformKeyChannels(
+            float.IsNaN(qw) ? null : new Quaternion(qx, qy, qz, qw),
+            hasTranslation ? new Vector3(tx, ty, tz) : null,
+            hasScale ? scale : null);
     }
 }

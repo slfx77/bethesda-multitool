@@ -114,7 +114,6 @@ public sealed class FalloutHandToHandWeaponAddonTests
             },
             addonsById,
             new Dictionary<uint, List<uint>>(),
-            new Dictionary<uint, IdleScanEntry>(),
             game: game);
 
         var visual = resolver.Resolve(new NpcScanEntry { IsFemale = isFemale }, [new InventoryItem(2, 1)]);

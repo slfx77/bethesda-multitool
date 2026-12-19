@@ -15,6 +15,9 @@ namespace BethesdaMultitool.CLI.Rendering.Npc;
 /// </summary>
 internal static class NpcWeaponAttachmentResolver
 {
+    /// <summary>The hand-to-hand Holster animation, relative to the skeleton's folder.</summary>
+    internal const string HandToHandHolsterKf = "h2hholster.kf";
+
     private static readonly Logger Log = Logger.Instance;
 
     internal static bool TryResolveWeaponAttachmentNode(
@@ -57,12 +60,10 @@ internal static class NpcWeaponAttachmentResolver
         out string? omitReason)
     {
         if (weaponVisual.WeaponType == WeaponType.HandToHandMelee &&
-            TryResolveHandToHandProcessWeaponAttachmentTransform(
+            TryResolveHandToHandHolsterAttachmentTransform(
                 idleBoneTransforms,
                 skeletonNifPath,
                 meshArchives,
-                !string.IsNullOrWhiteSpace(weaponVisual.EquippedPoseKfPath),
-                weaponVisual.PreferEquippedForearmMount,
                 out attachmentNodeName,
                 out followBoneName,
                 out attachmentTransform,
@@ -253,12 +254,19 @@ internal static class NpcWeaponAttachmentResolver
         return false;
     }
 
-    internal static bool TryResolveHandToHandProcessWeaponAttachmentTransform(
+    /// <summary>
+    ///     The engine's hand-to-hand mount (New Vegas X360 2010-08-22, Read): MiddleHighProcess::ReparentWeapon 0x827337C8
+    ///     plays the Holster group for a holstered weapon (Equip when drawn) and moves the skeleton's Weapon node under the
+    ///     bone named by that animation's "prn:" text key (TESAnimGroup::LoadAnimGroup 0x82430808); the animation's Weapon
+    ///     track then poses it. BipedAnim::LoadAndAttachAddOn 0x822FA918 resets the weapon model root's rotation and
+    ///     translation, so the model sits in the Weapon node's frame. Every _male hand-to-hand KF names Bip01 R ForeTwist
+    ///     and puts Weapon at (29.29, 0, -6.499) with no turn; the fists are authored for that frame (PowerFistRigid:0 at
+    ///     (-29.293, 0, 6.499)). An NPC out of combat is holstered, so this reads h2hholster.kf at its last key.
+    /// </summary>
+    internal static bool TryResolveHandToHandHolsterAttachmentTransform(
         IReadOnlyDictionary<string, Matrix4x4> idleBoneTransforms,
         string? skeletonNifPath,
         MeshArchiveSet meshArchives,
-        bool preferProcessStyleRebuild,
-        bool preferEquippedForearmMount,
         out string attachmentNodeName,
         out string followBoneName,
         out Matrix4x4 attachmentTransform,
@@ -267,7 +275,6 @@ internal static class NpcWeaponAttachmentResolver
         attachmentNodeName = string.Empty;
         followBoneName = string.Empty;
         attachmentTransform = default;
-
         if (skeletonNifPath == null)
         {
             omitReason = "missing skeleton for hand-to-hand attachment";
@@ -281,205 +288,27 @@ internal static class NpcWeaponAttachmentResolver
             return false;
         }
 
-        if (preferProcessStyleRebuild &&
-            idleBoneTransforms.TryGetValue("Weapon", out attachmentTransform))
-        {
-            Log.Debug(
-                "Weapon bone matrix:\n  [{0:F3},{1:F3},{2:F3},{3:F3}]\n  [{4:F3},{5:F3},{6:F3},{7:F3}]\n  [{8:F3},{9:F3},{10:F3},{11:F3}]\n  [{12:F3},{13:F3},{14:F3},{15:F3}]",
-                attachmentTransform.M11, attachmentTransform.M12, attachmentTransform.M13, attachmentTransform.M14,
-                attachmentTransform.M21, attachmentTransform.M22, attachmentTransform.M23, attachmentTransform.M24,
-                attachmentTransform.M31, attachmentTransform.M32, attachmentTransform.M33, attachmentTransform.M34,
-                attachmentTransform.M41, attachmentTransform.M42, attachmentTransform.M43, attachmentTransform.M44);
-            if (idleBoneTransforms.TryGetValue("Bip01 R Hand", out var handTransform))
-            {
-                Log.Debug(
-                    "Bip01 R Hand matrix:\n  [{0:F3},{1:F3},{2:F3},{3:F3}]\n  [{4:F3},{5:F3},{6:F3},{7:F3}]\n  [{8:F3},{9:F3},{10:F3},{11:F3}]\n  [{12:F3},{13:F3},{14:F3},{15:F3}]",
-                    handTransform.M11, handTransform.M12, handTransform.M13, handTransform.M14,
-                    handTransform.M21, handTransform.M22, handTransform.M23, handTransform.M24,
-                    handTransform.M31, handTransform.M32, handTransform.M33, handTransform.M34,
-                    handTransform.M41, handTransform.M42, handTransform.M43, handTransform.M44);
-            }
-
-            attachmentNodeName = "Weapon (posed scene graph)";
-            followBoneName = "Weapon";
-            omitReason = null;
-            return true;
-        }
-
-        if (!NpcSkeletonLoader.TryReadNodeLocalTransform(skelRaw.Value.Data, skelRaw.Value.Info, "Weapon",
+        var parentBone = NpcSkeletonLoader.TryLoadSequenceParentBoneName(skeletonNifPath, meshArchives,
+            HandToHandHolsterKf);
+        var holsterOverrides = NpcSkeletonLoader.LoadNamedAnimationOverrides(skeletonNifPath, meshArchives,
+            HandToHandHolsterKf, true);
+        if (string.IsNullOrWhiteSpace(parentBone) ||
+            holsterOverrides == null ||
+            !holsterOverrides.TryGetValue("Weapon", out var weaponPose) ||
+            !idleBoneTransforms.TryGetValue(parentBone, out var parentWorldTransform) ||
+            !NpcSkeletonLoader.TryReadNodeLocalTransform(skelRaw.Value.Data, skelRaw.Value.Info, "Weapon",
                 out var bindLocalWeaponTransform))
         {
-            omitReason = "missing Weapon node in skeleton for hand-to-hand attachment";
+            omitReason = $"no {HandToHandHolsterKf} prn: bone with a Weapon pose for skeleton '{skeletonNifPath}'";
             return false;
         }
 
-        var equipOverrides = NpcSkeletonLoader.LoadNamedAnimationOverrides(
-            skeletonNifPath,
-            meshArchives,
-            "h2hequip.kf",
-            true);
-        var equipParentOverrideBone = NpcSkeletonLoader.TryLoadSequenceParentBoneName(
-            skeletonNifPath,
-            meshArchives,
-            "h2hequip.kf");
-        var parentBoneCandidates = ResolveHandToHandWeaponParentBoneCandidates(
-            skeletonNifPath,
-            meshArchives,
-            preferEquippedForearmMount);
-
-        if (TryResolveHandToHandProcessStyleWeaponAttachmentTransform(
-                bindLocalWeaponTransform,
-                idleBoneTransforms,
-                parentBoneCandidates,
-                equipOverrides,
-                equipParentOverrideBone,
-                skelRaw.Value.Data,
-                skelRaw.Value.Info,
-                out attachmentNodeName,
-                out followBoneName,
-                out attachmentTransform))
-        {
-            omitReason = null;
-            return true;
-        }
-
-        if (idleBoneTransforms.TryGetValue("Weapon", out attachmentTransform))
-        {
-            attachmentNodeName = "Weapon";
-            followBoneName = "Weapon";
-            omitReason = null;
-            return true;
-        }
-
-        omitReason = "no process-style hand-to-hand attachment parent in equipped arm pose";
-        return false;
-    }
-
-    internal static bool TryResolveHandToHandProcessStyleWeaponAttachmentTransform(
-        Matrix4x4 bindLocalWeaponTransform,
-        IReadOnlyDictionary<string, Matrix4x4> idleBoneTransforms,
-        IReadOnlyList<string> parentBoneCandidates,
-        IReadOnlyDictionary<string, NifAnimationParser.AnimPoseOverride>? equipOverrides,
-        string? equipParentOverrideBone,
-        byte[] skeletonData,
-        NifInfo skeletonInfo,
-        out string attachmentNodeName,
-        out string followBoneName,
-        out Matrix4x4 attachmentTransform)
-    {
-        attachmentNodeName = string.Empty;
-        followBoneName = string.Empty;
-        attachmentTransform = default;
-
-        foreach (var candidate in parentBoneCandidates)
-        {
-            followBoneName = candidate;
-            if (equipOverrides is { Count: > 0 } &&
-                !string.IsNullOrWhiteSpace(equipParentOverrideBone) &&
-                string.Equals(candidate, equipParentOverrideBone, StringComparison.OrdinalIgnoreCase))
-            {
-                var animatedAttachmentTransform = ResolveWeaponHolsterAttachmentTransform(
-                    idleBoneTransforms,
-                    equipOverrides,
-                    skeletonData,
-                    skeletonInfo,
-                    "Weapon",
-                    candidate,
-                    idleBoneTransforms);
-                if (animatedAttachmentTransform.HasValue)
-                {
-                    attachmentNodeName = $"Weapon via {candidate} (equip local)";
-                    attachmentTransform = animatedAttachmentTransform.Value;
-                    return true;
-                }
-            }
-
-            if (!idleBoneTransforms.TryGetValue(candidate, out var parentWorldTransform))
-            {
-                continue;
-            }
-
-            attachmentNodeName = $"Weapon via {candidate}";
-            attachmentTransform = bindLocalWeaponTransform * parentWorldTransform;
-            return true;
-        }
-
-        followBoneName = string.Empty;
-        return false;
-    }
-
-    internal static bool TryResolveProcessStyleWeaponAttachmentTransform(
-        Matrix4x4 bindLocalWeaponTransform,
-        IReadOnlyDictionary<string, Matrix4x4> idleBoneTransforms,
-        IReadOnlyList<string> parentBoneCandidates,
-        out string attachmentNodeName,
-        out Matrix4x4 attachmentTransform)
-    {
-        attachmentNodeName = string.Empty;
-        attachmentTransform = default;
-
-        foreach (var candidate in parentBoneCandidates)
-        {
-            if (!idleBoneTransforms.TryGetValue(candidate, out var parentWorldTransform))
-            {
-                continue;
-            }
-
-            attachmentNodeName = $"Weapon via {candidate}";
-            attachmentTransform = bindLocalWeaponTransform * parentWorldTransform;
-            return true;
-        }
-
-        return false;
-    }
-
-    internal static IReadOnlyList<string> ResolveHandToHandWeaponParentBoneCandidates(
-        string? skeletonNifPath,
-        MeshArchiveSet meshArchives,
-        bool preferEquippedForearmMount = false)
-    {
-        var candidates = new List<string>(4);
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-        void AddCandidate(string? value)
-        {
-            if (string.IsNullOrWhiteSpace(value))
-            {
-                return;
-            }
-
-            var trimmed = value.Trim();
-            if (seen.Add(trimmed))
-            {
-                candidates.Add(trimmed);
-            }
-        }
-
-        var idleParentBone = NpcSkeletonLoader.TryLoadSequenceParentBoneName(
-            skeletonNifPath,
-            meshArchives,
-            "h2hidle.kf");
-        var equipParentBone = NpcSkeletonLoader.TryLoadSequenceParentBoneName(
-            skeletonNifPath,
-            meshArchives,
-            "h2hequip.kf");
-
-        if (preferEquippedForearmMount)
-        {
-            AddCandidate(equipParentBone);
-            AddCandidate(idleParentBone);
-            AddCandidate("Bip01 R ForeTwist");
-            AddCandidate("Bip01 R Hand");
-        }
-        else
-        {
-            AddCandidate(idleParentBone);
-            AddCandidate(equipParentBone);
-            AddCandidate("Bip01 R Hand");
-            AddCandidate("Bip01 R ForeTwist");
-        }
-
-        return candidates;
+        attachmentTransform = NpcSkeletonLoader.ApplyPoseOverride(bindLocalWeaponTransform, weaponPose) *
+                              parentWorldTransform;
+        attachmentNodeName = $"Weapon via {parentBone} ({HandToHandHolsterKf})";
+        followBoneName = parentBone;
+        omitReason = null;
+        return true;
     }
 
     /// <summary>
