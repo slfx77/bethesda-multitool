@@ -63,6 +63,14 @@ docs/*
 !docs/shared-explore-adoption.md
 !docs/fnv_basic_sls_shader_disassembly.txt
 !docs/repack-baseline-2026-09-12.json
+!docs/cli-reference.md
+!docs/building-from-source.md
+!docs/audio-transcriber.md
+!docs/credits.md
+# The compatibility pages are public; the matrix data under them is not (its evidence cites internal notes).
+!docs/compatibility/
+docs/compatibility/*
+!docs/compatibility/*.md
 
 # tools/: ignore everything, then allow the tracked tool projects and scripts.
 tools/*

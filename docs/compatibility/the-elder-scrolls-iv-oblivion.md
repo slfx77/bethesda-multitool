@@ -1,0 +1,93 @@
+<!-- Generated from the matrix data; edit the data and re-render, not this page. -->
+
+# The Elder Scrolls IV: Oblivion
+
+Verified as of 2026-12-15. [All games](README.md) · [Back to the README](../../README.md#game-support)
+
+| Release                  | Records | Dialogue | Audio | Video | Mesh | World | NPC construction | Saves |
+| ------------------------ | ------- | -------- | ----- | ----- | ---- | ----- | ---------------- | ----- |
+| PC                       | ✓       | ◐        | ◐     | ◐     | ✓    | ✓     | ◐                | ?     |
+| PC (install discs)       | ◐       | ◐        | ◐     | ◐     | ◐    | ◐     | ◐                | ?     |
+| Xbox 360                 | ◐       | ◐        | ◐     | ◐     | ◐    | ✓     | ◐                | ✗     |
+| J2ME (Travels)           | ◐       | ◐        | n/a   | n/a   | n/a  | ✓     | ◐                | ◐     |
+| J2ME (Travels, China)    | ◐       | ◐        | ◐     | n/a   | n/a  | ✓     | ◐                | ◐     |
+| PSP (Travels prototypes) | ◐       | ◐        | ◐     | ◐     | ◐    | ✓     | ✗                | ✗     |
+
+- **PC:** Steam Game of the Year Edition with Knights of the Nine and Shivering Isles (2022-6-18 update).
+  - Records (✓): 13 Oblivion views; other kinds as field lists
+  - Dialogue (◐): Choices step; INFO result scripts read (code)
+  - Audio (◐): Voice lines played; effects and music reach the player (tests)
+  - Video (◐): 9 Bink movies decode, 4 with sound (tests)
+  - Mesh (✓): Previews, thumbnails, moving flame, KF animation
+  - World (✓): Full world; no NPCs, fire particles, LOD trees
+  - NPC construction (◐): FaceGen, gear, thumbnails; wrist seam, colors unverified
+  - Saves (?): Untested: CLI reader built on the remaster's saves
+- **PC (install discs):** PC DVD 2006-5-4; Game of the Year Edition 2007-8-21; Shivering Isles 2007-3-5; Knights of the Nine 2006-9-26.
+  - Records (◐): Four discs' masters read in place (tests); the DVD's records seen
+  - Dialogue (◐): Four discs' masters read in place (tests); the DVD's dialogue seen
+  - Audio (◐): Disc sounds reach the player (tests); unheard
+  - Video (◐): 18 cabinet Bink movies decode, with sound (tests)
+  - Mesh (◐): Models previewed from four discs' cabinets (tests)
+  - World (◐): Four discs' land read in place (tests)
+  - NPC construction (◐): Four discs' actors built in place (tests)
+  - Saves (?): Untested: CLI reader built on the remaster's saves
+- **Xbox 360:** Xbox 360 2006-2-13.
+  - Records (◐): As Steam; exterior cells in their worlds (code)
+  - Dialogue (◐): Split responses and scripts merged (tests); not yet seen
+  - Audio (◐): XMA effects and music play in Assets (tests); not looked at
+  - Video (◐): 10 Bink movies decode, 5 with sound (tests)
+  - Mesh (◐): Static models seen textured; skinned ones read (tests), not yet seen
+  - World (✓): Worlds, terrain, land textures and static models drawn
+  - NPC construction (◐): Textured static Baurus GLB seen; skinned bodies read since (tests)
+  - Saves (✗): No Oblivion save reader (Fallout saves only)
+- **J2ME (Travels):** 2006-7-14 (the JAR or its unpacked folder).
+  - Records (◐): 1,261 records; scripts listed, every definition block named
+  - Dialogue (◐): One record per conversation; speakers named
+  - Audio (n/a): Ships no sounds and no audio code
+  - Video (n/a): Ships no movie files
+  - Mesh (n/a): 2D game; no 3D models
+  - World (✓): 16 of 17 levels drawn (2D game)
+  - NPC construction (◐): Templates drawn through their atlases; start actors on maps
+  - Saves (◐): save decode and save report read the phone store; a played save decodes
+- **J2ME (Travels, China):** 2007-9-10; 2007-9-20 (the JAR or its unpacked folder).
+  - Records (◐): 1,261 and 1,307 records; every definition block named
+  - Dialogue (◐): One record per conversation; speakers named
+  - Audio (◐): WAV effects play; MIDI renders via audio decode
+  - Video (n/a): Ships no movie files
+  - Mesh (n/a): 2D game; no 3D models
+  - World (✓): 16 of 17 and all 18 levels drawn
+  - NPC construction (◐): Templates drawn through their atlases; start actors on maps
+  - Saves (◐): save decode and save report read the phone store; a played 2007-9-10 save decodes
+- **PSP (Travels prototypes):** 2007-1-31, 2007-2-1, 2007-1-11, 2006-11-21, 2006-6-9, 2007-4-27 (folder or UMD image).
+  - Records (◐): Pack entries, strings, actors, items, conversations and quests
+  - Dialogue (◐): Post-alpha viewer follows stored choices
+  - Audio (◐): Music plays; effects and movie sound via audio decode
+  - Video (◐): Four April 2007 Bink movies decode, 3 with sound (tests)
+  - Mesh (◐): 56 to 510 models a build preview, textured (tests); zones export
+  - World (✓): Every zone, 2D and 3D, objects pickable
+  - NPC construction (✗): No actor table; NPCs not spawned
+  - Saves (✗): Memory Stick saves; no sample, no reader
+
+**Out of scope** (no support is planned):
+
+- **PS3:** No build available to test.
+
+## Notes
+
+- Note: The J2ME and PSP rows are The Elder Scrolls Travels: Oblivion, handheld games of their own that share the name (the PSP game was canceled; its prototypes are what exists), not ports of The Elder Scrolls IV.
+- Note on The Elder Scrolls Travels: Oblivion (PSP prototypes): The post-alpha `9fa71aee` Windows native offscreen replay used the same original January 31 disc and lens. Median error on shared landmarks fell from 25.34 to 2.13 pixels in Rhalta Zone 1 and from 17.84 to 3.12 in Zone 2. The original February 1 disc reproduced both January 31 candidate camera receipts and PNGs. On the exact combined `578db7fb` Windows package with Shared `d197d57a`, the January 31 and February 1 scene and thumbnail cameras matched the corrected Rhalta placement. June 9 kept its earlier prison and crypt camera positions. The packaged Dialogue Core matched all six original discs, including every DyingMan choice and response on the five populated discs and zero conversations on the June disc. Interactive camera alignment, lighting and the Zone 2 entry transition remain open.
+- Note: Dialogue steps through choices; since November 16 the Quest picker lists a shared topic under each of its quests (not yet looked at in the app). On Xbox 360 the World cell is Yes since December 2, when its 3D view drew a city's static models in the app; the other Xbox 360 cells are not yet checked in the app. The PC discs' cabinets are read since November 16 (the Knights of the Nine disc's self-extracting installers are not); extracting them is expected to give the Steam tree, not yet tried.
+- Note on The Elder Scrolls Travels: Oblivion (PSP prototypes): Records lists pack entries and text strings in all six prototypes. Five also contain conversations and quests. In the January 31 and April 27, 2007 builds, Records and the command line show conversation lines, choices and stored actions. In April, DyingMan has four states and four choices. A Hero's Delivery shows the quest start message, both tasks and their goals. The app also lists actors and their templates, items, rules, icons and the April journal. The Dialogue viewer displays stored actions as text. Speaker identity and task-text timing remain open.
+- Note on The Elder Scrolls Travels: Oblivion (J2ME, China): The 2007-9-10 build recolors some sheets through palette pairs in its atlases; the app applies them to the level art (wall tiles on five levels) and to the frames each atlas cuts, so the ten recolored actor sets show the game's colors as sprite sets in Assets and in sprite render; a sheet PNG on its own still shows its stored colors. Explore > Maps showed l01_1 in both builds on December 4, 2026. The September 10 walls were green and the September 20 walls blue-gray. The other levels and the actor sprite palettes still await a GUI look.
+- Note: Bethesda `b170b00c8` on Shared `654c9446` exported 86 Oblivion Mobile wall maps from five original JARs with pixel matches, including 40 maps that use half-cell blockers. In the June 9 PSP prototype, `sprite info` and `sprite render` accepted each of the five loose texture dictionaries and the corresponding members in `GR.ARC`. All 648 exported PNGs matched the original pixels.
+- Note: The delivered Windows and Ubuntu alpha CLIs on Bethesda `b2dde067` and Shared `654c9446` matched the independent references for 86 Oblivion Mobile wall maps and 648 Oblivion PSP texture exports. All 321 map PNGs and 648 texture PNGs matched across platforms byte for byte. The earlier `eb8610494` portable Windows run also matched the reference pixels. The combined Windows package `92036b4a` on Shared `009448eb` matched all 86 maps and 648 original texture exports, including byte equality with all 969 Windows alpha PNGs. Combined original-data replay. The Ubuntu alpha also produced identical Rhalta Zone 1 and 2 GLBs from the original UMD image and expanded build. Zone 2 matched the earlier Windows GLB byte for byte. The delivered Ubuntu CLI also returned the same four DyingMan conversation states and authored choice targets from the January 31 and April 27 UMDs and their expanded builds.
+- Note: The Windows alpha `b170b00c8` rendered both Rhalta starts from the original January 31 PSP disc with the original lens and a five-degree downward pitch. The original Zone 2 camera briefly tilts farther downward on entry. The offscreen comparison above measures the successor against both original scenes.
+- Note: In the same build, Oblivion’s Dialogue Lines view showed both original result-script statements beneath Camilla Lollia’s response in A Plot Revealed and identified the source as INFO `0008587C`, response 1.
+- Note on The Elder Scrolls Travels: Oblivion (PSP prototypes): Bethesda `f01d5c5b` on Shared `010a88c0` played the torch texture automatically in the original January Rhalta Zone 2 in Explore → Maps. Fixed-camera Direct3D captures also verified the independent additive water-drip pass. The original January 31 and February 1 archives carry matching keyframes and references for 18 MatFX animations and 21 translation tracks, scoped to their own resource dictionaries. Both zones still exported first-frame GLBs that matched byte for byte across the two discs. Original data and Windows replay
+- Note: The combined Windows package `268f3509` on Shared `3a54ec79` passed the same original-data map and texture checks. Its 321 map PNGs and 648 texture PNGs matched the Windows alpha files byte for byte.
+- Note on The Elder Scrolls Travels: Oblivion (PSP prototypes): The Windows-built Dialogue donor `c47d6014` on Shared `010a88c0` followed DyingMan’s authored choices on all five original UMDs that contain conversations. The June 2006 UMD returned no conversation states. These checks exercised the Dialogue data source without opening the viewer.
+- Note on The Elder Scrolls Travels: Oblivion (PSP prototypes): Bethesda `f01d5c5b` on Shared `010a88c0` opened all six original PSP discs directly in Windows. The five discs with dialogue passed all four DyingMan choices and both history directions. The June 9 prototype reported that it has no conversation states. The later combined Windows package `92036b4a` on Shared `009448eb` reproduced all six original dialogue projections in its Core library, including each DyingMan response and choice ID. The combined package also passed all four choices and both history directions in native Dialogue on the original November 21 disc. November native replay. Combined package six-disc receipt.
+
+Symbols: **✓** (Yes) works in the app; **◐** (Partial) works, with the gaps listed under the table; **✗** (No) not available; **CLI** the command line has it and the GUI does not yet; **?** (Unknown) not enough evidence yet to rate it, usually because it has not been tried on that build; **n/a** (N/A) the build has no such content; **⊘** (Unsupported) a release that is out of scope: no support is planned.
+
+Columns: **Records**: record views, formatting and scripts; **Dialogue**: conversation trees, stepping and speakers; **Audio**: sound effects, voices and music; **Video**: movies; **Mesh**: model previews, thumbnails and animation; **World**: 2D and 3D maps; **NPC construction**: everything that decides how an NPC or creature looks: race, FaceGen, head parts, hair, body, equipment and tints; sprites in the classic games; **Saves**: saved games.

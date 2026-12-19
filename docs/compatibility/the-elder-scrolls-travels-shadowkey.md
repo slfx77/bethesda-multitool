@@ -1,0 +1,28 @@
+<!-- Generated from the matrix data; edit the data and re-render, not this page. -->
+
+# The Elder Scrolls Travels: Shadowkey
+
+Verified as of 2026-12-15. [All games](README.md) · [Back to the README](../../README.md#game-support)
+
+| Release | Records | Dialogue | Audio | Video | Mesh | World | NPC construction | Saves |
+| ------- | ------- | -------- | ----- | ----- | ---- | ----- | ---------------- | ----- |
+| N-Gage  | ◐       | ◐        | ◐     | n/a   | ◐    | ◐     | ◐                | ✗     |
+
+- **N-Gage:** N-Gage 2004-10-27 (open `system\apps\6r51`).
+  - Records (◐): 16,562 records: scripts, strings, menus, entities, products, sounds
+  - Dialogue (◐): Menu scripts as conversations; no speakers (tests)
+  - Audio (◐): Effects and Ogg music in Assets; audio decode writes WAV
+  - Video (n/a): Ships no movie files
+  - Mesh (◐): Models preview; animation frames stepped by hand
+  - World (◐): 21 zones; Azra seen in the 2D map and interactive 3D viewer
+  - NPC construction (◐): Creature models show one frame at a time; no list or thumbnails
+  - Saves (✗): Saves stay on the phone; no reader
+
+## Notes
+
+- Note: The final Ubuntu alpha archive on Bethesda `b2dde067` and Shared `654c9446` exported textured floor plans for all 21 original zones. All 21 PNGs matched the earlier Ubuntu build byte for byte. Azra's 1141 × 1141 image also matched the earlier Windows export. For whole-zone GLB, Azra exported with `--light none`. Default Azra and both tested Crypt 1 lighting modes reached the four-MiB metadata reservation before writing a GLB. A live N-Gage comparison still requires the matching device ROM and Z-drive dump. Candidate fb0cac82 on Shared f9fdf4b6 exported Azra and Crypt 1 with default lighting and unlit on Windows and Ubuntu. Every file stayed within the 4 MiB metadata limit. All 21 floor plans matched the released RGBA pixels on both platforms. The exact Windows package `92036b4a` on Shared `009448eb` reproduced all four prior Windows GLBs and all 21 released floor-plan PNGs byte for byte. Exact combined export replay.
+- Note: Post-alpha Dialogue follows local callbacks and shows guarded pages and stored actions. The original Almathea reward and assignment branches passed in the portable suite and Windows viewer. Cross-script transitions remain source statements. The owner rating is pending.
+
+Symbols: **✓** (Yes) works in the app; **◐** (Partial) works, with the gaps listed under the table; **✗** (No) not available; **CLI** the command line has it and the GUI does not yet; **?** (Unknown) not enough evidence yet to rate it, usually because it has not been tried on that build; **n/a** (N/A) the build has no such content; **⊘** (Unsupported) a release that is out of scope: no support is planned.
+
+Columns: **Records**: record views, formatting and scripts; **Dialogue**: conversation trees, stepping and speakers; **Audio**: sound effects, voices and music; **Video**: movies; **Mesh**: model previews, thumbnails and animation; **World**: 2D and 3D maps; **NPC construction**: everything that decides how an NPC or creature looks: race, FaceGen, head parts, hair, body, equipment and tints; sprites in the classic games; **Saves**: saved games.
