@@ -46,12 +46,8 @@ internal sealed class WeaponShowRenderer : IRecordDisplayRenderer
 
         ShowHelpers.AppendNestedPayloads(lines, records, weapon.FormId, resolver);
 
-        var panel = new Panel(string.Join("\n", lines))
-        {
-            Header = new PanelHeader(
-                $"[bold]WEAP[/] {Markup.Escape(weapon.EditorId ?? "")} — {Markup.Escape(weapon.FullName ?? "")}")
-        };
-        context.Console.Write(panel);
+        ShowPanel.Write(context.Console, lines,
+            $"[bold]WEAP[/] {Markup.Escape(weapon.EditorId ?? "")} — {Markup.Escape(weapon.FullName ?? "")}");
         return true;
     }
 }

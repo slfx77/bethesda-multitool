@@ -61,12 +61,8 @@ internal sealed class GenericShowRenderer : IRecordDisplayRenderer
 
         ShowHelpers.AppendNestedPayloads(lines, records, match.FormId, resolver);
 
-        var panel = new Panel(string.Join("\n", lines))
-        {
-            Header = new PanelHeader(
-                $"[bold]{Markup.Escape(match.Type)}[/] {Markup.Escape(match.EditorId ?? $"0x{match.FormId:X8}")}")
-        };
-        context.Console.Write(panel);
+        ShowPanel.Write(context.Console, lines,
+            $"[bold]{Markup.Escape(match.Type)}[/] {Markup.Escape(match.EditorId ?? $"0x{match.FormId:X8}")}");
         ShowHelpers.WriteVerbatimBlocks(context.Console, blocks);
         return true;
     }

@@ -103,13 +103,9 @@ internal sealed class SharedRecordDetailShowRenderer : IRecordDisplayRenderer
         }
 
         console.WriteLine();
-        var panel = new Panel(string.Join("\n", lines))
-        {
-            Header = new PanelHeader(
-                $"[bold]{Markup.Escape(model.RecordSignature)}[/] {Markup.Escape(model.EditorId ?? "")} — " +
-                $"{Markup.Escape(model.DisplayName ?? $"0x{model.FormId:X8}")}")
-        };
-        console.Write(panel);
+        ShowPanel.Write(console, lines,
+            $"[bold]{Markup.Escape(model.RecordSignature)}[/] {Markup.Escape(model.EditorId ?? "")} — " +
+            $"{Markup.Escape(model.DisplayName ?? $"0x{model.FormId:X8}")}");
         ShowHelpers.WriteVerbatimBlocks(console, blocks);
     }
 

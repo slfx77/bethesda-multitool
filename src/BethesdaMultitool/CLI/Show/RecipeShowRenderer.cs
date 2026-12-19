@@ -61,12 +61,8 @@ internal sealed class RecipeShowRenderer : IRecordDisplayRenderer
             }
         }
 
-        var panel = new Panel(string.Join("\n", lines))
-        {
-            Header = new PanelHeader(
-                $"[bold]RCPE[/] {Markup.Escape(recipe.EditorId ?? "")} — {Markup.Escape(recipe.FullName ?? "")}")
-        };
-        context.Console.Write(panel);
+        ShowPanel.Write(context.Console, lines,
+            $"[bold]RCPE[/] {Markup.Escape(recipe.EditorId ?? "")} — {Markup.Escape(recipe.FullName ?? "")}");
         return true;
     }
 }

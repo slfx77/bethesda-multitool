@@ -41,11 +41,7 @@ internal sealed class FurnitureShowRenderer : IRecordDisplayRenderer
 
         ShowHelpers.AppendNestedPayloads(lines, records, furn.FormId, resolver);
 
-        var panel = new Panel(string.Join("\n", lines))
-        {
-            Header = new PanelHeader($"[bold]FURN[/] {Markup.Escape(furn.EditorId ?? "")}")
-        };
-        context.Console.Write(panel);
+        ShowPanel.Write(context.Console, lines, $"[bold]FURN[/] {Markup.Escape(furn.EditorId ?? "")}");
         return true;
     }
 }

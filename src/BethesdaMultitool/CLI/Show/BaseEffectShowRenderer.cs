@@ -90,12 +90,8 @@ internal sealed class BaseEffectShowRenderer : IRecordDisplayRenderer
             }
         }
 
-        var panel = new Panel(string.Join("\n", lines))
-        {
-            Header = new PanelHeader(
-                $"[bold]MGEF[/] {Markup.Escape(mgef.EditorId ?? "")} — {Markup.Escape(mgef.FullName ?? "")}")
-        };
-        context.Console.Write(panel);
+        ShowPanel.Write(context.Console, lines,
+            $"[bold]MGEF[/] {Markup.Escape(mgef.EditorId ?? "")} — {Markup.Escape(mgef.FullName ?? "")}");
         return true;
     }
 }

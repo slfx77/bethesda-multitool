@@ -103,12 +103,8 @@ internal sealed class MessageShowRenderer : IRecordDisplayRenderer
             lines.Add($"[cyan]Icon:[/]      {Markup.Escape(msg.Icon)}");
         }
 
-        var panel = new Panel(string.Join("\n", lines))
-        {
-            Header = new PanelHeader(
-                $"[bold]MESG[/] {Markup.Escape(msg.EditorId ?? "")} — {Markup.Escape(msg.FullName ?? "")}")
-        };
-        context.Console.Write(panel);
+        ShowPanel.Write(context.Console, lines,
+            $"[bold]MESG[/] {Markup.Escape(msg.EditorId ?? "")} — {Markup.Escape(msg.FullName ?? "")}");
         ShowHelpers.WriteVerbatimBlocks(context.Console, blocks);
         return true;
     }

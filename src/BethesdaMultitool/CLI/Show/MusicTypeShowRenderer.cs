@@ -29,11 +29,7 @@ internal sealed class MusicTypeShowRenderer : IRecordDisplayRenderer
             lines.Add($"[cyan]Attenuation:[/]  {musc.Attenuation:F2} dB");
         }
 
-        var panel = new Panel(string.Join("\n", lines))
-        {
-            Header = new PanelHeader($"[bold]MUSC[/] {Markup.Escape(musc.EditorId ?? "")}")
-        };
-        context.Console.Write(panel);
+        ShowPanel.Write(context.Console, lines, $"[bold]MUSC[/] {Markup.Escape(musc.EditorId ?? "")}");
         return true;
     }
 }

@@ -106,12 +106,8 @@ internal sealed class QuestShowRenderer : IRecordDisplayRenderer
             lines.Add($"[cyan]Script:[/]  0x{quest.Script.Value:X8} (not parsed)");
         }
 
-        var panel = new Panel(string.Join("\n", lines))
-        {
-            Header = new PanelHeader(
-                $"[bold]QUST[/] {Markup.Escape(quest.EditorId ?? "")} — {Markup.Escape(quest.FullName ?? "")}")
-        };
-        context.Console.Write(panel);
+        ShowPanel.Write(context.Console, lines,
+            $"[bold]QUST[/] {Markup.Escape(quest.EditorId ?? "")} — {Markup.Escape(quest.FullName ?? "")}");
         return true;
     }
 }

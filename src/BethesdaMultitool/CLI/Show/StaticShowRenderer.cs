@@ -30,11 +30,7 @@ internal sealed class StaticShowRenderer : IRecordDisplayRenderer
 
         ShowHelpers.AppendNestedPayloads(lines, records, stat.FormId, resolver);
 
-        var panel = new Panel(string.Join("\n", lines))
-        {
-            Header = new PanelHeader($"[bold]STAT[/] {Markup.Escape(stat.EditorId ?? "")}")
-        };
-        context.Console.Write(panel);
+        ShowPanel.Write(context.Console, lines, $"[bold]STAT[/] {Markup.Escape(stat.EditorId ?? "")}");
         return true;
     }
 }

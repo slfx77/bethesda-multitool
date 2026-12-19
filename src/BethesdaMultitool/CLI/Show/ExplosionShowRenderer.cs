@@ -60,12 +60,8 @@ internal sealed class ExplosionShowRenderer : IRecordDisplayRenderer
 
         ShowHelpers.AppendNestedPayloads(lines, records, expl.FormId, resolver);
 
-        var panel = new Panel(string.Join("\n", lines))
-        {
-            Header = new PanelHeader(
-                $"[bold]EXPL[/] {Markup.Escape(expl.EditorId ?? "")} — {Markup.Escape(expl.FullName ?? "")}")
-        };
-        context.Console.Write(panel);
+        ShowPanel.Write(context.Console, lines,
+            $"[bold]EXPL[/] {Markup.Escape(expl.EditorId ?? "")} — {Markup.Escape(expl.FullName ?? "")}");
         return true;
     }
 }

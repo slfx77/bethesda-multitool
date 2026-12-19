@@ -48,12 +48,8 @@ internal sealed class EnchantmentShowRenderer : IRecordDisplayRenderer
             }
         }
 
-        var panel = new Panel(string.Join("\n", lines))
-        {
-            Header = new PanelHeader(
-                $"[bold]ENCH[/] {Markup.Escape(ench.EditorId ?? "")} — {Markup.Escape(ench.FullName ?? "")}")
-        };
-        context.Console.Write(panel);
+        ShowPanel.Write(context.Console, lines,
+            $"[bold]ENCH[/] {Markup.Escape(ench.EditorId ?? "")} — {Markup.Escape(ench.FullName ?? "")}");
         return true;
     }
 }

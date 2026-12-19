@@ -51,11 +51,7 @@ internal sealed class ActivatorShowRenderer : IRecordDisplayRenderer
 
         ShowHelpers.AppendNestedPayloads(lines, records, acti.FormId, resolver);
 
-        var panel = new Panel(string.Join("\n", lines))
-        {
-            Header = new PanelHeader($"[bold]ACTI[/] {Markup.Escape(acti.EditorId ?? "")}")
-        };
-        context.Console.Write(panel);
+        ShowPanel.Write(context.Console, lines, $"[bold]ACTI[/] {Markup.Escape(acti.EditorId ?? "")}");
         return true;
     }
 }

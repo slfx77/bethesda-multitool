@@ -75,11 +75,7 @@ internal sealed class LightShowRenderer : IRecordDisplayRenderer
 
         ShowHelpers.AppendNestedPayloads(lines, records, light.FormId, resolver);
 
-        var panel = new Panel(string.Join("\n", lines))
-        {
-            Header = new PanelHeader($"[bold]LIGH[/] {Markup.Escape(light.EditorId ?? "")}")
-        };
-        context.Console.Write(panel);
+        ShowPanel.Write(context.Console, lines, $"[bold]LIGH[/] {Markup.Escape(light.EditorId ?? "")}");
         return true;
     }
 }

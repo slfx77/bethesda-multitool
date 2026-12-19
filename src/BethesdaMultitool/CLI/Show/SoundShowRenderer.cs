@@ -48,11 +48,7 @@ internal sealed class SoundShowRenderer : IRecordDisplayRenderer
             lines.Add($"[cyan]Random %:[/]    {snd.RandomPercentChance}%");
         }
 
-        var panel = new Panel(string.Join("\n", lines))
-        {
-            Header = new PanelHeader($"[bold]SOUN[/] {Markup.Escape(snd.EditorId ?? "")}")
-        };
-        context.Console.Write(panel);
+        ShowPanel.Write(context.Console, lines, $"[bold]SOUN[/] {Markup.Escape(snd.EditorId ?? "")}");
         return true;
     }
 }

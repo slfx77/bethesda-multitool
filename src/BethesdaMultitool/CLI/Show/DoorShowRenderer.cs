@@ -56,11 +56,7 @@ internal sealed class DoorShowRenderer : IRecordDisplayRenderer
 
         ShowHelpers.AppendNestedPayloads(lines, records, door.FormId, resolver);
 
-        var panel = new Panel(string.Join("\n", lines))
-        {
-            Header = new PanelHeader($"[bold]DOOR[/] {Markup.Escape(door.EditorId ?? "")}")
-        };
-        context.Console.Write(panel);
+        ShowPanel.Write(context.Console, lines, $"[bold]DOOR[/] {Markup.Escape(door.EditorId ?? "")}");
         return true;
     }
 }

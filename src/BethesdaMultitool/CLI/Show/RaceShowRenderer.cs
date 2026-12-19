@@ -73,12 +73,8 @@ internal sealed class RaceShowRenderer : IRecordDisplayRenderer
                 lines.Add($"  Skill {skillIndex}: {(boost > 0 ? "+" : "")}{boost}");
         }
 
-        var panel = new Panel(string.Join("\n", lines))
-        {
-            Header = new PanelHeader(
-                $"[bold]RACE[/] {Markup.Escape(race.EditorId ?? "")} — {Markup.Escape(race.FullName ?? "")}")
-        };
-        context.Console.Write(panel);
+        ShowPanel.Write(context.Console, lines,
+            $"[bold]RACE[/] {Markup.Escape(race.EditorId ?? "")} — {Markup.Escape(race.FullName ?? "")}");
         return true;
     }
 }

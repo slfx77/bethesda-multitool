@@ -72,11 +72,7 @@ internal sealed class ScriptShowRenderer : IRecordDisplayRenderer
                 context.FullText);
         }
 
-        var panel = new Panel(string.Join("\n", lines))
-        {
-            Header = new PanelHeader($"[bold]SCPT[/] {Markup.Escape(script.EditorId ?? "")}")
-        };
-        context.Console.Write(panel);
+        ShowPanel.Write(context.Console, lines, $"[bold]SCPT[/] {Markup.Escape(script.EditorId ?? "")}");
         ShowHelpers.WriteVerbatimBlocks(context.Console, blocks);
         return true;
     }
