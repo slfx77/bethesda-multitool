@@ -41,6 +41,17 @@ public sealed partial class WorldView3DControl
     /// <inheritdoc />
     bool ITopDownSceneRenderer.CanRenderTopDown => CanRenderTopDownCore;
 
+    private EventHandler? _canRenderTopDownChanged;
+
+    /// <inheritdoc />
+    event EventHandler? ITopDownSceneRenderer.CanRenderTopDownChanged
+    {
+        add => _canRenderTopDownChanged += value;
+        remove => _canRenderTopDownChanged -= value;
+    }
+
+    private void RaiseCanRenderTopDownChanged() => _canRenderTopDownChanged?.Invoke(this, EventArgs.Empty);
+
     /// <inheritdoc />
     async Task<TopDownRender?> ITopDownSceneRenderer.RenderTopDownAsync(
         float worldMinX, float worldMaxX, float worldMinY, float worldMaxY,
@@ -228,6 +239,7 @@ public sealed partial class WorldView3DControl
         ulong fenceValue;
         bool isComplete;
         bool isFullySettled;
+        int groundCellsPending;
         var prevShowDisabled = _references!.ShowInitiallyDisabled;
         var prevRefThrottled = _references.StreamingThrottled;
         var prevTerrainThrottled = _terrain!.StreamingThrottled;
@@ -445,6 +457,15 @@ public sealed partial class WorldView3DControl
             isFullySettled = StreamingQuiescence.IsQuiesced(
                                  _references.LastStats, terrainStatsForQuiescence, strict: true)
                              && !ceilingNeedsAnotherPass;
+            // The visible cells whose ground is not in this pass's depth: those missing when the pass began
+            // (TerrainCellsPending) less those uploaded, and so drawn, in it. Ground cells build on worker threads, so
+            // the first passes draw partly buried objects whole. A pass that stopped before its cells were gathered
+            // counts as one cell short.
+            groundCellsPending = terrainStatsForQuiescence is not { } groundStats
+                ? 0
+                : groundStats.TerrainDemandIncomplete
+                    ? Math.Max(1, groundStats.TerrainCellsPending)
+                    : Math.Max(0, groundStats.TerrainCellsPending - groundStats.NewUploads);
             _gpu12.PumpDebugMessages();
         }
         catch (Exception ex)
@@ -505,6 +526,9 @@ public sealed partial class WorldView3DControl
         var referenceStats = _references!.LastStats;
         var referenceInstances = referenceStats.ReferenceInstances;
         var referenceDrawn = referenceStats.ReferenceDrawn;
+        var referencesAbandoned = referenceStats.ReferencePassAbandoned;
+        var referencesToShow = Math.Max(0, referenceStats.ReferenceCandidates - referenceStats.ReferenceCulled);
+        var referenceDrawsTruncated = _references.LastFrameDrawsTruncated;
         var speedTreeBranchInstances = referenceStats.ReferenceSpeedTreeBranchInstances;
         var speedTreeLeafInstances = referenceStats.ReferenceSpeedTreeLeafInstances;
         var speedTreeBillboardInstances = referenceStats.ReferenceSpeedTreeBillboardInstances;
@@ -545,7 +569,11 @@ public sealed partial class WorldView3DControl
                 string.Create(System.Globalization.CultureInfo.InvariantCulture,
                     $"cullCacheHit={referenceStats.ReferenceCullCacheHit} cullVeto={referenceStats.ReferenceCullCacheVeto} batchReuse={referenceStats.ReferenceBatchesReused} "),
                 string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                    $"abandoned={referencesAbandoned} drawsTruncated={referenceDrawsTruncated} "),
+                string.Create(System.Globalization.CultureInfo.InvariantCulture,
                     $"terrainCpuMs={terrainStats.CpuFrameMilliseconds:F1} terrainNewUploads={terrainStats.NewUploads} "),
+                string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                    $"terrainPending={terrainStats.TerrainCellsPending} groundPending={groundCellsPending} "),
                 string.Create(System.Globalization.CultureInfo.InvariantCulture,
                     $"terrainDraws={terrainStats.TerrainDraws} terrainTruncated={terrainStats.TerrainDrawsTruncated} "),
                 string.Create(System.Globalization.CultureInfo.InvariantCulture,
@@ -568,7 +596,7 @@ public sealed partial class WorldView3DControl
                 worldMinX, worldMaxX, worldMinY, worldMaxY, isComplete, isFullySettled,
                 referenceInstances, referenceDrawn,
                 speedTreeBranchInstances, speedTreeLeafInstances, speedTreeBillboardInstances,
-                waterNotDrawnReason);
+                waterNotDrawnReason, groundCellsPending, referencesAbandoned, referencesToShow);
         });
         _topDownReadbackTask = readbackTask;
         try

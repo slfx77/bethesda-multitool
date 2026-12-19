@@ -321,6 +321,8 @@ public sealed partial class WorldView3DControl
             _referencePipelineInitError = ex.Message;
             DisposeReferencePipeline();
         }
+
+        RaiseCanRenderTopDownChanged();
     }
 
     /// <summary>
@@ -365,8 +367,10 @@ public sealed partial class WorldView3DControl
         // alias telemetry first so the reference-cache summary describes the final live scene rather
         // than the intentionally empty cache left by that release cascade.
         _referenceTextureCache12?.EmitTraceSummary();
+        var hadReferences = _references is not null;
         _references?.Dispose();
         _references = null;
+        if (hadReferences) RaiseCanRenderTopDownChanged();
         _referenceMeshCache12?.Dispose();
         _referenceMeshCache12 = null;
         _referenceTextureCache12?.Dispose();

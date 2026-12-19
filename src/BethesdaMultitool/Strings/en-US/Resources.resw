@@ -347,6 +347,33 @@
     <value>Found {0:N0} records</value>
     <comment>{0} = record count</comment>
   </data>
+  <data name="Status_MapLoading" xml:space="preserve">
+    <value>Loading map</value>
+  </data>
+  <data name="Status_MapLoadingCellsModels" xml:space="preserve">
+    <value>Loading map: {0:N0} of {1:N0} cells, {2:N0} of {3:N0} models</value>
+    <comment>{0} = ground cells drawn, {1} = ground cells in view, {2} = models drawn, {3} = models to show</comment>
+  </data>
+  <data name="Status_MapLoadingCells" xml:space="preserve">
+    <value>Loading map: {0:N0} of {1:N0} cells</value>
+    <comment>{0} = ground cells drawn, {1} = ground cells in view</comment>
+  </data>
+  <data name="Status_MapLoadingModels" xml:space="preserve">
+    <value>Loading map: {0:N0} of {1:N0} models</value>
+    <comment>{0} = models drawn, {1} = models to show</comment>
+  </data>
+  <data name="Status_MapLoadedCellsModels" xml:space="preserve">
+    <value>Map loaded: {0:N0} cells, {1:N0} models</value>
+    <comment>{0} = ground cells in view, {1} = models drawn</comment>
+  </data>
+  <data name="Status_MapLoadedCells" xml:space="preserve">
+    <value>Map loaded: {0:N0} cells</value>
+    <comment>{0} = ground cells in view</comment>
+  </data>
+  <data name="Status_MapLoadedModels" xml:space="preserve">
+    <value>Map loaded: {0:N0} models</value>
+    <comment>{0} = models drawn</comment>
+  </data>
   <data name="Status_CoverageAnalysisFailed" xml:space="preserve">
     <value>Coverage analysis failed: {0}</value>
     <comment>{0} = error message</comment>

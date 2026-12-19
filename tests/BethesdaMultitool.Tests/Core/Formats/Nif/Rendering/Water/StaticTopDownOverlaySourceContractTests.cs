@@ -64,4 +64,72 @@ public sealed class StaticTopDownOverlaySourceContractTests
             ": UnthrottledMaxUploadsPerDispatch;",
             ": UnthrottledMaxUploadBytesPerDispatch);");
     }
+
+    /// <summary>
+    ///     An unfinished pass is held back while its ground streams in. Earlier passes drew partly buried objects whole
+    ///     and the next pass hid them again, so objects blinked on and off while the ground arrived (owner report of
+    ///     December 18). The hold rule itself is tested in TopDownGroundWaitTests.
+    /// </summary>
+    [Fact]
+    public void OverlayHoldsBackPassesDrawnBeforeTheGroundIsInTheirDepth()
+    {
+        var provider = SourceContract.ReadAppSource("WorldView3DControl.TopDown.cs");
+        SourceContract.AssertOrder(provider,
+            "var terrainStatsForQuiescence = terrainDepthEnabled ? _terrain.LastStats : null;",
+            "groundCellsPending = terrainStatsForQuiescence is not { } groundStats",
+            "? Math.Max(1, groundStats.TerrainCellsPending)",
+            ": Math.Max(0, groundStats.TerrainCellsPending - groundStats.NewUploads);",
+            "waterNotDrawnReason, groundCellsPending, referencesAbandoned, referencesToShow);");
+
+        var map = SourceContract.ReadAppSource("WorldMapControl.TopDown.cs");
+        SourceContract.AssertOrder(map,
+            "if (render is null)",
+            "if (!render.IsComplete && _topDownGroundWait.ShouldHold(render.GroundCellsPending))",
+            "outcome = \"ground-pending\";",
+            "_topDownIncomplete = true;",
+            "_topDownGroundWait.Reset();",
+            "_topDownOverlay = bmp;");
+    }
+
+    /// <summary>
+    ///     An unthrottled pass (the overlay) hands its whole build queue to the workers, so a worker that finishes a cell
+    ///     takes the next one instead of idling until the next pass: started one cell per worker per pass, a whole-map
+    ///     overlay's ground arrived fifteen cells a pass.
+    /// </summary>
+    [Fact]
+    public void UnthrottledTerrainBuildsChainOnTheirWorkers()
+    {
+        var terrain = SourceContract.ReadSource(
+            "src", "BethesdaMultitool", "Core", "Formats", "Nif", "Rendering", "D3D12", "TerrainRenderer12.cs");
+        SourceContract.AssertOrder(terrain,
+            "private void StartQueuedBuilds()",
+            "if (!StreamingThrottled)",
+            "StartChainedBuilds();",
+            "private void StartChainedBuilds()",
+            "StartBuildWorker(work);",
+            "private void StartBuildWorker(",
+            "while (!Volatile.Read(ref _disposed) && CurrentLoadGeneration() == context.Generation &&",
+            "work.TryDequeue(out var item))",
+            "BuildAndStoreCell(item.Key, item.Cell, context);");
+    }
+
+    /// <summary>
+    ///     Trees wait for their textures like every other model: drawn at once, their leaves drew white until the atlas
+    ///     arrived, white dots across the overlay that vanished a pass later. A missing texture no longer hides a tree:
+    ///     the texture cache marks it ready (MarkUnavailable).
+    /// </summary>
+    [Fact]
+    public void TreesWaitForTheirTexturesLikeEveryOtherModel()
+    {
+        var renderer = SourceContract.ReadSource(
+            "src", "BethesdaMultitool", "Core", "Formats", "Nif", "Rendering", "D3D12", "ReferenceRenderer12.cs");
+        Assert.Contains(
+            "snapshot = new BatchMeshSnapshot(mesh, texturesReady, mesh is not null && texturesReady);",
+            renderer, StringComparison.Ordinal);
+        Assert.DoesNotContain("texturesReady || SpeedTreeModelPath.IsSpt", renderer, StringComparison.Ordinal);
+
+        var textureCache = SourceContract.ReadSource(
+            "src", "BethesdaMultitool", "Core", "Formats", "Nif", "Rendering", "Gpu", "D3D12", "GpuTextureCache12.cs");
+        SourceContract.AssertOrder(textureCache, "internal void MarkUnavailable()", "IsReady = true;");
+    }
 }

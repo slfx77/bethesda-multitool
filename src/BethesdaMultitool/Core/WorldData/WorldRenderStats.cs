@@ -191,6 +191,15 @@ internal sealed class WorldRenderStats
     /// <summary>A staged build was completed unbudgeted because the published envelope was left.</summary>
     internal bool ReferenceStagedBuildFinishedEarly { get; set; }
 
+    /// <summary>
+    ///     This Render call drew no reference although it was asked to: the frame's ring slot had no room for the
+    ///     pass's constants, or a batch build that lost meshes to eviction while it ran was not completed in its three
+    ///     attempts and the published batches were cleared. Such a pass shows none of its objects, so it is never
+    ///     settled, and a consumer that shows passes one after another (the 2D map's Rendered models) keeps the last
+    ///     one it showed.
+    /// </summary>
+    internal bool ReferencePassAbandoned { get; set; }
+
     /// <summary>Trigger (BatchReuseBlocker code) of the last staged build discarded inside this Render call;
     /// 0 = none.</summary>
     internal int ReferenceDiscardedBuildTrigger { get; set; }
@@ -650,6 +659,7 @@ internal sealed class WorldRenderStats
         ReferencePoseRefreshUnneeded = false;
         ReferencePublishedEnvelopeLeft = false;
         ReferenceStagedBuildFinishedEarly = false;
+        ReferencePassAbandoned = false;
         ReferenceDiscardedBuildTrigger = 0;
         ReferencePublishedBuildFrames = 0;
         ReferencePublishedSlackLeft = 0;
@@ -963,6 +973,7 @@ internal sealed class WorldRenderStats
             ReferencePoseRefreshUnneeded = ReferencePoseRefreshUnneeded,
             ReferencePublishedEnvelopeLeft = ReferencePublishedEnvelopeLeft,
             ReferenceStagedBuildFinishedEarly = ReferenceStagedBuildFinishedEarly,
+            ReferencePassAbandoned = ReferencePassAbandoned,
             ReferenceDiscardedBuildTrigger = ReferenceDiscardedBuildTrigger,
             ReferencePublishedBuildFrames = ReferencePublishedBuildFrames,
             ReferencePublishedSlackLeft = ReferencePublishedSlackLeft,

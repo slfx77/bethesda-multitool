@@ -13,6 +13,10 @@ public sealed partial class RuntimeLocalization : DependencyObject
     [ThreadStatic]
     private static LocalizationController? _constructionOwner;
 
+    // A profiler process has one window; its owner stands where the app's MainWindow owner stands for a target that is
+    // not in the visual tree yet (the 2D map's export panel sets its size readout before the panel is attached).
+    private static LocalizationController? _profilerOwner;
+
     /// <summary>Creates an English display owner for standalone profiler windows.</summary>
     internal static LocalizationController CreateProfilerOwner()
     {
@@ -22,7 +26,9 @@ public sealed partial class RuntimeLocalization : DependencyObject
         };
         var language = new DisplayLanguage((culture, pseudo) => new StringCatalog(catalogs, culture, pseudo),
             language: "en-US");
-        return new LocalizationController(language, EnglishResources.All.Keys);
+        var owner = new LocalizationController(language, EnglishResources.All.Keys);
+        _profilerOwner ??= owner;
+        return owner;
     }
 
     /// <summary>Associates a profiler's root and its synchronous XAML construction with that window's owner.</summary>
@@ -89,7 +95,7 @@ public sealed partial class RuntimeLocalization : DependencyObject
     /// <returns>The controller associated with this target's retained window.</returns>
     private static LocalizationController Owner(DependencyObject target)
         => Slfx77.Multitool.WinUI.Localization.Localization.GetContext(target) ??
-           _constructionOwner ?? MainWindow.Instance?.Localization ??
+           _constructionOwner ?? MainWindow.Instance?.Localization ?? _profilerOwner ??
            throw new InvalidOperationException("This control requires a window display language owner.");
 
 }

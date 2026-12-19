@@ -136,6 +136,8 @@ public sealed partial class WorldMapControl
         if (viewportCellCount == 0)
         {
             _terrainTextureViewportKey = terrainTextureKey;
+            _loadCellsInView = 0;
+            _loadCellsToBuild = new(0);
             // Off-region time must not count against the cap's hold window, or a >holdMs
             // excursion would decay the cap on the first partial re-entry frame and mass-evict
             // the very pan-back history the hold protects.
@@ -228,6 +230,8 @@ public sealed partial class WorldMapControl
             {
                 // Viewport changed but no new cells need building — common when panning
                 // by less than a cell or when reversing direction back over cached cells.
+                _loadCellsInView = viewportCellCount;
+                _loadCellsToBuild = new(0);
                 HideLayerBuildStatus();
                 MapCanvas.Invalidate();
                 return;
@@ -245,9 +249,16 @@ public sealed partial class WorldMapControl
         {
             // Refused with its reason, not drawn as regions (WorldMapTextureBlitter.NoPaletteReason).
             ShowLayerBuildStatus(WorldMapTextureBlitter.NoPaletteReason, busy: false);
+            _loadCellsInView = 0;
+            _loadCellsToBuild = new(0);
             return;
         }
 
+        // The status line counts this view's cells: those the stream below builds count down as it yields them or
+        // finds nothing to draw (its end), the rest are cached or already on their way (_pendingCellApplies).
+        _loadCellsInView = viewportCellCount;
+        var cellsToBuild = new System.Runtime.CompilerServices.StrongBox<int>(requestCells.Count + openSea.Count);
+        _loadCellsToBuild = cellsToBuild;
         if (requestCells.Count == 0 && openSea.Count == 0)
         {
             return;
@@ -288,7 +299,7 @@ public sealed partial class WorldMapControl
         Interlocked.Increment(ref _activeTerrainStreams);
         _ = StreamAndApplyTerrainTexturesAsync(
             version, cacheGen, requestCells, palette, texturePixelsPerCell, CurrentTerrainShading(), water, openSea,
-            streamCts);
+            streamCts, cellsToBuild);
     }
 
     /// <summary>Lazily creates and starts the viewport-rebuild throttle timer (UI thread only).</summary>
@@ -382,6 +393,8 @@ public sealed partial class WorldMapControl
             LogUiThreadFault("ViewportRebuildTimer_Tick", ex);
         }
 
+        ReportLoadProgress();
+
         var tickMs = System.Diagnostics.Stopwatch.GetElapsedTime(tickStart).TotalMilliseconds;
         if (tickMs >= 40)
         {
@@ -401,6 +414,54 @@ public sealed partial class WorldMapControl
             && !(_showRenderedObjects && (_topDownInFlight || _topDownRequestPending || _topDownIncomplete)))
         {
             StopViewportTimer();
+        }
+    }
+
+    /// <summary>
+    ///     Raises <see cref="LoadProgressChanged" /> with the counts of the status line (design-claude, on the owner's
+    ///     ruling of December 19): the cells of the view drawn or found empty, of those in view, and the last overlay
+    ///     pass's models. Runs on the UI thread from the viewport timer and after each overlay pass; it reads counters
+    ///     the map already keeps and builds no text. A change goes out at most every
+    ///     <see cref="LoadProgressIntervalMs" />; the line that says the view has loaded goes out at once. While a pan or
+    ///     zoom settles the counts describe the last view, so the line keeps what it said.
+    /// </summary>
+    private void ReportLoadProgress()
+    {
+        if (LoadProgressChanged is null || Visibility != Visibility.Visible) return;
+        if (_viewportRebuildPending || _zoomSettleTicks > 0) return;
+
+        var cellsInView = 0;
+        var cellsLoaded = 0;
+        if (_state.Mode == ViewMode.WorldOverview && _currentLayer == WorldMapLayer.TerrainTextures)
+        {
+            cellsInView = _loadCellsInView;
+            var pending = Math.Max(0, Volatile.Read(ref _loadCellsToBuild.Value)) + _pendingCellApplies.Count;
+            cellsLoaded = Math.Max(0, cellsInView - pending);
+        }
+
+        var modelsShown = _showRenderedObjects && IsTopDownEligible() && _topDownProvider?.CanRenderTopDown == true;
+        var progress = new Core.WorldData.MapLoadProgress(
+            cellsLoaded,
+            cellsInView,
+            modelsShown,
+            _topDownModelsCounted,
+            _topDownModelsDrawn,
+            _topDownModelsToShow,
+            IsTopDownOverlaySettled());
+        if (_lastLoadProgress == progress) return;
+
+        var now = Environment.TickCount64;
+        if (!progress.IsLoaded && now - _lastLoadProgressTick < LoadProgressIntervalMs) return;
+        _lastLoadProgress = progress;
+        _lastLoadProgressTick = now;
+        try
+        {
+            LoadProgressChanged(progress);
+        }
+        catch (Exception ex)
+        {
+            // A status line that cannot be written never stops the map (the tick and the overlay pass call this).
+            LogUiThreadFault("ReportLoadProgress", ex);
         }
     }
 
@@ -464,7 +525,8 @@ public sealed partial class WorldMapControl
         TerrainShadingOptions shading,
         MapWaterLook? water,
         IReadOnlyList<(int Gx, int Gy)> openSea,
-        CancellationTokenSource streamCts)
+        CancellationTokenSource streamCts,
+        System.Runtime.CompilerServices.StrongBox<int> cellsToBuild)
     {
         var ct = streamCts.Token;
         var requestedCount = requestCells.Count;
@@ -489,7 +551,11 @@ public sealed partial class WorldMapControl
                 // key in-flight so concurrent rebuilds don't re-request a cell already queued here.
                 _inFlightCellKeys[(cell.GridX, cell.GridY, cell.PixelsPerCell)] = 0;
                 _pendingCellApplies.Enqueue((cacheGen, cell));
+                Interlocked.Decrement(ref cellsToBuild.Value);
             }
+
+            // A cell with no drawn terrain and no water yields no tile: nothing is left to build for this view.
+            Volatile.Write(ref cellsToBuild.Value, 0);
 
             BethesdaMultitool.Core.Diagnostics.Logger.Instance.Info(
                 "TerrainTextures stream v{0} complete: requested={1}, produced={2}, skipped-by-worker={3}",
@@ -514,6 +580,7 @@ public sealed partial class WorldMapControl
         {
             // Log the full exception (including AggregateException inner) to the diagnostic
             // file. The visible banner has limited width and can clip long stack traces.
+            Volatile.Write(ref cellsToBuild.Value, 0);
             BethesdaMultitool.Core.Diagnostics.Logger.Instance.Warn(
                 "TerrainTextures streaming failed: {0}", ex.ToString());
             DispatcherQueue?.TryEnqueue(() =>

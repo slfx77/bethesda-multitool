@@ -18,6 +18,16 @@ public sealed class StreamingQuiescenceTests
     }
 
     [Fact]
+    public void AbandonedPass_SurvivesTheSnapshotAndClearsOnReset()
+    {
+        var stats = new WorldRenderStats { ReferencePassAbandoned = true };
+
+        Assert.True(stats.Snapshot().ReferencePassAbandoned);
+        stats.Reset();
+        Assert.False(stats.ReferencePassAbandoned);
+    }
+
+    [Fact]
     public void QuietStats_AreQuiescedInBothModes()
     {
         Assert.True(StreamingQuiescence.IsQuiesced(Quiet(), Quiet(), false));
@@ -35,6 +45,7 @@ public sealed class StreamingQuiescenceTests
     [InlineData("pendingResolves")]
     [InlineData("pendingUploads")]
     [InlineData("textureLevels")]
+    [InlineData("passAbandoned")]
     public void AnyActiveReferenceWork_BreaksBothModes(string counter)
     {
         var r = Quiet();
@@ -50,6 +61,8 @@ public sealed class StreamingQuiescenceTests
             case "pendingResolves": r.ReferenceTexturePendingResolves = 1; break;
             case "pendingUploads": r.ReferenceTexturePendingUploads = 1; break;
             case "textureLevels": r.ReferenceTextureLevelsPending = true; break;
+            // A pass that drew no reference (its ring slot full, or a batch build lost to eviction) shows nothing.
+            case "passAbandoned": r.ReferencePassAbandoned = true; break;
         }
 
         Assert.False(StreamingQuiescence.IsQuiesced(r, null, false));

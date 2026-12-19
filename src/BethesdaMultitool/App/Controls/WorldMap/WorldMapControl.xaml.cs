@@ -34,6 +34,9 @@ public sealed partial class WorldMapControl : UserControl, IDisposable
     /// <summary>Max cell bitmaps uploaded per timer tick. ~48 × 30 ticks/s ≈ 1440 uploads/s.</summary>
     private const int MaxCellAppliesPerTick = 48;
 
+    // The status line's counts change at most four times a second (design-claude's ruling of December 19).
+    private const int LoadProgressIntervalMs = 250;
+
     /// <summary>
     ///     Byte ceiling on GPU uploads per drain tick. The count cap alone assumes uniformly-small cells;
     ///     at the 1056 px/cell tier a cell is ~4.5 MB, so 48 of them would dump &gt;200 MB of synchronous
@@ -345,6 +348,18 @@ public sealed partial class WorldMapControl : UserControl, IDisposable
     private CancellationTokenSource? _topDownCts;
     private bool _topDownDumpWritten;
     private int _topDownGen;
+    private readonly Core.WorldData.TopDownGroundWait _topDownGroundWait = new();
+
+    // The status line's counts (ReportLoadProgress). The cells in view and those the newest stream still has to build
+    // are set by RebuildTerrainTextureViewport; the stream counts its own down with Interlocked, so a superseded
+    // stream never touches the newest one's count. The model counts are the last overlay pass shown.
+    private int _loadCellsInView;
+    private System.Runtime.CompilerServices.StrongBox<int> _loadCellsToBuild = new(0);
+    private bool _topDownModelsCounted;
+    private int _topDownModelsDrawn;
+    private int _topDownModelsToShow;
+    private Core.WorldData.MapLoadProgress? _lastLoadProgress;
+    private long _lastLoadProgressTick;
     private bool _topDownIncomplete;
     private bool _topDownInFlight;
     private long _topDownLastCompletedRequestId;
@@ -481,10 +496,28 @@ public sealed partial class WorldMapControl : UserControl, IDisposable
         get => _topDownProvider;
         set
         {
-            _topDownProvider = value;
+            if (!ReferenceEquals(_topDownProvider, value))
+            {
+                if (_topDownProvider is not null)
+                    _topDownProvider.CanRenderTopDownChanged -= TopDownProvider_CanRenderTopDownChanged;
+                _topDownProvider = value;
+                if (value is not null) value.CanRenderTopDownChanged += TopDownProvider_CanRenderTopDownChanged;
+            }
+
             UpdateRenderedObjectsAvailability();
         }
     }
+
+    /// <summary>
+    ///     The provider's backend came up or went away after it was handed over (a file opened straight into the 2D map
+    ///     hands the 3D view over before its backend starts, which left "Rendered models" disabled until a reload).
+    ///     Re-checked on the next turn of the UI thread, after the 3D view has finished rebuilding its pipelines.
+    /// </summary>
+    private void TopDownProvider_CanRenderTopDownChanged(object? sender, EventArgs e) =>
+        DispatcherQueue?.TryEnqueue(() =>
+        {
+            if (ReferenceEquals(sender, _topDownProvider)) UpdateRenderedObjectsAvailability();
+        });
 
     /// <summary>
     ///     Re-derives the pan offset across a canvas resize so the centred world point stays centred.
@@ -512,6 +545,12 @@ public sealed partial class WorldMapControl : UserControl, IDisposable
 
     // --- Navigation ---
     internal event Action? BeforeNavigate;
+
+    /// <summary>
+    ///     Raised on the UI thread, at most four times a second, when the counts of the map's status line change, and at
+    ///     once when the view has loaded (<see cref="Core.WorldData.MapLoadProgress" />).
+    /// </summary>
+    internal event Action<Core.WorldData.MapLoadProgress>? LoadProgressChanged;
 
     // --- Events ---
     /// <summary>Raised when the user requests inspection of a placed object (opens its detail panel).</summary>

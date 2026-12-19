@@ -20,6 +20,13 @@ internal interface ITopDownSceneRenderer
     bool CanRenderTopDown { get; }
 
     /// <summary>
+    ///     Raised on the UI thread when <see cref="CanRenderTopDown" /> may have changed: the reference pipeline came up
+    ///     or was released. The 2D map can be handed the provider before the 3D view has started its backend (a file
+    ///     opened straight into the 2D map), and only this tells it the "Rendered models" toggle became usable.
+    /// </summary>
+    event EventHandler? CanRenderTopDownChanged;
+
+    /// <summary>
     ///     Renders the given WORLD-space rectangle (X east, Y north) top-down and returns the BGRA
     ///     pixels. MUST be called on the UI thread (records + submits D3D12 commands on the device
     ///     thread); the GPU fence wait + readback happen on a background thread internally. Returns
@@ -115,6 +122,16 @@ internal interface ITopDownSceneRenderer
 ///         <see cref="WaterNotDrawnReason" /> is null when the pass drew the water it was asked for (or was not
 ///         asked), else the stated reason it drew none.
 ///     </para>
+///     <para>
+///         <see cref="GroundCellsPending" /> counts the visible cells whose ground was not in the pass's depth (0 when the
+///         pass drew no ground depth); a placed object over such a cell is drawn whole, buried parts included.
+///     </para>
+///     <para>
+///         <see cref="ReferencesAbandoned" /> is true when the reference renderer drew no object in this pass although
+///         it was asked to (its ring slot full, or a batch build that lost meshes to eviction three times); the pixels
+///         then hold no placed object at all. <see cref="ReferencesToShow" /> counts the placed objects the pass's cull
+///         kept, of which <see cref="ReferenceDrawn" /> were drawn.
+///     </para>
 /// </summary>
 internal sealed record TopDownRender(
     byte[] Bgra,
@@ -131,4 +148,7 @@ internal sealed record TopDownRender(
     int SpeedTreeBranchInstances = 0,
     int SpeedTreeLeafInstances = 0,
     int SpeedTreeBillboardInstances = 0,
-    string? WaterNotDrawnReason = null);
+    string? WaterNotDrawnReason = null,
+    int GroundCellsPending = 0,
+    bool ReferencesAbandoned = false,
+    int ReferencesToShow = 0);

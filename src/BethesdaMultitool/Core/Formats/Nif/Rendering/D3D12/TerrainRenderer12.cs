@@ -1,4 +1,5 @@
 #if WINDOWS_GUI
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
@@ -49,6 +50,14 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
     // per-frame build cost is bounded by frame-TIME rather than a fixed cell count (a count cap
     // couples terrain load rate to FPS; time-budgeting keeps the per-frame cost FPS-independent).
     private const int MaxNewUploadsPerFrame = int.MaxValue;
+
+    // An unthrottled pass (the 2D map's overlay, a 3D export tile, a CLI capture) has no frame rate to keep, but each
+    // cell it uploads enlists one submission participant in the pass's single recording, and Shared's recorder allows
+    // 4,096 a recording (SubmissionResourceRetirement). A zoomed-out WastelandNV overlay asked for more and the pass
+    // failed ("The submission participant registration limit has been reached", owner session of December 18). Half
+    // the limit leaves the other half to every other participant of the recording; the remaining cells upload on the
+    // next pass, which the overlay requests anyway while the pass reports itself incomplete.
+    internal const int UnthrottledMaxNewUploadsPerPass = 2048;
 
     // Wall-clock ceiling on render-thread cell build/upload work per frame. The primary pacer:
     // bounds the movement-stutter spike when many new cells enter view at high render distance by
@@ -1183,7 +1192,7 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
         _frameBuildStarts = 0;
         PruneCompletedBuildTasks();
         var throttled = StreamingThrottled;
-        var uploadBudget = throttled ? MaxNewUploadsPerFrame : int.MaxValue;
+        var uploadBudget = throttled ? MaxNewUploadsPerFrame : UnthrottledMaxNewUploadsPerPass;
         // Wall-clock build/upload slice, scaled by the measured frame duration (see
         // _frameBudgetScale): a fixed 3ms inside a 100ms whole-map frame was a 3% duty cycle,
         // throttling the fill hardest exactly when the frame is busiest.
@@ -1651,28 +1660,19 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
 
     private void StartQueuedBuilds()
     {
+        if (!StreamingThrottled)
+        {
+            StartChainedBuilds();
+            return;
+        }
+
         while (_frameBuildStarts < EffectiveMaxBuildStartsPerFrame &&
                Volatile.Read(ref _activeBuildTasks) < EffectiveMaxConcurrentBuildTasks &&
                _buildQueue.Count > 0)
         {
             var key = _buildQueue.Dequeue();
-
-            // Drop stale queue entries: the cell got cached/unusable some other way, was already
-            // dequeued, or has scrolled well out of view since it was enqueued (a prior frame).
-            // The retain margin keeps entries that merely oscillated across the streaming-square
-            // boundary for a frame under fast movement — dropping those forced full rebuilds
-            // exactly when build throughput was scarcest.
-            if (!_queuedOrBuilding.Contains(key) ||
-                _meshCache.ContainsKey(key) ||
-                _knownUnusableCells.Contains(key) ||
-                (!_missingVisibleKeys.Contains(key) && !WithinRetainMargin(key)))
+            if (!TryTakeQueuedBuild(key, out var cell))
             {
-                _queuedOrBuilding.Remove(key);
-                continue;
-            }
-            if (_cells is null || !_cells.TryGetValue(key, out var cell))
-            {
-                _queuedOrBuilding.Remove(key);
                 continue;
             }
 
@@ -1681,41 +1681,70 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
         }
     }
 
-    private void StartBuildTask((int gx, int gy) key, CellRecord cell)
+    /// <summary>
+    ///     Unthrottled passes (the top-down overlay, rendered on demand with no frame rate to keep) hand the whole queue to
+    ///     the workers: a worker that finishes a cell takes the next one itself instead of idling until the next pass
+    ///     starts it. Started one cell per worker per pass, the ground of a whole-map overlay arrived fifteen cells a pass
+    ///     (WastelandNV: 256 cells over 18 passes, about 6 seconds).
+    /// </summary>
+    private void StartChainedBuilds()
     {
-        // Snapshot the worldspace-scoped dependencies so a concurrent LoadData can't swap them out
-        // from under a running task; the generation tag makes the result a no-op if it does.
-        var cells = _cells;
-        var renderCache = _renderCache;
-        var gridSize = _gridSize;
-        var topology = _triangleTopology;
-        int generation;
-        lock (_buildResultsLock)
+        var idleWorkers = EffectiveMaxConcurrentBuildTasks - Volatile.Read(ref _activeBuildTasks);
+        if (idleWorkers <= 0 || _buildQueue.Count == 0)
         {
-            generation = _loadGeneration;
+            return;
         }
 
+        var work = new ConcurrentQueue<((int gx, int gy) Key, CellRecord Cell)>();
+        while (_buildQueue.Count > 0)
+        {
+            var key = _buildQueue.Dequeue();
+            if (TryTakeQueuedBuild(key, out var cell))
+            {
+                work.Enqueue((key, cell));
+            }
+        }
+
+        var workers = Math.Min(idleWorkers, work.Count);
+        for (var i = 0; i < workers; i++)
+        {
+            StartBuildWorker(work);
+        }
+        _frameBuildStarts += work.Count;
+    }
+
+    /// <summary>
+    ///     Drops a stale queue entry: the cell got cached or unusable some other way, was already dequeued, or has
+    ///     scrolled well out of view since it was enqueued (a prior frame). The retain margin keeps entries that merely
+    ///     oscillated across the streaming-square boundary for a frame under fast movement: dropping those forced full
+    ///     rebuilds exactly when build throughput was scarcest.
+    /// </summary>
+    private bool TryTakeQueuedBuild((int gx, int gy) key, [MaybeNullWhen(false)] out CellRecord cell)
+    {
+        cell = null;
+        if (!_queuedOrBuilding.Contains(key) ||
+            _meshCache.ContainsKey(key) ||
+            _knownUnusableCells.Contains(key) ||
+            (!_missingVisibleKeys.Contains(key) && !WithinRetainMargin(key)) ||
+            _cells is null || !_cells.TryGetValue(key, out cell))
+        {
+            _queuedOrBuilding.Remove(key);
+            cell = null;
+            return false;
+        }
+
+        return true;
+    }
+
+    private void StartBuildTask((int gx, int gy) key, CellRecord cell)
+    {
+        var context = CaptureBuildContext();
         Interlocked.Increment(ref _activeBuildTasks);
         var task = Task.Run(() =>
         {
             try
             {
-                var built = TerrainCellCpuBuilder.BuildCellCpu(
-                    key, cell, cells, renderCache, gridSize, topology, generation);
-                if (!built.Unusable)
-                {
-                    // Warm the bytecode for this cell's blend width here, off the render thread. The
-                    // render thread then only has to create the pipeline object when the cell
-                    // uploads, instead of running FXC inside a frame.
-                    TerrainPipelineFactory12.PrecompileBlendPermutation(built.BlendQuadCount);
-                }
-
-                StoreBuildResult(key, built);
-            }
-            catch (Exception ex)
-            {
-                Log.Warn("TerrainRenderer12: cell build failed for {0},{1}: {2}", key.gx, key.gy, ex.Message);
-                StoreBuildResult(key, BuiltCellCpuData.Failed(generation));
+                BuildAndStoreCell(key, cell, context);
             }
             finally
             {
@@ -1724,6 +1753,68 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
         });
 
         _buildTasks.Add(task);
+    }
+
+    private void StartBuildWorker(ConcurrentQueue<((int gx, int gy) Key, CellRecord Cell)> work)
+    {
+        var context = CaptureBuildContext();
+        Interlocked.Increment(ref _activeBuildTasks);
+        var task = Task.Run(() =>
+        {
+            try
+            {
+                // A worldspace switch or disposal ends the chain; the cells left in it are dropped with their world.
+                while (!Volatile.Read(ref _disposed) && CurrentLoadGeneration() == context.Generation &&
+                       work.TryDequeue(out var item))
+                {
+                    BuildAndStoreCell(item.Key, item.Cell, context);
+                }
+            }
+            finally
+            {
+                Interlocked.Decrement(ref _activeBuildTasks);
+            }
+        });
+
+        _buildTasks.Add(task);
+    }
+
+    /// <summary>
+    ///     Snapshots the worldspace-scoped dependencies so a concurrent LoadData can't swap them out from under a running
+    ///     task; the generation tag makes the result a no-op if it does.
+    /// </summary>
+    private TerrainCellBuildContext CaptureBuildContext()
+        => new(_cells, _renderCache, _gridSize, _triangleTopology, CurrentLoadGeneration());
+
+    private int CurrentLoadGeneration()
+    {
+        lock (_buildResultsLock)
+        {
+            return _loadGeneration;
+        }
+    }
+
+    private void BuildAndStoreCell((int gx, int gy) key, CellRecord cell, TerrainCellBuildContext context)
+    {
+        try
+        {
+            var built = TerrainCellCpuBuilder.BuildCellCpu(
+                key, cell, context.Cells, context.RenderCache, context.GridSize, context.Topology, context.Generation);
+            if (!built.Unusable)
+            {
+                // Warm the bytecode for this cell's blend width here, off the render thread. The
+                // render thread then only has to create the pipeline object when the cell
+                // uploads, instead of running FXC inside a frame.
+                TerrainPipelineFactory12.PrecompileBlendPermutation(built.BlendQuadCount);
+            }
+
+            StoreBuildResult(key, built);
+        }
+        catch (Exception ex)
+        {
+            Log.Warn("TerrainRenderer12: cell build failed for {0},{1}: {2}", key.gx, key.gy, ex.Message);
+            StoreBuildResult(key, BuiltCellCpuData.Failed(context.Generation));
+        }
     }
 
     private void StoreBuildResult((int gx, int gy) key, BuiltCellCpuData data)

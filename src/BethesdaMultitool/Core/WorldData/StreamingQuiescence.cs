@@ -66,6 +66,7 @@ internal static class StreamingQuiescence
         if (references is not null)
         {
             if (references.ReferenceBatchBuildInProgress
+                || references.ReferencePassAbandoned
                 || references.ReferenceCullRefreshPending
                 || references.ReferenceGpuUploads != 0
                 || references.ReferenceMeshMaterializationFailures != 0

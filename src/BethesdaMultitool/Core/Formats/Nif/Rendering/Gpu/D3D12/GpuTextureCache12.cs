@@ -154,11 +154,15 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
         _aliasTraceEnabled = RendererProfilerTrace.IsEnabled;
         // Resolve DDS/DDX payloads off the render thread. Keep the default conservative because
         // DDX conversion and DDS parsing allocate enough to cause visible UI/render pauses when
-        // too many complete in the same window.
+        // too many complete in the same window. A finished resolve starts the next one itself: the
+        // 2D map's overlay renders a few frames a second, and pumping only at frame start left the
+        // workers idle between them (1,923 textures took two and a half minutes, December 19). The
+        // uploads stay paced by the per-frame dispatch allowance (DispatchQueuedUploads).
         _resolveQueue = new BoundedResolveQueue<TextureUploadNode, GpuTexturePayload>(
             "TextureResolveQueue",
             DefaultMaxConcurrentTextureResolves,
-            ResolvePayload);
+            ResolvePayload,
+            chainOnCompletion: true);
         _copyUploadQueue = new GpuUploadQueue12(gpu);
         _uploadDispatcher = new DedicatedWorkerThread("GpuTextureUploader");
     }

@@ -209,10 +209,10 @@ public sealed class TopDownOverlayWaterSourceContractTests
             "?? (terrainDepthEnabled ? null : TopDownWaterNeedsGroundDepthReason);",
             "var drawWater = showWater && _water is not null && waterNotDrawnReason is null;",
             "if (drawWater && _water is not null)",
-            "waterNotDrawnReason);");
+            "waterNotDrawnReason, groundCellsPending, referencesAbandoned, referencesToShow);");
 
         var contract = SourceContract.ReadAppSource("ITopDownSceneRenderer.cs");
-        Assert.Contains("string? WaterNotDrawnReason = null);", contract, StringComparison.Ordinal);
+        Assert.Contains("string? WaterNotDrawnReason = null,", contract, StringComparison.Ordinal);
         var map = SourceContract.ReadAppSource("WorldMapControl.TopDown.cs");
         Assert.Contains("if (render.WaterNotDrawnReason is { } waterNote)", map, StringComparison.Ordinal);
     }

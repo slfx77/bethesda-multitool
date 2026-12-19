@@ -2475,6 +2475,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         if (!_ringBuffer.TryAllocate(frameIndex, PerFrameByteSize, out var perFrameAlloc, GpuRingBuffer12.CbAlignment))
         {
             _deferredPerFrameCbvAddress = 0;
+            LastStats.ReferencePassAbandoned = true;
             return 0;
         }
         unsafe
@@ -3323,6 +3324,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                     else
                     {
                         ClearPublishedBatchSnapshotAfterEviction();
+                        LastStats.ReferencePassAbandoned = true;
                         reuseBatches = false;
                     }
                 }
@@ -3388,7 +3390,10 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                 }
                 else
                 {
+                    // Three attempts lost meshes to eviction while they ran (a dense unthrottled pass filling the
+                    // residency caps): this frame draws nothing (measured 27 of 588 whole-WastelandNV overlay passes).
                     ClearPublishedBatchSnapshotAfterEviction();
+                    LastStats.ReferencePassAbandoned = true;
                 }
 
                 reuseBatches = false;
@@ -3930,10 +3935,11 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
 
         if (mesh is { IsDisposed: true }) { mesh = null; }
         var texturesReady = mesh?.TexturesReady ?? false;
-        snapshot = new BatchMeshSnapshot(
-            mesh,
-            texturesReady,
-            mesh is not null && (texturesReady || SpeedTreeModelPath.IsSpt(reference.ModelPath)));
+        // A tree waits for its textures like every other model. Trees used to draw at once, so that a bark or leaf
+        // atlas that never resolved could not hide the whole tree; the texture cache now marks a missing or failed
+        // texture ready (MarkUnavailable), and drawing trees early only drew their leaves white until the atlas
+        // arrived: white dots across the 2D map's overlay that vanished a pass later (owner report of December 18).
+        snapshot = new BatchMeshSnapshot(mesh, texturesReady, mesh is not null && texturesReady);
         try { state.Target.AddSnapshot(key, snapshot); }
         catch { snapshot.Dispose(); throw; }
         AddMeshSnapshotToFingerprint(state, key, snapshot);

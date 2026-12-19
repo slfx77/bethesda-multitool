@@ -68,6 +68,8 @@ public sealed partial class WorldMapControl
         _topDownOverlay?.Dispose();
         _topDownOverlay = null;
         _topDownIncomplete = false;
+        _topDownGroundWait.Reset();
+        _topDownModelsCounted = false;
     }
 
     /// <summary>
@@ -288,6 +290,31 @@ public sealed partial class WorldMapControl
                 return;
             }
 
+            // A pass whose reference renderer drew nothing (its ring slot full, or a batch build that lost meshes to
+            // eviction three times) holds no placed object at all: applying it blanked the whole layer for one pass, the
+            // blink of the owner's report of December 19 (27 of 588 passes over WastelandNV). Keep what is shown, ask again.
+            if (render.ReferencesAbandoned)
+            {
+                outcome = "references-abandoned";
+                completedRender = collectProfilerMetrics ? render : null;
+                _topDownIncomplete = true;
+                return;
+            }
+
+            // A pass drawn before every visible cell's ground is in its depth shows partly buried objects whole, and a
+            // later pass hides them as their ground arrives, so objects blinked on and off while the ground streamed in
+            // (owner report of December 18). Such a pass is not shown while the ground keeps arriving: the map keeps
+            // what it shows (its markers and water, or the last overlay) and asks again (TopDownGroundWait).
+            if (!render.IsComplete && _topDownGroundWait.ShouldHold(render.GroundCellsPending))
+            {
+                outcome = "ground-pending";
+                completedRender = collectProfilerMetrics ? render : null;
+                _topDownIncomplete = true;
+                return;
+            }
+
+            _topDownGroundWait.Reset();
+
             if (collectProfilerMetrics)
             {
                 completedRender = render;
@@ -304,6 +331,9 @@ public sealed partial class WorldMapControl
             _topDownWorldMinY = render.WorldMinY;
             _topDownWorldMaxY = render.WorldMaxY;
             _topDownIncomplete = !render.IsComplete;
+            _topDownModelsCounted = true;
+            _topDownModelsDrawn = render.ReferenceDrawn;
+            _topDownModelsToShow = render.ReferencesToShow;
             // The overlay replaces the map's water layer, so a pass that drew none states why (a game whose water
             // is not read, or a zoom with no ground depth under the water).
             if (!string.Equals(render.WaterNotDrawnReason, _lastTopDownWaterNote, StringComparison.Ordinal))
@@ -410,6 +440,7 @@ public sealed partial class WorldMapControl
             // unthrottled per-render mesh budget (see WorldView3DControl.RenderTopDownAsync), which lets
             // each render drain the whole decode backlog — so cadence is not the bottleneck.
             if (_topDownIncomplete) EnsureViewportTimerRunning();
+            ReportLoadProgress();
         }
     }
 
