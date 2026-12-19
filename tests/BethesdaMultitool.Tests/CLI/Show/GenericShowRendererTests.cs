@@ -1,4 +1,6 @@
+using BethesdaMultitool.CLI.Formatters;
 using BethesdaMultitool.CLI.Show;
+using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.RecordModel.Decoding;
 using Xunit;
 
@@ -11,6 +13,29 @@ namespace BethesdaMultitool.Tests.CLI.Show;
 /// </summary>
 public class GenericShowRendererTests
 {
+    [Fact]
+    public void Flatten_ByFormId_PreservesDuplicatePreferenceAndTypeOrder()
+    {
+        const uint formId = 0x45DAF;
+        var records = new RecordCollection
+        {
+            GenericRecords =
+            [
+                new() { FormId = formId, RecordType = "SFTR", EditorId = "Unnamed" },
+                new() { FormId = formId, RecordType = "ARMO", EditorId = "OtherType" },
+                new() { FormId = formId, RecordType = "SFTR", FullName = "Surface Tree" },
+                new() { FormId = formId + 1, RecordType = "SFTR", EditorId = "OtherId" }
+            ]
+        };
+
+        var matches = RecordFlattener.Flatten(records, formId);
+
+        Assert.Equal(RecordFlattener.Flatten(records).Where(record => record.FormId == formId), matches);
+        Assert.Collection(matches,
+            match => Assert.Equal("ARMO", match.Type),
+            match => Assert.Equal("Surface Tree", match.DisplayName));
+    }
+
     [Fact]
     public void AppendDecodedTree_Full_PreservesLongNestedTextInVerbatimBlock()
     {

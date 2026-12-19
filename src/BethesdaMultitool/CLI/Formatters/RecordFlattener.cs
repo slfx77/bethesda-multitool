@@ -8,7 +8,7 @@ namespace BethesdaMultitool.CLI.Formatters;
 /// </summary>
 internal static class RecordFlattener
 {
-    internal static List<FlatRecord> Flatten(RecordCollection records)
+    internal static List<FlatRecord> Flatten(RecordCollection records, uint? formId = null)
     {
         var result = new List<FlatRecord>();
 
@@ -150,14 +150,19 @@ internal static class RecordFlattener
         result.AddRange(records.Curves3D.Select(r => new FlatRecord(r.FormId, "CUR3", r.EditorId, null)));
 
         // Generic
-        result.AddRange(
-            records.GenericRecords.Select(r => new FlatRecord(r.FormId, r.RecordType, r.EditorId, r.FullName)));
+        var genericRecords = formId is { } target
+            ? records.GenericRecords.Where(r => r.FormId == target)
+            : records.GenericRecords;
+        result.AddRange(genericRecords.Select(r => new FlatRecord(r.FormId, r.RecordType, r.EditorId, r.FullName)));
+
+        // A FormID filter keeps whole duplicate groups. EditorID filtering still happens after deduplication.
+        var candidates = formId is { } id ? result.Where(r => r.FormId == id) : result;
 
         // On the schema-bridge path (non-FNV/FO3 games) world records exist BOTH as typed viewer
         // collections (Worldspaces/Cells, kept for the 3D viewer) and as schema GenericRecords, so the
         // same (Type, FormId) printed twice. Collapse duplicates, preferring the row that resolved a
         // display name / EditorID.
-        return result
+        return candidates
             .GroupBy(r => (r.Type, r.FormId))
             .Select(g => g
                 .OrderByDescending(r => r.DisplayName is not null)

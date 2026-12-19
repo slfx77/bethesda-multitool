@@ -14,7 +14,7 @@ internal sealed class GenericShowRenderer : IRecordDisplayRenderer
     public bool TryShow(RecordCollection records, FormIdResolver resolver,
         uint? formId, string? editorId, ShowRenderContext context)
     {
-        var flat = RecordFlattener.Flatten(records);
+        var flat = RecordFlattener.Flatten(records, editorId is null ? formId : null);
         var match = flat.FirstOrDefault(r =>
             (formId.HasValue && r.FormId == formId.Value) ||
             (editorId != null && (r.EditorId?.Equals(editorId, StringComparison.OrdinalIgnoreCase) ?? false)));
