@@ -29,10 +29,10 @@ internal static class ShadowkeyModelDiagnostics
     /// </summary>
     public const string SkinSelection = "bmt.shadowkey.mesh.skin-selection";
 
-    /// <summary>An animated record's clips are Step, Assumed (gap G2).</summary>
+    /// <summary>An animated record's clips are Step (read, G2) and declare no loop: the caller chooses per play (G3).</summary>
     public const string StepInterpolation = "bmt.shadowkey.mesh.step-interpolation";
 
-    /// <summary>A multi-frame sequence at rate 1, which runs as many seconds as it has frames under fps (gap G6).</summary>
+    /// <summary>A multi-frame sequence at rate 1, the slowest retail rate (1.46 frames per second; G6, no special case).</summary>
     public const string RateSuspect = "bmt.shadowkey.mesh.rate-suspect";
 
     /// <summary>The record carries the humanoid sequence table: bodies and weapons play it in lockstep (gap G4).</summary>

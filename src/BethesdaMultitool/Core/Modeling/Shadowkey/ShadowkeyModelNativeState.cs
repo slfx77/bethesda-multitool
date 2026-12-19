@@ -261,7 +261,7 @@ internal static class ShadowkeyModelNativeState
             ["sequences"] = sequences,
             ["rateUnit"] = ShadowkeyMeshModelAnimation.RawRateUnit,
             ["clips"] = mesh.FrameCount > 1
-                ? "one clip seqNN per sequence (frames per second = rate, Step, a derived final key)"
+                ? "one clip seqNN per sequence (frames per second = the game's speed / 256, Step, a derived final key)"
                 : "none: one frame, nothing moves",
             ["evidence"] = ShadowkeyMeshModelAnimation.RateEvidence
         };

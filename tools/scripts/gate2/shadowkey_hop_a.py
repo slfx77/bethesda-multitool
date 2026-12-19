@@ -375,7 +375,7 @@ def slot_fields(recorder, source, document, pin_sha256):
             recorder.equal('clips/%d/duration' % c, clip.get('durationSeconds'), None)
             timing = clip.get('timing') or {}
             recorder.equal('clips/%d/timing' % c, [timing.get('framesPerSecond'), timing.get('rawRate'), timing.get('rawRateUnit'), timing.get('provenance')],
-                           [rate, rate, RATE_UNIT, 'Assumed'])
+                           [cover.sequence_speed(rate) / 256, rate, RATE_UNIT, 'ReverseEngineered'])
             extras = json.loads(clip['extrasJson']) if clip.get('extrasJson') else None
             recorder.equal('clips/%d/extras' % c, extras, {'start': start, 'end': end, 'rate': rate})
             tracks = clip.get('morphTracks') or []

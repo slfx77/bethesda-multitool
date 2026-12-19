@@ -13,21 +13,26 @@ namespace BethesdaMultitool.Core.Modeling.Shadowkey;
 /// </summary>
 /// <remarks>
 ///     <para>
-///         Keys: for a sequence <c>[start, end)</c> of length L at rate r, key i at <c>fl32(i) / fl32(r)</c> seconds for
-///         i = 0 .. L-1 with one-hot weights on target <c>start + i - 1</c> (all zero where the frame is 0, the base
-///         frame), plus ONE DERIVED FINAL KEY at <c>L / r</c> repeating frame <c>end - 1</c>, so the clip spans L frame
-///         periods and its last pose holds for one period. Step interpolation.
+///         Keys: for a sequence <c>[start, end)</c> of length L at rate r, whose speed in the game is S
+///         (<see cref="Speed" />), key i at <c>fl32(256 i) / fl32(S)</c> seconds for i = 0 .. L-1 with one-hot weights on
+///         target <c>start + i - 1</c> (all zero where the frame is 0, the base frame), plus ONE DERIVED FINAL KEY at
+///         <c>256 L / S</c> repeating frame <c>end - 1</c>, so the clip spans L frame periods and its last pose holds for
+///         one period. Step interpolation: 6r51.app's mesh drawer shows the whole frame of the 8.8 counter and never
+///         blends two (0x10056EB0).
 ///         <see cref="SceneAnimation.DurationSeconds" /> stays null: the GLB writer refuses a clip whose authored duration
 ///         differs from its last key (Shared <c>ModelGltfAdmission</c>), and the derived key carries the end, as cut 1c's
 ///         <c>.3DC</c> clip does.
 ///     </para>
 ///     <para>
-///         Timing: <see cref="SceneAnimationTiming" /> with the rate as frames per second and as the raw rate in unit
-///         <see cref="RawRateUnit" />, Assumed (design section 4.2, RE-6), with the evidence that argues for it. Gaps that
-///         stay (plan section 3.5): the rate unit (G1), the interpolation (G2, diagnostic), loop or once (G3, not
-///         declared: no clock is invented), actor assembly (G4, diagnostic on the humanoid table), skin choice (G5) and
-///         the two suspect rate-1 sequences (G6, diagnostic). A one-frame record gets no clip; its sequence stays in the
-///         <c>bmt.shadowkey.mesh.sequences</c> native row.
+///         Timing (read from 6r51.app 2026-12-18): starting a sequence turns its rate into a speed S in 1/256 frame per
+///         second (0x100655A8) and every update adds <c>(dt x S) &gt;&gt; 8</c> to the 8.8 frame counter, dt being the
+///         update's time in 1/256 second (0x10065438, 0x10069CAC); so S / 256 frames per second, stated as
+///         <see cref="SceneAnimationTiming.FramesPerSecond" /> with the raw rate in unit <see cref="RawRateUnit" />,
+///         ReverseEngineered, with <see cref="RateEvidence" />. Rate 10 is 15 frames per second and rate 1 is 1.46, where
+///         BMT read the rate itself as frames per second until then. Loop or once (G3) is the caller's choice per play
+///         (a script, the walk and idle loops, a swing once, a death holding its last frame) and is not declared; which
+///         weapon rides which body (G4) and the skin (G5) are script data. A one-frame record gets no clip; its sequence
+///         stays in the <c>bmt.shadowkey.mesh.sequences</c> native row.
 ///     </para>
 /// </remarks>
 internal static class ShadowkeyMeshModelAnimation
@@ -37,9 +42,14 @@ internal static class ShadowkeyMeshModelAnimation
 
     /// <summary>The timing evidence every clip states.</summary>
     public const string RateEvidence =
-        "rate read as frames per second (design section 4.2, RE-6): 8 of 195 multi-frame sequences have rate equal to " +
-        "length (1.0 s); durations median 2.1 s, p90/p10 4.6, against 9.7 read as ticks per frame; Step interpolation " +
-        "and the derived final key (the last pose held one period) are Assumed";
+        "6r51.app (read 2026-12-18): a sequence starts at speed S = 15 x trunc(rate x 65536 / 2560) in 1/256 frame per " +
+        "second, kept to 16 bits (0x100655A8; rate 10 is 0xF00), and each update adds (dt x S) >> 8 to the 8.8 frame " +
+        "with dt = (ms x 256) / 1000 clamped to 4..64 (0x10065438, 0x10069CAC; the clock's unit is inferred), so S / 256 " +
+        "frames per second before the per-update truncation of dt; the drawer shows whole frames (Step, 0x10056EB0); " +
+        "the derived final key (the last pose held one period) is stated";
+
+    /// <summary>The speed rate 10 starts at, and every retail entity call passes as its speed scale.</summary>
+    public const int RateTenSpeed = 0xF00;
 
     /// <summary>
     ///     The humanoid sequence table the four tunic bodies, delfran, orc_ice_warrior and the six weapon records share
@@ -57,10 +67,37 @@ internal static class ShadowkeyMeshModelAnimation
         return string.Create(CultureInfo.InvariantCulture, $"seq{index:00}");
     }
 
-    /// <summary>The time of key <paramref name="key" /> at rate <paramref name="rate" />: <c>fl32(key) / fl32(rate)</c>.</summary>
-    public static float KeyTime(int key, int rate)
+    /// <summary>
+    ///     The speed a sequence of rate <paramref name="rate" /> starts at in 6r51.app (0x100656FC..0x1006573C), in 1/256
+    ///     frame per second: <c>0xF00</c> for rate 10, else <c>15 x trunc(r x 65536 / 2560)</c> with r the rate read as
+    ///     a signed 16-bit word, kept to its low 16 bits (the entity stores it as a halfword at +0x80). Zero for rate 0,
+    ///     and for any rate the 16 bits wrap to zero (no retail rate does: they run 1 to 29).
+    /// </summary>
+    public static int Speed(int rate)
     {
-        return key / (float)rate;
+        var signed = (int)unchecked((short)(ushort)rate);
+        if (signed == 10)
+        {
+            return RateTenSpeed;
+        }
+
+        var steps = (signed << 16) / 2560;
+        return unchecked(15 * steps) & 0xFFFF;
+    }
+
+    /// <summary>The frames per second of speed <paramref name="speed" />: <c>speed / 256</c>.</summary>
+    public static double FramesPerSecond(int speed)
+    {
+        return speed / 256.0;
+    }
+
+    /// <summary>
+    ///     The time of key <paramref name="key" /> at speed <paramref name="speed" /> (<see cref="Speed" />):
+    ///     <c>fl32(256 key) / fl32(speed)</c>, one correctly rounded float32 division.
+    /// </summary>
+    public static float KeyTime(int key, int speed)
+    {
+        return key * 256 / (float)speed;
     }
 
     /// <summary>True when the record's sequences are the humanoid table or its first 9 or more entries.</summary>
@@ -83,7 +120,7 @@ internal static class ShadowkeyMeshModelAnimation
         return true;
     }
 
-    /// <summary>True when a multi-frame sequence runs at rate 1 (gap G6).</summary>
+    /// <summary>True when a multi-frame sequence runs at rate 1, the slowest retail rate (G6: no special case in the game).</summary>
     public static bool HasSuspectRate(IReadOnlyList<ShadowkeySequence> sequences)
     {
         ArgumentNullException.ThrowIfNull(sequences);
@@ -100,8 +137,8 @@ internal static class ShadowkeyMeshModelAnimation
 
     /// <summary>The clip of one sequence over <paramref name="frameCount" /> frames, driving every node in <paramref name="nodes" />.</summary>
     /// <exception cref="ArgumentOutOfRangeException">
-    ///     The record has fewer than 2 frames or the rate is zero (a caller contract: the document builder refuses a zero
-    ///     rate as invalid data first, <see cref="ShadowkeyMeshDocumentBuilder.RequireDocumentable" />).
+    ///     The record has fewer than 2 frames or the sequence's speed is zero (a caller contract: the document builder
+    ///     refuses such a sequence as invalid data first, <see cref="ShadowkeyMeshDocumentBuilder.RequireDocumentable" />).
     /// </exception>
     public static SceneAnimation Create(int index, ShadowkeySequence sequence, int frameCount, IReadOnlyList<int> nodes)
     {
@@ -111,9 +148,11 @@ internal static class ShadowkeyMeshModelAnimation
             throw new ArgumentOutOfRangeException(nameof(frameCount), frameCount, "A clip needs at least two frames.");
         }
 
-        if (sequence.Rate == 0)
+        var speed = Speed(sequence.Rate);
+        if (speed == 0)
         {
-            throw new ArgumentOutOfRangeException(nameof(sequence), sequence, "A sequence rate of zero cannot be timed.");
+            throw new ArgumentOutOfRangeException(nameof(sequence), sequence,
+                "A sequence whose speed is zero never advances and cannot be timed.");
         }
 
         var targets = frameCount - 1;
@@ -122,7 +161,7 @@ internal static class ShadowkeyMeshModelAnimation
         var weights = new float[(length + 1) * targets];
         for (var key = 0; key <= length; key++)
         {
-            times[key] = KeyTime(key, sequence.Rate);
+            times[key] = KeyTime(key, speed);
             var frame = key < length ? sequence.Start + key : sequence.EndExclusive - 1;
             if (frame > 0)
             {
@@ -143,7 +182,7 @@ internal static class ShadowkeyMeshModelAnimation
             ["rate"] = sequence.Rate
         };
         return new SceneAnimation(ClipName(index), tracks, extras.ToJsonString(), durationSeconds: null,
-            timing: new SceneAnimationTiming(sequence.Rate, sequence.Rate, RawRateUnit, SceneValueProvenance.Assumed,
-                RateEvidence));
+            timing: new SceneAnimationTiming(FramesPerSecond(speed), sequence.Rate, RawRateUnit,
+                SceneValueProvenance.ReverseEngineered, RateEvidence));
     }
 }

@@ -739,14 +739,16 @@ public class ShadowkeyMeshModelReaderTests
 
     /// <summary>
     ///     A record the probe cannot fully see (larger than its 64 KiB prefix, the prefix ending before the texture header)
-    ///     probes Supported and Tentative, so the read decides; no skin, a zero texture side or a zero rate must then fail
-    ///     as invalid data naming the byte, not as an argument error (cut-2 review finding 14). Control: the same record
-    ///     with one skin, both sides 2 and rate 5 reads.
+    ///     probes Supported and Tentative, so the read decides; no skin, a zero texture side, a zero rate or a rate whose
+    ///     16-bit speed in the game wraps to zero (2560: 15 x 65536) must then fail as invalid data naming the byte, not as
+    ///     an argument error (cut-2 review finding 14). Control: the same record with one skin, both sides 2 and rate 5
+    ///     reads.
     /// </summary>
     [Theory]
     [InlineData("skins")]
     [InlineData("width")]
     [InlineData("rate")]
+    [InlineData("wrapped rate")]
     public void AnUndocumentableRecordPastTheProbePrefix_IsInvalidDataNamingTheByte(string defect)
     {
         byte[] Large(int skins, int width, int rate)
@@ -766,7 +768,8 @@ public class ShadowkeyMeshModelReaderTests
         {
             "skins" => Large(0, 2, 5),
             "width" => Large(1, 0, 5),
-            _ => Large(1, 2, 0)
+            "rate" => Large(1, 2, 0),
+            _ => Large(1, 2, 2560)
         };
 
         Assert.True(bytes.Length > ModelSourceCandidate.MaximumProbeBytes);
@@ -775,6 +778,11 @@ public class ShadowkeyMeshModelReaderTests
         Assert.Equal((ModelProbeKind.Supported, ModelProbeConfidence.Tentative), (probe.Kind, probe.Confidence));
         var error = Assert.Throws<InvalidDataException>(() => ReadMesh(bytes, path: "large.bin"));
         Assert.Contains("at byte", error.Message, StringComparison.Ordinal);
+        if (defect.EndsWith("rate", StringComparison.Ordinal))
+        {
+            Assert.Contains("speed in the game is 0", error.Message, StringComparison.Ordinal);
+        }
+
         Assert.Equal("large", ReadMesh(Large(1, 2, 5), path: "large.bin").Document.Name);
     }
 }

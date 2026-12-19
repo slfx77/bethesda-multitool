@@ -36,10 +36,20 @@ public class ShadowkeyMeshModelAnimationTests : IDisposable
     private const string StoredReadingSkin0Rgba = "5a4ca5826622c05dc168abaedcb98a15d05a79bb3331c05f781b7b2f6bb50c90";
     private const string StoredReadingSkin1Rgba = "09fa9502036d7ece2c86a1c63db412f72910a466238e3e7d668f579093b7c91c";
 
-    private const string Seq00Times = "5a1dfa10657e0a21707cf91228b779a860426ba61f928eebffa3038bda0dbd68";
+    /// <summary>
+    ///     The oracle's clip digests (<c>shadowkey_cover.py selfcheck</c>, <c>golden.animated.digests.clips</c>): key i at
+    ///     fl32(256 i) / fl32(S), S the speed 6r51.app starts the sequence at (2026-12-18).
+    /// </summary>
+    private const string Seq00Times = "6ddec184a5fd6ce77e92a0dc160efba82840a030a64c505fbcb4cc4cdaba8dd7";
+
     private const string Seq00Weights = "af5570f5a1810b7af78caf4bc70a660f0df51e42baf91d4de5b2328de0e83dfc";
-    private const string Seq01Times = "b0e5290705ba071c3bab4c841b5c7bbf6b4ea26def76d7063d094d3cc7e6caa7";
+    private const string Seq01Times = "0b8b3980427692191cac262159e52b6ae9733b8848719a5dc10d2c3d6c82b016";
     private const string Seq01Weights = "80b8fd6d60fa85fd14a38b5295cb92abd80dfec5ca406c9f969609a79d36809d";
+
+    /// <summary>The pre-2026-12-18 digests (the rate read as frames per second): the controls the speed reading must miss.</summary>
+    private const string RateAsFpsSeq00Times = "5a1dfa10657e0a21707cf91228b779a860426ba61f928eebffa3038bda0dbd68";
+
+    private const string RateAsFpsSeq01Times = "b0e5290705ba071c3bab4c841b5c7bbf6b4ea26def76d7063d094d3cc7e6caa7";
 
     private readonly string _directory = Directory.CreateTempSubdirectory("bmt-cut2-shadowkey-").FullName;
 
@@ -145,11 +155,14 @@ public class ShadowkeyMeshModelAnimationTests : IDisposable
         Assert.Equal(Seq00Weights, Float32Digest(seq00.MorphTracks[0].Weights));
         Assert.Equal(Seq01Times, Float32Digest(seq01.MorphTracks[0].Times));
         Assert.Equal(Seq01Weights, Float32Digest(seq01.MorphTracks[0].Weights));
+        Assert.NotEqual(RateAsFpsSeq00Times, Float32Digest(seq00.MorphTracks[0].Times));
+        Assert.NotEqual(RateAsFpsSeq01Times, Float32Digest(seq01.MorphTracks[0].Times));
         // Control: the option-(a) layout drives node 0 alone.
         Assert.All(WithTracksOnTheDefaultSkinOnly(document).Animations,
             static a => Assert.Equal(new[] { 0 }, a.MorphTracks.Select(static t => t.NodeIndex)));
-        // (1, 2, 3): frame 1 at 0 s and, the derived final key, at 1/3 s; no authored duration.
-        Assert.Equal(new[] { 0f, 1f / 3f }, seq01.MorphTracks[0].Times);
+        // (1, 2, 3): rate 3 starts at speed 15 x trunc(3 x 25.6) = 1140 (0x474), so frame 1 at 0 s and, the derived
+        // final key, at 256 / 1140 s; no authored duration.
+        Assert.Equal(new[] { 0f, 256f / 1140f }, seq01.MorphTracks[0].Times);
         Assert.Equal(new[] { 1f, 1f }, seq01.MorphTracks[0].Weights);
         Assert.Null(seq01.DurationSeconds);
         // Control: without the derived key the clip would end at its first key, 0 s.
@@ -158,14 +171,20 @@ public class ShadowkeyMeshModelAnimationTests : IDisposable
     }
 
     [Fact]
-    public void TheTiming_IsTheRateAsFramesPerSecond_Assumed_WithTheRawRate()
+    public void TheTiming_IsTheGamesSpeedOver256_ReverseEngineered_WithTheRawRate()
     {
         var clip = Golden().Animations[0];
+        var slow = Golden().Animations[1];
 
-        Assert.Equal((double?)10, clip.Timing!.FramesPerSecond);
+        // Rate 10 starts at 0xF00 = 3,840 / 256 = 15 frames per second; rate 3 at 1,140 / 256 = 4.453125.
+        Assert.Equal((double?)15, clip.Timing!.FramesPerSecond);
         Assert.Equal((double?)10, clip.Timing.RawRate);
+        Assert.Equal((double?)4.453125, slow.Timing!.FramesPerSecond);
+        Assert.Equal((double?)3, slow.Timing.RawRate);
         Assert.Equal(ShadowkeyMeshModelAnimation.RawRateUnit, clip.Timing.RawRateUnit);
-        Assert.Equal(SceneValueProvenance.Assumed, clip.Timing.Provenance);
+        Assert.Equal(SceneValueProvenance.ReverseEngineered, clip.Timing.Provenance);
+        // Control: the old reading stated the rate itself.
+        Assert.NotEqual(clip.Timing.RawRate, clip.Timing.FramesPerSecond);
         var extras = JsonNode.Parse(clip.ExtrasJson!)!;
         Assert.Equal((0, 1, 10),
             (extras["start"]!.GetValue<int>(), extras["end"]!.GetValue<int>(), extras["rate"]!.GetValue<int>()));
@@ -178,7 +197,10 @@ public class ShadowkeyMeshModelAnimationTests : IDisposable
 
         var track = Assert.Single(clip.MorphTracks);
         Assert.Equal(4, track.TargetCount);
-        Assert.Equal(new[] { 0f, 0.5f, 1f, 1.5f }, track.Times);
+        // Rate 2 starts at speed 15 x trunc(2 x 25.6) = 15 x 51 = 765: key i at 256 i / 765 s.
+        Assert.Equal(new[] { 0f, 256f / 765f, 512f / 765f, 768f / 765f }, track.Times);
+        // Control: the rate read as frames per second keyed 0, 0.5, 1 and 1.5 s.
+        Assert.NotEqual(new[] { 0f, 0.5f, 1f, 1.5f }, track.Times);
         Assert.Equal(new float[]
         {
             1, 0, 0, 0,
@@ -188,6 +210,31 @@ public class ShadowkeyMeshModelAnimationTests : IDisposable
         }, track.Weights);
         // Control: Linear would blend between the whole keyframes the file stores.
         Assert.NotEqual(SceneInterpolation.Linear, track.Interpolation);
+    }
+
+    /// <summary>
+    ///     The speed 6r51.app starts a sequence at (0x100656FC..0x1006573C): every retail rate (1 to 29, the census of
+    ///     2026-12-18), rate 10's own branch, the zero rate, a rate whose 16 bits wrap to zero and a rate read as a negative
+    ///     word. The expected values are the disassembly's arithmetic worked by hand.
+    /// </summary>
+    [Theory]
+    [InlineData(1, 375)]
+    [InlineData(3, 1140)]
+    [InlineData(4, 1530)]
+    [InlineData(5, 1920)]
+    [InlineData(6, 2295)]
+    [InlineData(7, 2685)]
+    [InlineData(10, 0xF00)]
+    [InlineData(11, 4215)]
+    [InlineData(14, 5370)]
+    [InlineData(17, 6525)]
+    [InlineData(29, 11130)]
+    [InlineData(0, 0)]
+    [InlineData(2560, 0)]
+    [InlineData(0xFFFF, 65161)]
+    public void TheSpeed_IsTheGamesSixteenBitStartSpeed(int rate, int expected)
+    {
+        Assert.Equal(expected, ShadowkeyMeshModelAnimation.Speed(rate));
     }
 
     [Fact]

@@ -152,8 +152,9 @@ DIGEST_RULES = {
     "skins.rgba": "uint8 R, G, B, A per displayed texel, top row first: each 4-bit channel times 17, A = 0 where the "
                   "texel is 0x0F0F on all 16 bits (the engine's mesh color key), else 255; a sky: its window's "
                   "texels, A = 255 (the sky span loop does not compare)",
-    "clips.times": "float32 little-endian key times: fl32(i) / fl32(rate) for i = 0 .. length (the last is the derived "
-                   "final key)",
+    "clips.times": "float32 little-endian key times: fl32(256 i) / fl32(S) for i = 0 .. length (the last is the derived "
+                   "final key), S the speed 6R51.APP starts the sequence at in 1/256 frame per second: 0xF00 for rate "
+                   "10, else 15 x trunc(int16(rate) x 65536 / 2560) kept to 16 bits (0x100656FC..0x1006573C)",
     "clips.weights": "float32 little-endian, key-major one-hot weights over frames - 1 targets: key i < length selects "
                      "frame start + i, the final key repeats frame end - 1, frame 0 selects no target",
     "terrain.records": "one record per drawn triangle, 19 int32: node (0 main, 1 roofs, 2 sky lids), kind (0 floor, "
@@ -343,11 +344,23 @@ def skin_blocks_drawn(record, shape):
     return shown_skin_blocks(record), True
 
 
+def sequence_speed(rate):
+    """The speed 6R51.APP starts a sequence at, in 1/256 frame per second (read 2026-12-18, 0x100656FC..0x1006573C):
+    the rate is a signed 16-bit word; 10 takes 0xF00, any other r 15 x trunc(r x 65536 / 2560); the entity keeps the
+    low 16 bits (a halfword at +0x80). Written from the disassembly notes, not from the C# reader."""
+    signed = rate - 0x10000 if rate >= 0x8000 else rate
+    if signed == 10:
+        return 0xF00
+    numerator = signed << 16
+    steps = abs(numerator) // 2560 * (1 if numerator >= 0 else -1)
+    return (15 * steps) & 0xFFFF
+
+
 def clip_arrays(record, sequence):
     start, end, rate = sequence
     length = end - start
     targets = record["frames"] - 1
-    times = f32_divide(list(range(length + 1)), rate)
+    times = f32_divide([256 * key for key in range(length + 1)], sequence_speed(rate))
     weights = np.zeros((length + 1) * targets, dtype=np.float32)
     for key in range(length + 1):
         frame = start + key if key < length else end - 1
@@ -1474,8 +1487,11 @@ def selfcheck(out):
     check("x16 expansion changes the skin digest", sha(bytes(x16)) != expectation["digests"]["skins"][0]["rgba"])
     # Clip keys: seq01 selects target 0 (frame 1) at both keys; seq00 selects none.
     times, weights = clip_arrays(animated, (1, 2, 3))
-    check("seq01 keys 0 and 1/3, one-hot on target 0", list(times) == [np.float32(0), np.float32(1) / np.float32(3)]
-          and list(weights) == [1.0, 1.0])
+    check("seq01 keys 0 and 256/1140 (rate 3 starts at speed 0x474), one-hot on target 0",
+          list(times) == [np.float32(0), np.float32(256) / np.float32(1140)] and list(weights) == [1.0, 1.0])
+    check("the old reading (fps = rate, 1/3 s) is the control", times[1] != np.float32(1) / np.float32(3))
+    check("speeds: rate 1 is 375, 3 is 1140, 10 is 0xF00, 29 is 11130, 0 is 0, 2560 wraps to 0, -1 is 65161",
+          [sequence_speed(r) for r in (1, 3, 10, 29, 0, 2560, 0xFFFF)] == [375, 1140, 0xF00, 11130, 0, 0, 65161])
     times, weights = clip_arrays(animated, (0, 1, 10))
     check("seq00 keys 0 and 0.1, no target", list(weights) == [0.0, 0.0])
 

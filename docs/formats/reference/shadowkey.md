@@ -704,7 +704,8 @@ authored conditions and actions without running the script.
 ## The model pack in Explore > Assets (2026-12-15)
 
 - `models.huge` is one file with a list of slots beside the preview; the Frame and Skin boxes choose what one slot
-  shows. The picture is one frame, with no clip: the pack's sequence rates have no proven unit.
+  shows. The picture is one frame, with no clip (the sequence speed below is read since 2026-12-18; the preview
+  still shows one frame).
 - 33 of the 226 records hold more than one frame (3,381 frames, 126 skins together), and every one of the 23 models
   that the 176 creature rows (kind 2) and the 9 merchant rows (kind 7) of `entities.txt` name is among them. Until
   2026-12-15 the preview refused a record with more than one frame, so it showed no creature and no merchant at all.
@@ -712,3 +713,25 @@ authored conditions and actions without running the script.
   script of its own over the pack bytes; frame 0 in place of the chosen frame fails on all 33.
 - The slots name models, not creatures: which skin a creature wears is set by its script (SetSkin, see the script
   state above), and a body is shown without the sword, mace, dagger, bow and ax records that share its frame table.
+
+## Mesh clip timing (read from 6r51.app 2026-12-18)
+
+- Starting a sequence turns its rate into a speed S in 1/256 frame per second (0x100655A8): rate 10 takes 0xF00,
+  any other rate r (a signed 16-bit word) 15 x trunc(r x 65536 / 2560), kept to 16 bits (a halfword at entity +0x80).
+  Every update adds (dt x S) >> 8 to the 8.8 frame at +0x70 (0x10065438), dt = (ms x 256) / 1000 clamped to 4..64
+  (0x10069CAC; the clock's unit is inferred from those constants). So a clip plays S / 256 frames per second, a little
+  slower in the game because each update's dt is truncated. Rate 10 is 15 frames per second, rate 3 4.45, rate 1 1.46.
+  Until 2026-12-18 BMT read the rate itself as frames per second, about 1.5 times too slow.
+- The pack's 304 sequences use rates 1 to 29 (186 at rate 1, 94 at rate 10); none wraps the 16 bits or reaches speed
+  0, and no sequence ends past frame 200. Rate 1 has no special case: argonian.bin's sequences 7 and 8 take 10.9 s and
+  15.0 s a pass. BMT refuses a sequence whose speed is 0 (rate 0, or 2560 and its kin) as invalid data.
+- The drawer shows the whole frame (+0x70 >> 8) and never blends two (0x10056EB0): Step. Loop or once is the caller's
+  choice per play through the loop byte +0x6D: -1 loops, N plays N passes then starts the next sequence, 127 (death)
+  runs to the end and holds the last frame (0x10067A7C sets the frame to end - 1 and the byte to 127 again).
+  PlayAnimation with fewer than three arguments loops; the walk and idle loop; a swing plays once, then idle. BMT's
+  clips declare no loop.
+- An NPC's attached weapon (SetAttachedWeapon) is drawn by a temporary entity that copies the NPC's place, angles,
+  scale and whole animation block, so body and weapon show the same frame (0x10083490); the weapon draws skin 0.
+- BMT: ShadowkeyMeshModelAnimation.Speed and KeyTime (key i at fl32(256 i) / fl32(S)), the timing
+  ReverseEngineered; the oracle `tools/scripts/gate2/shadowkey_cover.py` (sequence_speed) and
+  `cut2-shadowkey-expectations.jsonl` follow the same rule.

@@ -48,7 +48,7 @@ namespace BethesdaMultitool.Core.Modeling.Shadowkey;
 ///     </para>
 ///     <para>
 ///         Before anything is built the record must be documentable (<see cref="RequireDocumentable" />): at least one
-///         skin, both texture sides at least 1 and every sequence rate non-zero. <see cref="ShadowkeyMesh.Parse" /> accepts
+///         skin, both texture sides at least 1 and every sequence's speed in the game non-zero. <see cref="ShadowkeyMesh.Parse" /> accepts
 ///         all three and the probe refuses them only inside its 64 KiB prefix, so a larger record reaches the read.
 ///     </para>
 /// </remarks>
@@ -192,7 +192,9 @@ internal static class ShadowkeyMeshDocumentBuilder
 
     /// <summary>
     ///     Refuses, as invalid data naming the offset, a record no document can be built from: no skin, a texture side of
-    ///     0, or a sequence rate of 0 (cut-2 review finding 14; the format's corrupt-input admission rule).
+    ///     0, or a sequence whose speed in the game is 0 (rate 0, or a rate whose 16-bit speed wraps to 0:
+    ///     <see cref="ShadowkeyMeshModelAnimation.Speed" />; cut-2 review finding 14; the format's corrupt-input admission
+    ///     rule).
     /// </summary>
     /// <exception cref="InvalidDataException">The record declares one of the three.</exception>
     public static void RequireDocumentable(ShadowkeyMesh mesh)
@@ -216,11 +218,12 @@ internal static class ShadowkeyMeshDocumentBuilder
         var table = mesh.Section("sequences");
         for (var index = 0; index < mesh.Sequences.Count; index++)
         {
-            if (mesh.Sequences[index].Rate == 0)
+            var rate = mesh.Sequences[index].Rate;
+            if (ShadowkeyMeshModelAnimation.Speed(rate) == 0)
             {
                 throw new InvalidDataException(string.Create(CultureInfo.InvariantCulture,
-                    $"'{mesh.Name}': sequence {index} at byte {table.Offset + 6 * index} has rate 0, which cannot " +
-                    $"be timed."));
+                    $"'{mesh.Name}': sequence {index} at byte {table.Offset + 6 * index} has rate {rate}, whose speed " +
+                    $"in the game is 0 (the sequence never advances), so it cannot be timed."));
             }
         }
     }
@@ -249,15 +252,16 @@ internal static class ShadowkeyMeshDocumentBuilder
         if (mesh.FrameCount > 1)
         {
             diagnostics.Add(ShadowkeyModelDiagnostics.Create(ShadowkeyModelDiagnostics.StepInterpolation,
-                "the frames are whole keyframes and the clips hold each one (Step, Assumed); whether the engine blends " +
-                "between them is not established (RE-6); no loop policy is declared"));
+                "the frames are whole keyframes and the clips hold each one (Step: 6r51.app's mesh drawer shows the " +
+                "whole frame and never blends two, 0x10056EB0); loop or once is the caller's choice per play (a " +
+                "script, the walk and idle loops, a swing once, a death holding its last frame), so none is declared"));
             if (ShadowkeyMeshModelAnimation.HasSuspectRate(mesh.Sequences))
             {
                 var suspect = mesh.Sequences.Where(static s => s.Length > 1 && s.Rate == 1).Select(static s =>
                     string.Create(CultureInfo.InvariantCulture, $"[{s.Start}, {s.EndExclusive})"));
                 diagnostics.Add(ShadowkeyModelDiagnostics.Create(ShadowkeyModelDiagnostics.RateSuspect,
-                    "sequence(s) " + string.Join(", ", suspect) + " run at rate 1, as many seconds as they have frames " +
-                    "under the frames-per-second reading; carried as stored"));
+                    "sequence(s) " + string.Join(", ", suspect) + " run at rate 1, which 6r51.app plays at 375 / 256 " +
+                    "= 1.46 frames per second with no special case (0x100655A8); carried as stored"));
             }
         }
 
