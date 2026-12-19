@@ -14,6 +14,7 @@ public sealed partial class WorldMapControl
 {
     // The last reason the overlay gave for drawing no water, so each new one is logged once.
     private string? _lastTopDownWaterNote;
+    private CancellationToken? _startupRenderedObjectsRequest;
 
     private void RenderedObjectsCheckBox_Changed(object sender, RoutedEventArgs e)
     {
@@ -38,6 +39,13 @@ public sealed partial class WorldMapControl
         MapCanvas?.Invalidate();
     }
 
+    internal void RequestRenderedObjectsWhenAvailable(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        _startupRenderedObjectsRequest = cancellationToken;
+        UpdateRenderedObjectsAvailability();
+    }
+
     /// <summary>
     ///     Enables the "Rendered models" toggle only when the 3D top-down provider is ready
     ///     (D3D12 backend + terrain + reference pipeline up). Disables + unchecks it otherwise.
@@ -47,6 +55,19 @@ public sealed partial class WorldMapControl
         if (RenderedObjectsCheckBox is null) return;
         var available = _topDownProvider?.CanRenderTopDown == true;
         RenderedObjectsCheckBox.IsEnabled = available;
+        if (available && _startupRenderedObjectsRequest is { } request)
+        {
+            _startupRenderedObjectsRequest = null;
+            if (!request.IsCancellationRequested)
+            {
+                RenderedObjectsCheckBox.IsChecked = true;
+                if (_showRenderedObjects)
+                {
+                    Core.Diagnostics.Logger.Instance.Info("[AutoOpen] Rendered models enabled after the map backend became ready.");
+                }
+            }
+        }
+
         if (!available && (RenderedObjectsCheckBox.IsChecked == true || _showRenderedObjects))
         {
             RenderedObjectsCheckBox.IsChecked = false;

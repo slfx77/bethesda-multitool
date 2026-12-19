@@ -726,14 +726,11 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
             WorldMapControl.Profiler_Layer = layer;
         }
 
-        // Checking the disabled box would leave it checked without starting the overlay. Wait for
-        // the provider to enable the box, then use the same handler as an interactive change.
-        if (Program.AutoRenderedModels && await WaitForAsync(
-                () => WorldMapControl.Profiler_RenderedObjectsAvailable,
-                timeoutMs: 120_000, cancellationToken))
+        // Startup can finish while the 3D backend is still mounting. Apply this request when the
+        // provider enables the checkbox, using the same handler as an interactive change.
+        if (Program.AutoRenderedModels)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            WorldMapControl.Profiler_ShowRenderedObjects = true;
+            WorldMapControl.RequestRenderedObjectsWhenAvailable(cancellationToken);
         }
 
         log.Info("[AutoOpen] done: worldspace='{0}' layer={1} renderedModels={2}",

@@ -80,19 +80,23 @@ public sealed class WorldMapLoadStatusSourceContractTests
     }
 
     [Fact]
-    public void Auto_open_waits_for_the_rendered_models_toggle_before_checking_it()
+    public void Auto_open_defers_checking_rendered_models_until_the_provider_is_ready()
     {
         var tab = SourceContract.ReadAppSource("SingleFileTab.xaml.cs");
         var autoOpen = SourceContract.Extract(tab, "if (Program.AutoRenderedModels", "[AutoOpen] done:");
-        var controls = SourceContract.ReadAppSource("WorldMapControl.ViewControls.cs");
-
-        SourceContract.AssertOrder(autoOpen,
-            "WaitForAsync(",
-            "() => WorldMapControl.Profiler_RenderedObjectsAvailable,",
-            "cancellationToken.ThrowIfCancellationRequested();",
-            "WorldMapControl.Profiler_ShowRenderedObjects = true;");
-        Assert.Contains("Profiler_RenderedObjectsAvailable => RenderedObjectsCheckBox?.IsEnabled == true", controls,
+        Assert.Contains("WorldMapControl.RequestRenderedObjectsWhenAvailable(cancellationToken);", autoOpen,
             StringComparison.Ordinal);
+        Assert.DoesNotContain("await", autoOpen, StringComparison.Ordinal);
+
+        var map = SourceContract.ReadAppSource("WorldMapControl.TopDown.cs");
+        SourceContract.AssertOrder(map,
+            "_startupRenderedObjectsRequest = cancellationToken;",
+            "UpdateRenderedObjectsAvailability();",
+            "RenderedObjectsCheckBox.IsEnabled = available;",
+            "if (available && _startupRenderedObjectsRequest is { } request)",
+            "_startupRenderedObjectsRequest = null;",
+            "if (!request.IsCancellationRequested)",
+            "RenderedObjectsCheckBox.IsChecked = true;");
     }
 
     [Fact]
