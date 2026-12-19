@@ -1155,7 +1155,8 @@ public record RecordCollection : IReflectedEsmModel
         var map = new Dictionary<uint, uint>();
         foreach (var cell in Cells)
         {
-            foreach (var obj in cell.PlacedObjects)
+            // A mine, a projectile or a hazard is named by its base like any other placement
+            foreach (var obj in cell.AllPlacements())
             {
                 if (obj.FormId != 0 && obj.BaseFormId != 0)
                 {

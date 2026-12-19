@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using BethesdaMultitool.Core.Formats.Esm.Enums;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
 
@@ -28,7 +29,9 @@ internal sealed class ExternalScriptVariableResolver
         var links = records.Cells.SelectMany(c => c.PlacedObjects).Concat(records.MapMarkers)
             .Where(r => r.RecordType is "REFR" or "ACHR" or "ACRE")
             .Select(r => new ScriptOwnerLink(r.FormId, r.BaseFormId))
-            .Concat(records.PlacementBases.Select(r => new ScriptOwnerLink(r.FormId, r.BaseFormId)))
+            // A definitions-only load's placements, the same types as the cells' above (no mine or hazard)
+            .Concat(records.PlacementBases.Where(static r => PlacedRecordTypes.IsReference(r.RecordType))
+                .Select(r => new ScriptOwnerLink(r.FormId, r.BaseFormId)))
             .Concat(records.Npcs.Select(r => new ScriptOwnerLink(r.FormId, r.Script ?? 0)))
             .Concat(records.Creatures.Select(r => new ScriptOwnerLink(r.FormId, r.Script ?? 0)))
             .Concat(records.Activators.Select(r => new ScriptOwnerLink(r.FormId, r.Script ?? 0)))

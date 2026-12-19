@@ -235,8 +235,7 @@ internal static class SemanticFileLoader
     {
         var records = ParseRecords(context, options.ParseProgress, options.ResidentRecoveryMasterFormIds,
             cancellationToken, options.Tes3DefinitionTypes);
-        // The cells of a full load hold no placed grenade, so its links are not among these either.
-        records.PlacementBases = context.ScanResult.PlacementBases.Where(static p => p.RecordType != "PGRE").ToList();
+        records.PlacementBases = context.ScanResult.PlacementBases;
         ApplyCellWorldspaceAuthorityIfNeeded(records, context.ScanResult, fileType, options);
 
         // Fallout 76 and Starfield store terrain heights in external .btd files, not in-record VHGT

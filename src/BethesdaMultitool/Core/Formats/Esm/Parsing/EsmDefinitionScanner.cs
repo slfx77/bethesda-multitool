@@ -244,9 +244,8 @@ internal static class EsmDefinitionScanner
         /// </summary>
         internal void Read(DetectedMainRecord record, ReadOnlySpan<byte> payload)
         {
-            // The links the full load makes (EsmWorldExtractor): a hazard or a projectile stands in its cell's
-            // PlacedHazards there and is named by its own ID, so a link here would name it by its base instead.
-            var isPlacement = PlacedRecordTypes.IsReference(record.RecordType) || record.RecordType == "PGRE";
+            // Every placed type, as the full load links each of its cells' placements (RecordCollection)
+            var isPlacement = PlacedRecordTypes.IsPlaced(record.RecordType);
             uint baseFormId = 0;
             uint? extendedLength = null;
             while (payload.Length >= EsmParser.SubrecordHeaderSize)

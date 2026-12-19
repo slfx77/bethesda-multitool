@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Buffers.Binary;
 using BethesdaMultitool.Core.Diagnostics;
+using BethesdaMultitool.Core.Formats.Esm.Enums;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Quest;
 using BethesdaMultitool.Core.Formats.Esm.Script;
@@ -557,8 +558,10 @@ internal static class ScriptRuntimeMerger
         foreach (var refr in context.ScanResult.RefrRecords)
             if (refr.Header.FormId != 0)
                 objectToScript.Add(new ScriptOwnerLink(refr.Header.FormId, refr.BaseFormId));
+        // A definitions-only scan's placements, the types a full scan's RefrRecords hold (no hazard but a mine)
         foreach (var placement in context.ScanResult.PlacementBases)
-            objectToScript.Add(new ScriptOwnerLink(placement.FormId, placement.BaseFormId));
+            if (PlacedRecordTypes.IsReference(placement.RecordType) || placement.RecordType == "PGRE")
+                objectToScript.Add(new ScriptOwnerLink(placement.FormId, placement.BaseFormId));
     }
 
     private static void TryExtractScriFormId(

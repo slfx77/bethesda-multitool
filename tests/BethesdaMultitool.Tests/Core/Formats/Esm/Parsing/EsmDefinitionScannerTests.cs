@@ -59,6 +59,7 @@ public sealed class EsmDefinitionScannerTests : IDisposable
         Assert.Equal("TestNavMesh", definitions.Resolver.EditorIds[NavMesh]);
         Assert.Equal("Old Mill", definitions.Resolver.DisplayNames[Marker]);
         Assert.Equal("Cellar", definitions.Resolver.DisplayNames[Interior]);
+        Assert.Equal(Lever, full.Resolver.RefToBase[Hazard]); // named by its base, as any placement
         Assert.All(ids, id => Assert.Equal(Print(full, id), Print(definitions, id)));
         Assert.Contains("Town Guard", Print(definitions, Guard), StringComparison.Ordinal); // stored compressed
     }
@@ -180,7 +181,7 @@ public sealed class EsmDefinitionScannerTests : IDisposable
                 ("EDID", Text("TestInterior")), ("FULL", Text("Cellar")), ("DATA", [1])),
             Group(Interior, 6, Group(Interior, 8, EsmTestFileBuilder.BuildRecord("REFR", Marker, 0x400,
                 ("NAME", Words(Lever)), ("XMRK", []), ("FULL", Text("Old Mill")), ("DATA", new byte[24])),
-                // The full load keeps a hazard in its cell's own list and links it to no base, so neither may the scan
+                // A hazard stands in its cell's own list in the full load; both loads link it to its base
                 EsmTestFileBuilder.BuildRecord("PHZD", Hazard, 0, ("NAME", Words(Lever)), ("DATA", new byte[24]))),
                 Group(Interior, 9, Compressed(EsmTestFileBuilder.BuildRecord("NAVM", NavMesh, 0x00040000,
                     ("EDID", Text("TestNavMesh")), ("NVER", Words(11)), ("NVVX", new byte[1200])))))));
