@@ -61,6 +61,27 @@ public sealed class RecordAssetPathTests
             RecordAssetPath.FromField("Music", "ambient/menu.mp3", BethesdaGame.FalloutNewVegas)!.Candidates[^1]);
     }
 
+    /// <summary>
+    ///     A music record's file lies under Data\Music\ whatever its field is called: New Vegas labels a MUSC's file and a
+    ///     SOUN's both "File Name", and the July 2010 Xbox 360 prototype holds this one as
+    ///     Music\scr\mus_SCR_GoodspringsStinger.xma. The same field on any other record stays under Data\Sound\. Fails a
+    ///     lookup that picks a song's folder by its label alone.
+    /// </summary>
+    [Fact]
+    public void MusicRecordsReadTheirFilesUnderMusic()
+    {
+        const string stored = @"scr\mus_scr_goodspringsstinger.mp3";
+        Assert.Equal(
+            [stored, @"music\scr\mus_scr_goodspringsstinger.mp3", @"scr\mus_scr_goodspringsstinger.wav",
+                @"scr\mus_scr_goodspringsstinger.ogg", @"scr\mus_scr_goodspringsstinger.xwm",
+                @"scr\mus_scr_goodspringsstinger.xma", @"music\scr\mus_scr_goodspringsstinger.wav",
+                @"music\scr\mus_scr_goodspringsstinger.ogg", @"music\scr\mus_scr_goodspringsstinger.xwm",
+                @"music\scr\mus_scr_goodspringsstinger.xma"],
+            RecordAssetPath.FromField("File Name", stored, BethesdaGame.FalloutNewVegas, musicRecord: true)!.Candidates);
+        Assert.Equal(@"sound\scr\mus_scr_goodspringsstinger.mp3",
+            RecordAssetPath.FromField("File Name", stored, BethesdaGame.FalloutNewVegas)!.Candidates[1]);
+    }
+
     [Theory]
     [InlineData("../../guest.wav")]
     [InlineData(@"C:\outside\cue.dds")]

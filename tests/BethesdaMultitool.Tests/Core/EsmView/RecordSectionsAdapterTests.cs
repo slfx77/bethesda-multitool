@@ -183,4 +183,29 @@ public sealed class RecordSectionsAdapterTests
         Assert.Equal(new RecordAssetLink("Models", "stimpak.nif", AssetNodeKind.Model), model.LinkTarget);
         Assert.False(model.HasDetail);
     }
+
+    /// <summary>
+    ///     A music record's file links say so, since only the record tells a song's folder (Data\Music\) from a sound's;
+    ///     another record's links do not. Fails an adapter that drops the context's MusicRecord.
+    /// </summary>
+    [Fact]
+    public void A_music_records_file_links_carry_it()
+    {
+        IReadOnlyList<EsmPropertyEntry> rows =
+            [new EsmPropertyEntry { Name = "File Name", Value = @"scr\mus_scr_goodspringsstinger.mp3", Category = "General" }];
+        RecordAssetLink? Link(bool musicRecord)
+        {
+            var context = new RecordPanelContext
+            {
+                Words = ApplicationStrings.Create(CultureInfo.GetCultureInfo("en-US")),
+                IsNavigable = _ => false,
+                AssetKind = (_, _) => AssetNodeKind.Audio,
+                MusicRecord = musicRecord
+            };
+            return RecordSectionsAdapter.Convert(PropertySectionLayout.Build(rows), context).Single().Fields[0].LinkTarget as RecordAssetLink;
+        }
+
+        Assert.Equal(new RecordAssetLink("File Name", @"scr\mus_scr_goodspringsstinger.mp3", AssetNodeKind.Audio, true), Link(true));
+        Assert.Equal(new RecordAssetLink("File Name", @"scr\mus_scr_goodspringsstinger.mp3", AssetNodeKind.Audio), Link(false));
+    }
 }

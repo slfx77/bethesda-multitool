@@ -1,5 +1,6 @@
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.EsmView;
+using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 using BethesdaMultitool.Core.Formats.Papyrus;
 using BethesdaMultitool.Core.Ui;
 using Microsoft.UI.Xaml;
@@ -298,7 +299,8 @@ internal sealed class BethesdaRecordSource(RecordsPageCatalog catalog, IRecordsP
             Words = host.Words,
             IsNavigable = host.IsFormIdNavigable,
             AssetKind = host.AssetKind,
-            ShowsOffset = host.CanViewOffset(node)
+            ShowsOffset = host.CanViewOffset(node),
+            MusicRecord = node.DataObject is MusicTypeRecord
         };
         IReadOnlyList<RecordSection> sections;
         if (node.DataObject is ClassicSaveSlotRecord)

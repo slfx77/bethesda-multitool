@@ -159,9 +159,9 @@ internal sealed class RecordAssetLinks(AssetBrowserTab assets, Action activateAs
     ///     Opens a file field in Assets (the Records page's link): true when Assets took it or a newer click did, false
     ///     when no source is open or the source holds none of the field's candidate paths.
     /// </summary>
-    internal async Task<bool> OpenAsync(string label, string value, BethesdaGame game)
+    internal async Task<bool> OpenAsync(string label, string value, BethesdaGame game, bool musicRecord = false)
     {
-        if (RecordAssetPath.FromField(label, value, game) is not { } asset || _source is not { } source) return false;
+        if (RecordAssetPath.FromField(label, value, game, musicRecord) is not { } asset || _source is not { } source) return false;
         try
         {
             return await RevealAsync(source, asset.Candidates, CancellationToken.None);
@@ -178,9 +178,9 @@ internal sealed class RecordAssetLinks(AssetBrowserTab assets, Action activateAs
     ///     picture, drawn while it is shown, or a sound's Play button and player; null for any other file, whose link
     ///     opens it in Assets.
     /// </summary>
-    internal FrameworkElement? Detail(string label, string value, BethesdaGame game)
+    internal FrameworkElement? Detail(string label, string value, BethesdaGame game, bool musicRecord = false)
     {
-        if (RecordAssetPath.FromField(label, value, game) is not { } asset ||
+        if (RecordAssetPath.FromField(label, value, game, musicRecord) is not { } asset ||
             asset.Kind is not (AssetNodeKind.Texture or AssetNodeKind.Sprite or AssetNodeKind.Audio)) return null;
         var row = new StackPanel { Spacing = 4, HorizontalAlignment = HorizontalAlignment.Left };
         var status = new TextBlock { TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };

@@ -410,7 +410,7 @@ public sealed partial class SingleFileTab
                     tab.TrySelectSubTab(AnalysisSubTab.World);
                     break;
                 case RecordAssetLink asset when tab.RecordAssets is { } assets:
-                    if (!await assets.OpenAsync(asset.Label, asset.Value, Game))
+                    if (!await assets.OpenAsync(asset.Label, asset.Value, Game, asset.MusicRecord))
                     {
                         tab.ShowRecordAssetUnavailable();
                     }
@@ -425,6 +425,6 @@ public sealed partial class SingleFileTab
             }
         }
 
-        public FrameworkElement? Picture(RecordAssetLink link) => tab.RecordAssets?.Detail(link.Label, link.Value, Game);
+        public FrameworkElement? Picture(RecordAssetLink link) => tab.RecordAssets?.Detail(link.Label, link.Value, Game, link.MusicRecord);
     }
 }

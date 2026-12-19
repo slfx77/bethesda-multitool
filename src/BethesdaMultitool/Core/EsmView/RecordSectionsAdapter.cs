@@ -20,6 +20,9 @@ internal sealed class RecordPanelContext
     /// <summary>Whether the record's bytes can be shown in its file (the Source section's offset link).</summary>
     internal bool ShowsOffset { get; init; }
 
+    /// <summary>Whether the record is a music type (MUSC), whose file fields the engine reads under Data\Music\.</summary>
+    internal bool MusicRecord { get; init; }
+
     /// <summary>Whether a list starts open; null keeps the row's own <see cref="EsmPropertyEntry.IsExpandedByDefault" />.</summary>
     internal Func<EsmPropertyEntry, bool>? OpensAtStart { get; init; }
 }
@@ -332,7 +335,7 @@ internal static class RecordSectionsAdapter
     }
 
     private static RecordAssetLink? AssetTarget(string label, string? value, RecordPanelContext context) =>
-        string.IsNullOrEmpty(value) || context.AssetKind(label, value) is not { } kind ? null : new RecordAssetLink(label, value, kind);
+        string.IsNullOrEmpty(value) || context.AssetKind(label, value) is not { } kind ? null : new RecordAssetLink(label, value, kind, context.MusicRecord);
 
     private static RecordFormLink? Navigable(uint? formId, RecordPanelContext context) =>
         formId is > 0 and var id && context.IsNavigable(id) ? new RecordFormLink(id) : null;

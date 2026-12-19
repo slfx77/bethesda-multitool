@@ -12,7 +12,16 @@ internal sealed record RecordAssetPath(AssetNodeKind Kind, IReadOnlyList<string>
         "textures", "video", "materials", "vis", "lodsettings", "trees"
     };
 
-    internal static RecordAssetPath? FromField(string? field, string? value, BethesdaGame game)
+    /// <summary>The paths a record field's value may name, in the order they are tried; null when it names no file.</summary>
+    /// <param name="field">The field's label: an icon's folder and a song's depend on it.</param>
+    /// <param name="value">The path as the record stores it.</param>
+    /// <param name="game">The game whose folders the path is read against.</param>
+    /// <param name="musicRecord">
+    ///     The field's record is a music type (MUSC): the engine reads its file under Data\Music\, a sound's under
+    ///     Data\Sound\, and both name .mp3 and .wav files, so only the record tells them apart
+    ///     (AssetPathCollector.FieldRootHint). New Vegas labels both fields "File Name".
+    /// </param>
+    internal static RecordAssetPath? FromField(string? field, string? value, BethesdaGame game, bool musicRecord = false)
     {
         if (string.IsNullOrWhiteSpace(value) || value.Length > 512 ||
             value.IndexOfAny([':', '*', '?', '"', '<', '>', '|']) >= 0 || value.Any(char.IsControl)) return null;
@@ -36,7 +45,7 @@ internal sealed record RecordAssetPath(AssetNodeKind Kind, IReadOnlyList<string>
             AssetNodeKind.Texture or AssetNodeKind.Sprite when isIcon && game == BethesdaGame.Oblivion => @"textures\menus\icons",
             AssetNodeKind.Texture or AssetNodeKind.Sprite when isIcon => @"textures\interface\icons",
             AssetNodeKind.Texture or AssetNodeKind.Sprite => "textures",
-            AssetNodeKind.Audio when field?.Contains("music", StringComparison.OrdinalIgnoreCase) == true => "music",
+            AssetNodeKind.Audio when musicRecord || field?.Contains("music", StringComparison.OrdinalIgnoreCase) == true => "music",
             AssetNodeKind.Audio => "sound",
             AssetNodeKind.Video => "video",
             _ when extension is ".kf" or ".hkx" or ".kfm" or ".egm" or ".tri" => "meshes",
