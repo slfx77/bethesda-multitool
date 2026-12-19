@@ -95,7 +95,13 @@ public sealed class EsmDefinitionScannerTests : IDisposable
         Assert.Null(Scan(plugin, "Guard", id));
         Assert.NotNull(Scan(plugin, "Guard", $"0x{Line:X8}"));
 
-        using var loaded = await LoadAsync(plugin, ["Guard", id]);
+        var progress = new LoadingProgress();
+        using var loaded = await SemanticFileLoader.LoadAsync(plugin, new SemanticFileLoadOptions
+        {
+            AnalysisProgress = progress,
+            DefinitionIds = ["Guard", id]
+        }, TestContext.Current.CancellationToken);
+        Assert.Equal(1, progress.Loads);
         Assert.NotEmpty(loaded.Records.Cells);
         Assert.Empty(loaded.Records.PlacementBases);
     }
@@ -114,7 +120,21 @@ public sealed class EsmDefinitionScannerTests : IDisposable
     }
 
     private static AnalysisResult? Scan(string plugin, params string[] ids) =>
-        EsmDefinitionScanner.TryAnalyze(plugin, ids, null, TestContext.Current.CancellationToken);
+        EsmDefinitionScanner.TryAnalyze(plugin, File.ReadAllBytes(plugin), ids, null,
+            TestContext.Current.CancellationToken);
+
+    private sealed class LoadingProgress : IProgress<AnalysisProgress>
+    {
+        public int Loads { get; private set; }
+
+        public void Report(AnalysisProgress value)
+        {
+            if (value.Phase == "Loading")
+            {
+                Loads++;
+            }
+        }
+    }
 
     private static Task<UnifiedAnalysisResult> LoadAsync(string plugin, IReadOnlyList<string>? ids) =>
         SemanticFileLoader.LoadAsync(plugin, new SemanticFileLoadOptions { DefinitionIds = ids },

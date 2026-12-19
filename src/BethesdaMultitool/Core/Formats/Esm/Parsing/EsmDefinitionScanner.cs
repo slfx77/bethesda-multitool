@@ -1,6 +1,5 @@
 using System.Buffers.Binary;
 using System.Collections.Frozen;
-using System.Diagnostics;
 using System.IO.Compression;
 using BethesdaMultitool.Core.Analysis;
 using BethesdaMultitool.Core.Formats.Esm.Analysis.FileAnalysis;
@@ -46,33 +45,28 @@ internal static class EsmDefinitionScanner
     ///     Scans the plugin, or returns null when the lookup needs the full load: a game not listed here, an ID no
     ///     record holds, or one a record of the placed world holds.
     /// </summary>
-    /// <param name="filePath">The plugin on disk.</param>
+    /// <param name="filePath">The path associated with the plugin data.</param>
+    /// <param name="data">The plugin bytes read by the analyzer.</param>
     /// <param name="ids">FormIDs in hexadecimal, or editor IDs in any case, as <c>show</c> takes them.</param>
     /// <param name="progress">The analysis progress sink.</param>
     /// <param name="cancellationToken">Cancels the scan.</param>
-    internal static AnalysisResult? TryAnalyze(string filePath, IReadOnlyList<string> ids,
+    internal static AnalysisResult? TryAnalyze(string filePath, byte[] data, IReadOnlyList<string> ids,
         IProgress<AnalysisProgress>? progress, CancellationToken cancellationToken)
     {
+        var fileName = Path.GetFileName(filePath);
+        var game = GameDetector.DetectFromBytes(data, fileName).Game;
         // Both loads were compared over every definition of these games' masters (Starfield: every 25th surface tree).
-        if (GameDetector.DetectFromFile(filePath).Game is not (BethesdaGame.Oblivion or BethesdaGame.Fallout3 or
+        if (game is not (BethesdaGame.Oblivion or BethesdaGame.Fallout3 or
             BethesdaGame.FalloutNewVegas or BethesdaGame.Skyrim or BethesdaGame.Fallout4 or BethesdaGame.Fallout76 or
-            BethesdaGame.Starfield))
-        {
-            return null;
-        }
-
-        var stopwatch = Stopwatch.StartNew();
-        progress?.Report(new AnalysisProgress { Phase = "Loading", PercentComplete = 4 });
-        var data = File.ReadAllBytes(filePath);
-        if (EsmParser.ParseFileHeader(data) is not { } header)
+            BethesdaGame.Starfield) || EsmParser.ParseFileHeader(data) is not { } header)
         {
             return null;
         }
 
         progress?.Report(new AnalysisProgress
         {
-            Phase = "Scanning Records",
-            PercentComplete = 10,
+            Phase = "Checking Definition Lookup",
+            PercentComplete = 6,
             TotalBytes = data.LongLength
         });
         var bigEndian = EsmParser.IsBigEndian(data);
@@ -103,7 +97,6 @@ internal static class EsmDefinitionScanner
             return null;
         }
 
-        var fileName = Path.GetFileName(filePath);
         var result = new AnalysisResult
         {
             FilePath = filePath,
@@ -112,7 +105,7 @@ internal static class EsmDefinitionScanner
             FormIdMap = lookup.EditorIdByFormId,
             EsmRecords = new EsmRecordScanResult
             {
-                Game = GameDetector.DetectFromBytes(data, fileName).Game,
+                Game = game,
                 PluginMasterCount = header.Masters.Count,
                 PluginFileName = fileName,
                 PluginMasterFileNames = header.Masters,
@@ -126,7 +119,6 @@ internal static class EsmDefinitionScanner
                     groups.FindAll(static group => group.GroupType == 7), [], cancellationToken).TopicToInfo
             }
         };
-        result.AnalysisTime = stopwatch.Elapsed;
         progress?.Report(new AnalysisProgress
         {
             Phase = "Analysis Complete",
