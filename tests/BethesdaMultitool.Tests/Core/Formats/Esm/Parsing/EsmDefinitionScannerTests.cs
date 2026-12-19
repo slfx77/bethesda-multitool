@@ -27,6 +27,7 @@ public sealed class EsmDefinitionScannerTests : IDisposable
     private const uint LeverRef = 0x00004001;
     private const uint Marker = 0x00004002;
     private const uint NavMesh = 0x00004003;
+    private const uint Hazard = 0x00004004;
     private const uint Guard = 0x00005001;
     private const uint WatchLever = 0x00006001;
     private const uint Topic = 0x00007001;
@@ -39,6 +40,8 @@ public sealed class EsmDefinitionScannerTests : IDisposable
     [Theory]
     [InlineData("FalloutNV.esm")] // read by the typed handlers
     [InlineData("Skyrim.esm")] // read by the schema
+    [InlineData("SeventySix.esm")]
+    [InlineData("Starfield.esm")]
     public async Task ADefinitionLookupPrintsWhatTheFullLoadPrints(string fileName)
     {
         var plugin = CliExeRunner.WritePlugin(_folder, fileName, Plugin());
@@ -109,12 +112,6 @@ public sealed class EsmDefinitionScannerTests : IDisposable
         Assert.NotNull(Scan(plugin, "0x00008001"));
     }
 
-    [Theory]
-    [InlineData("SeventySix.esm")]
-    [InlineData("Starfield.esm")]
-    public void AGameNotComparedGetsTheFullLoad(string fileName) =>
-        Assert.Null(Scan(CliExeRunner.WritePlugin(_folder, fileName, Plugin()), "Guard"));
-
     private static AnalysisResult? Scan(string plugin, params string[] ids) =>
         EsmDefinitionScanner.TryAnalyze(plugin, ids, null, TestContext.Current.CancellationToken);
 
@@ -138,8 +135,8 @@ public sealed class EsmDefinitionScannerTests : IDisposable
 
     /// <summary>
     ///     A lever with a script, placed twice; a package that asks for a variable of the placed lever; a compressed
-    ///     NPC; a topic with one line; a worldspace with a cell and its landscape; an interior with a map marker
-    ///     and a compressed navmesh that has an editor ID.
+    ///     NPC; a topic with one line; a worldspace with a cell and its landscape; an interior with a map marker, a
+    ///     placed hazard and a compressed navmesh that has an editor ID.
     /// </summary>
     private static EsmTestFileBuilder Plugin() => new EsmTestFileBuilder()
         .AddTopLevelGrup("SCPT", EsmTestFileBuilder.BuildRecord("SCPT", LeverScript, 0,
@@ -182,7 +179,9 @@ public sealed class EsmDefinitionScannerTests : IDisposable
             EsmTestFileBuilder.BuildRecord("CELL", Interior, 0,
                 ("EDID", Text("TestInterior")), ("FULL", Text("Cellar")), ("DATA", [1])),
             Group(Interior, 6, Group(Interior, 8, EsmTestFileBuilder.BuildRecord("REFR", Marker, 0x400,
-                ("NAME", Words(Lever)), ("XMRK", []), ("FULL", Text("Old Mill")), ("DATA", new byte[24]))),
+                ("NAME", Words(Lever)), ("XMRK", []), ("FULL", Text("Old Mill")), ("DATA", new byte[24])),
+                // The full load keeps a hazard in its cell's own list and links it to no base, so neither may the scan
+                EsmTestFileBuilder.BuildRecord("PHZD", Hazard, 0, ("NAME", Words(Lever)), ("DATA", new byte[24]))),
                 Group(Interior, 9, Compressed(EsmTestFileBuilder.BuildRecord("NAVM", NavMesh, 0x00040000,
                     ("EDID", Text("TestNavMesh")), ("NVER", Words(11)), ("NVVX", new byte[1200])))))));
 

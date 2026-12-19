@@ -53,9 +53,10 @@ internal static class EsmDefinitionScanner
     internal static AnalysisResult? TryAnalyze(string filePath, IReadOnlyList<string> ids,
         IProgress<AnalysisProgress>? progress, CancellationToken cancellationToken)
     {
-        // Both loads were compared over every definition of these games' masters. Fallout 76 and Starfield were not.
+        // Both loads were compared over every definition of these games' masters (Starfield: every 25th surface tree).
         if (GameDetector.DetectFromFile(filePath).Game is not (BethesdaGame.Oblivion or BethesdaGame.Fallout3 or
-            BethesdaGame.FalloutNewVegas or BethesdaGame.Skyrim or BethesdaGame.Fallout4))
+            BethesdaGame.FalloutNewVegas or BethesdaGame.Skyrim or BethesdaGame.Fallout4 or BethesdaGame.Fallout76 or
+            BethesdaGame.Starfield))
         {
             return null;
         }
@@ -243,7 +244,9 @@ internal static class EsmDefinitionScanner
         /// </summary>
         internal void Read(DetectedMainRecord record, ReadOnlySpan<byte> payload)
         {
-            var isPlacement = PlacedRecordTypes.IsPlaced(record.RecordType);
+            // The links the full load makes (EsmWorldExtractor): a hazard or a projectile stands in its cell's
+            // PlacedHazards there and is named by its own ID, so a link here would name it by its base instead.
+            var isPlacement = PlacedRecordTypes.IsReference(record.RecordType) || record.RecordType == "PGRE";
             uint baseFormId = 0;
             uint? extendedLength = null;
             while (payload.Length >= EsmParser.SubrecordHeaderSize)
