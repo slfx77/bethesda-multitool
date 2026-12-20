@@ -24,7 +24,7 @@ internal static class GeckContainerWriter
             sb.AppendLine($"Display Name:   {container.FullName ?? "(none)"}");
             sb.AppendLine($"Respawns:       {(container.Respawns ? "Yes" : "No")}");
             sb.AppendLine(
-                $"Endianness:     {(container.IsBigEndian ? "Big-Endian (Xbox 360)" : "Little-Endian (PC)")}");
+                $"Endianness:     {(container.IsBigEndian ? "Big-Endian" : "Little-Endian")}");
             sb.AppendLine($"Offset:         0x{container.Offset:X8}");
 
             if (container.Contents.Count > 0)

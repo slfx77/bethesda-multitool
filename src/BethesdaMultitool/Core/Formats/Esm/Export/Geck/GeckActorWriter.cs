@@ -30,7 +30,7 @@ internal static class GeckActorWriter
                 sb.AppendLine($"Gender:         {((npc.Stats.Flags & 1) == 1 ? "Female" : "Male")}");
             }
 
-            sb.AppendLine($"Endianness:     {(npc.IsBigEndian ? "Big-Endian (Xbox 360)" : "Little-Endian (PC)")}");
+            sb.AppendLine($"Endianness:     {(npc.IsBigEndian ? "Big-Endian" : "Little-Endian")}");
             sb.AppendLine($"Offset:         0x{npc.Offset:X8}");
 
             // Stats
@@ -332,7 +332,7 @@ internal static class GeckActorWriter
             sb.AppendLine($"Editor ID:      {creature.EditorId ?? "(none)"}");
             sb.AppendLine($"Display Name:   {creature.FullName ?? "(none)"}");
             sb.AppendLine($"Type:           {creature.CreatureTypeName}");
-            sb.AppendLine($"Endianness:     {(creature.IsBigEndian ? "Big-Endian (Xbox 360)" : "Little-Endian (PC)")}");
+            sb.AppendLine($"Endianness:     {(creature.IsBigEndian ? "Big-Endian" : "Little-Endian")}");
             sb.AppendLine($"Offset:         0x{creature.Offset:X8}");
 
             if (creature.Stats != null)
@@ -443,7 +443,7 @@ internal static class GeckActorWriter
             sb.AppendLine($"FormID:         {GeckReportHelpers.FormatFormId(race.FormId)}");
             sb.AppendLine($"Editor ID:      {race.EditorId ?? "(none)"}");
             sb.AppendLine($"Display Name:   {race.FullName ?? "(none)"}");
-            sb.AppendLine($"Endianness:     {(race.IsBigEndian ? "Big-Endian (Xbox 360)" : "Little-Endian (PC)")}");
+            sb.AppendLine($"Endianness:     {(race.IsBigEndian ? "Big-Endian" : "Little-Endian")}");
             sb.AppendLine($"Offset:         0x{race.Offset:X8}");
 
             if (!string.IsNullOrEmpty(race.Description))

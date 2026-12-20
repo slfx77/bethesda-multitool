@@ -162,7 +162,7 @@ internal static class GeckCreatureWriter
             sb.AppendLine($"FormID:         {GeckReportHelpers.FormatFormId(race.FormId)}");
             sb.AppendLine($"Editor ID:      {race.EditorId ?? "(none)"}");
             sb.AppendLine($"Display Name:   {race.FullName ?? "(none)"}");
-            sb.AppendLine($"Endianness:     {(race.IsBigEndian ? "Big-Endian (Xbox 360)" : "Little-Endian (PC)")}");
+            sb.AppendLine($"Endianness:     {(race.IsBigEndian ? "Big-Endian" : "Little-Endian")}");
             sb.AppendLine($"Offset:         0x{race.Offset:X8}");
 
             if (!string.IsNullOrEmpty(race.Description))

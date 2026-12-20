@@ -91,7 +91,7 @@ internal static class WorldMapCellPropertyBuilder
         properties.Add(new EsmPropertyEntry
         {
             Name = "Endianness",
-            Value = cell.IsBigEndian ? "Big-endian (Xbox 360)" : "Little-endian (PC)",
+            Value = cell.IsBigEndian ? "Big-endian" : "Little-endian",
             Category = "Metadata"
         });
 

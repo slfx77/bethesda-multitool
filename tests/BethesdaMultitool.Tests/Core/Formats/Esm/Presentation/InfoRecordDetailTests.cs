@@ -93,7 +93,7 @@ public sealed class InfoRecordDetailTests
 
         Assert.Equal("INFO", model.RecordSignature);
         Assert.Equal("SyntheticInfo", model.EditorId);
-        Assert.Equal("Little-Endian (PC)", Value(model, "Identity", "Container Byte Order"));
+        Assert.Equal("Little-Endian", Value(model, "Identity", "Container Byte Order"));
 
         Assert.Equal("SyntheticQuest [0x0010AAAA]", Value(model, "Relationships", "Quest"));
         Assert.Equal("SyntheticSpeaker [0x0010BBBB]", Value(model, "Relationships", "Speaker"));

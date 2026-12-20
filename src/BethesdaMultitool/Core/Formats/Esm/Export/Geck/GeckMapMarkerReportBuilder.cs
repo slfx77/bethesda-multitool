@@ -72,7 +72,7 @@ internal static class GeckMapMarkerReportBuilder
         var identity = new List<ReportField>
         {
             new("Endianness",
-                ReportValue.String(marker.IsBigEndian ? "Big-Endian (Xbox 360)" : "Little-Endian (PC)")),
+                ReportValue.String(marker.IsBigEndian ? "Big-Endian" : "Little-Endian")),
             new("Offset", ReportValue.String($"0x{marker.Offset:X8}"))
         };
 

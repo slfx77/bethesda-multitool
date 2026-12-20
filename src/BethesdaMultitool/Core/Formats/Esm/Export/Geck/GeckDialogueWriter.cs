@@ -84,7 +84,7 @@ internal static class GeckDialogueWriter
             sb.AppendLine($"Display Name:   {quest.FullName ?? "(none)"}");
             sb.AppendLine($"Flags:          0x{quest.Flags:X2}");
             sb.AppendLine($"Priority:       {quest.Priority}");
-            sb.AppendLine($"Endianness:     {(quest.IsBigEndian ? "Big-Endian (Xbox 360)" : "Little-Endian (PC)")}");
+            sb.AppendLine($"Endianness:     {(quest.IsBigEndian ? "Big-Endian" : "Little-Endian")}");
             sb.AppendLine($"Offset:         0x{quest.Offset:X8}");
 
             if (quest.Script.HasValue)
@@ -144,7 +144,7 @@ internal static class GeckDialogueWriter
             sb.AppendLine($"Editor ID:      {topic.EditorId ?? "(none)"}");
             sb.AppendLine($"Display Name:   {ResolveDialogTopicPlayerText(topic) ?? "(none)"}");
             sb.AppendLine($"Type:           {topic.TopicTypeName}");
-            sb.AppendLine($"Endianness:     {(topic.IsBigEndian ? "Big-Endian (Xbox 360)" : "Little-Endian (PC)")}");
+            sb.AppendLine($"Endianness:     {(topic.IsBigEndian ? "Big-Endian" : "Little-Endian")}");
             sb.AppendLine($"Offset:         0x{topic.Offset:X8}");
 
             if (topic.QuestFormId.HasValue)
@@ -270,7 +270,7 @@ internal static class GeckDialogueWriter
                 }
 
                 sb.AppendLine(
-                    $"Endianness:     {(dialogue.IsBigEndian ? "Big-Endian (Xbox 360)" : "Little-Endian (PC)")}");
+                    $"Endianness:     {(dialogue.IsBigEndian ? "Big-Endian" : "Little-Endian")}");
                 sb.AppendLine($"Offset:         0x{dialogue.Offset:X8}");
 
                 if (dialogue.Responses.Count > 0)

@@ -14,7 +14,7 @@ internal static class GeckWorldspaceReportBuilder
         // Identity
         var identityFields = new List<ReportField>
         {
-            new("Endianness", ReportValue.String(wrld.IsBigEndian ? "Big-Endian (Xbox 360)" : "Little-Endian (PC)")),
+            new("Endianness", ReportValue.String(wrld.IsBigEndian ? "Big-Endian" : "Little-Endian")),
             new("Offset", ReportValue.String($"0x{wrld.Offset:X8}"))
         };
 
@@ -158,7 +158,7 @@ internal static class GeckWorldspaceReportBuilder
             sb.AppendLine($"FormID:         {GeckReportHelpers.FormatFormId(wrld.FormId)}");
             sb.AppendLine($"Editor ID:      {wrld.EditorId ?? "(none)"}");
             sb.AppendLine($"Display Name:   {wrld.FullName ?? "(none)"}");
-            sb.AppendLine($"Endianness:     {(wrld.IsBigEndian ? "Big-Endian (Xbox 360)" : "Little-Endian (PC)")}");
+            sb.AppendLine($"Endianness:     {(wrld.IsBigEndian ? "Big-Endian" : "Little-Endian")}");
             sb.AppendLine($"Offset:         0x{wrld.Offset:X8}");
 
             if (wrld.ParentWorldspaceFormId.HasValue)

@@ -23,7 +23,7 @@ internal static class GeckItemTextWriter
             sb.AppendLine($"Editor ID:      {weapon.EditorId ?? "(none)"}");
             sb.AppendLine($"Display Name:   {weapon.FullName ?? "(none)"}");
             sb.AppendLine($"Type:           {weapon.WeaponTypeName}");
-            sb.AppendLine($"Endianness:     {(weapon.IsBigEndian ? "Big-Endian (Xbox 360)" : "Little-Endian (PC)")}");
+            sb.AppendLine($"Endianness:     {(weapon.IsBigEndian ? "Big-Endian" : "Little-Endian")}");
             sb.AppendLine($"Offset:         0x{weapon.Offset:X8}");
 
             sb.AppendLine();
@@ -245,7 +245,7 @@ internal static class GeckItemTextWriter
             sb.AppendLine($"Editor ID:      {item.EditorId ?? "(none)"}");
             sb.AppendLine($"Display Name:   {item.FullName ?? "(none)"}");
             sb.AppendLine($"Equip:          {item.EquipmentTypeName}");
-            sb.AppendLine($"Endianness:     {(item.IsBigEndian ? "Big-Endian (Xbox 360)" : "Little-Endian (PC)")}");
+            sb.AppendLine($"Endianness:     {(item.IsBigEndian ? "Big-Endian" : "Little-Endian")}");
             sb.AppendLine($"Offset:         0x{item.Offset:X8}");
 
             sb.AppendLine();
@@ -280,7 +280,7 @@ internal static class GeckItemTextWriter
             sb.AppendLine($"FormID:         {GeckReportHelpers.FormatFormId(item.FormId)}");
             sb.AppendLine($"Editor ID:      {item.EditorId ?? "(none)"}");
             sb.AppendLine($"Display Name:   {item.FullName ?? "(none)"}");
-            sb.AppendLine($"Endianness:     {(item.IsBigEndian ? "Big-Endian (Xbox 360)" : "Little-Endian (PC)")}");
+            sb.AppendLine($"Endianness:     {(item.IsBigEndian ? "Big-Endian" : "Little-Endian")}");
             sb.AppendLine($"Offset:         0x{item.Offset:X8}");
 
             sb.AppendLine();
@@ -328,7 +328,7 @@ internal static class GeckItemTextWriter
             sb.AppendLine($"FormID:         {GeckReportHelpers.FormatFormId(item.FormId)}");
             sb.AppendLine($"Editor ID:      {item.EditorId ?? "(none)"}");
             sb.AppendLine($"Display Name:   {item.FullName ?? "(none)"}");
-            sb.AppendLine($"Endianness:     {(item.IsBigEndian ? "Big-Endian (Xbox 360)" : "Little-Endian (PC)")}");
+            sb.AppendLine($"Endianness:     {(item.IsBigEndian ? "Big-Endian" : "Little-Endian")}");
             sb.AppendLine($"Offset:         0x{item.Offset:X8}");
 
             sb.AppendLine();
@@ -388,7 +388,7 @@ internal static class GeckItemTextWriter
             sb.AppendLine($"FormID:         {GeckReportHelpers.FormatFormId(item.FormId)}");
             sb.AppendLine($"Editor ID:      {item.EditorId ?? "(none)"}");
             sb.AppendLine($"Display Name:   {item.FullName ?? "(none)"}");
-            sb.AppendLine($"Endianness:     {(item.IsBigEndian ? "Big-Endian (Xbox 360)" : "Little-Endian (PC)")}");
+            sb.AppendLine($"Endianness:     {(item.IsBigEndian ? "Big-Endian" : "Little-Endian")}");
             sb.AppendLine($"Offset:         0x{item.Offset:X8}");
 
             sb.AppendLine();
@@ -416,7 +416,7 @@ internal static class GeckItemTextWriter
             sb.AppendLine($"Display Name:   {key.FullName ?? "(none)"}");
             sb.AppendLine($"Value:          {key.Value} caps");
             sb.AppendLine($"Weight:         {key.Weight:F1}");
-            sb.AppendLine($"Endianness:     {(key.IsBigEndian ? "Big-Endian (Xbox 360)" : "Little-Endian (PC)")}");
+            sb.AppendLine($"Endianness:     {(key.IsBigEndian ? "Big-Endian" : "Little-Endian")}");
             sb.AppendLine($"Offset:         0x{key.Offset:X8}");
         }
     }
@@ -435,7 +435,7 @@ internal static class GeckItemTextWriter
             sb.AppendLine($"Display Name:   {container.FullName ?? "(none)"}");
             sb.AppendLine($"Respawns:       {(container.Respawns ? "Yes" : "No")}");
             sb.AppendLine(
-                $"Endianness:     {(container.IsBigEndian ? "Big-Endian (Xbox 360)" : "Little-Endian (PC)")}");
+                $"Endianness:     {(container.IsBigEndian ? "Big-Endian" : "Little-Endian")}");
             sb.AppendLine($"Offset:         0x{container.Offset:X8}");
 
             if (container.Contents.Count > 0)

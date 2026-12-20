@@ -389,7 +389,7 @@ internal static class PlacedObjectCategoryResolver
         properties.Add(new EsmPropertyEntry
         {
             Name = "Endianness",
-            Value = obj.IsBigEndian ? "Big-endian (Xbox 360)" : "Little-endian (PC)",
+            Value = obj.IsBigEndian ? "Big-endian" : "Little-endian",
             Category = "Metadata"
         });
 

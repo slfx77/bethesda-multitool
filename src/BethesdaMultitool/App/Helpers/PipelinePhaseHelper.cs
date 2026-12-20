@@ -73,7 +73,7 @@ internal static class PipelinePhaseHelper
                 FileName = name,
                 FileSize = sizeText,
                 Format = "ESM (Elder Scrolls Master)",
-                Endianness = isBE ? "Big-Endian (Xbox 360)" : "Little-Endian (PC)",
+                Endianness = isBE ? "Big-Endian" : "Little-Endian",
                 ShowBuildPanel = false
             };
         }

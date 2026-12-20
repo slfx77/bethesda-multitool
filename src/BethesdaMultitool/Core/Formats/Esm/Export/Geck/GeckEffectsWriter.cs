@@ -292,7 +292,7 @@ internal static class GeckEffectsWriter
             sb.AppendLine($"FormID:         {GeckReportHelpers.FormatFormId(perk.FormId)}");
             sb.AppendLine($"Editor ID:      {perk.EditorId ?? "(none)"}");
             sb.AppendLine($"Display Name:   {perk.FullName ?? "(none)"}");
-            sb.AppendLine($"Endianness:     {(perk.IsBigEndian ? "Big-Endian (Xbox 360)" : "Little-Endian (PC)")}");
+            sb.AppendLine($"Endianness:     {(perk.IsBigEndian ? "Big-Endian" : "Little-Endian")}");
             sb.AppendLine($"Offset:         0x{perk.Offset:X8}");
             foreach (var issue in perk.RuntimeRecoveryIssues) { sb.AppendLine($"Runtime Recovery: {issue}"); }
             foreach (var condition in perk.Conditions)
@@ -363,7 +363,7 @@ internal static class GeckEffectsWriter
             sb.AppendLine($"Editor ID:      {spell.EditorId ?? "(none)"}");
             sb.AppendLine($"Display Name:   {spell.FullName ?? "(none)"}");
             sb.AppendLine($"Type:           {spell.TypeName}");
-            sb.AppendLine($"Endianness:     {(spell.IsBigEndian ? "Big-Endian (Xbox 360)" : "Little-Endian (PC)")}");
+            sb.AppendLine($"Endianness:     {(spell.IsBigEndian ? "Big-Endian" : "Little-Endian")}");
             sb.AppendLine($"Offset:         0x{spell.Offset:X8}");
 
             sb.AppendLine();

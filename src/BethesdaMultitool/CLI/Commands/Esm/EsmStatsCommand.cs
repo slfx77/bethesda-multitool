@@ -55,7 +55,7 @@ public static class EsmStatsCommand
         _ = infoTable.AddRow("File", Path.GetFileName(filePath));
         _ = infoTable.AddRow("Size", $"{data.Length:N0} bytes");
         _ = infoTable.AddRow("Endianness",
-            header.IsBigEndian ? "[yellow]Big-endian (Xbox 360)[/]" : "[green]Little-endian (PC)[/]");
+            header.IsBigEndian ? "[yellow]Big-endian[/]" : "[green]Little-endian[/]");
         _ = infoTable.AddRow("Version", $"{header.Version:F1}");
         _ = infoTable.AddRow("Next Object ID", $"0x{header.NextObjectId:X8}");
         _ = infoTable.AddRow("Author", string.IsNullOrEmpty(header.Author) ? "(none)" : header.Author);
@@ -147,7 +147,7 @@ public static class EsmStatsCommand
         writer.WriteLine("## File Information");
         writer.WriteLine();
         writer.WriteLine($"- **Size:** {new FileInfo(filePath).Length:N0} bytes");
-        writer.WriteLine($"- **Endianness:** {(header.IsBigEndian ? "Big-endian (Xbox 360)" : "Little-endian (PC)")}");
+        writer.WriteLine($"- **Endianness:** {(header.IsBigEndian ? "Big-endian" : "Little-endian")}");
         writer.WriteLine($"- **Version:** {header.Version:F1}");
         writer.WriteLine($"- **Next Object ID:** 0x{header.NextObjectId:X8}");
         writer.WriteLine();

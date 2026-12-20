@@ -21,7 +21,7 @@ internal static class GeckCellReportBuilder
             new("Type", ReportValue.String(cell.IsInterior ? "Interior" : "Exterior")),
             new("Flags", ReportValue.String($"0x{cell.Flags:X2}")),
             new("Has Water", ReportValue.Bool(cell.HasWater)),
-            new("Endianness", ReportValue.String(cell.IsBigEndian ? "Big-Endian (Xbox 360)" : "Little-Endian (PC)")),
+            new("Endianness", ReportValue.String(cell.IsBigEndian ? "Big-Endian" : "Little-Endian")),
             new("Offset", ReportValue.String($"0x{cell.Offset:X8}"))
         };
 
@@ -565,7 +565,7 @@ internal static class GeckCellReportBuilder
                 sb.AppendLine($"Editor ID:      {cell.EditorId ?? "(none)"}");
                 sb.AppendLine($"Display Name:   {cell.FullName ?? "(none)"}");
                 sb.AppendLine($"Flags:          0x{cell.Flags:X2}");
-                sb.AppendLine($"Endianness:     {(cell.IsBigEndian ? "Big-Endian (Xbox 360)" : "Little-Endian (PC)")}");
+                sb.AppendLine($"Endianness:     {(cell.IsBigEndian ? "Big-Endian" : "Little-Endian")}");
                 sb.AppendLine($"Offset:         0x{cell.Offset:X8}");
 
                 AppendPlacedObjects(sb, cell.PlacedObjects, resolver);
@@ -594,7 +594,7 @@ internal static class GeckCellReportBuilder
         sb.AppendLine($"Grid:           {cell.GridX}, {cell.GridY}");
         sb.AppendLine($"Flags:          0x{cell.Flags:X2}");
         sb.AppendLine($"Has Water:      {cell.HasWater}");
-        sb.AppendLine($"Endianness:     {(cell.IsBigEndian ? "Big-Endian (Xbox 360)" : "Little-Endian (PC)")}");
+        sb.AppendLine($"Endianness:     {(cell.IsBigEndian ? "Big-Endian" : "Little-Endian")}");
         sb.AppendLine($"Offset:         0x{cell.Offset:X8}");
 
         if (cell.Heightmap is { IsEngineDefault: false } recordHeights)

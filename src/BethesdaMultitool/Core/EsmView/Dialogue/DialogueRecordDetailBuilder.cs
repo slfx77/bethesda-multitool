@@ -290,7 +290,7 @@ internal static class DialogueRecordDetailBuilder
         }
 
         rows.Add(new DetailRow("Endianness",
-            info.IsBigEndian ? "Big-Endian (Xbox 360)" : "Little-Endian (PC)"));
+            info.IsBigEndian ? "Big-Endian" : "Little-Endian"));
 
         return rows;
     }

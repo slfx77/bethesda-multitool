@@ -112,7 +112,7 @@ public sealed class DialogueCliMarkupTests
         head.AddRow("Priority", $"{50f:F1}");
         head.AddRow("Response Count", "1");
         head.AddRow("Offset", "0xE01FB5F");
-        head.AddRow("Endianness", "Little-Endian (PC)");
+        head.AddRow("Endianness", "Little-Endian");
 
         Assert.Equal(Render(head), Render(DialogueCommand.BuildTopicTable(topic, names)));
     }

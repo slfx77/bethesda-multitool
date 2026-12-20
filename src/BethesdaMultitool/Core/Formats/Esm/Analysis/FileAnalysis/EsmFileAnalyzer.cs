@@ -169,7 +169,7 @@ public static class EsmFileAnalyzer
                 result.MountedPluginBytes = fileData;
             }
             var isBigEndian = EsmParser.IsBigEndian(fileData);
-            result.BuildType = isBigEndian ? "Xbox 360 ESM" : "PC ESM";
+            result.BuildType = isBigEndian ? "Big-endian ESM" : "Little-endian ESM";
 
             cancellationToken.ThrowIfCancellationRequested();
 
@@ -667,7 +667,7 @@ public static class EsmFileAnalyzer
                 Offset = 0,
                 Length = EsmParser.MainRecordHeaderSize + (long)header.RecordFlags,
                 FileType = "ESM File Header",
-                FileName = $"TES4 ({(bigEndian ? "Xbox 360" : "PC")})",
+                FileName = $"TES4 ({(bigEndian ? "Big-endian" : "Little-endian")})",
                 Category = FileCategory.Header,
                 SignatureId = "esm_header"
             });
@@ -711,7 +711,7 @@ public static class EsmFileAnalyzer
                 Offset = 0,
                 Length = EsmParser.MainRecordHeaderSize + (long)header.RecordFlags, // RecordFlags contains data size
                 FileType = "ESM File Header",
-                FileName = $"TES4 ({(bigEndian ? "Xbox 360" : "PC")})",
+                FileName = $"TES4 ({(bigEndian ? "Big-endian" : "Little-endian")})",
                 Category = FileCategory.Header,
                 SignatureId = "esm_header"
             });

@@ -41,7 +41,7 @@ public static class EsmFileLoader
         if (printStatus)
         {
             AnsiConsole.MarkupLine(
-                $"Endianness: {(header.IsBigEndian ? "[yellow]Big-endian (Xbox 360)[/]" : "[green]Little-endian (PC)[/]")}");
+                $"Endianness: {(header.IsBigEndian ? "[yellow]Big-endian[/]" : "[green]Little-endian[/]")}");
         }
 
         return new EsmFileLoadResult

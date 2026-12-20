@@ -86,7 +86,7 @@ internal static class GeckFactionWriter
             sb.AppendLine($"FormID:         {GeckReportHelpers.FormatFormId(faction.FormId)}");
             sb.AppendLine($"Editor ID:      {faction.EditorId ?? "(none)"}");
             sb.AppendLine($"Display Name:   {faction.FullName ?? "(none)"}");
-            sb.AppendLine($"Endianness:     {(faction.IsBigEndian ? "Big-Endian (Xbox 360)" : "Little-Endian (PC)")}");
+            sb.AppendLine($"Endianness:     {(faction.IsBigEndian ? "Big-Endian" : "Little-Endian")}");
             sb.AppendLine($"Offset:         0x{faction.Offset:X8}");
 
             if (faction.IsHiddenFromPlayer || faction.AllowsEvil || faction.AllowsSpecialCombat)

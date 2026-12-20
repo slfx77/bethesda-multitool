@@ -86,7 +86,7 @@ internal static class DialogueInfoDetailBuilder
             RecordDetailHelpers.Scalar("Runtime Struct Offset",
                 info.RuntimeStructOffset > 0 ? $"0x{info.RuntimeStructOffset:X8}" : null),
             RecordDetailHelpers.Scalar("Container Byte Order",
-                info.IsBigEndian ? "Big-Endian (Xbox 360)" : "Little-Endian (PC)")
+                info.IsBigEndian ? "Big-Endian" : "Little-Endian")
         ]);
     }
 

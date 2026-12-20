@@ -479,7 +479,7 @@ public class ReportGeneratorTests
 
         // The existing lines stay verbatim, and "Bytecode Order:" still follows "Endianness:" directly.
         Assert.Equal(2, CountLines(lines, "Is Compiled:    True"));
-        var endianness = Array.IndexOf(lines, "Endianness:     Little-Endian (PC)", bravo);
+        var endianness = Array.IndexOf(lines, "Endianness:     Little-Endian", bravo);
         Assert.True(endianness > bravoOrigin);
         Assert.StartsWith("Bytecode Order: ", lines[endianness + 1], StringComparison.Ordinal);
     }
@@ -503,7 +503,7 @@ public class ReportGeneratorTests
         Assert.DoesNotContain("Source Origin:", report, StringComparison.Ordinal);
         var sourceLine = Array.IndexOf(lines, "Source:         ESM Record");
         Assert.True(sourceLine > 0);
-        Assert.Equal("Endianness:     Little-Endian (PC)", lines[sourceLine + 1]);
+        Assert.Equal("Endianness:     Little-Endian", lines[sourceLine + 1]);
     }
 
     [Fact]

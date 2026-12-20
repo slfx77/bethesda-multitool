@@ -582,7 +582,7 @@ public static class DialogueCommand
         detailTable.AddRow("Priority", $"{topic.Priority:F1}");
         detailTable.AddRow("Response Count", $"{topic.ResponseCount}");
         detailTable.AddRow("Offset", $"0x{topic.Offset:X}");
-        detailTable.AddRow("Endianness", topic.IsBigEndian ? "Big-Endian (Xbox 360)" : "Little-Endian (PC)");
+        detailTable.AddRow("Endianness", topic.IsBigEndian ? "Big-Endian" : "Little-Endian");
         return detailTable;
     }
 

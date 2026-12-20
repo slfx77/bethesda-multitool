@@ -99,7 +99,7 @@ internal static class GeckScriptWriter
                 sb.AppendLine($"{SourceOriginFieldName}:  {FormatSourceOrigin(source)}");
             }
 
-            sb.AppendLine($"Endianness:     {(script.IsBigEndian ? "Big-Endian (Xbox 360)" : "Little-Endian (PC)")}");
+            sb.AppendLine($"Endianness:     {(script.IsBigEndian ? "Big-Endian" : "Little-Endian")}");
             sb.AppendLine($"Bytecode Order: {FormatBytecodeOrder(script)}");
             sb.AppendLine($"Offset:         0x{script.Offset:X8}");
 

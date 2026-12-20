@@ -22,7 +22,7 @@ internal static class GeckWeaponWriter
             sb.AppendLine($"Editor ID:      {weapon.EditorId ?? "(none)"}");
             sb.AppendLine($"Display Name:   {weapon.FullName ?? "(none)"}");
             sb.AppendLine($"Type:           {weapon.WeaponTypeName}");
-            sb.AppendLine($"Endianness:     {(weapon.IsBigEndian ? "Big-Endian (Xbox 360)" : "Little-Endian (PC)")}");
+            sb.AppendLine($"Endianness:     {(weapon.IsBigEndian ? "Big-Endian" : "Little-Endian")}");
             sb.AppendLine($"Offset:         0x{weapon.Offset:X8}");
 
             sb.AppendLine();

@@ -26,7 +26,7 @@ internal static class GeckTextContentWriter
             [
                 new ReportField("Type", ReportValue.String(note.NoteTypeName)),
                 new ReportField("Endianness",
-                    ReportValue.String(note.IsBigEndian ? "Big-Endian (Xbox 360)" : "Little-Endian (PC)")),
+                    ReportValue.String(note.IsBigEndian ? "Big-Endian" : "Little-Endian")),
                 new ReportField("Offset", ReportValue.String($"0x{note.Offset:X8}"))
             ])
         };
@@ -102,7 +102,7 @@ internal static class GeckTextContentWriter
             sb.AppendLine($"Editor ID:      {note.EditorId ?? "(none)"}");
             sb.AppendLine($"Display Name:   {note.FullName ?? "(none)"}");
             sb.AppendLine($"Type:           {note.NoteTypeName}");
-            sb.AppendLine($"Endianness:     {(note.IsBigEndian ? "Big-Endian (Xbox 360)" : "Little-Endian (PC)")}");
+            sb.AppendLine($"Endianness:     {(note.IsBigEndian ? "Big-Endian" : "Little-Endian")}");
             sb.AppendLine($"Offset:         0x{note.Offset:X8}");
             if (!string.IsNullOrEmpty(note.ModelPath))
             {
@@ -183,7 +183,7 @@ internal static class GeckTextContentWriter
                 }
             }
 
-            sb.AppendLine($"Endianness:     {(book.IsBigEndian ? "Big-Endian (Xbox 360)" : "Little-Endian (PC)")}");
+            sb.AppendLine($"Endianness:     {(book.IsBigEndian ? "Big-Endian" : "Little-Endian")}");
             sb.AppendLine($"Offset:         0x{book.Offset:X8}");
 
             if (!string.IsNullOrEmpty(book.Text))
@@ -250,7 +250,7 @@ internal static class GeckTextContentWriter
             sb.AppendLine($"Editor ID:      {terminal.EditorId ?? "(none)"}");
             sb.AppendLine($"Display Name:   {terminal.FullName ?? "(none)"}");
             sb.AppendLine($"Difficulty:     {terminal.DifficultyName}");
-            sb.AppendLine($"Endianness:     {(terminal.IsBigEndian ? "Big-Endian (Xbox 360)" : "Little-Endian (PC)")}");
+            sb.AppendLine($"Endianness:     {(terminal.IsBigEndian ? "Big-Endian" : "Little-Endian")}");
             sb.AppendLine($"Offset:         0x{terminal.Offset:X8}");
             sb.AppendLine($"Flags:          {TerminalMenuItemDescriber.FormatTerminalFlags(terminal.Flags)}");
             sb.AppendLine($"Server Type:    {TerminalMenuItemDescriber.FormatServerType(terminal.ServerType)}");

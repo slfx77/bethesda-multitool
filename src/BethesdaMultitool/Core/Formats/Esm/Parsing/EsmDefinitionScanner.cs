@@ -108,7 +108,7 @@ internal static class EsmDefinitionScanner
         {
             FilePath = filePath,
             FileSize = data.LongLength,
-            BuildType = bigEndian ? "Xbox 360 ESM" : "PC ESM",
+            BuildType = bigEndian ? "Big-endian ESM" : "Little-endian ESM",
             FormIdMap = lookup.EditorIdByFormId,
             EsmRecords = new EsmRecordScanResult
             {

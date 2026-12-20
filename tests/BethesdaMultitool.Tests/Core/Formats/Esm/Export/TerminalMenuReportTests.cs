@@ -99,7 +99,7 @@ public sealed class TerminalMenuReportTests
             "Editor ID:      NVDLC01VaultMainInfoDownload01Terminal",
             "Display Name:   Vault Control Terminal",
             "Difficulty:     Very Easy",
-            "Endianness:     Little-Endian (PC)",
+            "Endianness:     Little-Endian",
             "Offset:         0x00000000",
             "Header:",
             "  Sierra Madre Control Network",

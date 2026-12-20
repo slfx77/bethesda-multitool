@@ -90,7 +90,7 @@ internal static class TerminalRecordDetailBuilder
         entries.Add(RecordDetailHelpers.Scalar("Item Count",
             terminal.MenuItems.Count.ToString(CultureInfo.InvariantCulture)));
         entries.Add(RecordDetailHelpers.Scalar("Container Byte Order",
-            terminal.IsBigEndian ? "Big-Endian (Xbox 360)" : "Little-Endian (PC)"));
+            terminal.IsBigEndian ? "Big-Endian" : "Little-Endian"));
         entries.Add(RecordDetailHelpers.Scalar("Offset", $"0x{terminal.Offset:X8}"));
         return RecordDetailHelpers.Section("Identity", entries);
     }

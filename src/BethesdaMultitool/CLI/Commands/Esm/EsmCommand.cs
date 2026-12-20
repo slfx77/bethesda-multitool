@@ -196,8 +196,13 @@ public static class EsmCommand
         // Header info
         sb.AppendLine("FILE HEADER");
         sb.AppendLine("───────────────────────────────────────────────────────────────────");
-        sb.AppendLine(
-            $"  Platform:       {(result.Header?.IsBigEndian == true ? "Xbox 360 (Big-Endian)" : "PC (Little-Endian)")}");
+        var byteOrder = result.Header?.IsBigEndian switch
+        {
+            true => "Big-Endian",
+            false => "Little-Endian",
+            null => "Unknown"
+        };
+        sb.AppendLine($"  Byte order:     {byteOrder}");
         sb.AppendLine($"  Version:        {result.Header?.Version:F2}");
         sb.AppendLine($"  Author:         {result.Header?.Author ?? "(none)"}");
         sb.AppendLine($"  Description:    {result.Header?.Description ?? "(none)"}");

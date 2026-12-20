@@ -78,7 +78,7 @@ public sealed class DialogueReportConditionTests
             "Speaker:        SyntheticSpeaker (0x0010BBBB)",
             "Prompt:         \"Tell me about the vault.\"",
             "Flags:          Goodbye, Say Once, Say Once a Day, Low Intelligence, High Intelligence",
-            "Endianness:     Little-Endian (PC)",
+            "Endianness:     Little-Endian",
             "Offset:         0x00000000",
             "Responses:",
             "  [1]",

@@ -428,7 +428,7 @@ public static class WorldCommand
             detailTable.AddRow("Mines and hazards", $"{cell.PlacedHazards.Count:N0}");
         }
 
-        detailTable.AddRow("Endianness", cell.IsBigEndian ? "Big-Endian (Xbox 360)" : "Little-Endian (PC)");
+        detailTable.AddRow("Endianness", cell.IsBigEndian ? "Big-Endian" : "Little-Endian");
 
         AnsiConsole.Write(detailTable);
         AnsiConsole.WriteLine();

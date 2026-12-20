@@ -574,11 +574,11 @@ public sealed class SemanticConsolidationTests(SampleFileFixture samples) : IDis
 
         var lines = report.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
         // The existing lines are kept verbatim for downstream greps.
-        Assert.Contains("Endianness:     Big-Endian (Xbox 360)", lines);
+        Assert.Contains("Endianness:     Big-Endian", lines);
         Assert.Contains("Is Compiled:    True", lines);
         Assert.Contains("Bytecode Order: Little-Endian (ScriptName anchor)", lines);
         Assert.Contains("Bytecode Order: (no SCDA)", lines);
-        var endianness = Array.IndexOf(lines, "Endianness:     Big-Endian (Xbox 360)");
+        var endianness = Array.IndexOf(lines, "Endianness:     Big-Endian");
         Assert.Equal("Bytecode Order: Little-Endian (ScriptName anchor)", lines[endianness + 1]);
     }
 
