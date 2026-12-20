@@ -100,7 +100,8 @@ internal static class EsmItemPropertyBuilder
     /// </summary>
     internal static void AddFieldsDictionary(
         List<EsmPropertyEntry> properties,
-        Dictionary<string, object?> fieldsDict)
+        Dictionary<string, object?> fieldsDict,
+        string? directField = null)
     {
         var subItems = new List<EsmPropertyEntry>();
         foreach (var (key, fieldVal) in fieldsDict)
@@ -116,12 +117,18 @@ internal static class EsmItemPropertyBuilder
                         $"{f.Key}={EsmPropertyFormatter.FormatSchemaFieldValue(f.Value)}")),
                 _ => fieldVal.ToString() ?? ""
             };
+            if (string.Equals(key, directField, StringComparison.Ordinal))
+            {
+                properties.Add(new EsmPropertyEntry { Name = key, Value = fieldStr ?? "", Category = "General" });
+                continue;
+            }
             subItems.Add(new EsmPropertyEntry { Name = key, Value = fieldStr ?? "" });
         }
 
+        if (subItems.Count == 0) return;
         properties.Add(new EsmPropertyEntry
         {
-            Name = $"Subrecords ({fieldsDict.Count} fields)",
+            Name = $"Subrecords ({subItems.Count} fields)",
             Value = "",
             Category = "General",
             IsExpandable = true,

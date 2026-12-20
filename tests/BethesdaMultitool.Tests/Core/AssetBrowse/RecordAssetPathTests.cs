@@ -7,6 +7,18 @@ namespace BethesdaMultitool.Tests.Core.AssetBrowse;
 public sealed class RecordAssetPathTests
 {
     [Theory]
+    [InlineData("Model", "CEnemyBehaviourLoot.PrisonGuard/0001.clump")]
+    [InlineData("Template Model", "CEnemyBehaviourLoot.PrisonGuard/0001.rws")]
+    public void PspModelLinksCarryTheExactMemberAndResource(string field, string address)
+    {
+        var link = Assert.IsType<RecordAssetPath>(RecordAssetPath.FromField(field, address, BethesdaGame.OblivionPsp));
+        Assert.Equal(AssetNodeKind.Model, link.Kind);
+        Assert.True(link.IsModelAddress);
+        Assert.Equal(address, Assert.Single(link.Candidates));
+        Assert.False(RecordAssetPath.FromField(field, address, BethesdaGame.Oblivion)?.IsModelAddress ?? false);
+    }
+
+    [Theory]
     [InlineData("Model", "clutter/casino/Slot_Machine03.NIF", @"meshes\clutter\casino\Slot_Machine03.NIF")]
     [InlineData("Diffuse", "weapons/2handmelee/PoolCue.dds", @"textures\weapons\2handmelee\PoolCue.dds")]
     [InlineData("Icon", "weapons/PoolCue.dds", @"textures\interface\icons\weapons\PoolCue.dds")]

@@ -96,7 +96,7 @@ internal sealed class RecordAssetLinks(AssetBrowserTab assets, Action activateAs
             {
                 if (!audio)
                 {
-                    if (await RevealAsync(source, asset.Candidates, token)) return;
+                    if (await RevealAsync(source, asset, token)) return;
                     if (!token.IsCancellationRequested) ShowStatus(Strings.Get("Records_AssetUnavailable"));
                     return;
                 }
@@ -164,7 +164,7 @@ internal sealed class RecordAssetLinks(AssetBrowserTab assets, Action activateAs
         if (RecordAssetPath.FromField(label, value, game, musicRecord) is not { } asset || _source is not { } source) return false;
         try
         {
-            return await RevealAsync(source, asset.Candidates, CancellationToken.None);
+            return await RevealAsync(source, asset, CancellationToken.None);
         }
         catch (OperationCanceledException)
         {
@@ -358,7 +358,7 @@ internal sealed class RecordAssetLinks(AssetBrowserTab assets, Action activateAs
         ToolTipService.SetToolTip(toggle, name);
     }
 
-    private async Task<bool> RevealAsync(BrowserSnapshot source, IReadOnlyList<string> paths, CancellationToken rowToken)
+    private async Task<bool> RevealAsync(BrowserSnapshot source, RecordAssetPath asset, CancellationToken rowToken)
     {
         _pendingReveal?.Cancel();
         using var request = CancellationTokenSource.CreateLinkedTokenSource(source.CancellationToken);
@@ -368,7 +368,7 @@ internal sealed class RecordAssetLinks(AssetBrowserTab assets, Action activateAs
         using var beforeNavigation = rowToken.Register(request.Cancel);
         try
         {
-            foreach (var path in paths)
+            foreach (var path in asset.Candidates)
             {
                 request.Token.ThrowIfCancellationRequested();
                 if (await assets.RevealRecordAssetAsync(source, path, () =>
@@ -376,7 +376,7 @@ internal sealed class RecordAssetLinks(AssetBrowserTab assets, Action activateAs
                         beforeNavigation.Dispose();
                         request.Token.ThrowIfCancellationRequested();
                         activateAssets();
-                    }, request.Token)) return true;
+                    }, request.Token, asset.IsModelAddress)) return true;
             }
             return false;
         }

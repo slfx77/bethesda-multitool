@@ -584,26 +584,27 @@ public sealed partial class AssetBrowserTab
         return true;
     }
 
-    /// <summary>Looks up an exact game-relative record path without changing the displayed workspace or selection.</summary>
-    internal async Task<AssetNode?> ResolveRecordAssetAsync(BrowserSnapshot snapshot, string path, CancellationToken token)
+    /// <summary>Looks up an exact record path or pack model address without changing the selection.</summary>
+    internal async Task<AssetNode?> ResolveRecordAssetAsync(BrowserSnapshot snapshot, string path, CancellationToken token,
+        bool isModelAddress = false)
     {
         if (_disposed || _sourceClosing || _selection is not { } selection ||
             !ReferenceEquals(snapshot, _sourceSnapshot) || snapshot.CancellationToken.IsCancellationRequested) return null;
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(token, snapshot.CancellationToken);
         await using var lease = snapshot.AcquireLease();
         await selection.Session.EnsureTreeAsync(cancellation.Token);
-        var node = await Task.Run(() => selection.ResolveRecordAsset(snapshot, path), cancellation.Token);
+        var node = await Task.Run(() => selection.ResolveRecordAsset(snapshot, path, isModelAddress), cancellation.Token);
         cancellation.Token.ThrowIfCancellationRequested();
         return !_sourceClosing && !_disposed && ReferenceEquals(snapshot, _sourceSnapshot) ? node : null;
     }
 
     /// <summary>Opens the matching asset in its current source and uses its ordinary preview, selection and gallery.</summary>
     internal async Task<bool> RevealRecordAssetAsync(BrowserSnapshot snapshot, string virtualPath, Action activate,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, bool isModelAddress = false)
     {
         try
         {
-            var node = await ResolveRecordAssetAsync(snapshot, virtualPath, cancellationToken);
+            var node = await ResolveRecordAssetAsync(snapshot, virtualPath, cancellationToken, isModelAddress);
             if (node is null) return false;
             activate();
             if (!await EnsureAssetsPresentationAsync(cancellationToken) || !ReferenceEquals(snapshot, _sourceSnapshot)) return false;

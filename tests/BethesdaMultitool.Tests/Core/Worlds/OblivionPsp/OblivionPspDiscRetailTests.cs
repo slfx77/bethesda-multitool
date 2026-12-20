@@ -5,6 +5,7 @@ using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Worlds;
 using BethesdaMultitool.Core.Worlds.OblivionPsp;
 using BethesdaMultitool.Tests.Helpers;
+using Slfx77.Multitool.Core.Browsing;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.Worlds.OblivionPsp;
@@ -34,6 +35,57 @@ namespace BethesdaMultitool.Tests.Core.Worlds.OblivionPsp;
 [Trait("Category", TestCategories.BucketB)]
 public sealed class OblivionPspDiscRetailTests
 {
+    [Theory]
+    [InlineData("2006-6-9", "iND-TESTO090606")]
+    [InlineData("2006-11-21", "iND-TESTO211106")]
+    [InlineData("2007-1-11", "jan 11th 07Oblivion 2")]
+    [InlineData("2007-1-31", "iND-TESTO310107")]
+    [InlineData("2007-2-1", "iND-TESTO010207")]
+    [InlineData("2007-4-27", "iND-TESTO270407")]
+    public async Task ActorModelLinksOpenTheirPackResource(string date, string image)
+    {
+        var (_, disc) = Resolve(date, image);
+        var token = TestContext.Current.CancellationToken;
+        using var analysis = await ClassicGameAnalyzer.LoadAsync(disc, token);
+        await using var browser = new BrowserSession();
+        var session = Assert.IsType<AssetBrowseSession>(AssetBrowseSession.TryOpenGameArchive(disc, true, token));
+        await browser.ReplaceAsync(new BethesdaBrowseSource(session), token);
+        var snapshot = Assert.IsType<BrowserSnapshot>(browser.Current);
+        var selection = new AssetTreeSelection(snapshot, deferPreparation: true);
+        var records = analysis.Records.GenericRecords;
+        var templates = records.Where(record => record.RecordType == OblivionPspRecordSource.TemplateRecordType)
+            .ToDictionary(record => record.EditorId!, StringComparer.Ordinal);
+        var templateModels = templates.Values.Select(record => (record, Link: RecordAssetPath.FromField("Model",
+            record.Fields["Model"] as string, analysis.Records.Game))).Where(pair => pair.Link is not null).ToList();
+        Assert.NotEmpty(templateModels);
+        foreach (var (record, link) in templateModels)
+        {
+            var address = Assert.Single(link!.Candidates);
+            var field = Assert.Single(EsmBrowserTreeBuilder.BuildProperties(record, analysis.Records), row => row.Name == "Model");
+            Assert.Equal(address, field.Value);
+            var model = Assert.IsType<AssetNode>(selection.ResolveRecordAsset(snapshot, address, link.IsModelAddress));
+            Assert.Equal(address, model.ModelAddress);
+            Assert.Equal(AssetNodeKind.Model, model.Kind);
+            if (date == "2007-1-31" && record.EditorId == "Template_CEnemyBehaviourLoot_PrisonGuard")
+            {
+                Assert.True(OblivionPspModelPreview.Load(session, model, token).MeshParts.Count > 0);
+            }
+        }
+
+        if (date == "2007-1-31")
+        {
+            var guard = Assert.Single(templates.Values, record => record.FormId == 0x6F694528);
+            var razoga = Assert.Single(records, record => record.FormId == 0x6E563F4C);
+            var field = Assert.Single(EsmBrowserTreeBuilder.BuildProperties(razoga, analysis.Records),
+                row => row.Name == "Template Model");
+            var placed = Assert.IsType<RecordAssetPath>(RecordAssetPath.FromField(field.Name, field.Value, analysis.Records.Game));
+            var address = Assert.Single(placed.Candidates);
+            Assert.Equal(guard.Fields["Model"], address);
+            Assert.NotNull(selection.ResolveRecordAsset(snapshot, address, placed.IsModelAddress));
+        }
+        Assert.False(selection.IsPrepared);
+    }
+
     /// <summary>
     ///     ⚑ The image is detected as the install (the disc probe, Explore's rule with no refusal, and an Explore session
     ///     carrying the game) and gives the tree's records field for field: as many entry records as the pack has entries,

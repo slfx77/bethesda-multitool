@@ -487,6 +487,11 @@ internal static class OblivionPspActorRecords
             basis.Add(TemplateBasis(actor, reading, rules));
         }
 
+        if (template?.ModelAddress is { } address)
+        {
+            front.Text("Template Model", address);
+        }
+
         if (actor.ConversationName is not null && layout?.ConversationIndex is { } conversationIndex)
         {
             front.Text("Conversation", actor.ConversationName);

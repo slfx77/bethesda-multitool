@@ -1,10 +1,11 @@
 using BethesdaMultitool.Core.Formats.Esm.Plugin.AssetPacking;
 using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Core.Worlds.OblivionPsp;
 
 namespace BethesdaMultitool.Core.AssetBrowse;
 
 /// <summary>Resolves the paths written by record fields against game directories. Never searches by basename.</summary>
-internal sealed record RecordAssetPath(AssetNodeKind Kind, IReadOnlyList<string> Candidates)
+internal sealed record RecordAssetPath(AssetNodeKind Kind, IReadOnlyList<string> Candidates, bool IsModelAddress = false)
 {
     private static readonly HashSet<string> Roots = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -32,6 +33,10 @@ internal sealed record RecordAssetPath(AssetNodeKind Kind, IReadOnlyList<string>
         if (path.StartsWith(@"Data Files\", StringComparison.OrdinalIgnoreCase)) path = path[11..];
         var parts = path.Split('\\');
         if (parts.Any(part => part is "" or "." or "..") || !Path.HasExtension(parts[^1])) return null;
+        if (game == BethesdaGame.OblivionPsp && (field is "Model" or "Template Model") &&
+            OblivionPspMemberCatalog.TryParseAddress(value.Trim(), out _, out _, out _))
+            return new RecordAssetPath(AssetNodeKind.Model, [value.Trim()], IsModelAddress: true);
+
         var kind = AssetTreeBuilder.ClassifyExtension(parts[^1]);
         var extension = Path.GetExtension(path).ToLowerInvariant();
         var isIcon = field?.Contains("icon", StringComparison.OrdinalIgnoreCase) == true;

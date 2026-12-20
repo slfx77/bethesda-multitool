@@ -54,6 +54,7 @@ internal sealed class AssetTreeSelection
     private static PreparedSelection BuildSelection(BrowserSnapshot snapshot, BethesdaBrowseSource source)
     {
         var exportNodes = new Dictionary<string, AssetNode>(source.PathComparer);
+        var modelAddresses = new Dictionary<string, AssetNode>(StringComparer.Ordinal);
         var kinds = new HashSet<AssetNodeKind>();
         var checks = new AssetCheckSelection<AssetNode>(snapshot, [source.Session.Root], static node => node.Children,
             node =>
@@ -66,9 +67,10 @@ internal sealed class AssetTreeSelection
                 }
                 var identity = new AssetReference(source.Id, node.VirtualPath);
                 exportNodes.Add(identity.Path, node);
+                if (node.ModelAddress is { } address) modelAddresses.TryAdd(address, node);
                 return identity;
             });
-        return new PreparedSelection(checks, exportNodes, kinds, AssetGalleryColumns.ForSource(source.Session.Root));
+        return new PreparedSelection(checks, exportNodes, modelAddresses, kinds, AssetGalleryColumns.ForSource(source.Session.Root));
     }
 
     /// <summary>The borrowed opening; reading its identity never prepares checks or acquires a lease.</summary>
@@ -86,11 +88,13 @@ internal sealed class AssetTreeSelection
     /// <summary>Builds immutable source indices on a worker before publishing any check or native control.</summary>
     internal void PrepareIndex() => _ = _index.Value;
 
-    /// <summary>Finds a record's full game-relative asset path in this opening without changing any checks.</summary>
-    internal AssetNode? ResolveRecordAsset(BrowserSnapshot snapshot, string virtualPath)
+    /// <summary>Finds a record's asset path or pack model address without changing any checks.</summary>
+    internal AssetNode? ResolveRecordAsset(BrowserSnapshot snapshot, string virtualPath, bool isModelAddress = false)
     {
         if (!ReferenceEquals(snapshot, Snapshot) || snapshot.CancellationToken.IsCancellationRequested ||
             string.IsNullOrWhiteSpace(virtualPath)) return null;
+        if (isModelAddress) return _index.Value.ModelAddresses.GetValueOrDefault(virtualPath);
+
         string path;
         try
         {
@@ -213,7 +217,8 @@ internal sealed class AssetTreeSelection
 
     /// <summary>The successfully prepared topology and its original export paths.</summary>
     private sealed record PreparedSelection(AssetCheckSelection<AssetNode> Checks,
-        Dictionary<string, AssetNode> ExportNodes, HashSet<AssetNodeKind> Kinds, IReadOnlyList<AssetGalleryColumn> Columns);
+        Dictionary<string, AssetNode> ExportNodes, Dictionary<string, AssetNode> ModelAddresses,
+        HashSet<AssetNodeKind> Kinds, IReadOnlyList<AssetGalleryColumn> Columns);
 
     /// <summary>Publishes the committed batch after all display mirrors have been updated.</summary>
     internal event EventHandler<AssetChecksChangedEventArgs<AssetNode>>? SelectionChanged;

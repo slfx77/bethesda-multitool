@@ -993,6 +993,12 @@ internal static class EsmBrowserTreeBuilder
         var properties = new List<EsmPropertyEntry>();
         var type = record.GetType();
         var (recordFormId, _, _, _) = EsmPropertyFormatter.ExtractRecordIdentity(record);
+        var pspModelField = record switch
+        {
+            GenericEsmRecord { RecordType: OblivionPspRecordSource.TemplateRecordType } => "Model",
+            GenericEsmRecord { RecordType: OblivionPspRecordSource.ActorRecordType } => "Template Model",
+            _ => null
+        };
 
         // Add record type signature as the first Identity property
         if (record is GenericEsmRecord generic)
@@ -1160,6 +1166,13 @@ internal static class EsmBrowserTreeBuilder
             {
                 properties.Add(EsmItemPropertyBuilder.ListRow(displayName, prop.Name,
                     TerminalMenuItemPropertyRows.Create(terminal, allRecords, resolver)));
+                continue;
+            }
+
+            if (pspModelField is not null && prop.Name == nameof(GenericEsmRecord.Fields) &&
+                value is Dictionary<string, object?> pspFields)
+            {
+                EsmItemPropertyBuilder.AddFieldsDictionary(properties, pspFields, pspModelField);
                 continue;
             }
 
