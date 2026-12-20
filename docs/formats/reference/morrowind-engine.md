@@ -283,16 +283,17 @@ another reference file (the table in CLAUDE.md lists them).
   map-marker records, but the game DOES mark its places (2026-12-15, MW-MAP-MARKERS, read in the Steam Morrowind.exe):
   the world map is a 512 x 512 picture of 9-pixel cells (left = 256 + 9 x grid X, top = 256 - 9 x grid Y; 0x4C81C0), and
   0x4C8540 paints in EVERY named exterior cell a hollow square, pixels 2 to 6, one pixel thick, color (202, 165, 96).
-  One per cell, not per town: 126 squares for the 95 names of the merged masters (`Tes3LocationMarkers.NamedCells`,
-  listed by `world markers`; the 2D overview does not draw them yet). `door_icon.dds` is the LOCAL map's door,
-  `compass.dds` the player's arrow. BMT names one place per distinct exterior cell NAME
-  (ignoring case; unnamed cells and interiors give none) at the mean of its cells' centers (`Tes3LocationMarkers`).
-  The places belong to the one synthetic exterior worldspace (`WorldspaceMarkerGrouping.MorrowindPlaces`), where
-  the 2D overview draws them as "Place" markers with the settlement glyph (`MapMarkerCatalog`) and `world markers`
-  lists them; inspecting one shows no base record, since a place is no record. Morrowind.esm holds 82 names over
-  106 named exterior cells (Steam and the 2002 Xbox master alike; Balmora and "Vivec, Temple" 4 cells each), the
-  three Steam masters merged and the GOTY Xbox master 95; no name equals a region's id or name. Labels follow the
-  renderer's general rule (zoom above 0.05, at most 250 a draw), so the fitted overview shows the places as dots
-  with their names on hover. Two names place off their own cells: the mean of Vos's two cells falls in cell
-  [12, 14] and that of Vivec's three cells (a 4 x 2 box) in cell [3, -10], neither cell carrying the name. Pinned
-  by `MorrowindPlaceMarkerTests` and `MorrowindPlaceMarkerRetailTests`.
+  The merged masters give 126 squares for 95 names. `Tes3LocationMarkers.NamedCells` supplies those cells to
+  `world markers`, the 2D overview and 2D PNG export. The overview draws the original outline at 5/9 of a cell
+  with a 1/9-cell line, with minimum screen sizes of five pixels and one pixel respectively. Each square
+  selects the one place with that NAME. Labels sit beside one visible square per place where they fit. All
+  the squares for the selected or hovered place use the accent color. The Locations filter controls the layer.
+  `door_icon.dds` is the local map's door icon and `compass.dds` is the player's arrow.
+  The places belong to the synthetic TES3 exterior worldspace. They use one logical position per distinct
+  exterior cell NAME, at the mean of the named cell centers. The square geometry uses each actual cell
+  center. The label means for Vos and Vivec fall outside their own named cells. View in 3D chooses a linked
+  doorway in a named cell, with the nearest named cell's center as the fallback.
+  Steam and the 2002 Xbox master each have 82 names over 106 named exterior cells. Xbox GOTY has 95 over
+  126. The original outline was measured on Steam. Bethesda uses that same presentation for Xbox data.
+  `MorrowindPlaceMarkerRetailTests` verifies original named cells and `MorrowindLocationSquareTests`
+  pins the outline proportions, overlapping hits and the label grouping at two export scales.
