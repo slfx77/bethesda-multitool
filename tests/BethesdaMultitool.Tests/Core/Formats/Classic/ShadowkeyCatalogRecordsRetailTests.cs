@@ -533,7 +533,7 @@ public sealed class ShadowkeyCatalogRecordsRetailTests
     }
 
     /// <summary>
-    ///     The 211 scripts that call a creature noise setter list their 592 calls (210 attack, 211 death, 171 hit): one
+    ///     The 210 readable scripts that call a creature noise setter list their 589 calls (209 attack, 210 death, 170 hit): one
     ///     later call replaces an earlier one, one slot lies outside the 256, and no call is unevaluated, outside Init or
     ///     filtered by its event; three scripts word for word.
     /// </summary>
@@ -544,11 +544,13 @@ public sealed class ShadowkeyCatalogRecordsRetailTests
         var scripts = Of(records, "SSIM").Where(static s => s.Fields.ContainsKey("Noises")).ToList();
         var lines = scripts.SelectMany(static s => ((string)s.Fields["Noises"]!).Split('\n')).ToList();
 
-        Assert.Equal(211, scripts.Count);
-        Assert.Equal(592, lines.Count);
-        Assert.Equal(210, lines.Count(static line => line.Contains("SetAttackNoise(", StringComparison.Ordinal)));
-        Assert.Equal(211, lines.Count(static line => line.Contains("SetDeathNoise(", StringComparison.Ordinal)));
-        Assert.Equal(171, lines.Count(static line => line.Contains("SetIsHitNoise(", StringComparison.Ordinal)));
+        Assert.DoesNotContain(scripts, static script => string.Equals((string?)script.Fields["File"],
+            @"raiders\blu_spider.s", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(210, scripts.Count);
+        Assert.Equal(589, lines.Count);
+        Assert.Equal(209, lines.Count(static line => line.Contains("SetAttackNoise(", StringComparison.Ordinal)));
+        Assert.Equal(210, lines.Count(static line => line.Contains("SetDeathNoise(", StringComparison.Ordinal)));
+        Assert.Equal(170, lines.Count(static line => line.Contains("SetIsHitNoise(", StringComparison.Ordinal)));
         Assert.Single(lines, static line => line.Contains("; replaced at line ", StringComparison.Ordinal));
         Assert.Single(lines, static line => line.Contains("outside the game's 256 slots", StringComparison.Ordinal));
         foreach (var text in AbsentNoiseTexts)

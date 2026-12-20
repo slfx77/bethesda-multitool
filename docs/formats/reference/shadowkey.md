@@ -487,10 +487,11 @@ authored conditions and actions without running the script.
   a reading longer than 2,048 characters is none. A reading is not an evaluation: whether `=` compares in a head, how
   Simkin compares names and strings, and what Random's bounds are, are not read (the program is not read). Retail
   (Measured 2026-11-17 by the census whose member walk copies the reader's; pinned by
-  ShadowkeyMenuConditionsRetailTests): the heads of kept methods hold `=` 1,506 times, `!=` 377, `<` 273, `>` 71, `<=`
+  ShadowkeyMenuConditionsRetailTests, adjusted for the game refusing `raiders\blu_spider.s`): the heads of kept
+  methods hold `=` 1,505 times, `!=` 377, `<` 273, `>` 71, `<=`
   37, `>=` 11, and 92, or 41, not 79 (always lower case), and `==`, `!`, `&&` and `||` never; in the 499 scripts that
-  add items `=` 581, `!=` 176, `<` 58, `>` 8, and 45, or 30, not 6; the heads of blocks hold `=` 1,502 times (Inferred:
-  1,506 less the four `=` that, with no other operator, stand in the heads of the one method BMT's reader cuts into no
+  add items `=` 581, `!=` 176, `<` 58, `>` 8, and 45, or 30, not 6; the heads of blocks hold `=` 1,501 times (Inferred:
+  1,505 less the four `=` that, with no other operator, stand in the heads of the one method BMT's reader cuts into no
   blocks, crypt1\brazier.s OnUse, Measured 2026-12-03; a head continued across lines inside a statement was not
   searched). Inferred until the first real-data run by applying the rules to the files as read (2026-11-17, 2026-12-03);
   pinned by ShadowkeyMenuRecordsRetailTests and ShadowkeyMenuConditionsRetailTests: almatheaconvo.s's seven variants
@@ -675,8 +676,8 @@ authored conditions and actions without running the script.
   crypt2:272 row, the 14 archers and the literal form of the arguments; the 16,562 total by
   ShadowkeyRecordSourceRetailTests): 1,541 creature placements in 21 zones (1,532 kind 2, 9 kind 7); 1,539 load a
   script (250 distinct) and 2 (crypt1:435, crypt2:272) name `null` and keep 3, 4 and 5; 329 of them load another
-  script than their `entities.txt` row names. 592 setter calls in 211 scripts (210 attack, 211 death, 171 hit), all
-  receiver-less in Init, every argument an integer literal, none in a branch.
+  script than their `entities.txt` row names. The reader retains 589 setter calls in 210 scripts (209 attack,
+  210 death and 170 hit), all receiver-less in Init, with literal integer arguments and none in a branch.
 
   | Event | Set in Init | Initial | File found | Vacant | Absent |
   | --- | ---: | ---: | ---: | ---: | ---: |

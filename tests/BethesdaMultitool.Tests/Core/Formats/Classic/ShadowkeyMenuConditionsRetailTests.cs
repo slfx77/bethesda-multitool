@@ -30,11 +30,10 @@ public sealed class ShadowkeyMenuConditionsRetailTests
 
     /// <summary>
     ///     Over every script, in <see cref="OperatorNames" /> order: the all-scripts column of reader-walk.txt lines 219
-    ///     to 231, except = 1,502: the census's 1,506 (reader-walk.txt line 219, Measured) less the 4 in the heads of the
-    ///     one method cut into no blocks (SK-MENU-CONDITIONS/measure/brazier-heads.txt lines 4 to 10, Measured); see
-    ///     <see cref="TheHeadOperatorsAreTheCensus" />.
+    ///     to 231, except = 1,501: the earlier census's 1,506 less the four in the method cut into no blocks and the one
+    ///     at line 32 of raiders\blu_spider.s, whose outer member list the game refuses.
     /// </summary>
-    private static readonly int[] AllScripts = [1502, 0, 377, 273, 71, 37, 11, 0, 0, 0, 92, 41, 79];
+    private static readonly int[] AllScripts = [1501, 0, 377, 273, 71, 37, 11, 0, 0, 0, 92, 41, 79];
 
     /// <summary>
     ///     Over the 499 menu scripts, in <see cref="OperatorNames" /> order: the menu column of reader-walk.txt lines 219
@@ -85,14 +84,15 @@ public sealed class ShadowkeyMenuConditionsRetailTests
     ///     method, counted by <see cref="ShadowkeyMenuConditions.OperatorsOf" />, are the census of reader-walk.txt lines
     ///     219 to 231 (all scripts | menu scripts; line 232: the words are spelled and, or, not only). The menu scripts
     ///     are the 499 that add an item (<see cref="ShadowkeyMenuReader.HasAnchor" />; menu-totals.txt line 8). One
-    ///     difference: the census finds heads in the token stream, so it also counts the heads of the one kept method the
+    ///     Difference: the census finds heads in the token stream, so it also counts the heads of the one kept method the
     ///     reader cuts into no blocks (crypt1\brazier.s OnUse: reader-walk.txt section 4, lines 203 to 210;
     ///     review-r11.txt lines 4 to 10, where the blocks opened by a head are the census's 2,385 less that method's
     ///     switch). Its heads hold exactly four = and no other operator (SK-MENU-CONDITIONS/measure/brazier-heads.txt
     ///     lines 4 to 10, Measured: <c>if(saved_X = 0)</c> at source lines 20, 26, 32 and 38, <c>switch(pot)</c> at line
     ///     18 with none), so = over all scripts is the census's 1,506 (Measured) less those 4 (Measured), and every other
     ///     all-scripts count is the census's; that method is in no menu script (reader-walk.txt line 203: 0 in menu
-    ///     scripts), so the menu column is the census's. A head inside a statement's parentheses would be a census head
+    ///     scripts). The game rejects raiders\blu_spider.s before processing its line 32 guard, which removes one more
+    ///     <c>=</c> from the all-scripts column. The menu column is unchanged. A head inside a statement's parentheses would be a census head
     ///     and no block: no head keyword follows another token on its line outside a comment
     ///     (measure/heads-mid-statement.txt lines 6 and 7; a split across lines is not searched).
     ///     Catches: != read as ! and =; the words matched with case; case labels or else counted as heads.
