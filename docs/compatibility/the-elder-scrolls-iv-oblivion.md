@@ -59,13 +59,13 @@ Verified as of 2026-12-15. [All games](README.md) · [Back to the README](../../
   - NPC construction (◐): Templates drawn through their atlases; start actors on maps
   - Saves (◐): Original September 10 save opens in Records
 - **PSP (Travels prototypes):** 2007-1-31, 2007-2-1, 2007-1-11, 2006-11-21, 2006-6-9, 2007-4-27 (folder or UMD image).
-  - Records (◐): Pack entries, strings, actors, items, conversations and quests
+  - Records (◐): Pack records, quests, conversations and linked actor template models
   - Dialogue (◐): Post-alpha viewer follows stored choices
   - Audio (◐): Music plays; effects and movie sound via audio decode
   - Video (◐): Four April 2007 Bink movies decode, 3 with sound (tests)
   - Mesh (◐): 56 to 510 models a build preview, textured (tests); zones export
   - World (✓): Every zone, 2D and 3D, objects pickable
-  - NPC construction (✗): No actor table; NPCs not spawned
+  - NPC construction (✗): Template meshes preview; runtime NPC assembly unavailable
   - Saves (✗): Memory Stick saves; no sample, no reader
 
 **Out of scope** (no support is planned):
