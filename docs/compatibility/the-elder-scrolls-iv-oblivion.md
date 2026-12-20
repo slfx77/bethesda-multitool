@@ -48,7 +48,7 @@ Verified as of 2026-12-15. [All games](README.md) · [Back to the README](../../
   - Mesh (n/a): 2D game; no 3D models
   - World (✓): 16 of 17 levels drawn (2D game)
   - NPC construction (◐): Templates drawn through their atlases; start actors on maps
-  - Saves (◐): save decode and save report read the phone store; a played save decodes
+  - Saves (◐): Original played save opens in Explore Records
 - **J2ME (Travels, China):** 2007-9-10; 2007-9-20 (the JAR or its unpacked folder).
   - Records (◐): 1,261 and 1,307 records; every definition block named
   - Dialogue (◐): One record per conversation; speakers named
@@ -57,7 +57,7 @@ Verified as of 2026-12-15. [All games](README.md) · [Back to the README](../../
   - Mesh (n/a): 2D game; no 3D models
   - World (✓): 16 of 17 and all 18 levels drawn
   - NPC construction (◐): Templates drawn through their atlases; start actors on maps
-  - Saves (◐): save decode and save report read the phone store; a played 2007-9-10 save decodes
+  - Saves (◐): Original September 10 save opens in Records
 - **PSP (Travels prototypes):** 2007-1-31, 2007-2-1, 2007-1-11, 2006-11-21, 2006-6-9, 2007-4-27 (folder or UMD image).
   - Records (◐): Pack entries, strings, actors, items, conversations and quests
   - Dialogue (◐): Post-alpha viewer follows stored choices
@@ -74,7 +74,7 @@ Verified as of 2026-12-15. [All games](README.md) · [Back to the README](../../
 
 ## Notes
 
-- Note: The J2ME and PSP rows are The Elder Scrolls Travels: Oblivion, handheld games of their own that share the name (the PSP game was canceled; its prototypes are what exists), not ports of The Elder Scrolls IV.
+- Note: The J2ME and PSP rows are The Elder Scrolls Travels: Oblivion, handheld games of their own that share the name (the PSP game was canceled; its prototypes are what exists), not ports of The Elder Scrolls IV. Bethesda `53be339af` on Shared `23cf1564` opened the original July 2006 English and September 2007 Chinese saves and JARs in native Explore. The title and J2ME badge matched on all four openings, and Records listed the playable save from each JAR. Native J2ME source replay.
 - Note on The Elder Scrolls Travels: Oblivion (PSP prototypes): Windows `5e33e8ba6` on Shared `3bae9a61` rendered both Rhalta starts offscreen from the original January 31 and February 1 discs. Each zone produced identical camera, scene composition and PNGs across the two discs. Against January gameplay, median landmark error was 2.13 pixels in Zone 1 and 3.12 in Zone 2. On the exact combined `578db7fb` Windows package with Shared `d197d57a`, the January 31 and February 1 scene and thumbnail cameras matched the corrected Rhalta placement. June 9 kept its earlier prison and crypt camera positions. The packaged Dialogue Core matched all six original discs, including every DyingMan choice and response on the five populated discs and zero conversations on the June disc. In the Windows Sandbox, the same build opened the original January disc in Explore → Maps, listed 72 worlds, drew Anticlere_1 in 2D and exited normally. Interactive camera alignment, lighting and the Zone 2 entry transition remain open.
 - Note: Dialogue steps through choices; since November 16 the Quest picker lists a shared topic under each of its quests (not yet looked at in the app). On Xbox 360 the World cell is Yes since December 2, when its 3D view drew a city's static models in the app; the other Xbox 360 cells are not yet checked in the app. The PC discs' cabinets are read since November 16 (the Knights of the Nine disc's self-extracting installers are not); extracting them is expected to give the Steam tree, not yet tried.
 - Note on The Elder Scrolls Travels: Oblivion (PSP prototypes): Records lists pack entries and text strings in all six prototypes. Five also contain conversations and quests. In the January 31 and April 27, 2007 builds, Records and the command line show conversation lines, choices and stored actions. In April, DyingMan has four states and four choices. A Hero's Delivery shows the quest start message, both tasks and their goals. The app also lists actors and their templates, items, rules, icons and the April journal. The Dialogue viewer displays stored actions as text. Speaker identity and task-text timing remain open.
