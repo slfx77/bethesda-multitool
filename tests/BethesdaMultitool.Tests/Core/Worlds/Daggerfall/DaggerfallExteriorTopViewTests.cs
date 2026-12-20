@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 using BethesdaMultitool.Core.Rendering.TopDown;
 using BethesdaMultitool.Core.Worlds;
 using BethesdaMultitool.Core.Worlds.Daggerfall;
@@ -185,6 +186,46 @@ public sealed class DaggerfallExteriorTopViewTests
 
         Assert.Empty(holes.Census.FailedInstances);
         Assert.Equal(4L, full.Census.TrianglesKept - holes.Census.TrianglesKept);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task ExteriorTopView_ReportsMissingAssetsOnlyWhenNothingCanBeDrawn(bool missingAssets, bool otherBlocks)
+    {
+        using var install = DaggerfallWorldTestData.CreateInstall(wilderness: true);
+        await using var source = DaggerfallWorldSource.Open(install.Root);
+        var token = TestContext.Current.CancellationToken;
+        await source.LoadCatalogAsync(token);
+        var level = await source.LoadExteriorAsync(CityExterior, token);
+        Assert.NotNull(level);
+        SceneDiagnostic[] diagnostics = missingAssets
+            ? [DaggerfallSceneDiagnostics.Create(DaggerfallRmbSceneDiagnostics.GroundUnresolved,
+                    "Ground archive TEXTURE.303 was not found."),
+                DaggerfallSceneDiagnostics.Create(DaggerfallSceneDiagnostics.MeshUnresolved,
+                    "ARCH3D mesh 42000 could not be resolved.")]
+            : [];
+        var empty = new ModelDocument("fixture", "Empty block", [new SceneDefinition("Exterior", [])], [], [],
+            diagnostics: diagnostics);
+        var emptyKey = DaggerfallExteriorTopView.Scene(level, source.Content).Instances[0].ModelKey;
+
+        Task<TopDownSurfaceSet> Build() => DaggerfallExteriorTopView.BuildAsync(level, source.Content,
+            (key, readToken) => otherBlocks && key != emptyKey
+                ? source.LoadModelAsync(key, readToken)
+                : ValueTask.FromResult<ModelDocument?>(empty), token);
+
+        if (missingAssets && !otherBlocks)
+        {
+            var error = await Assert.ThrowsAsync<InvalidDataException>(Build);
+            Assert.Contains("TEXTURE.303", error.Message, StringComparison.Ordinal);
+            Assert.Contains("42000", error.Message, StringComparison.Ordinal);
+            return;
+        }
+
+        var surface = await Build();
+        Assert.Equal(otherBlocks, surface.Census.TrianglesKept > 0);
+        Assert.Empty(surface.Census.FailedInstances);
     }
 
     /// <summary>Test City's top-view set from an install with the wilderness's texture sets and RESIAA07's ground bytes.</summary>

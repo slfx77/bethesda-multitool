@@ -1,5 +1,8 @@
 using BethesdaMultitool.Core.Formats.Daggerfall;
+using BethesdaMultitool.Core.Modeling.Scene.Daggerfall;
 using BethesdaMultitool.Core.Rendering.TopDown;
+using Slfx77.Multitool.Core.Documents;
+using Slfx77.Multitool.Core.Localization;
 using Slfx77.Multitool.Core.Maps;
 using Slfx77.Multitool.Core.Models;
 using Slfx77.Multitool.Core.Worlds;
@@ -120,11 +123,36 @@ internal static class DaggerfallExteriorTopView
     /// <param name="loadModel">The adapter's gate-free model read by key.</param>
     /// <param name="cancellationToken">Cancels the build.</param>
     /// <returns>The surface set.</returns>
-    public static Task<TopDownSurfaceSet> BuildAsync(DaggerfallExteriorLevel level, IWorldSceneContentProvider content,
+    /// <exception cref="InvalidDataException">Unresolved assets left the exterior without any drawable surfaces.</exception>
+    public static async Task<TopDownSurfaceSet> BuildAsync(DaggerfallExteriorLevel level, IWorldSceneContentProvider content,
         Func<string, CancellationToken, ValueTask<ModelDocument?>> loadModel, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(level);
         ArgumentNullException.ThrowIfNull(loadModel);
-        return WorldTopDown.BuildAsync(Scene(level, content), loadModel, Options(level.Layout), cancellationToken);
+        var missingAssets = new List<DocumentText>();
+        var surface = await WorldTopDown.BuildAsync(Scene(level, content), ReadBlockAsync, Options(level.Layout),
+            cancellationToken).ConfigureAwait(false);
+        if (surface.Census.TrianglesKept == 0 && missingAssets.Count > 0)
+        {
+            var catalog = SharedStrings.Create();
+            var reasons = missingAssets.Select(message => message.Resolve(catalog)).Distinct(StringComparer.Ordinal);
+            throw new InvalidDataException("The textured exterior could not be drawn. " + string.Join("; ", reasons));
+        }
+
+        return surface;
+
+        async ValueTask<ModelDocument?> ReadBlockAsync(string key, CancellationToken token)
+        {
+            var model = await loadModel(key, token).ConfigureAwait(false);
+            if (model is not null)
+            {
+                missingAssets.AddRange(model.Diagnostics.Where(static diagnostic => diagnostic.Code is
+                        DaggerfallRmbSceneDiagnostics.GroundUnresolved or DaggerfallSceneDiagnostics.MeshUnresolved or
+                        DaggerfallSceneDiagnostics.FlatUnresolved or DaggerfallSceneDiagnostics.SlotUnresolved)
+                    .Select(static diagnostic => diagnostic.Message));
+            }
+
+            return model;
+        }
     }
 }
