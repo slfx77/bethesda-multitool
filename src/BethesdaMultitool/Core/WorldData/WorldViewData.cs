@@ -38,6 +38,13 @@ internal sealed partial class WorldViewData
 
     private MorrowindWaterSettings? _morrowindWater;
     private MorrowindLightAttenuation? _morrowindLightAttenuation;
+    private MorrowindLocationSquares? _morrowindLocationSquares;
+
+    internal MorrowindLocationSquares? MorrowindLocations => Game == BethesdaGame.Morrowind
+        ? LazyInitializer.EnsureInitialized(ref _morrowindLocationSquares, () => new MorrowindLocationSquares(
+            Worldspaces.Find(world => world.FormId == WorldspaceRecord.Tes3SyntheticExteriorFormId)?.Cells ?? [],
+            CellWorldSize))
+        : null;
 
     internal MorrowindLightAttenuation? Tes3LightAttenuation => Game == BethesdaGame.Morrowind
         ? LazyInitializer.EnsureInitialized(ref _morrowindLightAttenuation,

@@ -2,6 +2,7 @@ using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.World;
 using BethesdaMultitool.Core.Formats.Esm.Export.Map;
 using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Core.WorldData;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Automation.Provider;
 using Windows.Foundation;
@@ -32,6 +33,9 @@ public sealed partial class WorldMapControl
         var metrics = MapMarkerMetrics.Resolve(profile, _zoom);
         var entries = new List<MapMarkerAutomationEntry>();
         var icons = _markerIconSet?.Icons;
+        var locations = _data.MorrowindLocations;
+        var width = (float)MapCanvas.ActualWidth;
+        var height = (float)MapCanvas.ActualHeight;
 
         foreach (var marker in _state.FilteredMarkers)
         {
@@ -43,10 +47,17 @@ public sealed partial class WorldMapControl
                 iconAspect = (float)icon.SizeInPixels.Width / (float)icon.SizeInPixels.Height;
             }
 
-            var bounds = MapMarkerAutomationLayout.ResolveCanvasBounds(
-                marker.X, marker.Y, _zoom, _panOffset,
-                (float)MapCanvas.ActualWidth, (float)MapCanvas.ActualHeight,
-                metrics, iconAspect, hasIcon: icon is not null);
+            MapMarkerScreenBounds? bounds;
+            if (locations is null)
+            {
+                bounds = MapMarkerAutomationLayout.ResolveCanvasBounds(marker.X, marker.Y, _zoom, _panOffset,
+                    width, height, metrics, iconAspect, hasIcon: icon is not null);
+            }
+            else
+            {
+                if (locations.LabelCenter(marker, _zoom, _panOffset, width, height) is not { } center) continue;
+                bounds = MorrowindLocationSquares.Clip(locations.Bounds(center, _zoom, _panOffset), width, height);
+            }
             if (bounds is not { } visibleBounds)
             {
                 continue;

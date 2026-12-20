@@ -179,7 +179,7 @@ public sealed partial class WorldMapControl
             {
                 var hover = WorldMapHitTester.ProcessOverviewHover(
                     worldPos, _data, GetActiveCells(), _state.FilteredMarkers, spatialIndex?.CellsByGrid,
-                    spatialIndex, _hiddenCategories, _hideDisabledActors, _zoom);
+                    spatialIndex, _hiddenCategories, _hideDisabledActors, _zoom, _panOffset);
                 HoverInfoText.Text = hover.StatusText;
                 SetInteractiveCursor(hover.IsInteractive);
                 if (hover.HoveredObject != _hoveredObject)

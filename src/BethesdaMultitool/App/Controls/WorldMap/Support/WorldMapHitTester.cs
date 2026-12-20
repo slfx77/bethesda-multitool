@@ -303,12 +303,16 @@ internal static class WorldMapHitTester
         Vector2 worldPos, List<PlacedReference> filteredMarkers,
         HashSet<PlacedObjectCategory> hiddenCategories, float zoom,
         GameProfile profile,
-        WorldSpatialIndex? spatialIndex = null)
+        WorldSpatialIndex? spatialIndex = null,
+        MorrowindLocationSquares? locations = null, Vector2 panOffset = default)
     {
         if (filteredMarkers.Count == 0 || hiddenCategories.Contains(PlacedObjectCategory.MapMarker))
         {
             return null;
         }
+
+        if (locations is not null)
+            return locations.HitTest(filteredMarkers, worldPos * zoom + panOffset, zoom, panOffset);
 
         PlacedReference? closest = null;
         var closestDistSq = float.MaxValue;
@@ -367,7 +371,7 @@ internal static class WorldMapHitTester
             // Check map markers first (they're drawn on top)
             var marker = HitTestMapMarker(
                 worldPos, filteredMarkers, hiddenCategories, zoom,
-                GameProfiles.For(data.Game), spatialIndex);
+                GameProfiles.For(data.Game), spatialIndex, data.MorrowindLocations, panOffset);
             if (marker != null)
             {
                 return ClickResult.InspectObject(marker);
@@ -423,12 +427,12 @@ internal static class WorldMapHitTester
         IReadOnlyDictionary<(int x, int y), CellRecord>? cellGridLookup,
         WorldSpatialIndex? spatialIndex,
         HashSet<PlacedObjectCategory> hiddenCategories,
-        bool hideDisabledActors, float zoom)
+        bool hideDisabledActors, float zoom, Vector2 panOffset)
     {
         // Check map markers first
         var marker = HitTestMapMarker(
             worldPos, filteredMarkers, hiddenCategories, zoom,
-            GameProfiles.For(data.Game), spatialIndex);
+            GameProfiles.For(data.Game), spatialIndex, data.MorrowindLocations, panOffset);
         if (marker != null)
         {
             var markerName = marker.MarkerName ?? "Unknown";

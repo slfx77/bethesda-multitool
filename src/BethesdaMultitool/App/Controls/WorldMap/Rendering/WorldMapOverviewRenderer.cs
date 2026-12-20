@@ -231,9 +231,12 @@ internal static class WorldMapOverviewRenderer
             }
         }
 
-        // 4. Map markers (always visible)
-        DrawMapMarkers(ds, filteredMarkers, markers, hiddenCategories,
-            zoom, panOffset, canvasWidth, canvasHeight, colorScheme);
+        var locations = data.MorrowindLocations;
+        if (locations is null)
+        {
+            DrawMapMarkers(ds, filteredMarkers, markers, hiddenCategories,
+                zoom, panOffset, canvasWidth, canvasHeight, colorScheme);
+        }
 
         // 4b. NPC/Creature dots (always visible)
         DrawActorDots(ds, data, activeCells, spatialIndex, hiddenCategories, hideDisabledActors,
@@ -242,17 +245,73 @@ internal static class WorldMapOverviewRenderer
         // 4c. Save overlay markers (save file positions)
         DrawSaveOverlay(ds, data, spatialIndex, zoom, panOffset, canvasWidth, canvasHeight);
 
+        if (locations is not null && !hiddenCategories.Contains(PlacedObjectCategory.MapMarker))
+        {
+            DrawMorrowindLocations(ds, locations, filteredMarkers, selectedObject, hoveredObject,
+                zoom, panOffset, canvasWidth, canvasHeight, colorScheme);
+        }
+
         // 5. Selected object highlight
-        if (selectedObject != null)
+        if (selectedObject != null && (locations is null || !selectedObject.IsMapMarker))
         {
             DrawSelectedObjectHighlight(ds, selectedObject, data, markers, zoom);
             DrawSpawnOverlay(ds, selectedObject, data, zoom);
         }
 
         // 6. Hovered object highlight (overview)
-        if (hoveredObject != null)
+        if (hoveredObject != null && (locations is null || !hoveredObject.IsMapMarker))
         {
             DrawPlacedObjectHighlight(ds, hoveredObject, data, markers, zoom);
+        }
+    }
+
+    private static void DrawMorrowindLocations(CanvasDrawingSession ds, MorrowindLocationSquares locations,
+        List<PlacedReference> places, PlacedReference? selected, PlacedReference? hovered,
+        float zoom, Vector2 panOffset, float width, float height, HeightmapColorScheme colorScheme)
+    {
+        var transform = ds.Transform;
+        var accent = Microsoft.UI.Xaml.Application.Current?.Resources.TryGetValue("SystemAccentColor", out var value)
+                     == true && value is Color color ? color : Colors.DeepSkyBlue;
+        using var labelFormat = new CanvasTextFormat
+        {
+            FontSize = 10f, FontFamily = "Segoe UI", WordWrapping = CanvasWordWrapping.NoWrap
+        };
+        var labelColor = Color.FromArgb(255, colorScheme.R, colorScheme.G, colorScheme.B);
+        var stroke = locations.StrokePixels(zoom);
+        var halfSide = locations.SidePixels(zoom) / 2f;
+        var labels = new List<Rect>(places.Count);
+        ds.Transform = Matrix3x2.Identity;
+        try
+        {
+            foreach (var place in places)
+            {
+                var squareColor = place.FormId == selected?.FormId || place.FormId == hovered?.FormId
+                    ? accent : WorldMapDrawingHelper.MorrowindLocationColor;
+                foreach (var center in locations.Centers(place))
+                {
+                    var square = locations.Bounds(center, zoom, panOffset);
+                    if (MorrowindLocationSquares.Clip(square, width, height) is not null)
+                        WorldMapDrawingHelper.DrawLocationSquare(ds, square, stroke, squareColor);
+                }
+            }
+
+            var focus = places.Find(place => place.FormId == selected?.FormId);
+            var hover = places.Find(place => place.FormId == hovered?.FormId);
+            if (focus is not null) DrawLabel(focus);
+            if (hover is not null && hover != focus) DrawLabel(hover);
+            foreach (var place in places)
+                if (place != focus && place != hover) DrawLabel(place);
+        }
+        finally
+        {
+            ds.Transform = transform;
+        }
+
+        void DrawLabel(PlacedReference place)
+        {
+            if (place.MarkerName is { Length: > 0 } name &&
+                locations.LabelCenter(place, zoom, panOffset, width, height) is { } center)
+                DrawMarkerLabel(ds, name, center * zoom + panOffset, halfSide, labelFormat, labelColor, 1f, labels);
         }
     }
 
@@ -518,7 +577,7 @@ internal static class WorldMapOverviewRenderer
     /// </summary>
     private static void DrawMarkerLabel(
         CanvasDrawingSession ds, string text, Vector2 pos, float markerHalfWidth,
-        CanvasTextFormat labelFormat, Color textColor, float zoom)
+        CanvasTextFormat labelFormat, Color textColor, float zoom, List<Rect>? occupiedLabels = null)
     {
         // Measure once (NoWrap → natural single-line extent); reused for both the pill and the draw.
         using var layout = new CanvasTextLayout(ds, text, labelFormat, 0f, 0f);
@@ -539,6 +598,14 @@ internal static class WorldMapOverviewRenderer
             textTop + b.Top - padV,
             b.Width + padH * 2,
             b.Height + padV * 2);
+
+        if (occupiedLabels is not null)
+        {
+            foreach (var occupied in occupiedLabels)
+                if (pill.Left < occupied.Right && occupied.Left < pill.Right &&
+                    pill.Top < occupied.Bottom && occupied.Top < pill.Bottom) return;
+            occupiedLabels.Add(pill);
+        }
 
         var corner = 3f / zoom;
         ds.FillRoundedRectangle(pill, corner, corner, Color.FromArgb(200, 0, 0, 0));

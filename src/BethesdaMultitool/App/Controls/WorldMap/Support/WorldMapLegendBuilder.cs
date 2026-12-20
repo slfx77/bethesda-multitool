@@ -1,4 +1,5 @@
 using BethesdaMultitool.Core.Formats;
+using BethesdaMultitool.Localization;
 using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -16,7 +17,8 @@ internal static class WorldMapLegendBuilder
         StackPanel panel,
         HashSet<PlacedObjectCategory> hiddenCategories,
         Action invalidateCanvas,
-        Action<PlacedObjectCategory>? onCategoryToggled = null)
+        Action<PlacedObjectCategory>? onCategoryToggled = null,
+        bool morrowind = false)
     {
         panel.Children.Clear();
         var grayBorder = new Microsoft.UI.Xaml.Media.SolidColorBrush(Color.FromArgb(255, 100, 100, 100));
@@ -27,18 +29,27 @@ internal static class WorldMapLegendBuilder
 
         foreach (var category in Enum.GetValues<PlacedObjectCategory>())
         {
-            var color = WorldMapColors.GetCategoryColor(category);
+            var locationSquare = morrowind && category == PlacedObjectCategory.MapMarker;
+            var color = locationSquare ? WorldMapDrawingHelper.MorrowindLocationColor
+                : WorldMapColors.GetCategoryColor(category);
             var colorBorderBrush = new Microsoft.UI.Xaml.Media.SolidColorBrush(color);
             var colorFillBrush = new Microsoft.UI.Xaml.Media.SolidColorBrush(
                 Color.FromArgb(60, color.R, color.G, color.B));
             var colorSwatchBrush = new Microsoft.UI.Xaml.Media.SolidColorBrush(color);
+            var cornerRadius = category == PlacedObjectCategory.MapMarker ? 5 : 2;
 
             var swatch = new Border
             {
                 Width = 10, Height = 10,
-                CornerRadius = new CornerRadius(category == PlacedObjectCategory.MapMarker ? 5 : 2),
-                Background = colorSwatchBrush
+                CornerRadius = new CornerRadius(locationSquare ? 0 : cornerRadius),
+                BorderThickness = new Thickness(locationSquare ? 1 : 0)
             };
+            void SetSwatch(Microsoft.UI.Xaml.Media.SolidColorBrush brush)
+            {
+                if (locationSquare) swatch.BorderBrush = brush;
+                else swatch.Background = brush;
+            }
+            SetSwatch(colorSwatchBrush);
             var label = new TextBlock
             {
                 Text = WorldMapColors.GetCategoryDisplayName(category),
@@ -53,6 +64,11 @@ internal static class WorldMapLegendBuilder
             };
             content.Children.Add(swatch);
             content.Children.Add(label);
+            if (locationSquare)
+            {
+                RuntimeLocalization.InheritContext(label, panel);
+                RuntimeLocalization.SetText(label, "WorldMap_Locations.Text");
+            }
 
             var item = new Border
             {
@@ -70,7 +86,7 @@ internal static class WorldMapLegendBuilder
             {
                 item.BorderBrush = grayBorder;
                 item.Background = grayFill;
-                swatch.Background = graySwatchBrush;
+                SetSwatch(graySwatchBrush);
                 label.Foreground = dimTextBrush;
             }
 
@@ -84,7 +100,7 @@ internal static class WorldMapLegendBuilder
                     hiddenCategories.Remove(capturedCategory);
                     item.BorderBrush = colorBorderBrush;
                     item.Background = colorFillBrush;
-                    swatch.Background = colorSwatchBrush;
+                    SetSwatch(colorSwatchBrush);
                     label.Foreground = whiteBrush;
                 }
                 else
@@ -92,7 +108,7 @@ internal static class WorldMapLegendBuilder
                     hiddenCategories.Add(capturedCategory);
                     item.BorderBrush = grayBorder;
                     item.Background = grayFill;
-                    swatch.Background = graySwatchBrush;
+                    SetSwatch(graySwatchBrush);
                     label.Foreground = dimTextBrush;
                 }
 

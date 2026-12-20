@@ -201,7 +201,7 @@ internal static class WorldMapExporter
                 DrawExportMapMarkers(ds, device, pixelsPerWorldUnit, imageW, imageH,
                     worldOriginX, worldMaxX, worldMinY, worldMaxY, sizing,
                     filteredMarkers, hiddenCategories, markerIconBitmaps, colorScheme,
-                    data?.Game ?? BethesdaGame.Unknown);
+                    data?.Game ?? BethesdaGame.Unknown, data?.MorrowindLocations);
             }
 
             ObservePhase(
@@ -386,7 +386,7 @@ internal static class WorldMapExporter
         HashSet<PlacedObjectCategory> hiddenCategories,
         IReadOnlyDictionary<int, CanvasBitmap>? markerIconBitmaps,
         HeightmapColorScheme colorScheme,
-        BethesdaGame game)
+        BethesdaGame game, MorrowindLocationSquares? locations)
     {
         if (filteredMarkers.Count == 0 ||
             hiddenCategories.Contains(PlacedObjectCategory.MapMarker))
@@ -394,16 +394,19 @@ internal static class WorldMapExporter
             return;
         }
 
-        var inputs = filteredMarkers
-            .Select(m => new MapMarkerInput(m.X, m.Y, m.MarkerType, m.MarkerName))
-            .ToList();
+        var panOffset = ds.Transform.Translation;
+        var inputs = locations?.ExportInputs(filteredMarkers, pixelsPerWorldUnit, panOffset, imageW, imageH)
+            ?? filteredMarkers.Select(m => new MapMarkerInput(m.X, m.Y, m.MarkerType, m.MarkerName)).ToList();
 
         // An export's pixels-per-world-unit is the direct equivalent of the live viewport zoom. Apply
         // the same profile policy to both the layout's reserved marker bounds and the eventual draw.
         var profile = GameProfiles.For(game);
         var metrics = MapMarkerMetrics.Resolve(
             profile, pixelsPerWorldUnit, sizing.MarkerRadius * 2f);
-        var markerSizing = sizing with { MarkerRadius = metrics.VisualDiameterPixels * 0.5f };
+        var markerSizing = sizing with
+        {
+            MarkerRadius = (locations?.SidePixels(pixelsPerWorldUnit) ?? metrics.VisualDiameterPixels) * 0.5f
+        };
 
         var layout = MapExportLayoutEngine.ComputeLayout(
             inputs, imageW, imageH,
@@ -422,11 +425,24 @@ internal static class WorldMapExporter
         var glyphFontSize = sizing.LabelFontSize * metrics.ScreenScale;
         var tint = Color.FromArgb(255, colorScheme.R, colorScheme.G, colorScheme.B);
 
-        foreach (var m in layout.Markers)
+        if (locations is not null)
         {
-            var marker = filteredMarkers[m.OriginalIndex];
-            DrawExportMarkerIcon(ds, marker, markerWorldRadius, iconWorldHeight, tint,
-                glyphFontSize, pixelsPerWorldUnit, markerIconBitmaps, profile, game);
+            ds.Transform = Matrix3x2.Identity;
+            var stroke = locations.StrokePixels(pixelsPerWorldUnit);
+            foreach (var input in inputs)
+            {
+                var square = locations.Bounds(new Vector2(input.WorldX, -input.WorldY), pixelsPerWorldUnit, panOffset);
+                WorldMapDrawingHelper.DrawLocationSquare(ds, square, stroke, WorldMapDrawingHelper.MorrowindLocationColor);
+            }
+        }
+        else
+        {
+            foreach (var m in layout.Markers)
+            {
+                var marker = filteredMarkers[m.OriginalIndex];
+                DrawExportMarkerIcon(ds, marker, markerWorldRadius, iconWorldHeight, tint,
+                    glyphFontSize, pixelsPerWorldUnit, markerIconBitmaps, profile, game);
+            }
         }
 
         // Switch to pixel space for leader lines + labels

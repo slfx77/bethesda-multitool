@@ -1,5 +1,6 @@
 using System.Numerics;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Scene;
+using BethesdaMultitool.Core.Games;
 using Microsoft.Graphics.Canvas;
 using Microsoft.Graphics.Canvas.Effects;
 using Microsoft.Graphics.Canvas.Geometry;
@@ -15,6 +16,19 @@ namespace BethesdaMultitool;
 /// </summary>
 internal static class WorldMapDrawingHelper
 {
+    internal static Color MorrowindLocationColor { get; } = FromArgb(MorrowindLocationSquares.ColorArgb);
+
+    internal static void DrawLocationSquare(CanvasDrawingSession ds, MapMarkerScreenBounds bounds,
+        float stroke, Color color)
+    {
+        var inset = stroke / 2f;
+        ds.DrawRectangle(new Rect(bounds.X + inset, bounds.Y + inset,
+            bounds.Width - stroke, bounds.Height - stroke), color, stroke);
+    }
+
+    private static Color FromArgb(uint argb) =>
+        Color.FromArgb((byte)(argb >> 24), (byte)(argb >> 16), (byte)(argb >> 8), (byte)argb);
+
     /// <summary>
     ///     Creates a rotated rectangle CanvasGeometry from center, half-extents, and rotation.
     /// </summary>

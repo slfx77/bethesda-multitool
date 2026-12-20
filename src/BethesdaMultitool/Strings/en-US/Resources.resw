@@ -5924,6 +5924,10 @@ Creature type: {3}</value></data>
   <data name="WorldMapSettingsPanel_MapMarkersCheckBox.Content" xml:space="preserve"><value>Map markers</value><comment>WorldMapSettingsPanel.xaml: CheckBox MapMarkersCheckBox; caption</comment></data>
   <data name="WorldMapSettingsPanel_MapMarkersCheckBox.ToolTipService.ToolTip" xml:space="preserve"><value>Show map markers</value><comment>WorldMapSettingsPanel.xaml: CheckBox MapMarkersCheckBox; tooltip</comment></data>
   <data name="WorldMapSettingsPanel_MapMarkersCheckBox.AutomationProperties.Name" xml:space="preserve"><value>Map markers</value><comment>WorldMapSettingsPanel.xaml: CheckBox MapMarkersCheckBox; accessible name</comment></data>
+  <data name="WorldMapSettingsPanel_LocationsCheckBox.Content" xml:space="preserve"><value>Locations</value><comment>Morrowind 2D Maps location filter caption</comment></data>
+  <data name="WorldMapSettingsPanel_LocationsCheckBox.ToolTipService.ToolTip" xml:space="preserve"><value>Show named exterior locations</value><comment>Morrowind 2D Maps location filter tooltip</comment></data>
+  <data name="WorldMapSettingsPanel_LocationsCheckBox.AutomationProperties.Name" xml:space="preserve"><value>Locations</value><comment>Morrowind 2D Maps location filter accessible name</comment></data>
+  <data name="WorldMap_Locations.Text" xml:space="preserve"><value>Locations</value><comment>Morrowind 2D Maps legend label</comment></data>
   <data name="WorldMapSettingsPanel_DisabledCheckBox.Content" xml:space="preserve"><value>Initially disabled</value><comment>WorldMapSettingsPanel.xaml: CheckBox DisabledCheckBox; caption</comment></data>
   <data name="WorldMapSettingsPanel_DisabledCheckBox.ToolTipService.ToolTip" xml:space="preserve"><value>Show objects flagged initially-disabled</value><comment>WorldMapSettingsPanel.xaml: CheckBox DisabledCheckBox; tooltip</comment></data>
   <data name="WorldMapSettingsPanel_DisabledCheckBox.AutomationProperties.Name" xml:space="preserve"><value>Initially disabled</value><comment>WorldMapSettingsPanel.xaml: CheckBox DisabledCheckBox; accessible name</comment></data>

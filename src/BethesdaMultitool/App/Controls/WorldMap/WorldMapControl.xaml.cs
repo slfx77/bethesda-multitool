@@ -4,6 +4,8 @@ using BethesdaMultitool.Core;
 using BethesdaMultitool.Core.EsmView;
 using BethesdaMultitool.Core.Formats.Esm.Enums;
 using BethesdaMultitool.Core.Formats.Esm.Models;
+using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Localization;
 using Microsoft.Graphics.Canvas;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
@@ -695,8 +697,11 @@ public sealed partial class WorldMapControl : UserControl, IDisposable
 
     private void BuildLegendPanel()
     {
+        var morrowind = _data?.Game == BethesdaGame.Morrowind;
+        RuntimeLocalization.SetUid(MapMarkersCheckBox, morrowind
+            ? "WorldMapSettingsPanel_LocationsCheckBox" : "WorldMapSettingsPanel_MapMarkersCheckBox");
         WorldMapLegendBuilder.Populate(LegendPanel, _hiddenCategories,
-            () => MapCanvas.Invalidate(), OnLegendCategoryToggled);
+            () => MapCanvas.Invalidate(), OnLegendCategoryToggled, morrowind);
     }
 
     private void OnLegendCategoryToggled(PlacedObjectCategory category)

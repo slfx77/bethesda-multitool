@@ -65,6 +65,8 @@ public sealed class MorrowindPlaceMarkerRetailTests
 
         var exterior = Assert.Single(world.Worldspaces,
             candidate => candidate.FormId == WorldspaceRecord.Tes3SyntheticExteriorFormId);
+        var squares = Assert.IsType<MorrowindLocationSquares>(world.MorrowindLocations);
+        Assert.Equal(namedCells, places.Sum(place => squares.Centers(place).Count));
         foreach (var place in places)
         {
             var target = Assert.IsType<(float X, float Y)>(Tes3LocationMarkers.FindViewTarget(place, exterior.Cells));
