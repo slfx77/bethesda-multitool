@@ -27,19 +27,11 @@ public sealed partial class SingleFileTab
     private const string DetailsPageId = "Details";
     private RecordsPage? _recordsPage;
     private BethesdaRecordSource? _recordSource;
-    private IReadOnlyList<WorkspacePage>? _recordsPages;
     private long _recordsPageGeneration;
     private bool _lastRecordOfferedQuest;
 
     // Quest or Fields, as the person last chose on a quest record (the old Quest | Fields switch kept it): Quest at first.
     private bool _questPagePreferred = true;
-
-    /// <summary>The tab's own pages beside Details, Links and Columns: made once, their content the old panel's controls.</summary>
-    private IReadOnlyList<WorkspacePage> RecordsPages => _recordsPages ??=
-    [
-        new WorkspacePage(QuestPageId, "Records_QuestModeQuest.Text", QuestPageSlot),
-        new WorkspacePage(AudioPageId, "Records_AudioPage", MusicRecordPanel)
-    ];
 
     /// <summary>
     ///     Makes the Records page over the tree just published (the ESM and dump tree, or a save's), showing its first
@@ -69,7 +61,16 @@ public sealed partial class SingleFileTab
         var catalog = new RecordsPageCatalog([.. tree], category => EsmBrowserTreeBuilder.LoadCategoryChildren(category, words),
             type => EsmBrowserTreeBuilder.LoadRecordTypeChildren(type, records, resolver, placements, usage, races, factions,
                 words));
-        var source = new BethesdaRecordSource(catalog, new RecordsPageHost(this, words));
+        // Shared retains these hosts inside its ScrollViewers, even when a tab is hidden. Each page gets
+        // fresh hosts so the reusable Bethesda controls can move without relying on the scroll template.
+        var questHost = new Border();
+        var audioHost = new Border();
+        WorkspacePage[] pages =
+        [
+            new(QuestPageId, "Records_QuestModeQuest.Text", questHost),
+            new(AudioPageId, "Records_AudioPage", audioHost)
+        ];
+        var source = new BethesdaRecordSource(catalog, new RecordsPageHost(this, words, pages));
         RecordsPage page;
         try
         {
@@ -84,10 +85,12 @@ public sealed partial class SingleFileTab
 
         if (generation != _recordsPageGeneration || sourceGeneration != _navAuthority.SourceGeneration)
         {
-            await RetireRecordsPageAsync(page);
+            await page.DisposeAsync();
             return;
         }
 
+        questHost.Child = QuestPageSlot;
+        audioHost.Child = MusicRecordPanel;
         _recordsPage = page;
         _recordSource = source;
         page.RecordShown += OnRecordsPageRecordShown;
@@ -154,6 +157,9 @@ public sealed partial class SingleFileTab
         {
             case Panel panel:
                 panel.Children.Remove(control);
+                break;
+            case Border border when ReferenceEquals(border.Child, control):
+                border.Child = null;
                 break;
             case ContentControl holder when ReferenceEquals(holder.Content, control):
                 holder.Content = null;
@@ -312,13 +318,14 @@ public sealed partial class SingleFileTab
     ///     The tab as the record source needs it: the panel callbacks of the old property panel, one place. A record
     ///     built after a language change reads the new language; a save is read with the language of the tree it lists.
     /// </summary>
-    private sealed class RecordsPageHost(SingleFileTab tab, IStringCatalog treeWords) : IRecordsPageHost
+    private sealed class RecordsPageHost(SingleFileTab tab, IStringCatalog treeWords, IReadOnlyList<WorkspacePage> pages)
+        : IRecordsPageHost
     {
         private BethesdaGame Game => tab._session.SemanticResult?.Game ?? BethesdaGame.Unknown;
 
         public IStringCatalog Words => Strings.Display.Catalog;
 
-        public IReadOnlyList<WorkspacePage> Pages => tab.RecordsPages;
+        public IReadOnlyList<WorkspacePage> Pages => pages;
 
         public bool IsFormIdNavigable(uint formId) => tab.IsFormIdNavigable(formId);
 
