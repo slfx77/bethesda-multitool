@@ -27,6 +27,7 @@ public sealed partial class SingleFileTab
     private const string DetailsPageId = "Details";
     private RecordsPage? _recordsPage;
     private BethesdaRecordSource? _recordSource;
+    private (Border Quest, Border Audio)? _recordPageHosts;
     private long _recordsPageGeneration;
     private bool _lastRecordOfferedQuest;
 
@@ -89,6 +90,7 @@ public sealed partial class SingleFileTab
             return;
         }
 
+        _recordPageHosts = (questHost, audioHost);
         questHost.Child = QuestPageSlot;
         audioHost.Child = MusicRecordPanel;
         _recordsPage = page;
@@ -136,8 +138,18 @@ public sealed partial class SingleFileTab
             DetachFromParent(control);
         }
 
-        DetachFromParent(QuestPageSlot);
-        DetachFromParent(MusicRecordPanel);
+        if (_recordPageHosts is { } hosts)
+        {
+            // A hidden or unloaded element may report no parent while its Content is still assigned.
+            hosts.Quest.Child = null;
+            hosts.Audio.Child = null;
+            _recordPageHosts = null;
+        }
+        else
+        {
+            DetachFromParent(QuestPageSlot);
+            DetachFromParent(MusicRecordPanel);
+        }
         if (page is null)
         {
             return;
@@ -157,9 +169,6 @@ public sealed partial class SingleFileTab
         {
             case Panel panel:
                 panel.Children.Remove(control);
-                break;
-            case Border border when ReferenceEquals(border.Child, control):
-                border.Child = null;
                 break;
             case ContentControl holder when ReferenceEquals(holder.Content, control):
                 holder.Content = null;
