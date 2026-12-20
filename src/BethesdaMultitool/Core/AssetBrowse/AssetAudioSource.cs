@@ -114,8 +114,9 @@ internal static class AssetAudioSource
     // The largest New Vegas PS3 sound is 1,770,668 bytes stored (about 7 MB decoded); the bound is the XMA preview's.
     private const int ImaAdpcmDecodedBudget = XmaDecodedBudget;
 
-    // Arena's largest song file is under 64 KB.
-    private const int XmidiPreviewBudget = 4 * 1024 * 1024;
+    // Arena's largest sequence is under 64 KiB and the original Oblivion Mobile MIDI files are smaller.
+    private const int MidiPreviewBudget = 4 * 1024 * 1024;
+    private const int MidiDecodedBudget = 64 * 1024 * 1024;
 
     // Starfield's largest .wem is 57,960,064 bytes (PCM); the longest Vorbis one decodes to 62,798,400.
     internal const int WwisePreviewBudget = 64 * 1024 * 1024;
@@ -139,6 +140,9 @@ internal static class AssetAudioSource
     /// <summary>An Arena song in its General MIDI arrangement (<see cref="XmidiMusicPreview" />).</summary>
     internal static bool IsXmi(string path) =>
         Path.GetExtension(path).Equals(".xmi", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsMidi(string path) =>
+        Path.GetExtension(path).Equals(".mid", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>A Wwise media file: every sound and voice line of Starfield (<see cref="WwiseAudio" />).</summary>
     internal static bool IsWem(string path) =>
@@ -170,7 +174,7 @@ internal static class AssetAudioSource
         return extension.Equals(".voc", StringComparison.OrdinalIgnoreCase)
                || extension.Equals(".acm", StringComparison.OrdinalIgnoreCase)
                || IsRws(node.Name) || IsXma(node.Name) || IsXwma(node.Name) || IsFuz(node.Name) || IsAdp(node.Name)
-               || IsWem(node.Name) || IsXmi(node.Name)
+               || IsWem(node.Name) || IsXmi(node.Name) || IsMidi(node.Name)
                || PassThroughExtensions.Contains(extension, StringComparer.OrdinalIgnoreCase)
                || AssetMusicSource.IsSong(node);
     }
@@ -178,7 +182,7 @@ internal static class AssetAudioSource
     /// <summary>
     ///     Prepares a native-playable sound off the UI thread, including Xbox 360 XMA, Skyrim's XWMA music and FUZ voice
     ///     lines, PSP ATRAC3, the New Vegas PlayStation 3 IMA ADPCM sounds and Starfield's Wwise Vorbis via FFmpeg, and
-    ///     Arena's songs on the General MIDI renderer.
+    ///     Arena and Oblivion Mobile's sequences on the General MIDI renderer.
     /// </summary>
     internal static async Task<PlayableAudio?> LoadAsync(AssetBrowseSession session, AssetNode node,
         CancellationToken cancellationToken)
@@ -193,6 +197,12 @@ internal static class AssetAudioSource
         {
             return await Task.Run(() => RenderXmidi(session, node, ShippedGmRenderer.Get, cancellationToken),
                 cancellationToken).ConfigureAwait(false);
+        }
+
+        if (IsMidi(node.Name))
+        {
+            return await Task.Run(() => RenderMidi(session, node, cancellationToken), cancellationToken)
+                .ConfigureAwait(false);
         }
 
         if (!xma && !xwma && !wwise && !IsRws(node.Name))
@@ -294,7 +304,7 @@ internal static class AssetAudioSource
     internal static PlayableAudio? RenderXmidi(AssetBrowseSession session, AssetNode node, Func<GmRenderer> renderer,
         CancellationToken token)
     {
-        var read = session.FileSystem.TryReadAllBytesBounded(node.VirtualPath, XmidiPreviewBudget);
+        var read = session.FileSystem.TryReadAllBytesBounded(node.VirtualPath, MidiPreviewBudget);
         if (read is null || !string.Equals(read.Entry.Source, node.Source, StringComparison.Ordinal) ||
             !XmidiFile.IsXmidi(read.Data))
         {
@@ -312,6 +322,32 @@ internal static class AssetAudioSource
         }
 
         var wave = XmidiMusicPreview.Render(song, 0, renderer(), token).Riff;
+        return new PlayableAudio(wave, GmRenderer.SampleRate, 16, GmRenderer.Channels);
+    }
+
+    private static PlayableAudio? RenderMidi(AssetBrowseSession session, AssetNode node, CancellationToken token)
+    {
+        if (!CanPlay(node))
+        {
+            return null;
+        }
+
+        if (node.Size > MidiPreviewBudget)
+        {
+            throw new NotSupportedException(
+                $"The selected MIDI file exceeds the {MidiPreviewBudget / (1024 * 1024)} MiB preview limit.");
+        }
+
+        var read = session.FileSystem.TryReadAllBytesBounded(node.VirtualPath, MidiPreviewBudget);
+        token.ThrowIfCancellationRequested();
+        if (read is null || !string.Equals(read.Entry.Source, node.Source, StringComparison.Ordinal) ||
+            !StandardMidiSong.IsMidi(read.Data))
+        {
+            return null;
+        }
+
+        var wave = StandardMidiSong.Read(read.Data)
+            .RenderPreview(new(() => ShippedGmRenderer.Get().SoundFont), MidiDecodedBudget, token);
         return new PlayableAudio(wave, GmRenderer.SampleRate, 16, GmRenderer.Channels);
     }
 
@@ -380,7 +416,7 @@ internal static class AssetAudioSource
         ArgumentNullException.ThrowIfNull(node);
 
         if (!CanPlay(node) || IsRws(node.Name) || IsXma(node.Name) || IsXwma(node.Name) || IsFuz(node.Name) ||
-            IsWem(node.Name) || IsXmi(node.Name) || AssetMusicSource.IsSong(node))
+            IsWem(node.Name) || IsXmi(node.Name) || IsMidi(node.Name) || AssetMusicSource.IsSong(node))
         {
             return null;
         }

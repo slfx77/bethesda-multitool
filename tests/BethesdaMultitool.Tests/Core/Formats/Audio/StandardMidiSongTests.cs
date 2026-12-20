@@ -1,4 +1,5 @@
 using BethesdaMultitool.Core.Media.Music;
+using MeltySynth;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.Formats.Audio;
@@ -20,6 +21,17 @@ public sealed class StandardMidiSongTests
         Assert.Equal(1, song.Tracks);
         Assert.Equal(24, song.TicksPerQuarterNote);
         Assert.Equal(TimeSpan.FromSeconds(0.5), song.Duration);
+    }
+
+    [Fact]
+    public void PreviewRejectsOversizeSoundBeforeLoadingTheSoundFont()
+    {
+        var song = StandardMidiSong.Read(OneQuarter());
+        var bank = new Lazy<SoundFont>(() => throw new InvalidOperationException("Unused SoundFont."));
+
+        Assert.Throws<NotSupportedException>(() => song.RenderPreview(bank, 128 * 1024,
+            TestContext.Current.CancellationToken));
+        Assert.False(bank.IsValueCreated);
     }
 
     [Theory]

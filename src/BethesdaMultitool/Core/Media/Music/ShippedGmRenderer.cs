@@ -15,7 +15,7 @@ internal static class ShippedGmRenderer
     /// <returns>The renderer.</returns>
     /// <exception cref="FileNotFoundException">The bank is not beside the executable.</exception>
     /// <exception cref="InvalidDataException">The file there is not the pinned bank.</exception>
-    public static GmRenderer Get()
+    public static MeltySynthGmRenderer Get()
     {
         lock (Gate)
         {

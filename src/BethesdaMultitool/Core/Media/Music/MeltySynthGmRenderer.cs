@@ -60,6 +60,8 @@ internal sealed class MeltySynthGmRenderer : GmRenderer
 
     private readonly SoundFont _soundFont;
 
+    internal SoundFont SoundFont => _soundFont;
+
     /// <summary>Parses <paramref name="bank" /> once; every render shares the parsed bank, which no render changes.</summary>
     /// <param name="bank">The SoundFont 2 bank.</param>
     /// <exception cref="InvalidDataException">MeltySynth cannot read the bank.</exception>

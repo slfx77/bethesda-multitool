@@ -8,6 +8,9 @@ namespace BethesdaMultitool.Core.Media.Music;
 /// <summary>A Standard MIDI sequence using metrical time, as shipped in the Chinese Oblivion Mobile releases.</summary>
 internal sealed class StandardMidiSong
 {
+    private const int WaveHeaderBytes = 44;
+    private const int BytesPerFrame = sizeof(short) * GmRenderer.Channels;
+
     private readonly MidiFile _sequence;
 
     private StandardMidiSong(MidiFile sequence, ushort format, ushort tracks, ushort division)
@@ -61,19 +64,39 @@ internal sealed class StandardMidiSong
         return new SoundFont(stream);
     }
 
+    /// <summary>Renders a bounded preview with the same PCM and release as the command-line export.</summary>
+    public byte[] RenderPreview(Lazy<SoundFont> bank, int maxWaveBytes, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        var frames = RenderedFrames;
+        var waveBytes = WaveHeaderBytes + frames * BytesPerFrame;
+        if (frames < 0 || waveBytes > maxWaveBytes)
+        {
+            throw new NotSupportedException($"The rendered MIDI exceeds the {maxWaveBytes / (1024 * 1024)} MiB preview limit.");
+        }
+
+        var wave = new byte[(int)waveBytes];
+        using var output = new MemoryStream(wave, writable: true);
+        WriteWave(output, bank, frames, token);
+        return wave;
+    }
+
+    private long RenderedFrames => (long)Math.Ceiling((Duration.TotalSeconds + 1) * GmRenderer.SampleRate);
+
     /// <summary>Play once through the shared General MIDI bank with the same one-second release as Assets extraction.</summary>
     public void WriteWave(Stream output, Lazy<SoundFont> bank, CancellationToken token)
+        => WriteWave(output, bank, RenderedFrames, token);
+
+    private void WriteWave(Stream output, Lazy<SoundFont> bank, long remaining, CancellationToken token)
     {
         ArgumentNullException.ThrowIfNull(output);
         ArgumentNullException.ThrowIfNull(bank);
         token.ThrowIfCancellationRequested();
         const int rate = GmRenderer.SampleRate;
-        var frames = Math.Ceiling((Duration.TotalSeconds + 1) * rate);
-        if (frames < 0 || frames > (uint.MaxValue - 36L) / 4)
+        if (remaining < 0 || remaining > (uint.MaxValue - 36L) / BytesPerFrame)
             throw new InvalidDataException("The rendered MIDI exceeds the stereo PCM RIFF size limit.");
-        var remaining = (long)frames;
-        var header = WavWriter.BuildPcm([], rate, 16, 2);
-        var size = (uint)(remaining * 4);
+        var header = WavWriter.BuildPcm([], rate, 16, GmRenderer.Channels);
+        var size = (uint)(remaining * BytesPerFrame);
         BinaryPrimitives.WriteUInt32LittleEndian(header.AsSpan(4), size + 36);
         BinaryPrimitives.WriteUInt32LittleEndian(header.AsSpan(40), size);
         var sequencer = new MidiFileSequencer(new Synthesizer(bank.Value, rate));
