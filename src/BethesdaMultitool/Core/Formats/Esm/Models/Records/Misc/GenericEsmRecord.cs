@@ -71,9 +71,11 @@ public record GenericEsmRecord : IReflectedEsmModel
     /// </summary>
     public IReadOnlyList<DecodedNode>? DecodedTree
     {
-        get => _decodedTree ?? TreeSource?.GetTree(Descriptor, SplitResponseDescriptor);
+        get => _decodedTree ?? TreeSource?.GetTree(Descriptor, SplitResponseDescriptor) ?? RebasedOrigin?.ReadDecodedTree();
         init => _decodedTree = value;
     }
+
+    internal IReadOnlyList<DecodedNode>? MaterializedDecodedTree => _decodedTree;
 
     /// <summary>
     ///     Lazy decoder for <see cref="DecodedTree" />, attached by the schema-driven parser instead of
@@ -118,9 +120,8 @@ public record GenericEsmRecord : IReflectedEsmModel
     ///     On a clone the FormID rebaser made (selection and load-order views), the original record's stored-byte
     ///     source with the FormID mapping applied to it; null on every other record. Set only by
     ///     <c>RecordCollectionFormIdRebaser</c>. <see cref="TreeSource" />, <see cref="Descriptor" />,
-    ///     <see cref="DecodedTree" /> and <see cref="ReadSubrecords" /> do not consult it: a reader that needs a
-    ///     clone's stored bytes falls back to it itself (RecordScriptData, OblivionWorldObjectFields,
-    ///     QuestStageScales; see <see cref="StoredSubrecordOrigin" />).
+    ///     <see cref="ReadSubrecords" /> do not consult it. Readers of the clone's stored bytes fall back to it
+    ///     explicitly. A live selection can also use it to decode the original field tree on demand.
     /// </summary>
     internal StoredSubrecordOrigin? RebasedOrigin { get; init; }
 

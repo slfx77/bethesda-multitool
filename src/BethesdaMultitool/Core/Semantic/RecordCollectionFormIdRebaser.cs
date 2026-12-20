@@ -29,10 +29,23 @@ internal static class RecordCollectionFormIdRebaser
     ///     <paramref name="mapFormId" />.
     /// </summary>
     internal static RecordCollection Rebase(RecordCollection records, Func<uint, uint> mapFormId,
-        Func<uint, uint?>? mapScriptReference = null)
+        Func<uint, uint?>? mapScriptReference = null, bool keepSchemaTreesLazy = false)
     {
-        return (RecordCollection)CloneValue(records, nameof(RecordCollection), mapFormId, records.Game,
-            mapScriptReference ?? (id => mapFormId(id)))!;
+        mapScriptReference ??= id => mapFormId(id);
+        if (!keepSchemaTreesLazy)
+        {
+            return (RecordCollection)CloneModel(records, mapFormId, records.Game, mapScriptReference);
+        }
+
+        // The live source already owns the decoders for these trees. Other record lists and stored-script
+        // readers still map their references through the same FormID registry.
+        var rebased = (RecordCollection)CloneModel(records with { GenericRecords = [] }, mapFormId, records.Game,
+            mapScriptReference);
+        return rebased with
+        {
+            GenericRecords = records.GenericRecords.ConvertAll(record =>
+                (GenericEsmRecord)CloneModel(record, mapFormId, records.Game, mapScriptReference, keepSchemaTreesLazy: true))
+        };
     }
 
     /// <summary>Rebases an independently selected child model through the same FormID registry.</summary>
@@ -316,7 +329,7 @@ internal static class RecordCollectionFormIdRebaser
     ///     </para>
     /// </summary>
     private static object CloneModel(IReflectedEsmModel model, Func<uint, uint> mapFormId, BethesdaGame game,
-        Func<uint, uint?> mapScriptReference)
+        Func<uint, uint?> mapScriptReference, bool keepSchemaTreesLazy = false)
     {
         var modelType = model.GetType();
         object clone;
@@ -351,7 +364,10 @@ internal static class RecordCollectionFormIdRebaser
                 continue;
             }
 
-            var originalPropertyValue = property.GetValue(model);
+            var originalPropertyValue = keepSchemaTreesLazy && model is GenericEsmRecord schemaRecord &&
+                                        property.Name == nameof(GenericEsmRecord.DecodedTree)
+                ? schemaRecord.MaterializedDecodedTree
+                : property.GetValue(model);
             var clonedPropertyValue = CloneValue(originalPropertyValue, property.Name, mapFormId, game, mapScriptReference);
             property.SetValue(clone, clonedPropertyValue);
         }
@@ -364,7 +380,7 @@ internal static class RecordCollectionFormIdRebaser
 
         // A schema record's stored bytes travel with its clone for readers of original subrecords.
         if (model is GenericEsmRecord original && clone is GenericEsmRecord copy &&
-            StoredSubrecordOrigin.For(original, mapFormId, mapScriptReference) is { } origin)
+            StoredSubrecordOrigin.For(original, mapFormId, mapScriptReference, keepSchemaTreesLazy) is { } origin)
         {
             return copy with { RebasedOrigin = origin };
         }

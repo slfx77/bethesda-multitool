@@ -75,7 +75,8 @@ internal sealed class LoadOrderSelectionView
     ///     records of one plugin, an ambiguous winner, and the merged record would leave the view.
     /// </summary>
     internal static LoadOrderSelectionView FromParsedSources(PluginLoadOrder order,
-        IReadOnlyList<(PluginLoadOrderEntry Entry, RecordCollection Records, EsmRecordScanResult Scan)> sources)
+        IReadOnlyList<(PluginLoadOrderEntry Entry, RecordCollection Records, EsmRecordScanResult Scan)> sources,
+        bool keepSingleMasterSchemaTreesLazy = false)
     {
         var versions = sources.SelectMany(source =>
         {
@@ -95,8 +96,10 @@ internal sealed class LoadOrderSelectionView
             view.CaptureGameSettings(source.Entry, source.Records, source.Scan);
             // Append selects placements from their physical groups below. Complete then attaches the winners
             // to the selected cells. Including them in the cell clone would copy the same children twice.
+            var keepTreesLazy = keepSingleMasterSchemaTreesLazy && sources.Count == 1 && order.Entries.Count == 1 &&
+                                source.Entry.Masters.Count == 0 && source.Records.Game == BethesdaGame.Skyrim;
             view.Append(source.Entry, LoadOrderChildEvidence.WithPhysicalCells(source.Records, source.Scan),
-                LoadOrderChildEvidence.ReadPlacementParents(source.Records, source.Scan));
+                LoadOrderChildEvidence.ReadPlacementParents(source.Records, source.Scan), keepTreesLazy);
             view._terrain.AddRange(LoadOrderChildEvidence.ReadTerrain(source.Records, source.Scan, order, source.Entry, index));
             view._landPresence.AddRange(LoadOrderChildEvidence.ReadLandPresence(source.Scan, order, source.Entry, index));
         }
@@ -185,9 +188,10 @@ internal sealed class LoadOrderSelectionView
     }
 
     private void Append(PluginLoadOrderEntry entry, RecordCollection source,
-        IEnumerable<(uint ParentCellFormId, PlacedReference Reference)>? physicalPlacements = null)
+        IEnumerable<(uint ParentCellFormId, PlacedReference Reference)>? physicalPlacements = null,
+        bool keepSchemaTreesLazy = false)
     {
-        var rebased = RebaseSource(source, Order, entry.Path);
+        var rebased = RebaseSource(source, Order, entry.Path, keepSchemaTreesLazy);
 
         // A CELL override does not override its independently identified child records. Collect
         // those before dropping the old CELL envelope; a moved/deleted REFR must not survive there.
@@ -234,10 +238,11 @@ internal sealed class LoadOrderSelectionView
         Records = Records.MergeWith(rebased, carryBaseTerrainIntoCells: false);
     }
 
-    private static RecordCollection RebaseSource(RecordCollection source, PluginLoadOrder order, string path) =>
+    private static RecordCollection RebaseSource(RecordCollection source, PluginLoadOrder order, string path,
+        bool keepSchemaTreesLazy) =>
         RecordCollectionFormIdRebaser.Rebase(source, id => order.Map(path, id).LoadOrderFormId,
             id => order.Map(path, id) is { OwnerLoaded: true, WasClamped: false } mapped
-                ? mapped.LoadOrderFormId : null);
+                ? mapped.LoadOrderFormId : null, keepSchemaTreesLazy);
 
     private Dictionary<uint, T> SelectDictionary<T>(IReadOnlyDictionary<uint, T> values, string plugin)
     {
