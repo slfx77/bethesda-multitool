@@ -6,6 +6,7 @@ using BethesdaMultitool.Core.Formats.Esm.Models.World;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Camera;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Scene;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Terrain;
+using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.WorldData;
 
 namespace BethesdaMultitool;
@@ -78,6 +79,30 @@ public sealed partial class WorldView3DControl
     {
         if (_selectedInterior is not null) return _camera.Position.Z - _controller.EyeHeight;
         return _cellGridLookup is null ? 0f : TerrainHeightSampler.Sample(_cellGridLookup, x, y, _data?.RenderCache, _cellSize) ?? 0f;
+    }
+
+    /// <summary>Frames a named TES3 exterior place at settlement scale.</summary>
+    internal bool TryFrameMorrowindPlace(float x, float y)
+    {
+        if (_data?.Game != BethesdaGame.Morrowind || !float.IsFinite(x) || !float.IsFinite(y) ||
+            !EnsureActiveExteriorWorldspace(WorldspaceRecord.Tes3SyntheticExteriorFormId)) return false;
+
+        _pendingReferenceFrame = null;
+        HideInteriorBrowser();
+        SetCameraMode(CameraMode.Fly);
+        var ground = GroundHeightAt(x, y);
+        var south = y - _cellSize * 0.35f;
+        var eyeZ = MathF.Max(ground, GroundHeightAt(x, south)) + _cellSize * 0.22f;
+        _camera.Position = new Vector3(x, south, eyeZ);
+        _camera.Yaw = 0f;
+        _camera.Pitch = -MathF.Atan2(eyeZ - ground, y - south);
+        if (ProjectionActive)
+        {
+            _projectionFocus = new Vector3(x, y, ground);
+            _orthoHalfHeight = Math.Clamp(_cellSize / 4f, MinOrthoHalfHeight, MaxOrthoHalfHeight);
+        }
+        SelectObject(null);
+        return true;
     }
 
     private Vector3 PerspectiveViewCenter()

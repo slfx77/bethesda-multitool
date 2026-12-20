@@ -62,5 +62,14 @@ public sealed class MorrowindPlaceMarkerRetailTests
         Assert.Equal(namedCells, marked.Sum(place => place.Cells.Count));
         Assert.Equal([(-4, -2), (-3, -3), (-3, -2), (-2, -2)],
             marked.Single(place => place.Name == "Balmora").Cells.Order());
+
+        var exterior = Assert.Single(world.Worldspaces,
+            candidate => candidate.FormId == WorldspaceRecord.Tes3SyntheticExteriorFormId);
+        foreach (var place in places)
+        {
+            var target = Assert.IsType<(float X, float Y)>(Tes3LocationMarkers.FindViewTarget(place, exterior.Cells));
+            var grid = ((int)MathF.Floor(target.X / 8192f), (int)MathF.Floor(target.Y / 8192f));
+            Assert.Contains(grid, marked.Single(candidate => candidate.Name == place.MarkerName).Cells);
+        }
     }
 }

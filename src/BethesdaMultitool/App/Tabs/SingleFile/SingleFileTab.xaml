@@ -1115,6 +1115,10 @@
                                   live:RuntimeLocalization.Uid="SingleFileTab_ViewBaseInBrowserButton"
                                   Click="ViewBaseInBrowser_Click"
                                   Visibility="Collapsed" />
+                          <Button x:Name="ViewPlaceIn3DButton"
+                                  live:RuntimeLocalization.Uid="SingleFileTab_ViewPlaceIn3DButton"
+                                  Click="ViewPlaceIn3D_Click"
+                                  Visibility="Collapsed" />
                         </StackPanel>
 
                         <!--  A per-placed-reference preview, deliberately separate from Visibility's

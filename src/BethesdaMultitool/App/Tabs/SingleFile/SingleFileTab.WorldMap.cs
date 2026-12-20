@@ -401,6 +401,7 @@ public sealed partial class SingleFileTab
         _selectedWorldCell = null;
         InspectionBackButton.Visibility = Visibility.Collapsed;
         ViewCellInDetailButton.Visibility = ViewBaseInBrowserButton.Visibility = ReferenceStatePanel.Visibility = Visibility.Collapsed;
+        ViewPlaceIn3DButton.Visibility = Visibility.Collapsed;
         WorldObjectTitle.Text = ws?.FullName ?? ws?.EditorId ?? "Unlinked exterior cells";
         var cells = ws?.Cells ?? data.UnlinkedExteriorCells;
         List<EsmPropertyEntry> properties = [];
@@ -424,6 +425,7 @@ public sealed partial class SingleFileTab
         _worldExportPane?.SelectionChanged();
         ViewBaseInBrowserButton.Visibility = Visibility.Collapsed;
         ViewCellInDetailButton.Visibility = Visibility.Visible;
+        ViewPlaceIn3DButton.Visibility = Visibility.Collapsed;
         ReferenceStatePanel.Visibility = Visibility.Collapsed;
 
         // Mirror the guard in WorldMap_InspectObject: a cell inspected from the 3D viewer must
@@ -458,6 +460,46 @@ public sealed partial class SingleFileTab
         }
     }
 
+    private (float X, float Y)? FindMorrowindPlaceTarget(PlacedReference place)
+    {
+        if (_session.WorldViewData is not { Game: BethesdaGame.Morrowind } data ||
+            !Tes3LocationMarkers.IsPlace(place, data.Game)) return null;
+
+        var exterior = data.Worldspaces.Find(world => world.FormId == WorldspaceRecord.Tes3SyntheticExteriorFormId);
+        return exterior is null ? null : Tes3LocationMarkers.FindViewTarget(place, exterior.Cells);
+    }
+
+    private void ViewPlaceIn3D_Click(object sender, RoutedEventArgs e)
+    {
+        if (_selectedWorldObject is not { } place || FindMorrowindPlaceTarget(place) is not { } target) return;
+        if (WorldViewModeComboBox.SelectedIndex != 1) PushUnifiedNav();
+        PublishAsNavigation(() => ShowMorrowindPlaceIn3D(place, target));
+    }
+
+    private void ShowMorrowindPlaceIn3D(PlacedReference place, (float X, float Y) target)
+    {
+        WorldViewModeComboBox.SelectedIndex = 1;
+        if (WorldView3DControl.TryFrameMorrowindPlace(target.X, target.Y))
+            WorldMap_InspectObject(WorldView3DControl, place);
+    }
+
+    private void RestoreMorrowindPlaceLocation(MorrowindPlaceNavLocation location)
+    {
+        if (location.MapFocus.Selected is not { } place || FindMorrowindPlaceTarget(place) is not { } target) return;
+        TrySelectSubTab(AnalysisSubTab.World);
+        if (location.Show3D)
+        {
+            WorldMapControl.ApplyViewFocus(location.MapFocus);
+            ShowMorrowindPlaceIn3D(place, target);
+        }
+        else
+        {
+            WorldViewModeComboBox.SelectedIndex = 0;
+            WorldMapControl.ApplyViewFocus(location.MapFocus);
+            WorldMap_InspectObject(WorldMapControl, place);
+        }
+    }
+
     private void WorldMap_InspectObject(object? sender, PlacedReference obj)
     {
         // Inspecting shows the Inspection section, unless an export's Live preview runs: the pane then stays on Export.
@@ -469,10 +511,12 @@ public sealed partial class SingleFileTab
             : null;
         _worldExportPane?.SelectionChanged();
 
-        // Show "View in Records" for the base record, hide cell button. A Morrowind place has no record: no button.
+        // Named TES3 places have an exterior destination in place of a base record.
         var place = Tes3LocationMarkers.IsPlace(obj, _session.WorldViewData?.Game ?? BethesdaGame.Unknown);
         ViewBaseInBrowserButton.Visibility = place ? Visibility.Collapsed : Visibility.Visible;
         ViewCellInDetailButton.Visibility = Visibility.Collapsed;
+        ViewPlaceIn3DButton.Visibility = place && FindMorrowindPlaceTarget(obj).HasValue
+            ? Visibility.Visible : Visibility.Collapsed;
         var navigable = obj.BaseFormId > 0 && IsFormIdNavigable(obj.BaseFormId);
         ViewBaseInBrowserButton.IsEnabled = navigable;
         ToolTipService.SetToolTip(ViewBaseInBrowserButton, navigable
@@ -1113,6 +1157,7 @@ public sealed partial class SingleFileTab
         _worldPanelRail?.Reveal(WorldPanelSection.Performance);
         ViewBaseInBrowserButton.Visibility = Visibility.Collapsed;
         ViewCellInDetailButton.Visibility = Visibility.Collapsed;
+        ViewPlaceIn3DButton.Visibility = Visibility.Collapsed;
         WorldMapPlaceholder.Visibility = Visibility.Visible;
         WorldMapProgressBar.Visibility = Visibility.Collapsed;
         RuntimeLocalization.SetText(WorldMapStatusText, "Empty_RunAnalysisForWorldMap");

@@ -33,6 +33,9 @@ internal sealed record DataBrowserNavLocation(EsmBrowserNode Node, DaggerfallQue
 /// <summary>A navigation history entry capturing a world map view state.</summary>
 internal sealed record WorldMapNavLocation(WorldMapControl.WorldNavState State) : UnifiedNavLocation;
 
+/// <summary>A named Morrowind place reached from the map or framed by its 3D action.</summary>
+internal sealed record MorrowindPlaceNavLocation(WorldViewFocus MapFocus, bool Show3D) : UnifiedNavLocation;
+
 /// <summary>A sidecar document and its viewport within the currently loaded set of diagrams.</summary>
 internal sealed record DialogueViewNavLocation(int Revision, int Index, double X, double Y, float Zoom) : UnifiedNavLocation;
 
@@ -198,6 +201,11 @@ public sealed partial class SingleFileTab
 
         if (ReferenceEquals(SubTabView.SelectedItem, WorldMapTab))
         {
+            if (_selectedWorldObject is { } place && FindMorrowindPlaceTarget(place).HasValue)
+            {
+                return new MorrowindPlaceNavLocation(WorldMapControl.CaptureViewFocus() with { Selected = place },
+                    WorldViewModeComboBox.SelectedIndex == 1);
+            }
             return new WorldMapNavLocation(WorldMapControl.CaptureNavState());
         }
 
@@ -346,6 +354,10 @@ public sealed partial class SingleFileTab
                     _questDetails?.PrepareRestore(db.Node, db.Quest);
                 });
                 await RevealRecordAsync(db.Node, ticket, db.Triggers);
+                break;
+
+            case MorrowindPlaceNavLocation place:
+                PublishAsNavigation(() => RestoreMorrowindPlaceLocation(place));
                 break;
 
             case WorldMapNavLocation wm:

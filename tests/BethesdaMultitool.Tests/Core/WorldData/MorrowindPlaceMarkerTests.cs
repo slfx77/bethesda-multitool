@@ -2,6 +2,7 @@ using BethesdaMultitool.Core.Formats.Esm.Enums;
 using BethesdaMultitool.Core.Formats.Esm.Export.Map;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 using BethesdaMultitool.Core.Formats.Esm.Models.World;
+using BethesdaMultitool.Core.Formats.Esm.Subrecords;
 using BethesdaMultitool.Core.Formats.Tes3;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.WorldData;
@@ -64,6 +65,33 @@ public sealed class MorrowindPlaceMarkerTests
         Assert.Equal(["Balmora", "Vos"], places.Select(place => place.Name));
         Assert.Equal([(-3, -2), (-4, -2)], places[0].Cells);
         Assert.Equal([(11, 14)], places[1].Cells);
+    }
+
+    [Fact]
+    public void APlaceUsesALinkedDoorInTheClosestNamedExteriorCell()
+    {
+        var place = Place(7, "Balmora") with { X = -23_000, Y = -4_100 };
+        var linkedDoor = new PlacedReference
+        {
+            FormId = 20, BaseFormId = 40, RecordType = "REFR", X = -20_700, Y = -4_300,
+            DestinationCellFormId = 41, TeleportPosRot = new PositionSubrecord(0, 0, 0, 0, 0, 0, 0, false)
+        };
+        var closest = new CellRecord
+        {
+            FormId = 2, EditorId = "BALMORA", GridX = -3, GridY = -1,
+            PlacedObjects =
+            [
+                linkedDoor with { FormId = 21, X = -20_480, Y = -4_096, IsInitiallyDisabled = true },
+                linkedDoor with { FormId = 22, X = -20_480, Y = -4_096, DestinationCellFormId = null },
+                linkedDoor
+            ]
+        };
+        var farther = new CellRecord { FormId = 1, EditorId = "Balmora", GridX = -8, GridY = -1 };
+        var other = new CellRecord { FormId = 3, EditorId = "Other", GridX = -3, GridY = -1 };
+
+        Assert.Equal((linkedDoor.X, linkedDoor.Y), Tes3LocationMarkers.FindViewTarget(place, [farther, closest, other]));
+        Assert.Equal((-61_440f, -4_096f), Tes3LocationMarkers.FindViewTarget(place, [farther]));
+        Assert.Null(Tes3LocationMarkers.FindViewTarget(place, [other]));
     }
 
     /// <summary>
