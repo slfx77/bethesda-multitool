@@ -2,8 +2,11 @@
 """Shadowkey Simkin script reading for the cut-2 cover tool and gate 2 (2026-10-28): the literal-only rules of
 ``docs/formats/shadowkey-6r51-script-state-20261028.md`` restated in Python. Nothing here reads, imports or executes BMT's
 C# code: which ``.ent`` script fields 6r51.app loads (the character two before the end is '.'), the tokens (comments
-dropped outside strings), the member walk (``NAME[ (params) { body } ]``, malformed files read to the end and marked
-tolerated), every call with its receiver, arguments (integer literals and their sums folded) and enclosing blocks, an
+dropped outside strings), the member walk (simkin.dll's own tree reader, Emulated 2026-12-18: from the first '{' only
+a label character, white space or '[{}' may stand outside brackets, a '[' run ends where its bracket count returns to
+zero with a backslash taking the next character, the read stops when the list's '{' closes; a file breaking the rule is
+refused and holds no member; a label's run whose first non-space character is '(' is a method
+``NAME[ (params) { body } ]`` read from the run's own tokens), every call with its receiver, arguments (integer literals and their sums folded) and enclosing blocks, an
 Init method's last unconditional literal of SetSkin (byte), SetScale (s16, replacing the .ent scale), SetModel (s16),
 SetName (u16), PlayAnimation and ShowEntity(false), and the level loads with the ``GetPlayer().SetCameraStart`` that
 follows each in the same block. Standard library only; clean room, the only reference is the retail text and the
@@ -12,6 +15,9 @@ format document."""
 MAXIMUM_BYTES = 64 * 1024
 MAXIMUM_TOKENS = 100_000
 TOLERATED = 'Tolerated: '
+GAME_REFUSAL = 'simkin.dll refuses the file: '
+SPACE = ' \t\n\r\f\v'
+LABEL_MARKS = frozenset('-:/._\\~')
 CONDITION_KEYWORDS = {'if', 'while', 'else', 'for', 'switch', 'foreach'}
 CONDITION_HEADS = {'if', 'while', 'for', 'switch', 'foreach'}
 
@@ -32,9 +38,11 @@ def normalize(field):
     return ''.join(out)
 
 
-def tokenize(text):
+def tokenize(text, start=0, end=None, line=1):
+    """The tokens of text[start:end] alone (a comment or string reaching ``end`` stops there), lines from ``line``."""
     toks = []
-    i, n, line = 0, len(text), 1
+    n = len(text) if end is None else end
+    i = start
     while i < n:
         if len(toks) > MAXIMUM_TOKENS:
             return None
@@ -48,19 +56,19 @@ def tokenize(text):
                 i += 1
             continue
         if c == '/' and i + 1 < n and text[i + 1] == '*':
-            end = text.find('*/', i + 2)
-            end = n if end < 0 else end + 2
-            line += text.count('\n', i, end)
-            i = end; continue
+            close = text.find('*/', i + 2, n)
+            close = n if close < 0 else close + 2
+            line += text.count('\n', i, close)
+            i = close; continue
         if c == '"':
-            start = line; buf = []; j = i + 1
+            first = line; buf = []; j = i + 1
             while j < n and text[j] != '"':
                 if text[j] == '\\' and j + 1 < n:
                     buf.append(text[j + 1]); j += 2; continue
                 if text[j] == '\n':
                     line += 1
                 buf.append(text[j]); j += 1
-            toks.append(('str', ''.join(buf), start)); i = j + 1; continue
+            toks.append(('str', ''.join(buf), first)); i = j + 1; continue
         if c.isalpha() or c == '_':
             j = i
             while j < n and (text[j].isalnum() or text[j] == '_'):
@@ -79,57 +87,101 @@ def is_p(tok, c):
     return tok[0] == 'p' and tok[1] == c
 
 
+def is_label_char(c):
+    return (c.isascii() and c.isalnum()) or c in LABEL_MARKS
+
+
+def line_of(text, offset):
+    return text.count('\n', 0, offset) + 1
+
+
+def game_tree(text, first):
+    """simkin.dll's tree reader from the list's '{' at ``first``: (refusal, members, end). A member is
+    (label, label line, run start, run end) with the run's text between its brackets; ``end`` is just past the '}'
+    closing the list. Written from the rule in docs/formats/reference/shadowkey.md, not from any code."""
+    depth, i, n = 1, first + 1, len(text)
+    label = None
+    members = []
+    while i < n:
+        c = text[i]
+        if c in SPACE:
+            i += 1
+        elif c == '[':
+            opened, count = i, 1
+            i += 1
+            while i < n and count:
+                if text[i] == '\\':
+                    i += 2
+                    continue
+                if text[i] == '[':
+                    count += 1
+                elif text[i] == ']':
+                    count -= 1
+                i += 1
+            if count:
+                return f"the file ends inside the '[' on line {line_of(text, opened)}", [], None
+            if depth == 1 and label is not None:
+                members.append((label[0], label[1], opened + 1, i - 1))
+            label = None
+        elif c == '{':
+            depth += 1
+            label = None
+            i += 1
+        elif c == '}':
+            depth -= 1
+            label = None
+            i += 1
+            if depth == 0:
+                return None, members, i
+        elif is_label_char(c):
+            j = i
+            while j < n and is_label_char(text[j]):
+                j += 1
+            label = (text[i:j], line_of(text, i))
+            i = j
+        else:
+            return f'{c!r} outside brackets on line {line_of(text, i)}', [], None
+    return "the file ends inside an open '{'", [], None
+
+
 def parse(data, name='script'):
     """Returns dict(parsed, refusal, methods [(name, params, line, calls)], notes)."""
     if len(data) > MAXIMUM_BYTES:
         return {'parsed': False, 'refusal': 'budget', 'methods': [], 'notes': []}
-    toks = tokenize(data.decode('latin-1'))
-    if toks is None:
+    text = data.decode('latin-1')
+    if tokenize(text) is None:
         return {'parsed': False, 'refusal': 'tokens', 'methods': [], 'notes': []}
-    notes, methods = [], []
-    opens = [k for k, t in enumerate(toks) if is_p(t, '{')]
-    if not opens:
+    first = text.find('{')
+    if first < 0:
         return {'parsed': False, 'refusal': "no '{'", 'methods': [], 'notes': []}
-    closed = False
-    k = opens[0] + 1
-    n = len(toks)
-    while k < n:
-        t = toks[k]
-        if is_p(t, '}'):
-            closed = True; break
-        if t[0] != 'id' or k + 1 >= n or not is_p(toks[k + 1], '['):
-            k += 1; continue
-        k += 2
-        if k < n and is_p(toks[k], '('):
-            ok, k = read_method(toks, t, k, methods, notes)
-            if not ok:
-                break
-        else:
-            k = skip_field(toks, t, k, notes)
-    if not closed and not any(x.startswith(TOLERATED) for x in notes):
-        notes.append(TOLERATED + 'no closing member list')
+    refusal, members, _ = game_tree(text, first)
+    if refusal is not None:
+        return {'parsed': False, 'refusal': GAME_REFUSAL + refusal, 'methods': [], 'notes': []}
+    notes, methods = [], []
+    for label, line, a, b in members:
+        if text[a:b].lstrip(SPACE).startswith('('):
+            read_method(tokenize(text, a, b, line_of(text, a)), ('id', label, line), methods, notes)
     if not methods:
         return {'parsed': False, 'refusal': 'no method', 'methods': [], 'notes': notes}
     return {'parsed': True, 'refusal': None, 'methods': methods, 'notes': notes}
 
 
-def read_method(toks, name_tok, k, methods, notes):
+def read_method(toks, name_tok, methods, notes):
+    """One method member from its run's tokens (the first is its '(')."""
     n = len(toks)
     params = []
-    j = k + 1
+    j = 1
     while j < n and not is_p(toks[j], ')'):
         if toks[j][0] == 'id':
             params.append(toks[j][1])
         j += 1
     if j >= n:
-        notes.append(TOLERATED + 'params to eof')
-        return False, j
+        notes.append(TOLERATED + 'params to the end of the member')
+        return
     j += 1
     if j >= n or not is_p(toks[j], '{'):
         notes.append('no body')
-        while j < n and not is_p(toks[j], ']'):
-            j += 1
-        return True, j + 1
+        return
     body_start = j
     depth = 0
     while j < n:
@@ -147,31 +199,7 @@ def read_method(toks, name_tok, k, methods, notes):
     else:
         methods.append((name_tok[1], params, name_tok[2], calls(body, params)))
     if ended:
-        notes.append(TOLERATED + 'body to eof')
-        return False, j
-    j += 1
-    while j < n and not is_p(toks[j], ']'):
-        j += 1
-    if j >= n:
-        notes.append(TOLERATED + "no closing ']'")
-    return j < n, j + 1
-
-
-def skip_field(toks, name_tok, k, notes):
-    n = len(toks)
-    depth = 1
-    j = k
-    while j < n:
-        if is_p(toks[j], '['):
-            depth += 1
-        elif is_p(toks[j], ']'):
-            depth -= 1
-            if depth == 0:
-                break
-        j += 1
-    if j >= n:
-        notes.append(TOLERATED + 'field no ]')
-    return j + 1
+        notes.append(TOLERATED + 'body to the end of the member')
 
 
 def calls(body, params):

@@ -31,7 +31,7 @@ public sealed class ShadowkeySimkinMembersTests
         "'B' (line 1) has no body and is skipped"
     ];
 
-    private static readonly string[] KeptAroundOnUse = ["Init", "OnHit", "OnKilled"];
+    private static readonly string[] KeptAroundOnUse = ["Init", "OnHit"];
 
     private static readonly string[] OnlyInit = ["Init"];
 
@@ -46,7 +46,12 @@ public sealed class ShadowkeySimkinMembersTests
         [ShadowkeySimkinMemberKind.MethodWithoutBody, ShadowkeySimkinMemberKind.Method];
 
     private static readonly string[] ToleratedNotes =
-        ["Tolerated: 'Init' (line 1) has no closing ']'; it is closed at the end of the file"];
+        ["Tolerated: the body of 'Init' (line 1) does not close inside its member"];
+
+    private static readonly string[] CommentedOutNames = ["//OnDetect", "Init"];
+
+    private static readonly ShadowkeySimkinMemberKind[] NoBodyThenMethodKinds =
+        [ShadowkeySimkinMemberKind.MethodWithoutBody, ShadowkeySimkinMemberKind.Method];
 
     private static readonly string[] KeptBodyTexts = ["a", "(", "b", "(", ")", ")", ";"];
 
@@ -81,34 +86,36 @@ public sealed class ShadowkeySimkinMembersTests
     }
 
     /// <summary>
-    ///     OnHit's body closes without its <c>]</c>, so OnUse up to the next <c>]</c> is one run of 12 tokens between a body
-    ///     and its <c>]</c>; Init, OnHit and OnKilled are kept; nothing is noted. Catches: a walk that recovers OnUse; the
-    ///     run reported in Notes (it would make no difference to IsTolerated, so Notes is asserted empty); the run lost.
+    ///     OnHit's <c>[</c> has no <c>]</c> of its own, so its data run counts brackets past OnUse and OnKilled to the extra
+    ///     <c>]</c> before the list's close, as simkin.dll reads delfhide\blanden_grizzle.s: the 20 tokens after OnHit's
+    ///     body are one run between a body and its <c>]</c>; Init and OnHit are kept; nothing is noted. Catches: a walk
+    ///     that keeps OnKilled (the walk before 2026-12-18) or recovers OnUse; the run reported in Notes (it would make no
+    ///     difference to IsTolerated, so Notes is asserted empty); the run lost.
     /// </summary>
     [Fact]
     public void TokensAfterABodyUpToItsBracketAreOneRun()
     {
-        var script = Parse("{ Init[ (s) { } ] OnHit[ (s) { a(); } OnUse[ (s) { OpenMenu(\"x\"); } ] OnKilled[ () { } ] }");
+        var script = Parse("{ Init[ (s) { } ] OnHit[ (s) { a(); } OnUse[ (s) { OpenMenu(\"x\"); } ] OnKilled[ () { } ] ] }");
 
         Assert.Equal(KeptAroundOnUse, script.Methods.Select(static method => method.Name));
         var run = Assert.Single(script.SkippedRuns);
         Assert.Equal(ShadowkeySimkinSkipKind.BetweenBodyAndBracket, run.Kind);
-        Assert.Equal(12, run.TokenCount);
-        Assert.Equal(12, script.SkippedTokens);
+        Assert.Equal(20, run.TokenCount);
+        Assert.Equal(20, script.SkippedTokens);
         Assert.Equal("OnUse [ ( s ) { OpenMenu ( ...", run.Preview);
         Assert.Empty(script.Notes);
         Assert.False(script.IsTolerated);
     }
 
     /// <summary>
-    ///     Three stray names before Init are one member-level run (all identifiers); the call statement before the field Z
-    ///     is a second run of 7 tokens, not all identifiers, its string shown in quotes. Catches: one run per token; a run
-    ///     that swallows the field Z; "all names" read from the first token only.
+    ///     Three stray names before Init are one member-level run (all identifiers); the unlabelled data run before the
+    ///     field Z is a second run of 8 tokens, not all identifiers, its string shown in quotes. Catches: one run per
+    ///     token; a run that swallows the field Z; "all names" read from the first token only.
     /// </summary>
     [Fact]
     public void MemberLevelRunsAreJoinedAndNamesAreAFact()
     {
-        var script = Parse("{ a b c Init[ () { } ] SetLoot(1, \"x\"); Z[ 1 ] }");
+        var script = Parse("{ a b c Init[ () { } ] [ SetLoot(1, \"x\") ] Z[ 1 ] }");
 
         Assert.Equal(2, script.SkippedRuns.Count);
         var names = script.SkippedRuns[0];
@@ -118,9 +125,9 @@ public sealed class ShadowkeySimkinMembersTests
         Assert.Equal("a b c", names.Preview);
         var call = script.SkippedRuns[1];
         Assert.Equal(ShadowkeySimkinSkipKind.MemberLevel, call.Kind);
-        Assert.Equal(7, call.TokenCount);
+        Assert.Equal(8, call.TokenCount);
         Assert.False(call.AllIdentifiers);
-        Assert.Equal("SetLoot ( 1 , \"x\" ) ;", call.Preview);
+        Assert.Equal("[ SetLoot ( 1 , \"x\" ) ]", call.Preview);
         Assert.Equal(InitThenZ, script.Members.Select(static member => member.Name));
         Assert.Equal(MethodThenField, script.Members.Select(static member => member.Kind));
     }
@@ -172,28 +179,78 @@ public sealed class ShadowkeySimkinMembersTests
     }
 
     /// <summary>
-    ///     Init's <c>]</c> is missing: the Tolerated note is today's, the final <c>}</c> it swallowed is a run of 1 token
-    ///     between a body and its <c>]</c>, and Init's span runs from its name (offset 2) to the end of the 21-character
-    ///     text. Catches: the note dropped or moved; the swallowed <c>}</c> not reported; a span that stops at the body.
+    ///     Init's body has no <c>}</c> before its <c>]</c>: the method is kept with a Tolerated note, nothing is skipped, and
+    ///     Init's span runs from its name (offset 2) to the end of its <c>]</c> (offset 19 of the 21-character text).
+    ///     Catches: the note dropped or reworded; the body read past its member; a span that stops at the body or runs on
+    ///     to the end of the file.
     /// </summary>
     [Fact]
-    public void ToleratedStaysANoteAndTheRunIsListed()
+    public void ToleratedStaysANoteAndTheSpanEndsAtTheBracket()
     {
-        const string text = "{ Init[ () { A(); } }";
+        const string text = "{ Init[ () { A(); ] }";
         var script = Parse(text);
 
+        Assert.True(script.IsParsed);
         Assert.True(script.IsTolerated);
         Assert.Equal(ToleratedNotes, script.Notes);
-        var run = Assert.Single(script.SkippedRuns);
-        Assert.Equal(ShadowkeySimkinSkipKind.BetweenBodyAndBracket, run.Kind);
-        Assert.Equal(1, run.TokenCount);
-        Assert.Equal("}", run.Preview);
+        Assert.Empty(script.SkippedRuns);
         var init = Assert.Single(script.Members);
         Assert.Equal(21, text.Length);
         Assert.Equal(2, init.SourceStart);
-        Assert.Equal(19, init.SourceLength);
+        Assert.Equal(17, init.SourceLength);
         Assert.Equal(2, script.Methods[0].SourceStart);
-        Assert.Equal(19, script.Methods[0].SourceLength);
+        Assert.Equal(17, script.Methods[0].SourceLength);
+    }
+
+    /// <summary>
+    ///     simkin.dll refuses three shapes, and so does the reader, with no member: the file ends inside a <c>[</c> (its
+    ///     line is the <c>[</c>'s), a character outside brackets that is not a letter, a digit, white space or one of
+    ///     <c>- : / . _ \ ~ [ { }</c> (here the <c>(</c> of a call written at member level, as raiders\blu_spider.s has),
+    ///     and the end inside the list's <c>{</c>. Text after the list's close is never examined: the same <c>(</c> there
+    ///     is a run after the list. Catches: a refused file read with its first members (the walk before 2026-12-18
+    ///     tolerated the first and kept Init in the second); a refusal without the game's prefix; a check that runs past
+    ///     the list.
+    /// </summary>
+    [Fact]
+    public void TheFilesTheGameRefusesAreNotRead()
+    {
+        var unclosed = Parse("{\n Init[ () { A(); } }");
+        Assert.False(unclosed.IsParsed);
+        Assert.Equal(ShadowkeySimkinScript.GameRefusalPrefix + "the file ends inside the '[' on line 2", unclosed.Refusal);
+        Assert.Empty(unclosed.Members);
+        Assert.Empty(unclosed.Methods);
+
+        var stray = Parse("{ Init[ () { } ] SetLoot(1); }");
+        Assert.False(stray.IsParsed);
+        Assert.Equal(ShadowkeySimkinScript.GameRefusalPrefix + "'(' on line 1 stands outside brackets, where only a " +
+                     "letter, a digit, white space or one of - : / . _ \\ ~ [ { } may", stray.Refusal);
+        Assert.Empty(stray.Members);
+
+        var open = Parse("{ Init[ () { } ]");
+        Assert.Equal(ShadowkeySimkinScript.GameRefusalPrefix + "the file ends inside an open '{'", open.Refusal);
+        Assert.Empty(open.Members);
+
+        var after = Parse("{ Init[ () { } ] } SetLoot(1);");
+        Assert.True(after.IsParsed);
+        Assert.Equal(ShadowkeySimkinSkipKind.AfterList, Assert.Single(after.SkippedRuns).Kind);
+    }
+
+    /// <summary>
+    ///     A label may hold <c>/</c>: <c>//OnDetect[ ()</c> with its body commented out line by line is a member whose
+    ///     data starts with <c>(</c> and has no body once comments are dropped, so it is listed with no body and skipped,
+    ///     and Init after it is kept, as simkin.dll reads monsters\eglar_thundren.s. Catches: the member lost from the
+    ///     listing; the commented body read as code; the file refused for its <c>/</c>.
+    /// </summary>
+    [Fact]
+    public void ACommentedOutMemberIsListedWithNoBody()
+    {
+        var script = Parse("{\n //OnDetect[ ()\n //{\n //\tA();\n //}]\n Init[ () { } ]\n}");
+
+        Assert.Equal(CommentedOutNames, script.Members.Select(static member => member.Name));
+        Assert.Equal(NoBodyThenMethodKinds, script.Members.Select(static member => member.Kind));
+        Assert.Equal(OnlyInit, script.Methods.Select(static method => method.Name));
+        Assert.Equal("'//OnDetect' (line 2) has no body and is skipped", Assert.Single(script.Notes));
+        Assert.Empty(script.SkippedRuns);
     }
 
     /// <summary>

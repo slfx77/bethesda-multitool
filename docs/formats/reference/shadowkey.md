@@ -331,16 +331,16 @@ part, 2 refuted, 1 not reached); the retail numbers are measured through the tre
   is not. `diff` between two installs pairs scripts by the hash of their path. The Records tab lists them under its
   generic group with the four letters as their kind (Inferred, not looked at). Not yet looked at in the app.
 - **The reader's fields** (since `1e8fafea3`, ShadowkeyScriptReaderFields). Each file that was read is parsed once by
-  BMT's Simkin reader (ShadowkeySimkinScript.ParseText, the member walk unchanged), and its record states what that
+  BMT's Simkin reader (ShadowkeySimkinScript.ParseText), and its record states what that
   reader made of it (and, since the point "Statements and blocks" below, each kept method's statements). Reader, one
   line: `BMT's reader: N methods kept; T tokens skipped`, then ` in R runs`, `; K
   tolerated` and `; see ReaderNotes (their line numbers count LF only)` where they apply; "kept" never stands without
   the tokens skipped, 0 included. A file whose walk found a member list but no method reads `BMT's reader: no method
   kept (the member list holds no method); ...`; only a file the walk did not read says `not read by BMT's reader:`
-  and the reason (no `{`, past the reader's 65,536-byte budget, more than 100,000 tokens). Members, one line per
+  and the reason (no `{`, the game's reader refuses the member list, or an input exceeds the reader's budget). Members, one line per
   member the walk met, in file order: `Name(p1, p2), line L` for a kept method, and for the others `: a later member of
-  this name; BMT's reader keeps the first`, `Name, line L: no body; skipped`, `: its parameters run to the end of the
-  file` or `: field`. Skipped, one line per run of tokens the walk passed over: `line(s) A[ to B], where: n tokens:
+  this name; BMT's reader keeps the first`, `Name, line L: no body; skipped`, `: its parameters run to the end of its
+  member` or `: field`. Skipped, one line per run of tokens the walk passed over: `line(s) A[ to B], where: n tokens:
   preview`, where is `before the list`, `at member level` (`, all names` when every token is an identifier: a fact,
   not a reading as fields), `between a body and its ]`, `in a member with no body` or `after the list`; the preview
   is the first eight tokens (a string in quotes, a control character as `\x` and two hex digits), then ` ...`, cut to
@@ -348,17 +348,17 @@ part, 2 refuted, 1 not reached); the retail numbers are measured through the tre
   and a lone CR each as one line end (ShadowkeySimkinLines); the reader's own lines, and so ReaderNotes, count LF only:
   they differ in 163 files (Measured); the files that hold a lone CR are 6 CR only and 157 mixed. Bounds: 1,024 member lines, 256 skipped
   lines and 64 notes per record, then `... and N more`. A file past the reader's budget keeps its Source.
-- **Retail** (Measured 2026-11-17 by a census whose member walk copies the reader's, sharing no code with it; pinned
-  by ShadowkeyScriptReaderRetailTests): 5 files are not read (no member list: delfhide\chest_verminbomb.s,
-  chest_warpaint.s, lockeddoor_10.s, lockeddoor_5.s, erthcave\skyrim.s); 3 are tolerated, each "a method has no
-  closing ]" (crypt2\exit.s, crypt2\pedestal_entity.s, dstar_e\thief_convoasdf.s); 48 skipped runs in 39 files (35 at
-  member level with 154 tokens, 9 after the list with 12, 3 between a body and its `]` with 20, 1 in a member with no
-  body with 7); 4,243 kept methods, 5 later methods of a kept name (actionqueue.s OnRightSoftKey, configkeys2.s
-  ConfigKeys2Back, MenuQuit in dstar_e\chest_loota.s, chest_lootb.s and chest_lootc.s), 1 method with no body
-  (raiders\shadowloot.s MenuQuit, line 60), 620 fields. delfhide\blanden_grizzle.s keeps Init, OnHit and OnKilled
-  while its OnUse (16 tokens between a body and its `]`) and OnDecay (24 tokens at member level) are skipped. In the
-  six CR-only files every member stands on the reader's line 1 and on its true line in Members (crypt1\azra_zombie_q65.s
-  Init at 2 and OnKilled at 33). What the game does with skipped, refused or tolerated text is not read.
+- **Retail** (independent census measured 2026-12-18, checked by ShadowkeyScriptReaderRetailTests). The first balanced
+  root controls the member list. A member's data runs to its matching `]`, with nested brackets and backslash escapes
+  counted before body tokenization. Three originals refuse the entire list. `crypt2\exit.s` and
+  `dstar_e\thief_convoasdf.s` end inside a data run, and `raiders\blu_spider.s` has an unexpected `(` outside one.
+  Five more scripts have no opening `{`. Records retains the authored source for all eight.
+- The 1,535 originals yield 4,245 kept methods, five later declarations of an existing method, eight members with
+  no method body, 620 fields, and 43 skipped runs across 37 scripts. `delfhide\blanden_grizzle.s` keeps `Init` and
+  `OnHit`. The latter's data contains the text of `OnUse`, `OnKilled` and `OnDecay`. `crypt2\pedestal_entity.s`
+  tolerates the incomplete `OnUse` body and retains `ClientShowCrystal1` through `ClientShowCrystal7` as distinct
+  members. Member lines still account for lone CRs. For example, `crypt1\azra_zombie_q65.s` lists `Init` on line 2 and
+  `OnKilled` on line 33.
 - `show <application folder> delfhide_blanden_grizzle_s` prints the four fields up front with the others; `list
   <application folder> -t SSIM` is unchanged. Not yet looked at in the app.
 - **Statements and blocks** (since `1e8fafea3`, ShadowkeySimkinStatements). The records cut each kept method once per
@@ -699,7 +699,7 @@ authored conditions and actions without running the script.
 
 **Read in the retail handlers.** Quest assignment, completion and solution are separate states. The journal needs an assigned, incomplete quest and an objective string. Keypad markup expands using the current binding where a script calls ParseActionText. SetUseText supplies a HUD interaction label for the targeted entity. An ordinary close can return to later script statements. Which close routes notify an entity through MenuClosed, and which key reaches OnRightSoftKey, remain unknown.
 
-**Read in the retail Simkin parser and measured against the scripts.** A failed outer parse can discard the whole member tree. A trailing error can leave a complete method prefix available. BMT also displays the source it can read, including in scripts where the game obtains no root.
+**Read in the retail Simkin parser and measured against the scripts.** A fault inside the root discards the member tree. A closing root ends the read, leaving subsequent text outside the tree. BMT displays the source it can read, including in scripts where the game obtains no root.
 
 ## The model pack in Explore > Assets (2026-12-15)
 

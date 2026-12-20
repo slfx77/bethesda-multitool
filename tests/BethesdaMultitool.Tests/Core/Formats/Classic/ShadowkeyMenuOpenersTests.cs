@@ -305,8 +305,8 @@ public sealed class ShadowkeyMenuOpenersTests : IDisposable
     }
 
     /// <summary>
-    ///     The shape of a member list whose method closes its body but not its bracket: the next member's tokens are
-    ///     skipped up to the next bracket, and an OpenMenu of talk.s among them. talk's record lists it apart, gains no
+    ///     The shape of a member list whose method closes its body but not its own bracket (delfhide\blanden_grizzle.s):
+    ///     the next members' tokens are skipped up to the bracket that closes it, and an OpenMenu of talk.s among them. talk's record lists it apart, gains no
     ///     OpenedBy and no "named by a script" in Basis, and is not named by nothing; the caller's Opens says where it
     ///     stands. Catches: the skipped call counted as an opening or as a naming of the rule; the call lost.
     /// </summary>
@@ -317,7 +317,7 @@ public sealed class ShadowkeyMenuOpenersTests : IDisposable
         Write("stringtable.eng", Table(FixtureEntries()));
         WriteText("talk.s", "{ Init[ () { AddStaticItem(40); } ] }");
         WriteText("blan.s",
-            "{\r\n Init[ (s) { } ]\r\n OnHit[ (s) { a(); }\r\n OnUse[ (s) { OpenMenu(\"talk\"); } ]\r\n OnKilled[ () { } ]\r\n}");
+            "{\r\n Init[ (s) { } ]\r\n OnHit[ (s) { a(); }\r\n OnUse[ (s) { OpenMenu(\"talk\"); } ]\r\n OnKilled[ () { } ]\r\n ]\r\n}");
 
         var records = Populate();
 

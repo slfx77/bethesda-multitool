@@ -116,20 +116,24 @@ public sealed class ShadowkeySimkinScriptTests
     }
 
     /// <summary>
-    ///     A file missing its final <c>]</c> and <c>}</c> parses with a Tolerated note (three retail files carry one, each
-    ///     "a method has no closing ]": TestOutput/mobile-20261111/SK-DIALOGUE/measure/reader-walk.txt lines 102 to 105);
-    ///     a stub with no method is not parsed and says why; a file past the 64 KiB budget is refused unread.
+    ///     A method whose body does not close before its <c>]</c> parses with a Tolerated note (one retail file carries one,
+    ///     crypt2\pedestal_entity.s); a file missing its final <c>]</c> and <c>}</c> is refused as simkin.dll refuses it
+    ///     (two retail files: docs/formats/reference/shadowkey.md, "How the game reads a script file"); a stub with no
+    ///     method is not parsed and says why; a file past the 64 KiB budget is refused unread.
     /// </summary>
     [Fact]
     public void MalformedFiles_AreToleratedOrRefused()
     {
-        var tolerated = Parse("{\n Init[ ()\n {\n  SetSkin(1);\n }\n");
+        var tolerated = Parse("{\n Init[ ()\n {\n  SetSkin(1);\n ]\n}\n");
+        var unclosed = Parse("{\n Init[ ()\n {\n  SetSkin(1);\n }\n");
         var stub = Parse("{ Name[ \"x\" ] }");
         var large = ShadowkeySimkinScript.Parse(new byte[ShadowkeySimkinScript.MaximumBytes + 1], "big.s");
 
         Assert.True(tolerated.IsParsed);
         Assert.True(tolerated.IsTolerated);
         Assert.NotNull(tolerated.Method("init"));
+        Assert.False(unclosed.IsParsed);
+        Assert.StartsWith(ShadowkeySimkinScript.GameRefusalPrefix, unclosed.Refusal, StringComparison.Ordinal);
         Assert.False(stub.IsParsed);
         Assert.Equal("the member list holds no method", stub.Refusal);
         Assert.False(large.IsParsed);

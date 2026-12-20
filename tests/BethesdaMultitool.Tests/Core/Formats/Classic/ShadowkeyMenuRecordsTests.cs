@@ -455,7 +455,8 @@ public sealed class ShadowkeyMenuRecordsTests : IDisposable
             "test",
             ("p.s", "{ P[ () { AddMenuItem(41, \"q\"); AddMenuItem(41, \"B\"); AddMenuItem(41, \"F\"); AddMenuItem(41, x); } ] Q[ () { } ] B[ (s) ; ] F[ 1 ] }"u8.ToArray()),
             ("s.s", "{ S[ () { x = 1; switch(x) { case 1 { AddStaticItem(40); } } Quit(); } ] }"u8.ToArray()),
-            ("u.s", "{ P[ () { AddMenuItem(41, \"U\"); } ] U[ (s"u8.ToArray()),
+            ("u.s", "{ P[ () { AddMenuItem(41, \"U\"); } ] U[ (s ] }"u8.ToArray()),
+            ("broken.s", "{ P[ () { AddMenuItem(41, \"U\"); } ] U[ (s"u8.ToArray()),
             ("e.s", "{ E[ () { x(); else { AddStaticItem(40); } } ] }"u8.ToArray()));
 
         var records = ShadowkeyMenuRecords.Build(Context(install, FixtureEntries(), token), token);
@@ -464,6 +465,7 @@ public sealed class ShadowkeyMenuRecordsTests : IDisposable
         Assert.Equal(TargetLines, LinesOf(p, "Lines"));
         Assert.Equal(TargetItems, LinesOf(p, "Items"));
         Assert.Equal(UnfinishedLines, LinesOf(ByScript(records, "u.s"), "Lines"));
+        Assert.DoesNotContain(records, record => (string?)record.Fields["Script"] == "broken.s");
         var s = ByScript(records, "s.s");
         Assert.Equal(CaseLines, LinesOf(s, "Lines"));
         Assert.Equal("S.1, line 1: case 1 of switch (x) [line 1] => when 1 = 1", s.Fields["Conditions"]);

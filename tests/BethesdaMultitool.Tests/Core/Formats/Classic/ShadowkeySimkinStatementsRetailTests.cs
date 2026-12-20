@@ -15,6 +15,9 @@ namespace BethesdaMultitool.Tests.Core.Formats.Classic;
 ///     by a census script whose member walk copies the reader's and whose statement cut is its own, written and run apart
 ///     from this code, under <c>TestOutput/mobile-20261111/SK-DIALOGUE/measure/</c>: reader-walk.txt (R2),
 ///     reader-census-r9.txt (R9), review-r10.txt (R10) and review-r11.txt (R11), cited by file and line at each pin.
+///     Since the reader follows simkin.dll's own tree reader (2026-12-18), the same three scripts were rerun with their
+///     member walk replaced by one written from that rule (TestOutput/mobile-20261111/RE-PLAN/tools/sk08_rerun.py,
+///     outputs in RE-PLAN/answers/sk08-rerun/); a pin it moved cites that rerun.
 ///     Every pin waits for the first real-data run of the BUILT package; a difference there is investigated against the
 ///     cut's rule, never repinned to what the product prints. Line numbers count CR LF, LF and a lone CR each as one line end.
 /// </summary>
@@ -38,6 +41,13 @@ public sealed class ShadowkeySimkinStatementsRetailTests
 
     /// <summary>The keyword lines of the seven heads whose keyword is not first in its statement (review-r10.txt lines 179 to 185).</summary>
     private static readonly int[] PedestalHeadLines = [131, 139, 147, 155, 163, 171, 179];
+
+    /// <summary>The methods of those seven heads, crypt2\pedestal_entity.s's ClientShowCrystal1 to 7 (sk08-rerun review-r10.txt).</summary>
+    private static readonly string[] CrystalMethods =
+    [
+        "ClientShowCrystal1", "ClientShowCrystal2", "ClientShowCrystal3", "ClientShowCrystal4", "ClientShowCrystal5",
+        "ClientShowCrystal6", "ClientShowCrystal7"
+    ];
 
     /// <summary>The <c>{</c> lines and kinds of the two deepest blocks (review-r11.txt lines 76 and 77).</summary>
     private static readonly (int Line, ShadowkeySimkinBlockKind Kind)[] DeepestBlocks =
@@ -95,21 +105,21 @@ public sealed class ShadowkeySimkinStatementsRetailTests
     }
 
     /// <summary>
-    ///     Exactly one Unclosed statement over every kept body: dstar_e\thief_convoasdf.s Init, its first token on line 4
-    ///     (review-r10.txt lines 203 to 205; reader-walk.txt lines 200 and 201: the one call whose <c>)</c> does not
-    ///     exist). Not exposed to the one unstructured method: the census's one unclosed statement is this one, and that
-    ///     method's units hold none (review-r11.txt line 15). Catches: the open call read as a statement of its own kind;
-    ///     a depth carried across statements (more).
+    ///     No Unclosed statement over every kept body (sk08-rerun review-r10.txt: 3b.unclosed_statement_seg 0). The one
+    ///     the census had, dstar_e\thief_convoasdf.s Init (review-r10.txt lines 203 to 205: the one call whose <c>)</c>
+    ///     does not exist), is in a file simkin.dll refuses, which is no longer read. Not exposed to the one unstructured
+    ///     method: its units hold none (review-r11.txt line 15). Catches: a statement left open at a body's end (a depth
+    ///     carried across statements); a refused file read.
     /// </summary>
     [Fact]
-    public void OneRetailStatementIsUnclosed()
+    public void NoRetailStatementIsUnclosed()
     {
         var unclosed = Bodies(Parsed())
             .SelectMany(b => b.Body.Statements.Where(static s => s.Kind == ShadowkeySimkinStatementKind.Unclosed)
                 .Select(s => (b.Script.Key, b.Method.Name, Line: ShadowkeySimkinLines.LineOf(b.Script.LineStarts, s.SourceStart))))
             .ToList();
 
-        Assert.Equal((@"dstar_e\thief_convoasdf.s", "Init", 4), Assert.Single(unclosed));
+        Assert.Empty(unclosed);
     }
 
     /// <summary>
@@ -173,14 +183,15 @@ public sealed class ShadowkeySimkinStatementsRetailTests
     }
 
     /// <summary>
-    ///     Every <c>{</c> opened by a head keyword over every structured kept body is a block of that keyword: 2,384, that
-    ///     is 2,385 in the census over every kept method (review-r10.txt line 187) less the one in crypt1\brazier.s OnUse,
-    ///     which stays unstructured (review-r11.txt lines 9 and 10). In exactly seven the keyword is not the first token
-    ///     of its statement, all in crypt2\pedestal_entity.s OnUse with the keyword on lines 131, 139, ..., 179, each an
-    ///     If (the reader's own kind there: review-r10.txt lines 189 to 197) whose statement before it is a call assigned
-    ///     to <c>cry</c> (review-r10.txt lines 178 to 185); none of the seven is in the unstructured method. Catches: the
+    ///     Every <c>{</c> opened by a head keyword over every structured kept body is a block of that keyword: 2,383, that
+    ///     is 2,384 in the census over every kept method (sk08-rerun review-r10.txt and review-r11.txt R11a; 2,385 before
+    ///     the three refused files left) less the one in crypt1\brazier.s OnUse, which stays unstructured. In exactly
+    ///     seven the keyword is not the first token of its statement, one in each of crypt2\pedestal_entity.s's
+    ///     ClientShowCrystal1 to 7 (OnUse's body held them before its own data run was read as the game reads it) with
+    ///     the keyword on lines 131, 139, ..., 179, each an If (sk08-rerun review-r10.txt, the 3a lines) whose statement
+    ///     before it is a call assigned to <c>cry</c>; none of the seven is in the unstructured method. Catches: the
     ///     keyword-first rule (those seven read as plain blocks, their assigned call swallowed into a head); the
-    ///     unstructured method's switch counted (2,385).
+    ///     unstructured method's switch counted (2,384); the crystal methods left inside OnUse.
     /// </summary>
     [Fact]
     public void HeadsAfterAStatementAreBlocksOfTheirKeyword()
@@ -189,13 +200,13 @@ public sealed class ShadowkeySimkinStatementsRetailTests
 
         var headed = bodies.SelectMany(b => b.Body.Blocks.Where(static block => HeadKinds.Contains(block.Kind))
             .Select(block => (Body: b, Block: block))).ToList();
-        Assert.Equal(2384, headed.Count);
+        Assert.Equal(2383, headed.Count);
         var notFirst = headed.Where(static item => StatementBefore(item.Body, item.Block) is not null).ToList();
         Assert.Equal(7, notFirst.Count);
+        Assert.Equal(CrystalMethods, notFirst.Select(static item => item.Body.Method.Name));
         Assert.All(notFirst, item =>
         {
             Assert.Equal(@"crypt2\pedestal_entity.s", item.Body.Script.Key);
-            Assert.Equal("OnUse", item.Body.Method.Name);
             Assert.Equal(ShadowkeySimkinBlockKind.If, item.Block.Kind);
             var before = StatementBefore(item.Body, item.Block)!;
             Assert.Equal(ShadowkeySimkinStatementKind.Call, before.Kind);

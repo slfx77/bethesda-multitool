@@ -61,9 +61,12 @@ public sealed class ShadowkeyScriptRecordsTests : IDisposable
     private static readonly string[] UnloadedScriptFields =
         ["File", "Folder", "Bytes", "LineEndings", "Reader", "PlacementsLoading", "Source"];
 
-    /// <summary>The seven lines of the CR-only script of <see cref="SkippedRunsShowTrueLinesInACrFile" />.</summary>
+    /// <summary>
+    ///     The eight lines of the CR-only script of <see cref="SkippedRunsShowTrueLinesInACrFile" />: Hit's <c>[</c> closes
+    ///     only at the lone <c>]</c> of line 7, so its data run holds Use.
+    /// </summary>
     private static readonly string[] CrScriptLines =
-        ["{", " Init[ (s) { } ]", " Hit[ (s) {", "  a();", " }", " Use[ (s) { b(); } ]", "}"];
+        ["{", " Init[ (s) { } ]", " Hit[ (s) {", "  a();", " }", " Use[ (s) { b(); } ]", " ]", "}"];
 
     /// <summary>The member heads of that script, at their true lines (the reader puts both on its line 1).</summary>
     private static readonly string[] CrScriptMemberHeads = ["Init(s), line 2", "Hit(s), line 3"];
@@ -460,9 +463,9 @@ public sealed class ShadowkeyScriptRecordsTests : IDisposable
     }
 
     /// <summary>
-    ///     A script whose seven lines end in a lone CR: its members stand on lines 2 and 3 and its skipped run on line 6,
-    ///     where the reader's own line is 1 for every token; the run is the 11 tokens of Use between Hit's body and its
-    ///     <c>]</c>. Catches: LF-only lines (every number 1); the run missing.
+    ///     A script whose eight lines end in a lone CR: its members stand on lines 2 and 3 and its skipped run on line 6,
+    ///     where the reader's own line is 1 for every token; the run is the 12 tokens of Use, its <c>]</c> included,
+    ///     between Hit's body and Hit's own <c>]</c>. Catches: LF-only lines (every number 1); the run missing.
     /// </summary>
     [Fact]
     public void SkippedRunsShowTrueLinesInACrFile()
@@ -473,24 +476,26 @@ public sealed class ShadowkeyScriptRecordsTests : IDisposable
         var record = Assert.Single(Scripts(Populate()));
 
         Assert.Equal("CR only", record.Fields["LineEndings"]);
-        Assert.Equal("BMT's reader: 2 methods kept; 11 tokens skipped in 1 run", record.Fields["Reader"]);
+        Assert.Equal("BMT's reader: 2 methods kept; 12 tokens skipped in 1 run", record.Fields["Reader"]);
         Assert.Equal(CrScriptMemberHeads, MemberLines(record).Select(MemberHead));
-        Assert.Equal("line 6, between a body and its ]: 11 tokens: Use [ ( s ) { b ( ...", record.Fields["Skipped"]);
+        Assert.Equal("line 6, between a body and its ]: 12 tokens: Use [ ( s ) { b ( ...", record.Fields["Skipped"]);
         Assert.False(record.Fields.ContainsKey("ReaderNotes"));
     }
 
     /// <summary>
-    ///     A clean file, a tolerated one and one with no member list: the two the walk read state their skipped tokens,
-    ///     0 included; the tolerated one names its run, its note (LF-only line) and that ReaderNotes count LF only; only
-    ///     the file the walk did not read says "not read". Catches: "kept" without the skipped count; "not read" for a
-    ///     walked file; the tolerated note dropped.
+    ///     A clean file, a tolerated one, one simkin.dll refuses (it ends inside a <c>[</c>) and one with no member list:
+    ///     the two the walk read state their skipped tokens, 0 included; the tolerated one names its note (LF-only line)
+    ///     and that ReaderNotes count LF only; only the two files the walk did not read say "not read", the refused one
+    ///     with the game's reason. Catches: "kept" without the skipped count; "not read" for a walked file; the tolerated
+    ///     note dropped; a file the game refuses read as tolerated (the walk before 2026-12-18).
     /// </summary>
     [Fact]
     public void ParsedNeverStandsWithoutTheSkippedCount()
     {
         WriteRootMarker();
         Write("clean.s", "{ A[ () { } ] }"u8.ToArray());
-        Write("tolerated.s", "{ A[ () { } }"u8.ToArray());
+        Write("tolerated.s", "{ A[ () { x(); ] }"u8.ToArray());
+        Write("unclosed.s", "{ A[ () { } }"u8.ToArray());
         Write("refused.s", "x"u8.ToArray());
 
         var scripts = Scripts(Populate());
@@ -498,11 +503,15 @@ public sealed class ShadowkeyScriptRecordsTests : IDisposable
         Assert.Equal("BMT's reader: 1 method kept; 0 tokens skipped", ByFile(scripts, "clean.s").Fields["Reader"]);
         var tolerated = ByFile(scripts, "tolerated.s");
         Assert.Equal(
-            "BMT's reader: 1 method kept; 1 token skipped in 1 run; 1 tolerated; see ReaderNotes (their line numbers count LF only)",
+            "BMT's reader: 1 method kept; 0 tokens skipped; 1 tolerated; see ReaderNotes (their line numbers count LF only)",
             tolerated.Fields["Reader"]);
-        Assert.Equal("Tolerated: 'A' (line 1) has no closing ']'; it is closed at the end of the file",
+        Assert.Equal("Tolerated: the body of 'A' (line 1) does not close inside its member",
             tolerated.Fields["ReaderNotes"]);
-        Assert.Equal("line 1, between a body and its ]: 1 token: }", tolerated.Fields["Skipped"]);
+        Assert.False(tolerated.Fields.ContainsKey("Skipped"));
+        var unclosed = ByFile(scripts, "unclosed.s");
+        Assert.Equal("not read by BMT's reader: simkin.dll refuses the file: the file ends inside the '[' on line 1",
+            unclosed.Fields["Reader"]);
+        Assert.False(unclosed.Fields.ContainsKey("Members"));
         var refused = ByFile(scripts, "refused.s");
         Assert.Equal("not read by BMT's reader: no '{' opens the member list", refused.Fields["Reader"]);
         Assert.False(refused.Fields.ContainsKey("Members"));

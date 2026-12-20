@@ -156,7 +156,7 @@ internal static class ShadowkeyScriptReaderFields
             ShadowkeySimkinMemberKind.MethodWithoutBody => string.Create(culture,
                 $"{member.Name}, line {line}: no body; skipped"),
             ShadowkeySimkinMemberKind.Unfinished => string.Create(culture,
-                $"{member.Name}, line {line}: its parameters run to the end of the file"),
+                $"{member.Name}, line {line}: its parameters run to the end of its member"),
             _ => string.Create(culture, $"{member.Name}, line {line}: field")
         };
     }

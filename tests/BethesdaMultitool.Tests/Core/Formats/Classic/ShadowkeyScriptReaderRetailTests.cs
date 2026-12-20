@@ -15,7 +15,10 @@ namespace BethesdaMultitool.Tests.Core.Formats.Classic;
 ///     <c>ShadowkeyScriptRecordsRetailTests</c> mounts it. Every expected value is a measurement by a census script whose
 ///     member walk is a copy of the reader's, written and run apart from this code, under
 ///     <c>TestOutput/mobile-20261111/SK-DIALOGUE/measure/</c>: reader-walk.txt (R2), reader-census-r9.txt (R9),
-///     review-r10.txt (R10) and script-files.txt (M7). Every pin waits for the first real-data run of the BUILT reader;
+///     review-r10.txt (R10) and script-files.txt (M7); since the reader follows simkin.dll's own tree reader
+///     (2026-12-18), the member walk's pins are TestOutput/mobile-20261111/RE-PLAN/answers/SK08-simkin-reader-census.txt
+///     (RE-PLAN/tools/simkin_reader_census.py, written from the rule, importing no product code).
+///     Every pin waits for the first real-data run of the built reader;
 ///     a difference there is investigated against the walk's rule, never repinned to what the product prints. Line
 ///     numbers in Members and Skipped are lines by the record rule (CR LF, LF and a lone CR each end a line); those in
 ///     ReaderNotes are the reader's (LF only). A Method line is compared by its head (the text before its first
@@ -26,6 +29,7 @@ namespace BethesdaMultitool.Tests.Core.Formats.Classic;
 public sealed class ShadowkeyScriptReaderRetailTests
 {
     private const string Refused = "not read by BMT's reader: no '{' opens the member list";
+    private const string GameRefused = "not read by BMT's reader: " + ShadowkeySimkinScript.GameRefusalPrefix;
     private const string LaterSuffix = ": a later member of this name; BMT's reader keeps the first";
 
     /// <summary>The five files no <c>{</c> opens (reader-walk.txt lines 107 to 111).</summary>
@@ -38,22 +42,30 @@ public sealed class ShadowkeyScriptReaderRetailTests
         @"erthcave\skyrim.s"
     ];
 
-    /// <summary>The three tolerated files and their one note each (reader-walk.txt lines 103 to 105; review-r10.txt lines 164 to 168).</summary>
-    private static readonly (string Key, string Note)[] ToleratedFiles =
+    /// <summary>The three files simkin.dll refuses, with their Reader lines (SK08-simkin-reader-census.txt "not read").</summary>
+    private static readonly (string Key, string Reader)[] GameRefusedFiles =
     [
-        (@"crypt2\exit.s", "Tolerated: 'Init' (line 2) has no closing ']'; it is closed at the end of the file"),
-        (@"crypt2\pedestal_entity.s", "Tolerated: 'OnUse' (line 13) has no closing ']'; it is closed at the end of the file"),
-        (@"dstar_e\thief_convoasdf.s", "Tolerated: 'Init' (line 2) has no closing ']'; it is closed at the end of the file")
+        (@"crypt2\exit.s", GameRefused + "the file ends inside the '[' on line 2"),
+        (@"dstar_e\thief_convoasdf.s", GameRefused + "the file ends inside the '[' on line 2"),
+        (@"raiders\blu_spider.s", GameRefused + "'(' on line 42 stands outside brackets, where only a letter, a digit, " +
+                                   "white space or one of - : / . _ \\ ~ [ { } may")
     ];
 
-    /// <summary>delfhide\blanden_grizzle.s (reader-walk.txt lines 21 and 26 to 28; there L and A agree).</summary>
-    private static readonly string[] BlandenMemberHeads = ["Init(s), line 2", "OnHit(s), line 37", "OnKilled(s), line 47"];
+    /// <summary>The one tolerated file and its note (SK08-simkin-reader-census.txt "tolerated files").</summary>
+    private static readonly (string Key, string Note)[] ToleratedFiles =
+    [
+        (@"crypt2\pedestal_entity.s", "Tolerated: the body of 'OnUse' (line 13) does not close inside its member")
+    ];
+
+    /// <summary>
+    ///     delfhide\blanden_grizzle.s: OnHit's data run swallows OnUse, OnKilled and OnDecay (SK08-simkin-reader-census.txt
+    ///     "named files"; the game's reading, Emulated 2026-12-18).
+    /// </summary>
+    private static readonly string[] BlandenMemberHeads = ["Init(s), line 2", "OnHit(s), line 37"];
 
     private static readonly string[] BlandenSkipped =
     [
-        "lines 42 to 45, between a body and its ]: 16 tokens: OnUse [ ( s ) { GetPlayer ( ...",
-        "lines 54 to 58, at member level: 24 tokens: OnDecay { ( s ) { Level . ...",
-        "lines 59 to 60, after the list: 2 tokens: ] }"
+        "lines 42 to 59, between a body and its ]: 68 tokens: OnUse [ ( s ) { GetPlayer ( ..."
     ];
 
     /// <summary>undrielconvo1.s's five kept methods (reader-walk.txt line 43).</summary>
@@ -101,19 +113,27 @@ public sealed class ShadowkeyScriptReaderRetailTests
 
     /// <summary>
     ///     Exactly the five files with no member list read <c>not read by BMT's reader: no '{' opens the member list</c>,
-    ///     with no Members; every other Reader line begins <c>BMT's reader: </c> and states its skipped tokens. Catches: a
-    ///     parse of a file with no list; "not read" said of a file the walk read; a Reader without the skipped count.
+    ///     and exactly the three files simkin.dll refuses read their refusal, all with no Members; every other Reader line
+    ///     begins <c>BMT's reader: </c> and states its skipped tokens. Catches: a parse of a file with no list; a refused
+    ///     file read (the walk before 2026-12-18 tolerated exit.s and thief_convoasdf.s and kept blu_spider.s's Init and
+    ///     OnDetect); "not read" said of a file the walk read; a Reader without the skipped count.
     /// </summary>
     [Fact]
-    public void FilesWithNoMemberListAreTheOnlyOnesNotRead()
+    public void FilesWithNoMemberListAndRefusedFilesAreTheOnlyOnesNotRead()
     {
         var scripts = Scripts(Populate());
 
         var refused = scripts.Where(r => Equals(r.Fields.GetValueOrDefault("Reader"), Refused)).Select(KeyOf)
             .Order(StringComparer.Ordinal);
         Assert.Equal(RefusedFiles, refused);
-        Assert.All(RefusedFiles, key => Assert.False(ByKey(scripts, key).Fields.ContainsKey("Members")));
-        Assert.All(scripts.Where(r => !RefusedFiles.Contains(KeyOf(r))), r =>
+        var gameRefused = scripts
+            .Where(r => r.Fields.GetValueOrDefault("Reader") is string reader &&
+                        reader.StartsWith(GameRefused, StringComparison.Ordinal))
+            .Select(r => (KeyOf(r), (string)r.Fields["Reader"]!)).OrderBy(static r => r.Item1, StringComparer.Ordinal);
+        Assert.Equal(GameRefusedFiles, gameRefused);
+        var notRead = RefusedFiles.Concat(GameRefusedFiles.Select(static file => file.Key)).ToList();
+        Assert.All(notRead, key => Assert.False(ByKey(scripts, key).Fields.ContainsKey("Members")));
+        Assert.All(scripts.Where(r => !notRead.Contains(KeyOf(r))), r =>
         {
             var reader = Assert.IsType<string>(r.Fields["Reader"]);
             Assert.StartsWith("BMT's reader: ", reader, StringComparison.Ordinal);
@@ -122,11 +142,12 @@ public sealed class ShadowkeyScriptReaderRetailTests
     }
 
     /// <summary>
-    ///     Exactly three Reader lines say <c>; 1 tolerated</c>, each with the reader's one note verbatim in ReaderNotes
-    ///     (its line counts LF only). Catches: four tolerated files (the reader's old comment); a note changed or dropped.
+    ///     Exactly one Reader line says <c>; 1 tolerated</c>, with the reader's one note verbatim in ReaderNotes (its line
+    ///     counts LF only): pedestal_entity.s's OnUse body does not close inside its member. Catches: the three tolerated
+    ///     files of the walk before 2026-12-18; a note changed or dropped.
     /// </summary>
     [Fact]
-    public void TheThreeToleratedFilesShowTheReadersNotes()
+    public void TheOneToleratedFileShowsTheReadersNote()
     {
         var scripts = Scripts(Populate());
 
@@ -144,9 +165,10 @@ public sealed class ShadowkeyScriptReaderRetailTests
     }
 
     /// <summary>
-    ///     Over all script records, 48 Skipped lines in 39 records: 35 at member level (154 tokens), 9 after the list (12),
-    ///     3 between a body and its <c>]</c> (20), 1 in a member with no body (7) (reader-walk.txt lines 49 to 53).
-    ///     Catches: runs split per token (more lines); a kind lost; consecutive runs joined across a member.
+    ///     Over all script records, 43 Skipped lines in 37 records: 33 at member level (114 tokens), 7 after the list (8),
+    ///     2 between a body and its <c>]</c> (71), 1 in a member with no body (7) (SK08-simkin-reader-census.txt). Catches:
+    ///     runs split per token (more lines); a kind lost; consecutive runs joined across a member; the walk before
+    ///     2026-12-18 (48 lines in 39 records).
     /// </summary>
     [Fact]
     public void TheSkippedRunsFollowTheCensus()
@@ -157,19 +179,20 @@ public sealed class ShadowkeyScriptReaderRetailTests
         var lines = withRuns.SelectMany(r => ((string)r.Fields["Skipped"]!).Split('\n')).ToList();
         var runs = lines.Select(WhereAndTokens).ToList();
 
-        Assert.Equal(39, withRuns.Count);
-        Assert.Equal(48, lines.Count);
-        AssertKind(runs, "at member level", 35, 154);
-        AssertKind(runs, "after the list", 9, 12);
-        AssertKind(runs, "between a body and its ]", 3, 20);
+        Assert.Equal(37, withRuns.Count);
+        Assert.Equal(43, lines.Count);
+        AssertKind(runs, "at member level", 33, 114);
+        AssertKind(runs, "after the list", 7, 8);
+        AssertKind(runs, "between a body and its ]", 2, 71);
         AssertKind(runs, "in a member with no body", 1, 7);
     }
 
     /// <summary>
-    ///     The three files whose members a walk of another rule reads differently (reader-walk.txt lines 16 to 48):
-    ///     delfhide\blanden_grizzle.s keeps three methods and skips 42 tokens in 3 runs; undrielconvo1.s keeps five
-    ///     methods and skips <c>} } }</c>; raiders\shadowloot.s's MenuQuit has no body. Catches: a walk that recovers
-    ///     OnUse; undrielconvo1.s read as one member; MenuQuit read as a field.
+    ///     The three files whose members a walk of another rule reads differently: delfhide\blanden_grizzle.s keeps two
+    ///     methods, OnHit's data run swallowing OnUse, OnKilled and OnDecay as the game reads it (68 tokens in 1 run;
+    ///     SK08-simkin-reader-census.txt); undrielconvo1.s keeps five methods and skips <c>} } }</c>; raiders\shadowloot.s's
+    ///     MenuQuit has no body (reader-walk.txt lines 16 to 48). Catches: the walk before 2026-12-18 (OnKilled kept);
+    ///     undrielconvo1.s read as one member; MenuQuit read as a field.
     /// </summary>
     [Fact]
     public void TheThreeFilesWhoseMembersDifferShowTheReadersWalk()
@@ -177,7 +200,7 @@ public sealed class ShadowkeyScriptReaderRetailTests
         var scripts = Scripts(Populate());
 
         var blanden = ByKey(scripts, @"delfhide\blanden_grizzle.s");
-        Assert.Equal("BMT's reader: 3 methods kept; 42 tokens skipped in 3 runs", blanden.Fields["Reader"]);
+        Assert.Equal("BMT's reader: 2 methods kept; 68 tokens skipped in 1 run", blanden.Fields["Reader"]);
         Assert.Equal(BlandenMemberHeads, MemberLines(blanden).Select(MemberHead));
         Assert.Equal(BlandenSkipped, ((string)blanden.Fields["Skipped"]!).Split('\n'));
         Assert.False(blanden.Fields.ContainsKey("ReaderNotes"));
@@ -253,10 +276,11 @@ public sealed class ShadowkeyScriptReaderRetailTests
     }
 
     /// <summary>
-    ///     The Members lines by form over all script records (reader-census-r9.txt line 29): 4,243 kept methods, 5 later
-    ///     methods of a kept name, 1 method with no body, none whose parameters run to the end of the file, 620 fields.
-    ///     Catches: later members kept (4,248 methods, the first census walk's reading); a field read as a method; a
-    ///     member dropped from the listing.
+    ///     The Members lines by form over all script records (SK08-simkin-reader-census.txt "members by kind"): 4,245
+    ///     kept methods, 5 later methods of a kept name, 8 methods with no body (raiders\shadowloot.s MenuQuit and seven
+    ///     members commented out line by line under labels such as <c>//OnDetect</c>), none whose parameters run to the
+    ///     end of their member, 620 fields. Catches: later members kept; a field read as a method; a member dropped from
+    ///     the listing; the walk before 2026-12-18 (4,243 methods, 1 with no body).
     /// </summary>
     [Fact]
     public void TheMemberTotalsFollowTheCensus()
@@ -268,11 +292,11 @@ public sealed class ShadowkeyScriptReaderRetailTests
         var fields = lines.Count(static line => line.EndsWith(": field", StringComparison.Ordinal));
         Assert.DoesNotContain(lines, static line => line.StartsWith("... and ", StringComparison.Ordinal));
         Assert.DoesNotContain(lines,
-            static line => line.EndsWith(": its parameters run to the end of the file", StringComparison.Ordinal));
+            static line => line.EndsWith(": its parameters run to the end of its member", StringComparison.Ordinal));
         Assert.Equal(5, later);
-        Assert.Equal(1, noBody);
+        Assert.Equal(8, noBody);
         Assert.Equal(620, fields);
-        Assert.Equal(4243, lines.Count - later - noBody - fields);
+        Assert.Equal(4245, lines.Count - later - noBody - fields);
     }
 
     private static void AssertKind(List<(string Where, int Tokens)> runs, string where, int count, int tokens)
