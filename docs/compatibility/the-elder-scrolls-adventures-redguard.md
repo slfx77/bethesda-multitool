@@ -16,7 +16,7 @@ Verified as of 2026-12-15. [All games](README.md) · [Back to the README](../../
   - Video (◐): Smacker cutscenes play, interlaced; seen, not yet accepted
   - Mesh (◐): Textured meshes and .3DC stacks
   - World (✓): 27 maps: shaded terrain, sky, textured actors
-  - NPC construction (◐): Placed actors textured at their rest frame
+  - NPC construction (◐): Textured rest frames; framing accepted for six Steam portraits
   - Saves (◐): Saves read in CLI, Explore: items, flags, player, objects, map state; pictures in CLI (tests)
 - **PC demo:** Demo 1998-11-25.
   - Records (◐): Records as on Steam, every script as text (tests)
