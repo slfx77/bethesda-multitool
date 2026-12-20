@@ -64,7 +64,7 @@ Verified as of 2026-12-15. [All games](README.md) · [Back to the README](../../
   - Audio (◐): Music plays; effects and movie sound via audio decode
   - Video (◐): Four April 2007 Bink movies decode, 3 with sound (tests)
   - Mesh (◐): 56 to 510 models a build preview, textured (tests); zones export
-  - World (✓): Every zone, 2D and 3D, objects pickable
+  - World (✓): Every zone in 2D and 3D with pickable objects and linked spawner markers
   - NPC construction (✗): Template meshes preview; runtime NPC assembly unavailable
   - Saves (✗): Memory Stick saves; no sample, no reader
 
