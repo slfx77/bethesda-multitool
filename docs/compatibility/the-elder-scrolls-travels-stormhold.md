@@ -20,7 +20,7 @@ Verified as of 2026-12-15. [All games](README.md) · [Back to the README](../../
 
 ## Notes
 
-- Note: The exact Windows CLI in Bethesda `15ff53769` on Shared `23cf1564` reproduced the original `es_gamestate5548` save transcript, all 364 lines. The save and matching JAR hashes were unchanged.
+- Note: Bethesda `f3194d2a0` on Shared `23cf1564` opened the original `es_gamestate5548` index through Explore > Open file. Records showed one Saved games row and restored the same save after a round trip through Dawnstar. The exact Windows CLI reproduced all 364 decoded lines. Original native save replay.
 
 Symbols: **✓** (Yes) works in the app; **◐** (Partial) works, with the gaps listed under the table; **✗** (No) not available; **CLI** the command line has it and the GUI does not yet; **?** (Unknown) not enough evidence yet to rate it, usually because it has not been tried on that build; **n/a** (N/A) the build has no such content; **⊘** (Unsupported) a release that is out of scope: no support is planned.
 
