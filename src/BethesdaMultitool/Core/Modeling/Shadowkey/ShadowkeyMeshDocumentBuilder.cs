@@ -180,7 +180,7 @@ internal static class ShadowkeyMeshDocumentBuilder
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 animations.Add(ShadowkeyMeshModelAnimation.Create(index, mesh.Sequences[index], mesh.FrameCount,
-                    layers.ClipNodes));
+                    layers.ClipNodes, includePreviewDuration: preview));
             }
         }
 

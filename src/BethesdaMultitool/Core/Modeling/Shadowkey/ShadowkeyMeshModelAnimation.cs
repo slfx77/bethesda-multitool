@@ -19,9 +19,8 @@ namespace BethesdaMultitool.Core.Modeling.Shadowkey;
 ///         <c>256 L / S</c> repeating frame <c>end - 1</c>, so the clip spans L frame periods and its last pose holds for
 ///         one period. Step interpolation: 6r51.app's mesh drawer shows the whole frame of the 8.8 counter and never
 ///         blends two (0x10056EB0).
-///         <see cref="SceneAnimation.DurationSeconds" /> stays null: the GLB writer refuses a clip whose authored duration
-///         differs from its last key (Shared <c>ModelGltfAdmission</c>), and the derived key carries the end, as cut 1c's
-///         <c>.3DC</c> clip does.
+///         The derived last key carries the end for export. The native preview also declares that exact interval so
+///         the shared player can seek, play and loop the clip.
 ///     </para>
 ///     <para>
 ///         Timing (read from 6r51.app 2026-12-18): starting a sequence turns its rate into a speed S in 1/256 frame per
@@ -140,7 +139,8 @@ internal static class ShadowkeyMeshModelAnimation
     ///     The record has fewer than 2 frames or the sequence's speed is zero (a caller contract: the document builder
     ///     refuses such a sequence as invalid data first, <see cref="ShadowkeyMeshDocumentBuilder.RequireDocumentable" />).
     /// </exception>
-    public static SceneAnimation Create(int index, ShadowkeySequence sequence, int frameCount, IReadOnlyList<int> nodes)
+    public static SceneAnimation Create(int index, ShadowkeySequence sequence, int frameCount, IReadOnlyList<int> nodes,
+        bool includePreviewDuration = false)
     {
         ArgumentNullException.ThrowIfNull(nodes);
         if (frameCount < 2)
@@ -181,7 +181,8 @@ internal static class ShadowkeyMeshModelAnimation
             ["end"] = sequence.EndExclusive,
             ["rate"] = sequence.Rate
         };
-        return new SceneAnimation(ClipName(index), tracks, extras.ToJsonString(), durationSeconds: null,
+        return new SceneAnimation(ClipName(index), tracks, extras.ToJsonString(),
+            durationSeconds: includePreviewDuration ? times[^1] : null,
             timing: new SceneAnimationTiming(FramesPerSecond(speed), sequence.Rate, RawRateUnit,
                 SceneValueProvenance.ReverseEngineered, RateEvidence));
     }

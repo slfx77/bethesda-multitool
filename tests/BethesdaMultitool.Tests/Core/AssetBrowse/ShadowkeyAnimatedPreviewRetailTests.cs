@@ -168,6 +168,12 @@ public sealed class ShadowkeyAnimatedPreviewRetailTests
         var playback = catalog.Prepare(catalog.CreateSelection(18, skin: 3, playClips: true), token);
         Assert.True(playback.CanPlayClips, playback.PlaybackIssue);
         var clipScene = Assert.IsType<ModelDocument>(playback.Scene);
+        Assert.All(clipScene.Animations, clip =>
+        {
+            var keys = Assert.Single(clip.MorphTracks).Times;
+            Assert.True(keys[^1] > 0);
+            Assert.Equal(keys[^1], clip.DurationSeconds);
+        });
         var clipIndex = Enumerable.Range(0, clipScene.Animations.Count)
             .First(index => clipScene.Animations[index].MorphTracks[0].Times.Count > 2);
         var track = Assert.Single(clipScene.Animations[clipIndex].MorphTracks);
