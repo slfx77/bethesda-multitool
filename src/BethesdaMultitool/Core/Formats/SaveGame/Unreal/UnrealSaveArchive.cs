@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Text;
 using BethesdaMultitool.Core.Formats.Oodle;
 using BethesdaMultitool.Core.Formats.SaveGame.Plugin;
 
@@ -27,12 +28,41 @@ internal static class UnrealSaveArchive
             throw new InvalidDataException("Not an Unreal Engine save.");
         }
 
-        // The save's version and the two of its packages, then the engine's version and change number.
-        reader.Take(3 * sizeof(uint) + 3 * sizeof(ushort) + sizeof(uint));
-        UnrealProperty.ReadText(reader);
-        reader.UInt32();
-        reader.Take((long)FormatVersionLength * reader.UInt32());
+        SkipFrame(reader.Int32, count => reader.Take(count));
         return UnrealProperty.ReadText(reader);
+    }
+
+    /// <summary>Checks the class after the magic, without mapping or unpacking the payload.</summary>
+    internal static bool HasClass(Stream input, ReadOnlySpan<char> className)
+    {
+        using var reader = new BinaryReader(input, Encoding.UTF8, leaveOpen: true);
+        try
+        {
+            SkipFrame(reader.ReadInt32, count => input.Seek(count, SeekOrigin.Current));
+            var length = reader.ReadInt32();
+            if (Math.Abs((long)length) != className.Length + 1) return false;
+
+            var wide = length < 0;
+            Span<byte> bytes = stackalloc byte[(className.Length + 1) * (wide ? 2 : 1)];
+            if (input.ReadAtLeast(bytes, bytes.Length, throwOnEndOfStream: false) != bytes.Length) return false;
+            Span<char> text = stackalloc char[className.Length + 1];
+            return (wide ? Encoding.Unicode : Encoding.Latin1).GetChars(bytes, text) == text.Length &&
+                   text[^1] == '\0' && text[..^1].SequenceEqual(className);
+        }
+        catch (EndOfStreamException)
+        {
+            return false;
+        }
+    }
+
+    private static void SkipFrame(Func<int> readInt32, Action<long> skip)
+    {
+        // Save and package versions, engine version, change number and branch string.
+        skip(3 * sizeof(uint) + 3 * sizeof(ushort) + sizeof(uint));
+        var branchLength = readInt32();
+        skip(branchLength < 0 ? -2L * branchLength : branchLength);
+        skip(sizeof(uint));
+        skip((long)FormatVersionLength * unchecked((uint)readInt32()));
     }
 
     /// <summary>

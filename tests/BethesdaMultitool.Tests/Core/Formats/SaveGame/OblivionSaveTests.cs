@@ -1,10 +1,17 @@
 using System.Globalization;
 using System.Numerics;
+using BethesdaMultitool.Core.Analysis;
+using BethesdaMultitool.Core.AssetBrowse;
+using BethesdaMultitool.Core.EsmView;
+using BethesdaMultitool.Core.Formats.Classic;
+using BethesdaMultitool.Core.FileFormat;
 using BethesdaMultitool.Core.Formats.Esm.Export.Support;
 using BethesdaMultitool.Core.Formats.SaveGame;
 using BethesdaMultitool.Core.Formats.SaveGame.Oblivion;
 using BethesdaMultitool.Core.Formats.SaveGame.Plugin;
 using BethesdaMultitool.Core.Formats.SaveGame.Unreal;
+using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Core.Games.Sources;
 using BethesdaMultitool.Core.Localization;
 using Xunit;
 using static BethesdaMultitool.Tests.Core.Formats.SaveGame.OblivionSaveBuilder;
@@ -15,6 +22,41 @@ namespace BethesdaMultitool.Tests.Core.Formats.SaveGame;
 public sealed class OblivionSaveTests
 {
     private static readonly string[] Plugins = ["Oblivion.esm", "Knights.esp"];
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SelectingAnOblivionSaveShowsItsEditionAndRecordDetails(bool remastered)
+    {
+        using var file = new PluginSaveContentsTests.TempFile(remastered ? Remaster() : Original());
+        var token = TestContext.Current.CancellationToken;
+
+        var source = ExploreSourcePlanner.Create(file.Path, token);
+        Assert.Equal(AnalysisFileType.ClassicGameData, source.AnalysisType);
+        Assert.Equal(file.Path, source.AnalysisPath);
+        var resolution = Assert.IsType<GameSourceResolution>(source.Resolution);
+        Assert.Equal(GameSourceKind.Save, resolution.Kind);
+        Assert.Equal(GameSourcePlatform.Unknown, resolution.Platform);
+        Assert.Equal(remastered ? "OpenSource_Game_OblivionRemastered" : "OpenSource_Game_Oblivion",
+            GameSourceText.GameKey(resolution));
+
+        using var analysis = await ClassicGameAnalyzer.LoadAsync(source.AnalysisPath!, token);
+        var row = Assert.Single(ClassicSaveSlotRecord.Find(analysis.Records.Game, analysis.RawResult.FilePath));
+        var details = Assert.IsType<List<EsmPropertyEntry>>(row.ReadRows(static key => key));
+        Assert.Contains(details, field => field is { Category: "Character", Name: "Name", Value: "Testa" });
+        Assert.Contains(details, field => field is { Category: "Location", Name: "Grid", Value: "4, -3" });
+        Assert.Contains(details, field => field is { Category: "Plugins", Name: "00", Value: "Oblivion.esm" });
+    }
+
+    [Fact]
+    public void SaveDetectionLeavesPluginAndOtherUnrealSourcesOnTheirExistingRoutes()
+    {
+        using var unreal = new PluginSaveContentsTests.TempFile(Remaster("/Script/Other.OtherSave"));
+        using var plugin = new PluginSaveContentsTests.TempFile("TES4\0\0\0\0\0\0\0\0"u8.ToArray());
+
+        Assert.Equal(AnalysisFileType.Unknown, FileTypeDetector.Detect(unreal.Path));
+        Assert.Equal(AnalysisFileType.EsmFile, FileTypeDetector.Detect(plugin.Path));
+    }
 
     [Fact]
     public void OriginalSave_GivesItsHeader()

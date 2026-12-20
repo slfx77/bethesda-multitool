@@ -4,6 +4,7 @@ using BethesdaMultitool.Core.Formats.Arena;
 using BethesdaMultitool.Core.Formats.Archives;
 using BethesdaMultitool.Core.Formats.DiscImage;
 using BethesdaMultitool.Core.Formats.SaveGame;
+using BethesdaMultitool.Core.Formats.SaveGame.Oblivion;
 using BethesdaMultitool.Core.Formats.Travels.Dawnstar;
 using BethesdaMultitool.Core.Formats.Travels.Shadowkey;
 using BethesdaMultitool.Core.Games;
@@ -70,6 +71,18 @@ internal static class ExploreSourcePlanner
         var type = FileTypeDetector.Detect(fullPath);
         if (type == AnalysisFileType.ClassicGameData)
         {
+            if (!isDirectory && OblivionSaveFile.Probe(fullPath) is var oblivion &&
+                oblivion != OblivionSaveFile.SaveKind.Unknown)
+            {
+                var saveSource = new GameSourceResolution(GameSourceInput.File, GameSourceKind.Save, fullPath,
+                    BethesdaGame.Oblivion, GameSourcePlatform.Unknown, null, null, fullPath, [], [], [])
+                {
+                    IsOblivionRemastered = oblivion == OblivionSaveFile.SaveKind.Remastered
+                };
+                return new ExploreSourcePlan(fullPath, Path.GetDirectoryName(fullPath)!, ExploreAssetSourceKind.Folder,
+                    fullPath, type, [], saveSource);
+            }
+
             if (!isDirectory && ShadowkeySaveArchive.IsSave(fullPath))
             {
                 return new ExploreSourcePlan(fullPath, Path.GetDirectoryName(fullPath)!,

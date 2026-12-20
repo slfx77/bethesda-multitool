@@ -75,4 +75,8 @@ internal sealed record GameSourceResolution(
     string? PrimaryPath,
     IReadOnlyList<string> RecordCandidates,
     IReadOnlyList<BethesdaGame> FoundGames,
-    IReadOnlyList<string> LookedFor);
+    IReadOnlyList<string> LookedFor)
+{
+    /// <summary>The Remastered save wrapper distinguishes this edition of Oblivion.</summary>
+    internal bool IsOblivionRemastered { get; init; }
+}

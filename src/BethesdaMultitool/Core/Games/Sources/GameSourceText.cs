@@ -87,12 +87,14 @@ internal static class GameSourceText
     /// <returns><c>OpenSource_Game_</c> and the member's name.</returns>
     internal static string GameKey(BethesdaGame game) => "OpenSource_Game_" + game;
 
-    /// <summary>The display name of the resolved installation, including a known Skyrim PC edition.</summary>
-    internal static string GameKey(GameSourceResolution resolution) =>
-        resolution is { Game: BethesdaGame.Skyrim, Platform: GameSourcePlatform.Pc, InstallRoot: { } root } &&
-        SkyrimDisplaySource.UsesSpecialEdition(root, [])
-            ? "OpenSource_Game_SkyrimSpecialEdition"
-            : GameKey(resolution.Game);
+    /// <summary>The display name of the resolved game, including an edition when the source identifies it.</summary>
+    internal static string GameKey(GameSourceResolution resolution) => resolution switch
+    {
+        { Game: BethesdaGame.Oblivion, IsOblivionRemastered: true } => "OpenSource_Game_OblivionRemastered",
+        { Game: BethesdaGame.Skyrim, Platform: GameSourcePlatform.Pc, InstallRoot: { } root }
+            when SkyrimDisplaySource.UsesSpecialEdition(root, []) => "OpenSource_Game_SkyrimSpecialEdition",
+        _ => GameKey(resolution.Game)
+    };
 
     /// <summary>The resource key of a platform's display name.</summary>
     /// <param name="platform">The platform.</param>

@@ -25,6 +25,8 @@ internal sealed class OblivionSaveFile
 {
     private const string RemasterClass = "/Script/Altar.VAltarSaveContainer";
 
+    internal enum SaveKind { Unknown, Original, Remastered }
+
     private OblivionSaveFile(string path, PluginSaveReader save, byte[] bytes, RemasteredSaveParts? remaster)
     {
         (SourcePath, Bytes, Start, End, Remaster) = (path, bytes, save.Position, save.Position + save.Left, remaster);
@@ -114,6 +116,24 @@ internal sealed class OblivionSaveFile
     /// <summary>Whether a file that begins like this can be a save of either kind.</summary>
     public static bool HasSignature(ReadOnlySpan<byte> prefix) =>
         prefix.StartsWith(Magic) || prefix.StartsWith(UnrealSaveArchive.Magic);
+
+    internal static SaveKind Probe(string path)
+    {
+        if (!File.Exists(path)) return SaveKind.Unknown;
+        using var input = File.OpenRead(path);
+        return Probe(input);
+    }
+
+    internal static SaveKind Probe(Stream input)
+    {
+        Span<byte> prefix = stackalloc byte[Magic.Length];
+        var bytes = prefix[..input.ReadAtLeast(prefix, prefix.Length, throwOnEndOfStream: false)];
+        if (bytes.StartsWith(Magic)) return SaveKind.Original;
+        if (!bytes.StartsWith(UnrealSaveArchive.Magic)) return SaveKind.Unknown;
+
+        input.Position = UnrealSaveArchive.Magic.Length;
+        return UnrealSaveArchive.HasClass(input, RemasterClass) ? SaveKind.Remastered : SaveKind.Unknown;
+    }
 
     /// <summary>The header and the plugins as fields.</summary>
     public ClassicSaveDetails Describe() => new(BethesdaGame.Oblivion, SourcePath,

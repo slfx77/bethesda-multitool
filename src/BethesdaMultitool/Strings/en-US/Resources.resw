@@ -1048,6 +1048,7 @@
   <data name="OpenSource_Platform_J2me" xml:space="preserve"><value>J2ME</value></data>
   <data name="OpenSource_Game_Morrowind" xml:space="preserve"><value>The Elder Scrolls III: Morrowind</value></data>
   <data name="OpenSource_Game_Oblivion" xml:space="preserve"><value>The Elder Scrolls IV: Oblivion</value></data>
+  <data name="OpenSource_Game_OblivionRemastered" xml:space="preserve"><value>The Elder Scrolls IV: Oblivion Remastered</value></data>
   <data name="OpenSource_Game_Fallout3" xml:space="preserve"><value>Fallout 3</value></data>
   <data name="OpenSource_Game_FalloutNewVegas" xml:space="preserve"><value>Fallout: New Vegas</value></data>
   <data name="OpenSource_Game_Skyrim" xml:space="preserve"><value>The Elder Scrolls V: Skyrim</value></data>

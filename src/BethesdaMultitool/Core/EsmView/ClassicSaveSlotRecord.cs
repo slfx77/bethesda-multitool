@@ -1,5 +1,6 @@
 using BethesdaMultitool.Core.Formats.Classic;
 using BethesdaMultitool.Core.Formats.SaveGame;
+using BethesdaMultitool.Core.Formats.SaveGame.Oblivion;
 using BethesdaMultitool.Core.Formats.Travels.Shadowkey;
 using BethesdaMultitool.Core.Games;
 
@@ -50,6 +51,8 @@ internal sealed record ClassicSaveSlotRecord(BethesdaGame Game, string SavePath)
             BethesdaGame.OblivionMobile => ClassicOblivionMobileSaveFields.TryDescribeFreeJ2meSaveFile(installRoot)?.PrimaryPath,
             BethesdaGame.Stormhold or BethesdaGame.Dawnstar =>
                 ClassicTravelsSaveFields.TryDescribeFreeJ2meSaveFile(installRoot)?.PrimaryPath,
+            BethesdaGame.Oblivion when OblivionSaveFile.Probe(installRoot) != OblivionSaveFile.SaveKind.Unknown =>
+                Path.GetFullPath(installRoot),
             BethesdaGame.Shadowkey when ShadowkeySaveArchive.IsSave(installRoot) => Path.GetFullPath(installRoot),
             _ => null
         };
@@ -100,7 +103,9 @@ internal sealed record ClassicSaveSlotRecord(BethesdaGame Game, string SavePath)
 
     internal List<EsmPropertyEntry>? ReadRows(Func<string, string> localize)
     {
-        var details = ClassicSaveDetails.TryRead(SavePath, InstallRoot);
+        var details = Game == BethesdaGame.Oblivion
+            ? OblivionSaveReport.DescribeForRecords(SavePath)
+            : ClassicSaveDetails.TryRead(SavePath, InstallRoot);
         return details is not null && details.Game == Game ? ToRows(details.Fields, localize) : null;
     }
 

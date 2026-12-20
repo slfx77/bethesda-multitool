@@ -1,5 +1,6 @@
 using BethesdaMultitool.Core.Analysis;
 using BethesdaMultitool.Core.Formats.SaveGame;
+using BethesdaMultitool.Core.Formats.SaveGame.Oblivion;
 using BethesdaMultitool.Core.Formats.Travels.Shadowkey;
 using BethesdaMultitool.Core.Games;
 
@@ -38,6 +39,14 @@ public static class FileTypeDetector
             }
 
             var result = DetectFromMagic(header);
+
+            // A classic Oblivion save shares TES4 with plugins. A GVAS belongs here only if its class is Oblivion's.
+            if (header.SequenceEqual("TES4"u8) || header.SequenceEqual("GVAS"u8))
+            {
+                fs.Position = 0;
+                if (OblivionSaveFile.Probe(fs) != OblivionSaveFile.SaveKind.Unknown)
+                    return AnalysisFileType.ClassicGameData;
+            }
 
             // STFS-wrapped save files (.fxs) start with "CON " which is too generic,
             // so fall back to extension-based detection for save files.
@@ -140,6 +149,8 @@ public static class FileTypeDetector
                filePath.EndsWith(".esp", StringComparison.OrdinalIgnoreCase) ||
                filePath.EndsWith(".fxs", StringComparison.OrdinalIgnoreCase) ||
                filePath.EndsWith(".fos", StringComparison.OrdinalIgnoreCase) ||
+               filePath.EndsWith(".ess", StringComparison.OrdinalIgnoreCase) ||
+               filePath.EndsWith(".sav", StringComparison.OrdinalIgnoreCase) ||
                // A J2ME Travels title IS its JAR: one PKZIP that constitutes the whole install.
                filePath.EndsWith(".jar", StringComparison.OrdinalIgnoreCase);
     }

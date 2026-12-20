@@ -2,6 +2,7 @@ using BethesdaMultitool.Core.Analysis;
 using BethesdaMultitool.Core.FileFormat;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.SaveGame;
+using BethesdaMultitool.Core.Formats.SaveGame.Oblivion;
 using BethesdaMultitool.Core.Formats.Travels.Saves;
 using BethesdaMultitool.Core.Formats.Travels.Shadowkey;
 using BethesdaMultitool.Core.Games;
@@ -45,6 +46,12 @@ internal static class ClassicGameAnalyzer
     public static Task<UnifiedAnalysisResult> LoadAsync(string filePath, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
+
+        if (OblivionSaveFile.Probe(filePath) != OblivionSaveFile.SaveKind.Unknown)
+        {
+            return Task.FromResult(CreateResult(Path.GetFullPath(filePath), filePath,
+                new RecordCollection { Game = BethesdaGame.Oblivion }));
+        }
 
         if (ShadowkeySaveArchive.IsSave(filePath))
         {

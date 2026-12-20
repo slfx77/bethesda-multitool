@@ -42,6 +42,23 @@ internal sealed class OblivionSaveReport
     public static ClassicSaveDetails Describe(OblivionSaveContents contents, OblivionSaveNames names) =>
         new OblivionSaveReport(contents, names).Describe();
 
+    internal static ClassicSaveDetails? DescribeForRecords(string path)
+    {
+        var save = OblivionSaveFile.TryRead(path);
+        if (save is null) return null;
+
+        try
+        {
+            var contents = OblivionSaveContents.Read(save);
+            return Describe(contents, new OblivionSaveNames(contents));
+        }
+        catch (InvalidDataException error)
+        {
+            var header = save.Describe();
+            return header with { Fields = [.. header.Fields, new("Save", "Reader", error.Message)] };
+        }
+    }
+
     private Dictionary<string, string> Generate()
     {
         var reports = ClassicSaveReport.Generate(Describe());
