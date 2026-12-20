@@ -181,13 +181,16 @@ public sealed class DumpAssetBrowseRetailTests(SampleFileFixture samples, ITestO
         var signature = new byte[8];
         dumpStream.ReadExactly(signature);
         Assert.Equal(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }, signature);
-        var clip = recovered.First(n => n.Name.EndsWith(".xma", StringComparison.OrdinalIgnoreCase) &&
-            !n.VirtualPath.Contains("Partial files", StringComparison.OrdinalIgnoreCase));
+        // The independent xex44 XMA census confirms this stream decodes. A fully resident stream can contain bad packets.
+        var clip = Assert.Single(recovered, n => n.Name.EndsWith(".xma", StringComparison.OrdinalIgnoreCase) &&
+            dumpFiles.SourceOffset(n.VirtualPath) == 0x0271E4B0L);
         Assert.True(AssetAudioSource.CanPlay(clip));
         if (XmaWavConverter.IsAvailable)
         {
             var sound = Assert.IsType<PlayableAudio>(await AssetAudioSource.LoadAsync(source.Session, clip, token));
-            Assert.True(sound.SampleRate > 0 && sound.Channels > 0 && sound.FrameCount > 0);
+            Assert.Equal(44100, sound.SampleRate);
+            Assert.Equal(1, sound.Channels);
+            Assert.True(sound.FrameCount > 0);
             Assert.True(sound.Riff.AsSpan(36, 4).SequenceEqual("data"u8));
             Assert.Equal(sound.Riff.Length - PlayableAudio.WavHeaderBytes,
                 System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(sound.Riff.AsSpan(40)));
