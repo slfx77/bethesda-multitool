@@ -481,15 +481,15 @@ public static class Program
         return false;
     }
 
-#if WINDOWS_GUI
-    private static string? GetAutoLoadFile(string[] args)
+    /// <summary>Reads the explicit source option or an existing file passed directly by the shell.</summary>
+    internal static string? GetAutoLoadFile(string[] args)
     {
         var fileArg = GetFlagValue(args, "--file") ?? GetFlagValue(args, "-f");
 
         if (string.IsNullOrEmpty(fileArg) && args.Length > 0 && !args[0].StartsWith('-'))
         {
             var potentialFile = args[0];
-            if (File.Exists(potentialFile) && potentialFile.EndsWith(".dmp", StringComparison.OrdinalIgnoreCase))
+            if (File.Exists(potentialFile))
                 return potentialFile;
         }
 
@@ -504,5 +504,4 @@ public static class Program
 
         return null;
     }
-#endif
 }

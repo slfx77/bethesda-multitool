@@ -61,4 +61,27 @@ public sealed class CliLaunchModeTests
         Assert.False(Program.ShouldRunCli(["--file", "capture.esm", "--actor", "archive"]));
         Assert.False(Program.ShouldRunCli(["--actor", "pex"]));
     }
+
+    [Theory]
+    [InlineData(".bsa")]
+    [InlineData(".esm")]
+    [InlineData(".dmp")]
+    public void Existing_positional_files_open_in_the_gui(string extension)
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"bmt launch {Guid.NewGuid():N}{extension}");
+        File.WriteAllBytes(path, []);
+        try
+        {
+            Assert.False(Program.ShouldRunCli([path, "--view", "assets"]));
+            Assert.Equal(path, Program.GetAutoLoadFile([path, "--view", "assets"]));
+            Assert.Equal("selected.bsa", Program.GetAutoLoadFile([path, "--file", "selected.bsa"]));
+            Assert.Equal("selected.bsa", Program.GetAutoLoadFile([path, "-f", "selected.bsa"]));
+            Assert.Null(Program.GetAutoLoadFile(["--actor", path]));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+        Assert.Null(Program.GetAutoLoadFile([path]));
+    }
 }
