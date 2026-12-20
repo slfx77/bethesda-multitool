@@ -21,6 +21,7 @@ Verified as of 2026-12-15. [All games](README.md) · [Back to the README](../../
 ## Notes
 
 - Note: The delivered Windows and Ubuntu alpha CLIs on Bethesda `b2dde067` and Shared `654c9446` decoded the original Stormhold and Dawnstar saves. The complete 364-line Stormhold and 838-line Dawnstar transcripts matched across both platforms and matched the earlier `eb8610494` portable Windows run. The Windows donor `c47d6014` on Shared `010a88c0` also reproduced both complete alpha outputs after CRLF-to-LF normalization. The combined Windows package `92036b4a` on Shared `009448eb` also matched every decoded line from the original saves and preserved both original JAR and save hashes. Exact source and transcript digests.
+- Note: December 19 combined CLI qualification. Bethesda `e8ebf0e59` on Shared `4e1c34e1` reproduced the retained Stormhold and Dawnstar save transcripts on Windows and Ubuntu. The full Stormhold transcript matched all 364 lines and the Dawnstar transcript matched all 838. The original stores and their matching JARs kept their recorded hashes.
 
 Symbols: **✓** (Yes) works in the app; **◐** (Partial) works, with the gaps listed under the table; **✗** (No) not available; **CLI** the command line has it and the GUI does not yet; **?** (Unknown) not enough evidence yet to rate it, usually because it has not been tried on that build; **n/a** (N/A) the build has no such content; **⊘** (Unsupported) a release that is out of scope: no support is planned.
 
