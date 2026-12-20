@@ -540,6 +540,10 @@ internal static class OblivionPspActorRecords
         {
             FormId = ClassicFormIdScheme.Compose(OblivionPspRecordSource.ActorDomain, index),
             ZoneRecordId = MemberRecordId(actor.ZoneMember, OblivionPspRecordSource.Domain),
+            MapPlacement = OblivionPspWorldMarkers.Position(actor.Matrix) is not null
+                ? new OblivionPspMapPlacement(OblivionPspWorldIds.Zone(actor.ZoneMember),
+                    OblivionPspWorldLegend.Element(actor.EntityOrdinal))
+                : null,
             TemplateRecordId = actor.TemplateMember is { } templateMember
                 ? MemberRecordId(templateMember,
                     template is null ? OblivionPspRecordSource.Domain : OblivionPspRecordSource.TemplateDomain)

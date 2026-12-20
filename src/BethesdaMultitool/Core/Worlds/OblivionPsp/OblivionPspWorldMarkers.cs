@@ -48,20 +48,24 @@ internal static class OblivionPspWorldMarkers
         var entities = new List<MapMarker>();
         foreach (var entity in zone.Entities)
         {
-            if (entity.Matrix is not { } matrix || !float.IsFinite(matrix.Position.X) ||
-                !float.IsFinite(matrix.Position.Z))
+            if (entity.Matrix is not { } matrix || Position(matrix) is not { } position)
             {
                 continue;
             }
 
             var category = OblivionPspWorldLegend.Category(entity.ClassName);
             var marker = new MapMarker(OblivionPspWorldLegend.Element(entity.Ordinal),
-                OblivionPspWorldFrame.ToMap(matrix.Position), Label(entity), category, Heading(matrix.At));
+                position, Label(entity), category, Heading(matrix.At));
             (category is OblivionPspWorldLegend.Entrance or OblivionPspWorldLegend.Exit ? links : entities).Add(marker);
         }
 
         return new OblivionPspWorldMarkerSet(links, entities);
     }
+
+    internal static MapPoint? Position(OblivionPspMatrix? matrix) =>
+        matrix is { Position: var position } && float.IsFinite(position.X) && float.IsFinite(position.Z)
+            ? OblivionPspWorldFrame.ToMap(position)
+            : null;
 
     /// <summary>A marker's heading (see the type remarks), or null for a vertical or nonfinite at row.</summary>
     /// <param name="at">The matrix's at row.</param>

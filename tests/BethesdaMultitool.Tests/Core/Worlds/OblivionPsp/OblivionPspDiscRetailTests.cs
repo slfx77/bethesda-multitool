@@ -1,6 +1,8 @@
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.FileFormat;
 using BethesdaMultitool.Core.Formats.Classic;
+using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
+using BethesdaMultitool.Core.Formats.Travels.OblivionPsp;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Worlds;
 using BethesdaMultitool.Core.Worlds.OblivionPsp;
@@ -87,6 +89,19 @@ public sealed class OblivionPspDiscRetailTests
             var zone = Assert.Single(records, record => record.RecordType == OblivionPspRecordSource.PackEntryRecordType &&
                 record.EditorId == "Hub_1");
             Assert.Equal(zone.FormId, Assert.Single(fields, row => row.Name == "Zone").LinkedFormId);
+
+            var placement = Assert.IsType<OblivionPspMapPlacement>(Assert.IsType<OblivionPspLinkedRecord>(razoga).MapPlacement);
+            Assert.Equal("oblivion-psp/zone/hub_1", placement.EntryId);
+            Assert.Equal(OblivionPspWorldLegend.Element(31), placement.ElementId);
+            await using var maps = ClassicWorldAdapters.TryOpen(GameProfiles.For(BethesdaGame.OblivionPsp), disc, 0);
+            Assert.NotNull(maps);
+            var catalog = await maps.LoadCatalogAsync(token);
+            Assert.True(catalog.TryGetEntry(placement.EntryId, out var entry));
+            var map = await maps.LoadMapAsync(entry, token);
+            Assert.NotNull(map);
+            Assert.True(map.ResolveElements()!.TryGetTarget(placement.ElementId, out var marker));
+            Assert.NotNull(marker);
+            Assert.NotNull(map.Describe?.Invoke(marker));
         }
 
         foreach (var actor in records.Where(record => record.RecordType == OblivionPspRecordSource.ActorRecordType))
@@ -118,7 +133,43 @@ public sealed class OblivionPspDiscRetailTests
             var templateLink = Assert.Single(EsmBrowserTreeBuilder.BuildProperties(packEntry, analysis.Records), row => row.Name == "Template");
             Assert.Equal(template.FormId, templateLink.LinkedFormId);
         }
+        VerifySpawnerMarkers(disc, recordsById, token);
         Assert.False(selection.IsPrepared);
+    }
+
+    private static void VerifySpawnerMarkers(string disc,
+        IReadOnlyDictionary<uint, GenericEsmRecord> records,
+        CancellationToken token)
+    {
+        using var install = OblivionPspWorldInstall.Open(disc);
+        var spawners = records.Values.OfType<OblivionPspLinkedRecord>()
+            .Where(record => record.RecordType == OblivionPspRecordSource.ActorRecordType);
+        var entries = install.Archive.Entries.ToDictionary(entry => entry.Name, StringComparer.Ordinal);
+        foreach (var group in spawners.GroupBy(actor => actor.ZoneRecordId!.Value))
+        {
+            token.ThrowIfCancellationRequested();
+            var name = records[group.Key].FullName!;
+            var content = OblivionPspEntryContent.TryRead(install.Read(entries[name]), out var error);
+            Assert.True(content is not null, error);
+            var byFormId = group.ToDictionary(actor => actor.FormId);
+            var entities = content.Entities.Where(entity => entity.ClassName is "CLootableSpawner" or "CGenericSpawner")
+                .ToDictionary(entity => ClassicFormIdScheme.Compose(OblivionPspRecordSource.ActorDomain,
+                    ClassicNameHash.Of($"{name}/{entity.Guid:D}", 24)));
+            foreach (var (id, actor) in byFormId)
+            {
+                var entity = entities[id];
+                if (entity.Matrix is not { Position: var position } ||
+                    !float.IsFinite(position.X) || !float.IsFinite(position.Z))
+                {
+                    Assert.Null(actor.MapPlacement);
+                    continue;
+                }
+
+                var placement = Assert.IsType<OblivionPspMapPlacement>(actor.MapPlacement);
+                Assert.Equal(OblivionPspWorldIds.Zone(name), placement.EntryId);
+                Assert.Equal(OblivionPspWorldLegend.Element(entity.Ordinal), placement.ElementId);
+            }
+        }
     }
 
     /// <summary>
@@ -164,6 +215,11 @@ public sealed class OblivionPspDiscRetailTests
                     fromImage[index].FullName));
             Assert.Equal(fromTree[index].Fields.OrderBy(static pair => pair.Key, StringComparer.Ordinal),
                 fromImage[index].Fields.OrderBy(static pair => pair.Key, StringComparer.Ordinal));
+            if (fromTree[index] is OblivionPspLinkedRecord treeRecord)
+            {
+                var imageRecord = Assert.IsType<OblivionPspLinkedRecord>(fromImage[index]);
+                Assert.Equal(treeRecord.MapPlacement, imageRecord.MapPlacement);
+            }
         }
     }
 

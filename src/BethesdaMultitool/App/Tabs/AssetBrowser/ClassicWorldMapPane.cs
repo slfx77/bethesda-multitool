@@ -346,6 +346,7 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
     private WorldViewerHost? _host;
     private bool _opened;
     private PendingEntry? _pending;
+    private int _entryNavigationVersion;
     private bool _shown;
     private ClassicWorldSource? _source;
 
@@ -494,9 +495,10 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
     /// </summary>
     /// <param name="entryId">The catalog entry.</param>
     /// <param name="mode">The view to open in.</param>
+    /// <param name="elementId">An optional map marker to select after the entry opens.</param>
     /// <returns>Whether the request was recorded (a source is attached and shown by the world viewer).</returns>
     /// <exception cref="ArgumentException">The entry identity is blank.</exception>
-    internal bool OpenEntry(string entryId, WorldViewerMode mode)
+    internal bool OpenEntry(string entryId, WorldViewerMode mode, ulong? elementId = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(entryId);
         if (_disposed || _closingSource || _source is null)
@@ -504,7 +506,7 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
             return false;
         }
 
-        _pending = new PendingEntry(entryId, mode, Explicit: true);
+        _pending = new PendingEntry(entryId, mode, Explicit: true) { ElementId = elementId };
         if (_shown && _opened)
         {
             ApplyPendingEntry();
@@ -2180,6 +2182,7 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
             return;
         }
 
+        var version = ++_entryNavigationVersion;
         if (pending.LensFocus is { } focus)
         {
             var source = _source;
@@ -2187,6 +2190,20 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
                 !_disposed && !_closingSource && _active && _shown && ReferenceEquals(source, _source) &&
                 ReferenceEquals(host, _host) && host.Mode == WorldViewerMode.Scene3D &&
                 string.Equals(host.CurrentEntry?.Id, pending.EntryId, StringComparison.Ordinal)));
+        }
+        else if (pending.ElementId is { } elementId)
+        {
+            var source = _source;
+            _ = SelectAsync(host, pending.EntryId, pending.Mode, () =>
+            {
+                if (!_disposed && !_closingSource && _shown && version == _entryNavigationVersion &&
+                    ReferenceEquals(source, _source) && ReferenceEquals(host, _host) &&
+                    host.Mode == WorldViewerMode.Map2D && host.CurrentEntry?.Id == pending.EntryId)
+                {
+                    host.NavigateToElement(elementId);
+                }
+                return Task.CompletedTask;
+            });
         }
         else
         {
@@ -2298,6 +2315,7 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
     private sealed record PendingEntry(string EntryId, WorldViewerMode? Mode, bool Explicit)
     {
         internal ClassicTravelsViewChoice.LensFocusRequest? LensFocus { get; init; }
+        internal ulong? ElementId { get; init; }
     }
 
     /// <summary>Drains the host first, retaining any unsuccessful host or source for a later explicit retry.</summary>

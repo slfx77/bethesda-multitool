@@ -1,5 +1,6 @@
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Diagnostics;
+using BethesdaMultitool.Core.Formats.Classic;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Imaging;
 using BethesdaMultitool.Core.Ui;
@@ -13,7 +14,7 @@ using Slfx77.Multitool.WinUI.Playback;
 
 namespace BethesdaMultitool;
 
-internal sealed class RecordAssetLinks(AssetBrowserTab assets, Action activateAssets)
+internal sealed class RecordAssetLinks(AssetBrowserTab assets, Action activateAssets, Action activateMaps)
 {
     private BrowserSnapshot? _source;
     private event Action? SourceChanged;
@@ -22,6 +23,11 @@ internal sealed class RecordAssetLinks(AssetBrowserTab assets, Action activateAs
     private StackPanel? _playingRow;
     private CancellationTokenSource? _pendingReveal;
     internal bool IsPlaying => _playingRow is not null;
+
+    internal void OpenPspPlacement(OblivionPspMapPlacement placement)
+    {
+        if (_source is { } snapshot && assets.OpenPspPlacement(snapshot, placement)) activateMaps();
+    }
 
     internal void SetSource(BrowserSnapshot? source)
     {

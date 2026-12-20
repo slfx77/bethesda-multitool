@@ -3,6 +3,8 @@ using System.Runtime.ExceptionServices;
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Concurrency;
 using BethesdaMultitool.Core.Diagnostics;
+using BethesdaMultitool.Core.Formats.Classic;
+using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Localization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -398,6 +400,12 @@ public sealed partial class AssetBrowserTab
     ///     shows the source's world.
     /// </summary>
     internal bool CanOpenQuestMaps => _mapCommand.MapsRouteOwned && _worldMaps.Source is not null;
+
+    internal bool OpenPspPlacement(BrowserSnapshot snapshot, OblivionPspMapPlacement placement) =>
+        !_disposed && !_sourceClosing && ReferenceEquals(snapshot, _sourceSnapshot) &&
+        !snapshot.CancellationToken.IsCancellationRequested && _mapCommand.MapsRouteOwned &&
+        _worldMaps.Source?.Profile.Game == BethesdaGame.OblivionPsp &&
+        _worldMaps.OpenEntry(placement.EntryId, WorldViewerMode.Map2D, placement.ElementId);
 
     /// <summary>
     ///     Gives the preview pane its Daggerfall quest page (a .QBN or .QRC leaf,

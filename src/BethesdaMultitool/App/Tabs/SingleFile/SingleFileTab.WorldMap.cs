@@ -1,4 +1,5 @@
 using BethesdaMultitool.Core.Diagnostics;
+using BethesdaMultitool.Core.Formats.Classic;
 using BethesdaMultitool.Core.Formats.Esm.Export.Support;
 using BethesdaMultitool.Core.Formats.Esm.Export;
 using BethesdaMultitool.Core.Formats.Esm.Models;
@@ -1060,6 +1061,12 @@ public sealed partial class SingleFileTab
 
     private async void ViewInWorld_Click(object sender, RoutedEventArgs e)
     {
+        if (_selectedBrowserNode?.DataObject is OblivionPspLinkedRecord { MapPlacement: { } placement })
+        {
+            RecordAssets?.OpenPspPlacement(placement);
+            return;
+        }
+
         if (_selectedBrowserNode?.DataObject == null || _placementIndex == null)
         {
             return;

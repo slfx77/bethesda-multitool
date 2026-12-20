@@ -66,7 +66,8 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
         _cancelWorkspaceButton = _sourceBar.AddCommand("Explore_Cancel.Content", "CancelWorkspaceButton", Cancel_Click, "\uE711");
         _cancelWorkspaceButton.Visibility = Visibility.Collapsed;
         DataBrowser.ConfigureWorkspaceHost(recovery: false);
-        DataBrowser.RecordAssets = new RecordAssetLinks(AssetsBrowser, () => WorkspaceShell.SelectedView = "assets");
+        DataBrowser.RecordAssets = new RecordAssetLinks(AssetsBrowser,
+            () => WorkspaceShell.SelectedView = "assets", () => WorkspaceShell.SelectedView = "maps");
         // Both panes' Daggerfall quest pages share one preview service per opening, and one way back from a relayed
         // link.
         DataBrowser.ConfigureQuestPages(_questPreviews, RelayQuestLink, () => AssetsBrowser.CanOpenQuestMaps);
