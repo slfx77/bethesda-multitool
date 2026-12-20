@@ -39,7 +39,8 @@ internal sealed class MorrowindLocationSquares(IReadOnlyList<CellRecord> exterio
         return x < right && y < bottom ? new MapMarkerScreenBounds(x, y, right - x, bottom - y) : null;
     }
 
-    internal Vector2? LabelCenter(PlacedReference place, float zoom, Vector2 panOffset, float width, float height)
+    internal Vector2? LabelCenter(PlacedReference place, float zoom, Vector2 panOffset, float width, float height,
+        WorldMapExportWorldBounds? exportBounds = null)
     {
         var label = new Vector2(place.X, -place.Y);
         var nearest = float.PositiveInfinity;
@@ -47,7 +48,11 @@ internal sealed class MorrowindLocationSquares(IReadOnlyList<CellRecord> exterio
         foreach (var center in Centers(place))
         {
             var distance = Vector2.DistanceSquared(center, label);
-            if (distance >= nearest || Clip(Bounds(center, zoom, panOffset), width, height) is null) continue;
+            if (distance >= nearest) continue;
+            var visible = exportBounds is { } bounds
+                ? ContainsCenter(bounds, center)
+                : Clip(Bounds(center, zoom, panOffset), width, height) is not null;
+            if (!visible) continue;
 
             nearest = distance;
             result = center;
@@ -56,21 +61,27 @@ internal sealed class MorrowindLocationSquares(IReadOnlyList<CellRecord> exterio
     }
 
     internal List<MapMarkerInput> ExportInputs(IReadOnlyList<PlacedReference> places, float zoom,
-        Vector2 panOffset, float width, float height)
+        Vector2 panOffset, float width, float height, WorldMapExportWorldBounds tileBounds,
+        WorldMapExportWorldBounds exportBounds)
     {
         var inputs = new List<MapMarkerInput>();
         foreach (var place in places)
         {
-            var labelCenter = LabelCenter(place, zoom, panOffset, width, height);
+            // Choose the label once across the requested crop. Only its cell's tile owns the label,
+            // even when a square extends into another tile at low resolution.
+            var labelCenter = LabelCenter(place, zoom, panOffset, width, height, exportBounds);
             foreach (var center in Centers(place))
             {
                 if (Clip(Bounds(center, zoom, panOffset), width, height) is not null)
                     inputs.Add(new MapMarkerInput(center.X, -center.Y, place.MarkerType,
-                        center == labelCenter ? place.MarkerName : null));
+                        center == labelCenter && ContainsCenter(tileBounds, center) ? place.MarkerName : null));
             }
         }
         return inputs;
     }
+
+    private static bool ContainsCenter(WorldMapExportWorldBounds bounds, Vector2 center) =>
+        center.X >= bounds.MinX && center.X < bounds.MaxX && -center.Y >= bounds.MinY && -center.Y < bounds.MaxY;
 
     internal PlacedReference? HitTest(IReadOnlyList<PlacedReference> places, Vector2 screenPoint, float zoom,
         Vector2 panOffset)

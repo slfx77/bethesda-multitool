@@ -59,6 +59,7 @@ internal static class WorldMapExporter
     internal static async Task ExportWorldspacePngAsync(
         string filePath, int imageW, int imageH, int pixelsPerCell, float cellWorldSize,
         int minGridX, int maxGridX, int minGridY, int maxGridY,
+        WorldMapExportWorldBounds exportWorldBounds,
         CanvasControl mapCanvas,
         CanvasBitmap? worldHeightmapBitmap,
         int worldHmPixelWidth, int worldHmPixelHeight,
@@ -199,7 +200,7 @@ internal static class WorldMapExporter
 
                 // 4. Map markers
                 DrawExportMapMarkers(ds, device, pixelsPerWorldUnit, imageW, imageH,
-                    worldOriginX, worldMaxX, worldMinY, worldMaxY, sizing,
+                    gridWorldBounds, exportWorldBounds, sizing,
                     filteredMarkers, hiddenCategories, markerIconBitmaps, colorScheme,
                     data?.Game ?? BethesdaGame.Unknown, data?.MorrowindLocations);
             }
@@ -380,7 +381,7 @@ internal static class WorldMapExporter
     private static void DrawExportMapMarkers(
         CanvasDrawingSession ds, CanvasDevice device,
         float pixelsPerWorldUnit, int imageW, int imageH,
-        float worldMinX, float worldMaxX, float worldMinY, float worldMaxY,
+        WorldMapExportWorldBounds tileBounds, WorldMapExportWorldBounds exportBounds,
         MapExportSizing sizing,
         List<PlacedReference> filteredMarkers,
         HashSet<PlacedObjectCategory> hiddenCategories,
@@ -395,7 +396,8 @@ internal static class WorldMapExporter
         }
 
         var panOffset = ds.Transform.Translation;
-        var inputs = locations?.ExportInputs(filteredMarkers, pixelsPerWorldUnit, panOffset, imageW, imageH)
+        var inputs = locations?.ExportInputs(filteredMarkers, pixelsPerWorldUnit, panOffset, imageW, imageH,
+                         tileBounds, exportBounds)
             ?? filteredMarkers.Select(m => new MapMarkerInput(m.X, m.Y, m.MarkerType, m.MarkerName)).ToList();
 
         // An export's pixels-per-world-unit is the direct equivalent of the live viewport zoom. Apply
@@ -410,7 +412,7 @@ internal static class WorldMapExporter
 
         var layout = MapExportLayoutEngine.ComputeLayout(
             inputs, imageW, imageH,
-            worldMinX, worldMaxX, worldMinY, worldMaxY,
+            tileBounds.MinX, tileBounds.MaxX, tileBounds.MinY, tileBounds.MaxY,
             pixelsPerWorldUnit, markerSizing,
             (text, fontSize) =>
             {

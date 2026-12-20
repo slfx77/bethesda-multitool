@@ -63,18 +63,53 @@ public sealed class MorrowindLocationSquareTests
         var zoom = pixelsPerCell / CellSize;
         var offset = new Vector2(0, pixelsPerCell);
 
-        var full = locations.ExportInputs(places, zoom, offset, pixelsPerCell * 3f, pixelsPerCell);
+        var fullBounds = WorldBounds(0, 2);
+        var full = locations.ExportInputs(places, zoom, offset, pixelsPerCell * 3f, pixelsPerCell,
+            fullBounds, fullBounds);
         Assert.Equal(3, full.Count);
         Assert.Single(full, entry => entry.Name == "Balmora");
         Assert.Single(full, entry => entry.Name == "Caldera");
         Assert.Single(full, entry => entry.Name is null);
 
         var crop = locations.ExportInputs(places, zoom, offset with { X = -pixelsPerCell * 2f },
-            pixelsPerCell, pixelsPerCell);
+            pixelsPerCell, pixelsPerCell, WorldBounds(2, 2), WorldBounds(2, 2));
         var visible = Assert.Single(crop);
         Assert.Equal("Balmora", visible.Name);
         Assert.Equal(CellSize * 2.5f, visible.WorldX);
     }
+
+    [Theory]
+    [InlineData(1f)]
+    [InlineData(9f)]
+    [InlineData(528f)]
+    public void TiledExportLabelsThePlaceOnlyInItsChosenCell(float pixelsPerCell)
+    {
+        var locations = new MorrowindLocationSquares([Cell("Vivec", 0, 0), Cell("Vivec", 1, 0)], CellSize);
+        PlacedReference[] places = [Place(1, "Vivec")];
+        var zoom = pixelsPerCell / CellSize;
+        var westBounds = WorldBounds(0, 0);
+        var eastBounds = WorldBounds(1, 1);
+        var fullBounds = WorldBounds(0, 1);
+        var westOffset = new Vector2(0, pixelsPerCell);
+        var eastOffset = new Vector2(-pixelsPerCell, pixelsPerCell);
+
+        var west = locations.ExportInputs(places, zoom, westOffset, pixelsPerCell, pixelsPerCell,
+            westBounds, fullBounds);
+        var east = locations.ExportInputs(places, zoom, eastOffset, pixelsPerCell, pixelsPerCell,
+            eastBounds, fullBounds);
+
+        Assert.Equal(CellSize * 0.5f, Assert.Single(west, item => item.Name == "Vivec").WorldX);
+        Assert.Contains(east, item => item.WorldX == CellSize * 1.5f);
+        Assert.All(east, item => Assert.Null(item.Name));
+
+        var cropped = locations.ExportInputs(places, zoom, eastOffset, pixelsPerCell, pixelsPerCell,
+            eastBounds, eastBounds);
+
+        Assert.Equal(CellSize * 1.5f, Assert.Single(cropped, item => item.Name == "Vivec").WorldX);
+    }
+
+    private static WorldMapExportWorldBounds WorldBounds(int minX, int maxX) =>
+        WorldMapExportPlan.GetWorldBoundsChecked(minX, maxX, 0, 0, CellSize);
 
     private static CellRecord Cell(string name, int x, int y) => new() { EditorId = name, GridX = x, GridY = y };
 

@@ -45,6 +45,7 @@ public sealed partial class WorldMapControl
         var cols = plan.Columns;
         var rows = plan.Rows;
         var totalTiles = plan.TotalTiles;
+        var exportWorldBounds = plan.GetTileWorldBounds(minGx, maxGx, minGy, maxGy);
         // Honor the explicit output contract even when the requested grid happens to fit in one
         // physical tile: checked Tiled means _r0_c0.png plus a manifest, not a silently different
         // single-PNG layout.
@@ -316,6 +317,7 @@ public sealed partial class WorldMapControl
                             await WorldMapExporter.ExportWorldspacePngAsync(
                                 tilePath, tileW, tileH, ppc, plan.CellWorldSize,
                                 tgx0, tgx1, tgy0, tgy1,
+                                exportWorldBounds,
                                 MapCanvas,
                                 single?.Bitmap, single?.PixelWidth ?? 0, single?.PixelHeight ?? 0,
                                 single?.MinX ?? 0, single?.MaxY ?? 0,
