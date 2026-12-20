@@ -387,6 +387,7 @@
         "dependencies": {
           "CommunityToolkit.WinUI.Controls.Sizers": "[8.2.251219, )",
           "Microsoft.Graphics.Win2D": "[1.4.0-multitool.source.x64.20261024.2, 1.4.0-multitool.source.x64.20261024.2]",
+          "Microsoft.Web.WebView2": "[1.0.3967.48, )",
           "Microsoft.WindowsAppSDK": "[2.4.0, )",
           "Slfx77.Multitool.Core": "[0.1.0-preview.20260910.1, )",
           "Slfx77.Multitool.Media": "[0.1.0-preview.20260910.1, )"

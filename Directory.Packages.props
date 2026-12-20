@@ -9,8 +9,6 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageVersion Include="Microsoft.Web.WebView2" Version="1.0.3967.48" />
-
     <!-- Audio / speech -->
     <PackageVersion Include="NAudio" Version="2.3.0" />
     <PackageVersion Include="Whisper.net" Version="1.9.0" />
