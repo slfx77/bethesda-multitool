@@ -1061,9 +1061,9 @@ public sealed partial class SingleFileTab
 
     private async void ViewInWorld_Click(object sender, RoutedEventArgs e)
     {
-        if (_selectedBrowserNode?.DataObject is OblivionPspLinkedRecord { MapPlacement: { } placement })
+        if (_selectedBrowserNode?.DataObject is OblivionPspLinkedRecord { MapPlacement: { } pspPlacement })
         {
-            RecordAssets?.OpenPspPlacement(placement);
+            RecordAssets?.OpenPspPlacement(pspPlacement);
             return;
         }
 
