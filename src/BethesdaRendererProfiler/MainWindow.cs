@@ -389,6 +389,11 @@ internal sealed partial class MainWindow : Window, IDisposable, IAsyncDisposable
 
             _worldView.Profiler_SetAdaptiveRenderDistance(_options.AdaptiveRenderDistance);
 
+            if (_options.CaptureExportTilePath is not null)
+            {
+                _worldView.Profiler_SetGameHour(_options.CaptureHour);
+            }
+
             var liveSettleTimeoutSeconds = _options.ProfileSettleTimeoutSeconds;
             if (liveSettleTimeoutSeconds is { } settleSeconds)
             {

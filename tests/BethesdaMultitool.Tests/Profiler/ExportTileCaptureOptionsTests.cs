@@ -51,7 +51,8 @@ public sealed class ExportTileCaptureOptionsTests
                     "--capture-export-projection", "Isometric",
                     "--capture-export-direction", "3",
                     "--capture-export-scale", "0.5",
-                    "--capture-export-cells", "3"
+                    "--capture-export-cells", "3",
+                    "--capture-hour", "2"
                 ],
                 out var options,
                 out var error));
@@ -62,6 +63,7 @@ public sealed class ExportTileCaptureOptionsTests
             Assert.Equal(3, options.CaptureExportDirection);
             Assert.Equal(0.5f, options.CaptureExportScale);
             Assert.Equal(3, options.CaptureExportCells);
+            Assert.Equal(2f, options.CaptureHour);
             Assert.Equal(120, options.ProfileSettleTimeoutSeconds);
             Assert.Null(options.DurationSeconds);
         });
