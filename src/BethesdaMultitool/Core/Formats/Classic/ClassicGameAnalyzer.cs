@@ -3,6 +3,7 @@ using BethesdaMultitool.Core.FileFormat;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.SaveGame;
 using BethesdaMultitool.Core.Formats.Travels.Saves;
+using BethesdaMultitool.Core.Formats.Travels.Shadowkey;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Utils;
 using BethesdaMultitool.Core.Vfs;
@@ -44,6 +45,12 @@ internal static class ClassicGameAnalyzer
     public static Task<UnifiedAnalysisResult> LoadAsync(string filePath, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
+
+        if (ShadowkeySaveArchive.IsSave(filePath))
+        {
+            return Task.FromResult(CreateResult(Path.GetFullPath(filePath), filePath,
+                new RecordCollection { Game = BethesdaGame.Shadowkey }));
+        }
 
         if (ClassicTravelsSaveFields.TryDescribeFreeJ2meSaveFile(filePath) is { } store)
         {

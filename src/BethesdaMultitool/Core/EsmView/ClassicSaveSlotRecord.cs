@@ -1,5 +1,6 @@
 using BethesdaMultitool.Core.Formats.Classic;
 using BethesdaMultitool.Core.Formats.SaveGame;
+using BethesdaMultitool.Core.Formats.Travels.Shadowkey;
 using BethesdaMultitool.Core.Games;
 
 namespace BethesdaMultitool.Core.EsmView;
@@ -46,15 +47,16 @@ internal sealed record ClassicSaveSlotRecord(BethesdaGame Game, string SavePath)
         var isTravels = game is BethesdaGame.Stormhold or BethesdaGame.Dawnstar or BethesdaGame.OblivionMobile;
         var direct = game switch
         {
-            BethesdaGame.OblivionMobile => ClassicOblivionMobileSaveFields.TryDescribeFreeJ2meSaveFile(installRoot),
+            BethesdaGame.OblivionMobile => ClassicOblivionMobileSaveFields.TryDescribeFreeJ2meSaveFile(installRoot)?.PrimaryPath,
             BethesdaGame.Stormhold or BethesdaGame.Dawnstar =>
-                ClassicTravelsSaveFields.TryDescribeFreeJ2meSaveFile(installRoot),
+                ClassicTravelsSaveFields.TryDescribeFreeJ2meSaveFile(installRoot)?.PrimaryPath,
+            BethesdaGame.Shadowkey when ShadowkeySaveArchive.IsSave(installRoot) => Path.GetFullPath(installRoot),
             _ => null
         };
-        if (direct is { } save)
+        if (direct is { } savePath)
         {
-            var name = Path.GetFileName(save.PrimaryPath);
-            return [new ClassicSaveSlotRecord(game, save.PrimaryPath)
+            var name = Path.GetFileName(savePath);
+            return [new ClassicSaveSlotRecord(game, savePath)
             {
                 FormId = TacticsRecordIds.Assign(SaveDomain, [name]).Ids[name],
                 FullName = name,

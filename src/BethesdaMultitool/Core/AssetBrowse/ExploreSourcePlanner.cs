@@ -5,6 +5,7 @@ using BethesdaMultitool.Core.Formats.Archives;
 using BethesdaMultitool.Core.Formats.DiscImage;
 using BethesdaMultitool.Core.Formats.SaveGame;
 using BethesdaMultitool.Core.Formats.Travels.Dawnstar;
+using BethesdaMultitool.Core.Formats.Travels.Shadowkey;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Games.Sources;
 using BethesdaMultitool.Core.Modeling.Scene;
@@ -69,6 +70,14 @@ internal static class ExploreSourcePlanner
         var type = FileTypeDetector.Detect(fullPath);
         if (type == AnalysisFileType.ClassicGameData)
         {
+            if (!isDirectory && ShadowkeySaveArchive.IsSave(fullPath))
+            {
+                return new ExploreSourcePlan(fullPath, Path.GetDirectoryName(fullPath)!,
+                    ExploreAssetSourceKind.Folder, fullPath, type, [],
+                    new GameSourceResolution(GameSourceInput.File, GameSourceKind.Save, fullPath,
+                        BethesdaGame.Shadowkey, GameSourcePlatform.NGage, null, null, fullPath, [], [], []));
+            }
+
             if (!isDirectory && (ClassicTravelsSaveFields.TryDescribeFreeJ2meSaveFile(fullPath) ??
                                  ClassicOblivionMobileSaveFields.TryDescribeFreeJ2meSaveFile(fullPath)) is { } save)
             {

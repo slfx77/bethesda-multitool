@@ -736,3 +736,20 @@ authored conditions and actions without running the script.
 - BMT: ShadowkeyMeshModelAnimation.Speed and KeyTime (key i at fl32(256 i) / fl32(S)), the timing
   ReverseEngineered; the oracle `tools/scripts/gate2/shadowkey_cover.py` (sequence_speed) and
   `cut2-shadowkey-expectations.jsonl` follow the same rule.
+
+## N-Gage save files
+
+Open `current.sav` or a `game00.sav`–`game03.sav` slot in Explore Records, or run `save decode <slot.sav>`.
+`save reports <slot.sav>` writes the same fields to a report. `--game <Shadowkey install>` supplies the matching
+`entities.txt` when the save sits outside the game folder. Explore reads that table beside a directly opened slot,
+and lists recognized saves from the game folder.
+
+The BigFile directory gives the archive's exact length and the start and length of each payload. Stored offsets
+are relative to byte four. The player payload is `character.dat`. A save can also contain separate `*.dat` members
+for zones. Reports show the player name and current zone, inventory and quick slots, the 18 native quest values,
+script variables, and each saved zone's dimensions and objects. The template table provides object record layouts,
+which have no size or type field in the save itself. An unavailable template leaves the readable character or zone
+header visible with an explanation. Numeric stats whose meanings are unverified are reported in stored order.
+
+Qualification covers synthetic saves and state serialized by the game writers under emulation. A save from a played
+N-Gage session still needs verification.

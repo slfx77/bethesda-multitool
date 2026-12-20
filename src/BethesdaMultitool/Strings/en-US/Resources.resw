@@ -5749,7 +5749,7 @@ Creature type: {3}</value></data>
   <data name="ClassicSave_BrowserKind" xml:space="preserve"><value>Saved game</value></data>
   <data name="ClassicSave_BrowserUnreadable" xml:space="preserve"><value>This saved game could not be read.</value></data>
   <data name="Cli_SaveClassic_OutputCollision" xml:space="preserve"><value>The output would replace a copy of the input save. Choose another report directory.</value></data>
-  <data name="Cli_SaveCommand_GameOpt_Help" xml:space="preserve"><value>The game's JAR, or the folder it was unpacked into, whose own names a Stormhold, Dawnstar or Oblivion mobile save shows. Without it, a JAR beside the emulator's save folder is used when there is one.</value></data>
+  <data name="Cli_SaveCommand_GameOpt_Help" xml:space="preserve"><value>The game's JAR or unpacked folder for Stormhold, Dawnstar or Oblivion mobile, or the Shadowkey install folder for saved entity templates. A matching install beside the save is used when found.</value></data>
   <data name="Cli_SaveClassic_GameNotFound" xml:space="preserve"><value>Game install not found: {0}</value></data>
   <!-- ===== XAML texts moved by tools/localization/xaml_text_extract.py: one key for each place, grouped by file ===== -->
   <!-- App/Controls/Actors/ClassicActorView.xaml -->
