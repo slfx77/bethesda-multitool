@@ -93,7 +93,9 @@ internal sealed class LoadOrderSelectionView
         foreach (var source in sources)
         {
             view.CaptureGameSettings(source.Entry, source.Records, source.Scan);
-            view.Append(source.Entry, LoadOrderChildEvidence.WithPhysicalPlacements(source.Records, source.Scan),
+            // Append selects placements from their physical groups below. Complete then attaches the winners
+            // to the selected cells. Including them in the cell clone would copy the same children twice.
+            view.Append(source.Entry, LoadOrderChildEvidence.WithPhysicalCells(source.Records, source.Scan),
                 LoadOrderChildEvidence.ReadPlacementParents(source.Records, source.Scan));
             view._terrain.AddRange(LoadOrderChildEvidence.ReadTerrain(source.Records, source.Scan, order, source.Entry, index));
             view._landPresence.AddRange(LoadOrderChildEvidence.ReadLandPresence(source.Scan, order, source.Entry, index));

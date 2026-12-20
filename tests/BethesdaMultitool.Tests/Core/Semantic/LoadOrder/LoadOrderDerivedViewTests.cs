@@ -157,6 +157,49 @@ public sealed class LoadOrderDerivedViewTests
     }
 
     [Fact]
+    public void Single_master_attaches_only_winning_placements_to_their_physical_cell()
+    {
+        var order = PluginLoadOrder.Create(["Skyrim.esm"], false, _ => []);
+        var placed = new PlacedReference { FormId = 0x900, BaseFormId = 0xA00, Offset = 100 };
+        var deleted = new PlacedReference { FormId = 0x901, BaseFormId = 0xA01, Offset = 124 };
+        var hazard = new PlacedReference { FormId = 0x902, BaseFormId = 0xA02, Offset = 148, RecordType = "PHZD" };
+        var records = new RecordCollection
+        {
+            Game = BethesdaGame.Skyrim,
+            Cells =
+            [
+                new() { FormId = 0x800, Offset = 24, PlacedObjects = [placed, deleted], PlacedHazards = [hazard] },
+                new() { FormId = 0x801, Offset = 48 }
+            ]
+        };
+        var scan = new EsmRecordScanResult
+        {
+            Game = records.Game,
+            MainRecords =
+            [
+                new("CELL", 24, 0, 0x800, 24, false), new("CELL", 24, 0, 0x801, 48, false),
+                new("REFR", 24, 0, 0x900, 100, false), new("REFR", 24, 0x20, 0x901, 124, false),
+                new("PHZD", 24, 0, 0x902, 148, false)
+            ],
+            PlacementGroups = [new() { Offset = 72, GroupSize = 104, GroupType = 9, Label = BitConverter.GetBytes(0x801u) }]
+        };
+
+        var view = LoadOrderSelectionView.FromParsedSources(order, [(order.Entries[0], records, scan)]);
+
+        var oldParent = view.Records.Cells.Single(cell => cell.FormId == 0x800);
+        var physicalParent = view.Records.Cells.Single(cell => cell.FormId == 0x801);
+        Assert.Empty(oldParent.AllPlacements());
+        var selected = Assert.Single(physicalParent.PlacedObjects);
+        Assert.Equal(placed.BaseFormId, selected.BaseFormId);
+        Assert.Equal(placed.FormId, selected.FormId);
+        Assert.NotSame(placed, selected);
+        Assert.Equal(hazard.FormId, Assert.Single(physicalParent.PlacedHazards).FormId);
+        Assert.Equal(2, view.PlacementComponents.Count());
+        Assert.Equal([placed, deleted], records.Cells[0].PlacedObjects);
+        Assert.Same(hazard, Assert.Single(records.Cells[0].PlacedHazards));
+    }
+
+    [Fact]
     public void Placement_with_a_missing_physical_parent_is_retained_without_inventing_a_cell()
     {
         var order = PluginLoadOrder.Create(["A.esm"], false, _ => []);
