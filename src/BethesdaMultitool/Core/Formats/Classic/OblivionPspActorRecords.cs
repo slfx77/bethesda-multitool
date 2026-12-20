@@ -277,10 +277,10 @@ internal static class OblivionPspActorRecords
         var fields = Assemble(front, TemplateHowToRead, rules, basis, details, reading.Label, context.Budget,
             out var over);
         context.NoteOverBudget(template.MemberIndex, editorId, over);
-        return new GenericEsmRecord
+        return new OblivionPspLinkedRecord
         {
-            FormId = ClassicFormIdScheme.Compose(OblivionPspRecordSource.TemplateDomain,
-                ClassicNameHash.Of(template.MemberName, 24)),
+            FormId = MemberRecordId(template.MemberName, OblivionPspRecordSource.TemplateDomain),
+            MemberRecordId = MemberRecordId(template.MemberName, OblivionPspRecordSource.Domain),
             RecordType = OblivionPspRecordSource.TemplateRecordType,
             EditorId = editorId,
             FullName = name.FullName ?? template.MemberName,
@@ -536,15 +536,23 @@ internal static class OblivionPspActorRecords
         var fields = Assemble(front, cited => HowToRead(reading, spawnG36, cited), rules, basis, details,
             reading.Label, context.Budget, out var over);
         context.NoteOverBudget(actor.ZoneMemberIndex, editorId, over);
-        return new GenericEsmRecord
+        return new OblivionPspLinkedRecord
         {
             FormId = ClassicFormIdScheme.Compose(OblivionPspRecordSource.ActorDomain, index),
+            ZoneRecordId = MemberRecordId(actor.ZoneMember, OblivionPspRecordSource.Domain),
+            TemplateRecordId = actor.TemplateMember is { } templateMember
+                ? MemberRecordId(templateMember,
+                    template is null ? OblivionPspRecordSource.Domain : OblivionPspRecordSource.TemplateDomain)
+                : null,
             RecordType = OblivionPspRecordSource.ActorRecordType,
             EditorId = editorId,
             FullName = name.FullName ?? ActorFallbackName(actor),
             Fields = fields
         };
     }
+
+    private static uint MemberRecordId(string name, byte domain) =>
+        ClassicFormIdScheme.Compose(domain, ClassicNameHash.Of(name, 24));
 
     private static string SpawnerUpFront(OblivionPspPlacedActor actor, Reading reading, uint? maximum)
     {

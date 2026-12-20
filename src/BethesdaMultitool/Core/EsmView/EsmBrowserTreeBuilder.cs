@@ -1169,10 +1169,10 @@ internal static class EsmBrowserTreeBuilder
                 continue;
             }
 
-            if (pspModelField is not null && prop.Name == nameof(GenericEsmRecord.Fields) &&
-                value is Dictionary<string, object?> pspFields)
+            if (prop.Name == nameof(GenericEsmRecord.Fields) && value is Dictionary<string, object?> pspFields &&
+                (pspModelField is not null || record is OblivionPspLinkedRecord { TemplateRecordId: not null }))
             {
-                EsmItemPropertyBuilder.AddFieldsDictionary(properties, pspFields, pspModelField);
+                AddOblivionPspRecordFields(properties, pspFields, pspModelField, record as OblivionPspLinkedRecord);
                 continue;
             }
 
@@ -1195,6 +1195,25 @@ internal static class EsmBrowserTreeBuilder
             .OrderBy(p => Array.IndexOf(EsmPropertyFormatter.CategoryOrder, p.Category ?? "General"))
             .ThenBy(p => p.Category == "General" ? 1 : 0)
             .ToList());
+    }
+
+    private static void AddOblivionPspRecordFields(List<EsmPropertyEntry> properties,
+        Dictionary<string, object?> fields, string? modelField, OblivionPspLinkedRecord? record)
+    {
+        var remaining = new Dictionary<string, object?>(fields, StringComparer.Ordinal);
+        AddLink("Zone", record?.ZoneRecordId);
+        AddLink("Template", record?.TemplateRecordId);
+        AddLink("Member", record?.MemberRecordId);
+        EsmItemPropertyBuilder.AddFieldsDictionary(properties, remaining, modelField);
+
+        void AddLink(string field, uint? id)
+        {
+            if (id is { } target && remaining.TryGetValue(field, out var value) && value is string label)
+            {
+                remaining.Remove(field);
+                properties.Add(new EsmPropertyEntry { Category = "General", Name = field, Value = label, LinkedFormId = target });
+            }
+        }
     }
 
     private static void AddCountAndUse(

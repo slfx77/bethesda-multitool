@@ -637,12 +637,15 @@ internal static class OblivionPspRecordSource
             fields[name] = value;
         }
 
-        return new GenericEsmRecord
+        return new OblivionPspLinkedRecord
         {
             FormId = formId,
             RecordType = PackEntryRecordType,
             EditorId = editorId,
             FullName = entry.Name,
+            TemplateRecordId = fields.ContainsKey(OblivionPspActorRecords.TemplateField)
+                ? ClassicFormIdScheme.Compose(TemplateDomain, ClassicFormIdScheme.IndexOf(formId))
+                : null,
             Fields = fields
         };
     }

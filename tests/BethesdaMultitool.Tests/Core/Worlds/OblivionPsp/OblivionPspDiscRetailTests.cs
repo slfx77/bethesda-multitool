@@ -53,6 +53,7 @@ public sealed class OblivionPspDiscRetailTests
         var snapshot = Assert.IsType<BrowserSnapshot>(browser.Current);
         var selection = new AssetTreeSelection(snapshot, deferPreparation: true);
         var records = analysis.Records.GenericRecords;
+        var recordsById = records.ToDictionary(record => record.FormId);
         var templates = records.Where(record => record.RecordType == OblivionPspRecordSource.TemplateRecordType)
             .ToDictionary(record => record.EditorId!, StringComparer.Ordinal);
         var templateModels = templates.Values.Select(record => (record, Link: RecordAssetPath.FromField("Model",
@@ -76,12 +77,46 @@ public sealed class OblivionPspDiscRetailTests
         {
             var guard = Assert.Single(templates.Values, record => record.FormId == 0x6F694528);
             var razoga = Assert.Single(records, record => record.FormId == 0x6E563F4C);
-            var field = Assert.Single(EsmBrowserTreeBuilder.BuildProperties(razoga, analysis.Records),
-                row => row.Name == "Template Model");
+            var fields = EsmBrowserTreeBuilder.BuildProperties(razoga, analysis.Records);
+            var field = Assert.Single(fields, row => row.Name == "Template Model");
             var placed = Assert.IsType<RecordAssetPath>(RecordAssetPath.FromField(field.Name, field.Value, analysis.Records.Game));
             var address = Assert.Single(placed.Candidates);
             Assert.Equal(guard.Fields["Model"], address);
             Assert.NotNull(selection.ResolveRecordAsset(snapshot, address, placed.IsModelAddress));
+            Assert.Equal(guard.FormId, Assert.Single(fields, row => row.Name == "Template").LinkedFormId);
+            var zone = Assert.Single(records, record => record.RecordType == OblivionPspRecordSource.PackEntryRecordType &&
+                record.EditorId == "Hub_1");
+            Assert.Equal(zone.FormId, Assert.Single(fields, row => row.Name == "Zone").LinkedFormId);
+        }
+
+        foreach (var actor in records.Where(record => record.RecordType == OblivionPspRecordSource.ActorRecordType))
+        {
+            var fields = EsmBrowserTreeBuilder.BuildProperties(actor, analysis.Records);
+            var zone = Assert.Single(fields, row => row.Name == "Zone");
+            var zoneId = Assert.IsType<uint>(zone.LinkedFormId);
+            Assert.Equal(OblivionPspRecordSource.PackEntryRecordType, recordsById[zoneId].RecordType);
+            Assert.Equal(actor.Fields["Zone"], zone.Value);
+            var template = fields.SingleOrDefault(row => row.Name == "Template");
+            if (actor is OblivionPspLinkedRecord { TemplateRecordId: { } templateId })
+            {
+                var target = recordsById[Assert.IsType<uint>(template?.LinkedFormId)];
+                Assert.Equal(templateId, target.FormId);
+                Assert.Contains(target.RecordType, new[] { OblivionPspRecordSource.TemplateRecordType, OblivionPspRecordSource.PackEntryRecordType });
+            }
+            else
+            {
+                Assert.Null(template?.LinkedFormId);
+            }
+        }
+
+        foreach (var template in templates.Values)
+        {
+            var member = Assert.Single(EsmBrowserTreeBuilder.BuildProperties(template, analysis.Records), row => row.Name == "Member");
+            var packEntry = recordsById[Assert.IsType<uint>(member.LinkedFormId)];
+            Assert.Equal(OblivionPspRecordSource.PackEntryRecordType, packEntry.RecordType);
+            Assert.Equal(packEntry.EditorId, member.Value);
+            var templateLink = Assert.Single(EsmBrowserTreeBuilder.BuildProperties(packEntry, analysis.Records), row => row.Name == "Template");
+            Assert.Equal(template.FormId, templateLink.LinkedFormId);
         }
         Assert.False(selection.IsPrepared);
     }
