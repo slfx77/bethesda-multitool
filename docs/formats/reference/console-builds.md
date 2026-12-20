@@ -500,11 +500,15 @@ or different block encoding, especially at 2x2 and 1x1. The Xbox DDS retains the
 #     with ten or more on the picture in 974 of 1,058 and 1,086 of 1,199, against 638 of 1,019 and 739 of 1,150 taking
 #     the stored point as the tile's middle. No block uses DXT1's transparent index (3,820,125 three-color blocks of
 #     10,768,384 on 2002, none reaching index 3).
-#     XMAP: MAPH (512, 9) and MAPD, 512 x 512 RGB triples, row 0 north. ⚠ MAPH's 9 is not read: matching the cells'
-#     mean colors against the world map at 9 and 8 pixels a cell fits weakly (best correlation 0.37 and 0.31).
+#     XMAP: MAPH (512, 9) and MAPD, 512 x 512 RGB triples, row 0 north. A shoreline fit to the LAND grids of
+#     both discs puts the world image at 9 pixels per cell, with grid origin near image coordinate (257, 265).
+#     The best land masks reached a 0.97 Dice score on each disc. The image fit estimates registration for the overlay.
 #     Read by MorrowindXboxMapFile (Core/Formats/Tes3); `sprite info` and `sprite render` list and write the pictures
 #     (MorrowindXboxMapSprites: world, ext_X_Y, int_NNNN[_tK], the names and a tile's place east and north in the
 #     detail, decoded one at a time).
 #     Tests: MorrowindXboxMapFileTests (default suite) and the opt-in MorrowindXboxMapRetailTests (both discs against
-#     the oracle). Explore lists the file as a Map with no preview; drawing it there is a GUI feature (held).
+#     the oracle). Explore > Assets previews the world picture when the map file is selected. Opening its contents
+#     exposes the world picture and all exterior and interior tiles as TGA images for preview and batch extraction.
+#     The original Xbox discs yield 2,630 and 3,100 images respectively, including the overview. The Maps layer
+#     remains open.
 ```

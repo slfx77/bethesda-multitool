@@ -45,7 +45,7 @@ Verified as of 2026-12-15. [All games](README.md) · [Back to the README](../../
   - Audio (◐): Voices decode and load; not yet played
   - Video (◐): 8 and 18 Bink movies decode, with sound (tests)
   - Mesh (◐): Tiles, previews, dynamo clip seen
-  - World (◐): Seen in the app; creatures in 3D; no people drawn
+  - World (◐): Terrain and creatures in 3D; original baked maps in Assets
   - NPC construction (◐): NPCs and creatures built from the disc; not yet seen
   - Saves (?): No Xbox save available to test
 - **Construction Set (PC):** Discs 2002-4-18 and 2002-9-9.
@@ -61,6 +61,7 @@ Verified as of 2026-12-15. [All games](README.md) · [Back to the README](../../
 ## Notes
 
 - Note: Placed NPCs and creatures are not drawn on the map (among the plugin games, Fallout 3 and New Vegas draw them, and since November 23 the Maps 3D view of a Fallout 4 or Fallout 76 master opened alone draws its placed NPCs, not yet looked at in the app). On the Xbox releases, the Dialogue and Records cells are Yes since November 24, checked in the app on both Xbox masters; the World cell is Partial since November 30, when both Xbox masters were opened in Explore > Maps (no NPCs drawn).
+- Note: Bethesda `27ce61f27` on Shared `3bae9a61` exposes the Xbox baked world map and named exterior and interior tiles in Assets. The original 2002 and Game of the Year discs supplied byte-identical map files to the extracted fixtures. The portable workflow listed 2,630 and 3,100 images respectively. The world map, Seyda Neen and an Akulakhan's Chamber tile from each edition matched independent pixel references after batch export. The exact focused suite passed 140 tests. The native Assets replay and the separate baked-map layer in Maps remain open.
 
 Symbols: **✓** (Yes) works in the app; **◐** (Partial) works, with the gaps listed under the table; **✗** (No) not available; **CLI** the command line has it and the GUI does not yet; **?** (Unknown) not enough evidence yet to rate it, usually because it has not been tried on that build; **n/a** (N/A) the build has no such content; **⊘** (Unsupported) a release that is out of scope: no support is planned.
 
