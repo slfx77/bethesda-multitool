@@ -442,9 +442,11 @@ public sealed partial class HexViewerControl : UserControl, IDisposable, IAsyncD
 
     private void HexDisplayArea_PointerWheelChanged(object sender, PointerRoutedEventArgs e)
     {
-        var isCtrl = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control)
-            .HasFlag(CoreVirtualKeyStates.Down);
-        ScrollByRows((e.GetCurrentPoint(HexDisplayArea).Properties.MouseWheelDelta > 0 ? -1 : 1) * (isCtrl ? 10 : 1));
+        var properties = e.GetCurrentPoint(HexDisplayArea).Properties;
+        if (properties.IsHorizontalMouseWheel || e.KeyModifiers.HasFlag(VirtualKeyModifiers.Shift)) return;
+
+        var rows = e.KeyModifiers.HasFlag(VirtualKeyModifiers.Control) ? 10 : 1;
+        ScrollByRows(properties.MouseWheelDelta > 0 ? -rows : rows);
         e.Handled = true;
     }
 

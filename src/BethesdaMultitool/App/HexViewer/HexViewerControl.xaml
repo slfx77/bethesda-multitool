@@ -69,14 +69,19 @@
             <RowDefinition Height="Auto" />
           </Grid.RowDefinitions>
 
-          <!--  Hex display area with three separate columns  -->
-          <Border
+          <!--  Pan the three aligned columns together. Vertical movement is handled by the virtual scrollbar.  -->
+          <ScrollViewer
             x:Name="HexDisplayArea"
             Grid.Row="0"
             Grid.Column="0"
             Padding="4"
             Background="Transparent"
-            BorderThickness="0"
+            HorizontalContentAlignment="Stretch"
+            HorizontalScrollBarVisibility="Auto"
+            HorizontalScrollMode="Enabled"
+            VerticalScrollBarVisibility="Disabled"
+            VerticalScrollMode="Disabled"
+            AutomationProperties.AutomationId="RawHex.Rows"
             SizeChanged="HexDisplayArea_SizeChanged">
             <Grid>
               <Grid.ColumnDefinitions>
@@ -155,7 +160,7 @@
                 </TextBlock.ContextFlyout>
               </TextBlock>
             </Grid>
-          </Border>
+          </ScrollViewer>
 
           <!--  Virtual scrollbar - tooltip disabled  -->
           <Slider
