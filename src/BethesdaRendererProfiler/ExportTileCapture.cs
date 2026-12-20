@@ -10,8 +10,8 @@ namespace BethesdaRendererProfiler;
 
 /// <summary>
 ///     The headless export-tile route (<c>--capture-export-tile</c>, R1 instrument C0.3b). The World tab's 3D export
-///     is otherwise reachable only from its Export tab. After the live loop has settled the scene at the requested
-///     pose, this runs that tab's own pipeline (<c>WorldView3DControl.Profiler_RunProjectionExportAsync</c>: the
+///     is otherwise reachable only from its Export tab. Once the worldspace renderer is ready, this runs that
+///     tab's own pipeline (<c>WorldView3DControl.Profiler_RunProjectionExportAsync</c>: the
 ///     tab's inputs, settle loop, content broadphase, transparent-tile skip, tile saves and manifest) over the
 ///     exterior cells around the camera, then records every PNG it wrote with its SHA-256.
 /// </summary>

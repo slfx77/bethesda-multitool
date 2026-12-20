@@ -4,9 +4,8 @@ using Xunit;
 namespace BethesdaMultitool.Tests.Profiler;
 
 /// <summary>
-///     The --capture-export-tile contract: a one-shot route that settles the live scene at the pose, runs the World
-///     tab's export over the cells around the camera, and exits, so it refuses every flag that would give the run a
-///     second purpose.
+///     The --capture-export-tile contract: a one-shot route that runs the World tab's export over the cells around
+///     the camera and exits. It can also wait for the live scene to settle first.
 /// </summary>
 public sealed class ExportTileCaptureOptionsTests
 {
@@ -63,6 +62,7 @@ public sealed class ExportTileCaptureOptionsTests
             Assert.Equal(3, options.CaptureExportDirection);
             Assert.Equal(0.5f, options.CaptureExportScale);
             Assert.Equal(3, options.CaptureExportCells);
+            Assert.Equal(120, options.ProfileSettleTimeoutSeconds);
             Assert.Null(options.DurationSeconds);
         });
     }
@@ -138,16 +138,18 @@ public sealed class ExportTileCaptureOptionsTests
     }
 
     [Fact]
-    public void TryParse_RequiresASettledScene()
+    public void TryParse_AllowsExportWithoutLiveSettlement()
     {
         WithInput(input =>
         {
-            Assert.False(RendererProfilerOptions.TryParse(
+            Assert.True(RendererProfilerOptions.TryParse(
                 ["--input", input, "--capture-export-tile", "export.png"],
-                out _,
+                out var options,
                 out var error));
 
-            Assert.Equal("--capture-export-tile requires --profile-settle-timeout-seconds.", error);
+            Assert.Null(error);
+            Assert.NotNull(options.CaptureExportTilePath);
+            Assert.Null(options.ProfileSettleTimeoutSeconds);
         });
     }
 

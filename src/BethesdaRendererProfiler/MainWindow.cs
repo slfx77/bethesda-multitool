@@ -389,10 +389,11 @@ internal sealed partial class MainWindow : Window, IDisposable, IAsyncDisposable
 
             _worldView.Profiler_SetAdaptiveRenderDistance(_options.AdaptiveRenderDistance);
 
-            if (_options.ProfileSettleTimeoutSeconds is { } profileSettleTimeoutSeconds)
+            var liveSettleTimeoutSeconds = _options.ProfileSettleTimeoutSeconds;
+            if (liveSettleTimeoutSeconds is { } settleSeconds)
             {
                 var settled = await WaitForProfileSceneSettledAsync(
-                    TimeSpan.FromSeconds(profileSettleTimeoutSeconds));
+                    TimeSpan.FromSeconds(settleSeconds));
                 if (_exiting || _disposed)
                 {
                     return;
@@ -403,22 +404,24 @@ internal sealed partial class MainWindow : Window, IDisposable, IAsyncDisposable
                     ExitProfiler("profile-settle-timeout", 3);
                     return;
                 }
+            }
 
-                if (_options.CaptureExportTilePath is not null)
+            if (_options.CaptureExportTilePath is not null)
+            {
+                // The Export tab settles each tile against its own visibility cylinder. Once the scene is
+                // ready, only an explicit live-settle timeout makes the surrounding perspective view a prerequisite.
+                var exportExitCode = await new ExportTileCapture(_worldView, _options).RunAsync();
+                if (_exiting || _disposed)
                 {
-                    // One-shot export-tile route (--capture-export-tile): the live loop has just settled the scene at
-                    // the requested pose, which is how the Export tab finds it. No scored window opens and no camera
-                    // automation starts; the route exports, records its PNGs and exits.
-                    var exportExitCode = await new ExportTileCapture(_worldView, _options).RunAsync();
-                    if (_exiting || _disposed)
-                    {
-                        return;
-                    }
-
-                    ExitProfiler("export-tile-complete", exportExitCode);
                     return;
                 }
 
+                ExitProfiler("export-tile-complete", exportExitCode);
+                return;
+            }
+
+            if (liveSettleTimeoutSeconds is { } profileSettleTimeoutSeconds)
+            {
                 var firstScoredFrame = _worldView.Profiler_BeginProfileWindow();
                 var fields = RendererProfilerTrace.CameraPoseFields(_worldView.Profiler_CameraPose);
                 fields["phase"] = "start";

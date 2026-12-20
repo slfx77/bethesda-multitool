@@ -59,9 +59,9 @@ internal sealed record RendererProfilerOptions
     internal float? ProfileEndBackBufferClockSeconds { get; init; }
 
     /// <summary>
-    ///     Optional one-shot export-tile route. After the live loop settles the scene at the requested pose
-    ///     (<see cref="ProfileSettleTimeoutSeconds" />), run the World tab's 3D export through the Export tab's own
-    ///     pipeline over the <see cref="CaptureExportCells" /> x <see cref="CaptureExportCells" /> exterior cells around
+    ///     Optional one-shot export-tile route. An explicit <see cref="ProfileSettleTimeoutSeconds" /> settles the
+    ///     live view first. Run the Export tab's own pipeline over the
+    ///     <see cref="CaptureExportCells" /> x <see cref="CaptureExportCells" /> exterior cells around
     ///     the camera, write the PNG here (one tile) or beside it as <c>{name}_r{row}_c{col}.png</c> plus
     ///     <c>{name}_manifest.json</c> (several tiles), record each PNG's SHA-256, then exit. The export is otherwise
     ///     reachable only from the Export tab.
@@ -504,11 +504,11 @@ internal sealed record RendererProfilerOptions
                                       sky and clouds, water) to s seconds, as --capture-animation-time pins a
                                       capture, so two launches can present the same frame. Eye adaptation keeps
                                       its live history. Requires --profile-end-backbuffer.
-          --capture-export-tile <png> One-shot: once --profile-settle-timeout-seconds has settled the live
-                                      scene at the pose, run the World tab's 3D export (the Export tab's
-                                      own pipeline, include options and tiled output) over the cells
-                                      around the camera, write <png> or <name>_r<row>_c<col>.png plus
-                                      <name>_manifest.json, log each PNG's SHA-256, then exit.
+          --capture-export-tile <png> One-shot: run the World tab's 3D export over the cells around the
+                                      camera. The export waits for each tile's streaming work. Supply
+                                      --profile-settle-timeout-seconds to also settle the live view first.
+                                      Writes <png> or <name>_r<row>_c<col>.png plus <name>_manifest.json,
+                                      logs each PNG's SHA-256, then exits.
           --capture-export-projection <orthographic|isometric|trimetric>
                                       Export-tile projection. Default orthographic.
           --capture-export-direction <0-3>
@@ -1535,8 +1535,7 @@ internal sealed record RendererProfilerOptions
             return Fail(out options);
         }
 
-        // The export-tile route is a one-shot mode of its own: the live loop settles the scene at the pose exactly as
-        // before a live profile, then the Export tab's pipeline runs and the process exits.
+        // The export-tile route runs the Export tab's pipeline, then exits without opening a scored window.
         if (captureExportTileSpecified && string.IsNullOrWhiteSpace(captureExportTile))
         {
             error = "--capture-export-tile requires a non-empty path.";
@@ -1554,12 +1553,6 @@ internal sealed record RendererProfilerOptions
         {
             error = "--capture-export-projection, --capture-export-direction, --capture-export-scale and " +
                     "--capture-export-cells require --capture-export-tile.";
-            return Fail(out options);
-        }
-
-        if (captureExportTileSpecified && profileSettleTimeoutSeconds is null)
-        {
-            error = "--capture-export-tile requires --profile-settle-timeout-seconds.";
             return Fail(out options);
         }
 
