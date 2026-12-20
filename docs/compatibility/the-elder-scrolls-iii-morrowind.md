@@ -37,7 +37,7 @@ Verified as of 2026-12-15. [All games](README.md) · [Back to the README](../../
   - Video (◐): Bloodmoon's 10 cabinet movies decode, with sound (tests)
   - Mesh (◐): Installer models textured (seen); idles faint
   - World (◐): Bloodmoon's Solstheim land read in place (tests)
-  - NPC construction (◐): Built over the disc's Morrowind.esm (tests)
+  - NPC construction (◐): Expansion actor overrides win (tests)
   - Saves (◐): As Morrowind: CLI save view; Explore lists the records
 - **Xbox:** Xbox 2002-5-18; Game of the Year Edition Xbox 2003-10-21 (open `Data Files`).
   - Records (✓): Labeled values, links, scripts as on Steam
