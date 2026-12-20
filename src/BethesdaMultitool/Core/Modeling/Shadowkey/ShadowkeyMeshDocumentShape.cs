@@ -1,6 +1,6 @@
 namespace BethesdaMultitool.Core.Modeling.Shadowkey;
 
-/// <summary>The three shapes one mesh record's document takes (cut-2 plan section 2, decision D6).</summary>
+/// <summary>The document shapes used by the Shadowkey mesh readers and browser.</summary>
 internal enum ShadowkeyMeshDocumentShape
 {
     /// <summary>
@@ -17,5 +17,8 @@ internal enum ShadowkeyMeshDocumentShape
     Placement,
 
     /// <summary>A zone's <c>.zsk</c> payload: the Standalone document without targets and clips (skies have one frame).</summary>
-    Sky
+    Sky,
+
+    /// <summary>Assets playback on one selected skin, with the original timed clips.</summary>
+    AnimatedPreview
 }

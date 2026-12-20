@@ -1,6 +1,7 @@
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Formats.Travels.Shadowkey;
 using BethesdaMultitool.Localization;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Slfx77.Multitool.Core.Browsing;
 using Slfx77.Multitool.WinUI.Direct3D12.Scenes;
@@ -8,8 +9,8 @@ using Slfx77.Multitool.WinUI.Direct3D12.Scenes;
 namespace BethesdaMultitool;
 
 /// <summary>
-///     Owns Shadowkey's pack-slot, frame and skin selection within the existing Assets pane, presented through the pane's
-///     one native document preview (<see cref="AssetNativeDocumentPreview" />).
+///     Owns Shadowkey's pack-slot, playback and skin selection through the Assets pane's native document preview
+///     (<see cref="AssetNativeDocumentPreview" />).
 /// </summary>
 public sealed partial class AssetBrowserTab
 {
@@ -53,6 +54,7 @@ public sealed partial class AssetBrowserTab
         try
         {
             ShadowkeySlots.ItemsSource = null;
+            ShadowkeyStillFrame.IsChecked = false;
             ShadowkeyFrame.Value = 0;
             ShadowkeySkin.Value = 0;
             SetShadowkeyRanges(0, 0);
@@ -75,6 +77,7 @@ public sealed partial class AssetBrowserTab
         _shadowkeyUpdatingOptions = true;
         try
         {
+            ShadowkeyStillFrame.IsChecked = false;
             ShadowkeyFrame.Value = 0;
             ShadowkeySkin.Value = 0;
             SetShadowkeyRanges(0, 0);
@@ -89,6 +92,9 @@ public sealed partial class AssetBrowserTab
     private void ShadowkeyOption_ValueChanged(NumberBox sender, NumberBoxValueChangedEventArgs args) =>
         PrepareShadowkeySelection();
 
+    private void ShadowkeyStillFrame_Click(object sender, RoutedEventArgs args) =>
+        PrepareShadowkeySelection();
+
     /// <summary>Captures immutable source, catalog, slot and sampling options before background preparation.</summary>
     private void PrepareShadowkeySelection()
     {
@@ -96,7 +102,8 @@ public sealed partial class AssetBrowserTab
             _shadowkeyCatalog is not { } catalog || ShadowkeySlots.SelectedItem is not ShadowkeyModelPackEntry entry ||
             !ReferenceEquals(catalog.Snapshot, _sourceSnapshot) || catalog.Snapshot.CancellationToken.IsCancellationRequested ||
             (uint)entry.Index >= (uint)catalog.Entries.Count || !ReferenceEquals(catalog.Entries[entry.Index], entry)) return;
-        var frame = ShadowkeyFrame.Value;
+        var stillFrame = ShadowkeyStillFrame.IsChecked == true;
+        var frame = !stillFrame && ShadowkeyStillFrame.IsEnabled ? 0 : ShadowkeyFrame.Value;
         var skin = ShadowkeySkin.Value;
         if (!double.IsInteger(frame) || !double.IsInteger(skin) ||
             frame < 0 || skin < 0 || frame > int.MaxValue || skin > int.MaxValue)
@@ -108,7 +115,7 @@ public sealed partial class AssetBrowserTab
         }
 
         ShadowkeyPackSelection selection;
-        try { selection = catalog.CreateSelection(entry.Index, (int)frame, (int)skin); }
+        try { selection = catalog.CreateSelection(entry.Index, (int)frame, (int)skin, playClips: !stillFrame); }
         catch (OperationCanceledException)
         {
             _shadowkeySelection = null;
@@ -143,7 +150,7 @@ public sealed partial class AssetBrowserTab
         var prepared = await Task.Run(() => catalog.Prepare(selection, token), token);
         RequireShadowkeySelection(selection, generation, revision, token);
         _shadowkeyUpdatingOptions = true;
-        try { SetShadowkeyRanges(prepared.FrameCount, prepared.SkinCount); }
+        try { SetShadowkeyRanges(prepared.FrameCount, prepared.SkinCount, prepared.CanPlayClips); }
         finally { _shadowkeyUpdatingOptions = false; }
         if (prepared.Scene is null)
         {
@@ -169,17 +176,35 @@ public sealed partial class AssetBrowserTab
             return;
         }
         preview.ApplyActivity();
-        RuntimeLocalization.SetText(NativeDocumentStatus, "Shadowkey_Ready", selection.Slot, selection.Frame, selection.Skin);
+        if (prepared.Scene.Animations.Count != 0)
+        {
+            RuntimeLocalization.SetText(NativeDocumentStatus, "Shadowkey_ClipsReady",
+                selection.Slot, prepared.Scene.Animations.Count, selection.Skin);
+        }
+        else if (prepared.PlaybackIssue is { } reason)
+        {
+            RuntimeLocalization.SetText(NativeDocumentStatus, "Shadowkey_PlaybackUnavailable", reason);
+        }
+        else
+        {
+            RuntimeLocalization.SetText(NativeDocumentStatus, "Shadowkey_Ready",
+                selection.Slot, selection.Frame, selection.Skin);
+        }
     }
 
-    /// <summary>Updates only the decoded slot's selectable range without inventing animation playback.</summary>
+    /// <summary>Updates the decoded slot's still-frame and skin ranges and exposes its available playback modes.</summary>
     /// <param name="frames">Actual decoded frame count; zero for an unavailable record.</param>
     /// <param name="skins">Actual decoded alternative skin count; zero for an unavailable record.</param>
-    private void SetShadowkeyRanges(int frames, int skins)
+    /// <param name="canPlayClips">Whether the original slot supplies playable clips.</param>
+    private void SetShadowkeyRanges(int frames, int skins, bool canPlayClips = false)
     {
         ShadowkeyFrame.Maximum = Math.Max(0, frames - 1);
         ShadowkeySkin.Maximum = Math.Max(0, skins - 1);
-        ShadowkeyFrame.IsEnabled = frames > 1;
+        ShadowkeyStillFrame.IsEnabled = canPlayClips;
+        ShadowkeyStillFrame.Visibility = canPlayClips ? Visibility.Visible : Visibility.Collapsed;
+        var showsFrame = !canPlayClips || ShadowkeyStillFrame.IsChecked == true;
+        ShadowkeyFrame.Visibility = showsFrame ? Visibility.Visible : Visibility.Collapsed;
+        ShadowkeyFrame.IsEnabled = showsFrame && frames > 1;
         ShadowkeySkin.IsEnabled = skins > 1;
     }
 

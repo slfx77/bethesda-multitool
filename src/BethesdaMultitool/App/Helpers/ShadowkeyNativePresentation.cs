@@ -11,21 +11,36 @@ namespace BethesdaMultitool;
 internal static class ShadowkeyNativePresentation
 {
     /// <summary>Measures the exact selected normalized scene without altering source positions or sampling options.</summary>
-    /// <param name="preview">An admitted frame/skin snapshot with an immutable pack selection identity.</param>
+    /// <param name="preview">An admitted scene with an immutable pack selection identity.</param>
     /// <param name="token">The source and selection cancellation checked during scene measurement.</param>
     /// <returns>The exact document and identity supplied to the shared native presenter.</returns>
     /// <exception cref="InvalidDataException">The selected scene lacks drawable geometry.</exception>
-    /// <exception cref="NotSupportedException">An unexpected animation track would exceed static frame admission.</exception>
     internal static NativeScenePresentation Create(ShadowkeyPackPreview preview, CancellationToken token)
     {
         var scene = preview.Scene ?? throw new InvalidDataException("The selected Shadowkey slot has no admitted scene.");
-        if (scene.Animations.Count != 0)
-            throw new NotSupportedException("Shadowkey animation timing is not admitted by the frame preview.");
         var evaluator = new ScenePoseEvaluator(scene, token);
         var pose = evaluator.CreateWorkspace(scene.DefaultSceneIndex, 128L * 1024 * 1024, token);
         evaluator.EvaluateRest(pose, token);
         var bounds = new ScenePresentationWorkspace(scene, scene.DefaultSceneIndex, token).MeasureBounds(pose, token)
             ?? throw new InvalidDataException("The selected Shadowkey frame has no indexed world geometry.");
+        if (scene.Animations.Count != 0)
+        {
+            // The playback document has one untransformed skin. Its discrete frame targets are also in world space.
+            var primitive = scene.Meshes[0].Primitives[0];
+            var minimum = bounds.Minimum;
+            var maximum = bounds.Maximum;
+            foreach (var target in primitive.MorphTargets)
+            {
+                token.ThrowIfCancellationRequested();
+                for (var vertex = 0; vertex < primitive.Vertices.Count; vertex++)
+                {
+                    var position = primitive.Vertices[vertex].Position + target.PositionDeltas[vertex];
+                    minimum = Vector3.Min(minimum, position);
+                    maximum = Vector3.Max(maximum, position);
+                }
+            }
+            bounds = new Bounds3(minimum, maximum);
+        }
         return new NativeScenePresentation(scene, bounds, preview.Selection, Frame);
     }
 

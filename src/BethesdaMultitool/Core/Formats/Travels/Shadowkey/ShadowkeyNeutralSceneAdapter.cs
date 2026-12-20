@@ -37,11 +37,8 @@ namespace BethesdaMultitool.Core.Formats.Travels.Shadowkey;
 ///         </item>
 ///     </list>
 ///     <para>
-///         Keyframe animation is <b>not</b> carried. The pack stores whole-frame copies and its sequence rates are
-///         in unrecorded units, so a time-based clip cannot be produced without inventing a frame duration. One
-///         frame is snapshotted per call and the document holds no clip, rather than a guessed rate being baked in.
-///         A chosen frame needs no rate, so an animated record shows like any other: every creature and merchant of the
-///         game is one.
+///         Each call snapshots one requested frame. Assets playback uses
+///         <see cref="Modeling.Shadowkey.ShadowkeyMeshDocumentBuilder" /> to present the original timed sequences.
 ///     </para>
 ///     <para>
 ///         The skin is the game's: <see cref="ShadowkeyMesh.DecodeSkin" /> decodes the texels the engine displays (the

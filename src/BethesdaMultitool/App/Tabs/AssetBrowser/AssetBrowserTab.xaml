@@ -614,6 +614,10 @@
                     </ListView>
                     <ctk:WrapPanel x:Name="ShadowkeyOptions" Grid.Row="1" Orientation="Horizontal" HorizontalSpacing="12"
                                    VerticalSpacing="8">
+                      <CheckBox x:Name="ShadowkeyStillFrame" IsEnabled="False" Visibility="Collapsed"
+                                live:RuntimeLocalization.Uid="Shadowkey_StillFrame"
+                                Click="ShadowkeyStillFrame_Click"
+                                AutomationProperties.AutomationId="Assets.Shadowkey.StillFrame" />
                       <NumberBox x:Name="ShadowkeyFrame" Minimum="0" Maximum="0" Value="0" SmallChange="1"
                                  IsEnabled="False" SpinButtonPlacementMode="Inline" Width="150"
                                  live:RuntimeLocalization.Uid="Shadowkey_Frame"

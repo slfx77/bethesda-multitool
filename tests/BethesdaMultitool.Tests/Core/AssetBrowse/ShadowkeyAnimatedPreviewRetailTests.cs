@@ -125,6 +125,7 @@ public sealed class ShadowkeyAnimatedPreviewRetailTests
     /// <summary>
     ///     The preview pane's own route over the installed game: entities.txt names 176 creatures and 9 merchants.
     ///     Their 23 models all show at the last frame in the last skin, and so does every record of the pack.
+    ///     A timed rat clip also reaches the same original pose and skin as its still-frame preview.
     /// </summary>
     [Fact]
     public async Task EveryCreatureAndMerchantShowsInThePreview()
@@ -163,6 +164,33 @@ public sealed class ShadowkeyAnimatedPreviewRetailTests
         }
 
         Assert.Equal(226, shown);
+
+        var playback = catalog.Prepare(catalog.CreateSelection(18, skin: 3, playClips: true), token);
+        Assert.True(playback.CanPlayClips, playback.PlaybackIssue);
+        var clipScene = Assert.IsType<ModelDocument>(playback.Scene);
+        var clipIndex = Enumerable.Range(0, clipScene.Animations.Count)
+            .First(index => clipScene.Animations[index].MorphTracks[0].Times.Count > 2);
+        var track = Assert.Single(clipScene.Animations[clipIndex].MorphTracks);
+        var key = track.Times.Count - 2;
+        Assert.True(key > 0);
+        var frameTargets = track.Weights.Skip(key * track.TargetCount).Take(track.TargetCount).ToList();
+        var frame = frameTargets.IndexOf(1) + 1;
+        Assert.True(frame > 0);
+        var still = Assert.IsType<ModelDocument>(catalog.Prepare(catalog.CreateSelection(18, frame, 3), token).Scene);
+        Assert.Equal(PixelBytes(still), PixelBytes(clipScene));
+
+        var evaluator = new ScenePoseEvaluator(clipScene, token);
+        var pose = evaluator.CreateWorkspace(clipScene.DefaultSceneIndex, 128L * 1024 * 1024, token);
+        evaluator.EvaluateClip(pose, clipIndex, track.Times[key], token);
+        var stillEvaluator = new ScenePoseEvaluator(still, token);
+        var stillPose = stillEvaluator.CreateWorkspace(still.DefaultSceneIndex, 128L * 1024 * 1024, token);
+        stillEvaluator.EvaluateRest(stillPose, token);
+        var expected = new ScenePresentationWorkspace(still, still.DefaultSceneIndex, token).MeasureBounds(stillPose, token);
+        var actual = new ScenePresentationWorkspace(clipScene, clipScene.DefaultSceneIndex, token).MeasureBounds(pose, token);
+        Assert.NotNull(expected);
+        Assert.NotNull(actual);
+        Assert.Equal(expected.Minimum, actual.Minimum);
+        Assert.Equal(expected.Maximum, actual.Maximum);
     }
 
     private static ModelDocument Show(ShadowkeyMesh mesh, int frame, int skin)

@@ -2380,6 +2380,9 @@ Type: {2}
   <data name="AssetKind_Model" xml:space="preserve"><value>Model</value></data>
   <data name="LoadOrder_PrimaryPlugin" xml:space="preserve"><value>Primary plugin</value></data>
   <data name="Shadowkey_Ready" xml:space="preserve"><value>Slot {0} · frame {1} · skin {2}</value></data>
+  <data name="Shadowkey_ClipsReady" xml:space="preserve"><value>Slot {0} · {1} clips · skin {2}</value></data>
+  <data name="Shadowkey_PlaybackUnavailable" xml:space="preserve"><value>Showing the still frame. Animation unavailable: {0}</value></data>
+  <data name="Shadowkey_StillFrame.Content" xml:space="preserve"><value>Still frame</value></data>
   <data name="AssetKind_Archive" xml:space="preserve"><value>Archive</value></data>
   <data name="Shadowkey_SelectSlot" xml:space="preserve"><value>Select a model slot. The pack contains {0:N0} slots.</value></data>
   <data name="AssetPreview_ImageFormat" xml:space="preserve"><value>{0:N0} × {1:N0} pixels</value></data>

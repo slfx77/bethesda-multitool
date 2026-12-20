@@ -12,7 +12,7 @@ namespace BethesdaMultitool.Core.Modeling.Shadowkey;
 /// </param>
 /// <param name="Owners">The owner record vertex of every UV-domain vertex.</param>
 /// <param name="PointCount">The record's vertex count (unused vertices included).</param>
-/// <param name="Targets">Frames 1 to N-1 as absolute morph targets, or empty.</param>
+/// <param name="Targets">Frames 1 to N-1 as morph targets, or empty.</param>
 internal sealed record ShadowkeyMeshModelGeometryResult(
     IReadOnlyList<SceneVertex> Vertices,
     IReadOnlyList<int> Indices,
@@ -250,9 +250,10 @@ internal static class ShadowkeyMeshModelGeometry
     ///     PlayAnimation sets the frame, docs/formats/shadowkey-6r51-script-state-20261028.md); the texture coordinates as
     ///     <see cref="Build(ShadowkeyMesh, bool, int, int, CancellationToken)" />.
     /// </summary>
+    /// <remarks><paramref name="relativeTargets" /> lowers the exact integer positions for the native player.</remarks>
     /// <exception cref="ArgumentOutOfRangeException">The frame is past the record.</exception>
     public static ShadowkeyMeshModelGeometryResult Build(ShadowkeyMesh mesh, bool includeTargets, int textureWidth,
-        int textureHeight, int baseFrame, CancellationToken cancellationToken)
+        int textureHeight, int baseFrame, CancellationToken cancellationToken, bool relativeTargets = false)
     {
         ArgumentNullException.ThrowIfNull(mesh);
         ArgumentOutOfRangeException.ThrowIfNegative(baseFrame);
@@ -287,8 +288,20 @@ internal static class ShadowkeyMeshModelGeometry
             for (var frame = 1; frame < mesh.FrameCount; frame++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                targets.Add(new SceneMorphTarget(TargetName(frame), Array.Empty<Vector3>(),
-                    absolutePositions: DrawnOwnerPositions(mesh, owners, frame)));
+                var positions = DrawnOwnerPositions(mesh, owners, frame);
+                if (relativeTargets)
+                {
+                    for (var vertex = 0; vertex < positions.Length; vertex++)
+                    {
+                        positions[vertex] -= basePositions[vertex];
+                    }
+                    targets.Add(new SceneMorphTarget(TargetName(frame), positions));
+                }
+                else
+                {
+                    targets.Add(new SceneMorphTarget(TargetName(frame), Array.Empty<Vector3>(),
+                        absolutePositions: positions));
+                }
             }
         }
 

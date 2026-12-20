@@ -8,7 +8,7 @@ using Slfx77.Multitool.Core.Models.Sources;
 namespace BethesdaMultitool.Core.Modeling.Shadowkey;
 
 /// <summary>
-///     Builds the document of one Shadowkey mesh record in one of its three shapes (cut-2 plan section 3;
+///     Builds the document of one Shadowkey mesh record in its requested shape (cut-2 plan section 3;
 ///     <see cref="ShadowkeyMeshDocumentShape" />). The record is parsed by the one decoder the viewer uses
 ///     (<see cref="ShadowkeyMesh.Parse" />); this builder only maps it.
 /// </summary>
@@ -84,8 +84,8 @@ internal static class ShadowkeyMeshDocumentBuilder
     /// <param name="source">The name, identities and location mapping.</param>
     /// <param name="detail">Whether native rows retain raw bytes.</param>
     /// <param name="selectedSkin">
-    ///     The Placement shape's one skin (a script's SetSkin, 0-based as the drawer reads +0xCA): its displayed texels,
-    ///     name and location; the image, material and primitive indices stay 0. Must be 0 for the other shapes.
+    ///     The Placement or AnimatedPreview shape's selected skin: its displayed texels, name and location.
+    ///     The image, material and primitive indices stay 0. Must be 0 for the other shapes.
     /// </param>
     /// <param name="baseFrame">
     ///     The Placement shape's frame (an Init PlayAnimation's sequence start): the positions are that frame's. Must be 0
@@ -97,7 +97,7 @@ internal static class ShadowkeyMeshDocumentBuilder
     ///     (<see cref="RequireDocumentable" />).
     /// </exception>
     /// <exception cref="ArgumentOutOfRangeException">
-    ///     The skin or frame is past the record, or not 0 for a shape other than Placement.
+    ///     The skin or frame is past the record, or the requested shape does not allow its selection.
     /// </exception>
     public static ModelDocument Build(ShadowkeyMesh mesh, ReadOnlySpan<byte> record, ShadowkeyMeshDocumentShape shape,
         ShadowkeyMeshDocumentSource source, ModelNativeDetail detail, int selectedSkin, int baseFrame,
@@ -107,12 +107,17 @@ internal static class ShadowkeyMeshDocumentBuilder
         ArgumentNullException.ThrowIfNull(source);
         RequireDocumentable(mesh);
         var placement = shape == ShadowkeyMeshDocumentShape.Placement;
+        var preview = shape == ShadowkeyMeshDocumentShape.AnimatedPreview;
         ArgumentOutOfRangeException.ThrowIfNegative(selectedSkin);
         ArgumentOutOfRangeException.ThrowIfNegative(baseFrame);
-        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(selectedSkin, placement ? mesh.Textures.Skins.Count : 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(selectedSkin,
+            placement || preview ? mesh.Textures.Skins.Count : 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(baseFrame, placement ? Math.Max(mesh.FrameCount, 1) : 1);
-        var standalone = shape == ShadowkeyMeshDocumentShape.Standalone;
-        var animated = standalone && mesh.FrameCount > 1;
+        var animated = (shape == ShadowkeyMeshDocumentShape.Standalone || preview) && mesh.FrameCount > 1;
+        if (preview && animated)
+        {
+            RequirePreviewBudget(mesh);
+        }
         // A sky is drawn by its own drawer: a fixed 256 x 256 window at record word T + 4 whatever the header says, so it
         // has one image of that size and its texture coordinates are divided by 256 (ShadowkeyMesh.SkyTexels).
         var sky = shape == ShadowkeyMeshDocumentShape.Sky;
@@ -122,10 +127,8 @@ internal static class ShadowkeyMeshDocumentBuilder
             ? ShadowkeyMesh.SkySide
             : ShadowkeyMeshModelGeometry.ShownRows(mesh.Textures.Width, mesh.Textures.Height);
         var geometry = ShadowkeyMeshModelGeometry.Build(mesh, animated, textureWidth, textureHeight, baseFrame,
-            cancellationToken);
-        var skins = shape is ShadowkeyMeshDocumentShape.Placement or ShadowkeyMeshDocumentShape.Sky
-            ? 1
-            : mesh.Textures.Skins.Count;
+            cancellationToken, relativeTargets: preview);
+        var skins = placement || preview || sky ? 1 : mesh.Textures.Skins.Count;
         var layers = ShadowkeyMeshModelLayers.Build(source.Name, skins, cancellationToken);
 
         // A pack record's skin is drawn as the game draws it: the displayed texels (one word past the stored ones) through
@@ -138,8 +141,8 @@ internal static class ShadowkeyMeshDocumentBuilder
         for (var skin = 0; skin < skins; skin++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            // The record skin this image shows: the Placement shape's one skin is the selected one.
-            var shown = placement ? selectedSkin : skin;
+            // Placement and Assets playback each bind one selected source skin.
+            var shown = placement || preview ? selectedSkin : skin;
             var (offset, length) = sky ? mesh.SkyTexelBlock() : mesh.DisplayedSkinTexelBlock(shown);
             IReadOnlyList<ushort> texels = sky
                 ? mesh.SkyTexels()
@@ -169,7 +172,7 @@ internal static class ShadowkeyMeshDocumentBuilder
         }
 
         IReadOnlyList<SceneNativeState> native = [];
-        if (shape != ShadowkeyMeshDocumentShape.Placement)
+        if (!placement && !preview)
         {
             var sha256 = Convert.ToHexStringLower(SHA256.HashData(record));
             native = ShadowkeyModelNativeState.Mesh(source, record, sha256, mesh,
@@ -182,12 +185,26 @@ internal static class ShadowkeyMeshDocumentBuilder
             [new SceneSampler(SceneTextureWrap.Repeat, SceneTextureWrap.Repeat, SceneTextureFilter.Nearest,
                 SceneTextureFilter.Nearest)], animations,
             sourceIdentity: source.SourceIdentity, diagnostics: Diagnostics(mesh, shape),
-            units: placement ? ShadowkeyModelUnits.PlacementUnits : ShadowkeyModelUnits.Units,
-            sourceBasis: placement ? ShadowkeyModelUnits.PlacementBasis : ShadowkeyModelUnits.MeshBasis,
+            // Assets frames and clips use the same drawable coordinates and retain the same orbit camera.
+            units: preview ? null : placement ? ShadowkeyModelUnits.PlacementUnits : ShadowkeyModelUnits.Units,
+            sourceBasis: preview ? null : placement ? ShadowkeyModelUnits.PlacementBasis : ShadowkeyModelUnits.MeshBasis,
             nativeStates: native, layerSets: layers.LayerSets)
         {
             SourceProvenance = source.Provenance
         };
+    }
+
+    private static void RequirePreviewBudget(ShadowkeyMesh mesh)
+    {
+        const long maximumPayloadBytes = 128L * 1024 * 1024;
+        var targetCount = mesh.FrameCount - 1L;
+        var positions = targetCount * mesh.Uvs.Count * 3 * sizeof(float);
+        var keys = mesh.Sequences.Sum(sequence => (long)sequence.Length + 1);
+        var timingAndWeights = keys * (targetCount + 1) * sizeof(float);
+        if (positions + timingAndWeights > maximumPayloadBytes)
+        {
+            throw new InvalidDataException("The selected Shadowkey clip data exceeds the native preview budget.");
+        }
     }
 
     /// <summary>
@@ -233,7 +250,8 @@ internal static class ShadowkeyMeshDocumentBuilder
     {
         ArgumentNullException.ThrowIfNull(mesh);
         var diagnostics = new List<SceneDiagnostic>();
-        if (shape is ShadowkeyMeshDocumentShape.Placement or ShadowkeyMeshDocumentShape.Sky)
+        if (shape is ShadowkeyMeshDocumentShape.Placement or ShadowkeyMeshDocumentShape.Sky or
+            ShadowkeyMeshDocumentShape.AnimatedPreview)
         {
             return diagnostics;
         }

@@ -234,9 +234,66 @@ public sealed class ShadowkeyPackPreviewSourceTests
         var result = source.Prepare(source.CreateSelection(0, frame), TestContext.Current.CancellationToken);
         Assert.Null(result.UnsupportedReason);
         Assert.Equal(2, result.FrameCount);
+        Assert.True(result.CanPlayClips);
         var scene = Assert.IsType<ModelDocument>(result.Scene);
         Assert.All(scene.Meshes[0].Primitives[0].Vertices, vertex => Assert.Equal(depth, vertex.Position.Z));
         Assert.Empty(scene.Animations);
+    }
+
+    [Fact]
+    public async Task PlaybackUsesTheOriginalClockAndAnimatesOnlyTheSelectedSkin()
+    {
+        await using var mounted = await MountSlotsAsync([Mesh(frames: 2, skins: 2, animated: true)]);
+        var source = await OpenAsync(mounted);
+        var selection = source.CreateSelection(0, skin: 1, playClips: true);
+        var result = source.Prepare(selection, TestContext.Current.CancellationToken);
+
+        Assert.Same(selection, result.Selection);
+        Assert.True(result.CanPlayClips);
+        Assert.Null(result.PlaybackIssue);
+        var scene = Assert.IsType<ModelDocument>(result.Scene);
+        Assert.EndsWith(".skin01", Assert.Single(scene.Images).Name);
+        Assert.Single(scene.Nodes);
+        Assert.Empty(scene.LayerSets);
+        var clip = Assert.Single(scene.Animations);
+        var track = Assert.Single(clip.MorphTracks);
+        Assert.Equal(0, track.NodeIndex);
+        Assert.Equal(SceneInterpolation.Step, track.Interpolation);
+        Assert.Equal([0f, 256f / 2685f, 512f / 2685f], track.Times.ToArray());
+        Assert.Equal([0f, 1f, 1f], track.Weights.ToArray());
+        var target = Assert.Single(scene.Meshes[0].Primitives[0].MorphTargets);
+        Assert.Null(target.AbsolutePositions);
+        Assert.All(target.PositionDeltas, delta => Assert.Equal(new Vector3(0, 0, 3), delta));
+
+        var token = TestContext.Current.CancellationToken;
+        var evaluator = new ScenePoseEvaluator(scene, token);
+        var pose = evaluator.CreateWorkspace(scene.DefaultSceneIndex, 1024 * 1024, token);
+        var presentation = new ScenePresentationWorkspace(scene, scene.DefaultSceneIndex, token);
+        evaluator.EvaluateClip(pose, 0, track.Times[1] / 2, token);
+        Assert.Equal(0f, presentation.MeasureBounds(pose, token)!.Maximum.Z);
+        evaluator.EvaluateClip(pose, 0, track.Times[1], token);
+        Assert.Equal(3f, presentation.MeasureBounds(pose, token)!.Maximum.Z);
+
+        var still = source.Prepare(source.CreateSelection(0, frame: 1, skin: 1),
+            TestContext.Current.CancellationToken).Scene!;
+        Assert.Empty(still.Animations);
+        Assert.All(still.Meshes[0].Primitives[0].Vertices, vertex => Assert.Equal(3f, vertex.Position.Z));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ARecordWithoutTimedClipsStillShowsItsFrames(bool hasZeroRateSequence)
+    {
+        await using var mounted = await MountSlotsAsync([Mesh(frames: 2, animated: hasZeroRateSequence, rate: 0)]);
+        var source = await OpenAsync(mounted);
+        var result = source.Prepare(source.CreateSelection(0, frame: 1, playClips: true),
+            TestContext.Current.CancellationToken);
+
+        Assert.False(result.CanPlayClips);
+        var scene = Assert.IsType<ModelDocument>(result.Scene);
+        Assert.Empty(scene.Animations);
+        Assert.All(scene.Meshes[0].Primitives[0].Vertices, vertex => Assert.Equal(3f, vertex.Position.Z));
     }
 
     /// <summary>
@@ -340,7 +397,7 @@ public sealed class ShadowkeyPackPreviewSourceTests
     }
 
     // Same documented record layout as ShadowkeyPackTests; each payload is synthetic and under 128 bytes.
-    private static byte[] Mesh(int frames = 1, int skins = 1, bool animated = false, int xShift = 0)
+    private static byte[] Mesh(int frames = 1, int skins = 1, bool animated = false, int xShift = 0, int rate = 7)
     {
         using var bytes = new MemoryStream();
         using var writer = new BinaryWriter(bytes, Encoding.UTF8, leaveOpen: true);
@@ -361,7 +418,7 @@ public sealed class ShadowkeyPackPreviewSourceTests
         }
         for (var skin = 0; skin < skins; skin++) { U16(skin == 0 ? 0x0F0F : 0x0123); }
         U16(animated ? 1 : 0);
-        if (animated) { U16(0); U16(frames); U16(7); }
+        if (animated) { U16(0); U16(frames); U16(rate); }
         writer.Flush();
         return bytes.ToArray();
     }

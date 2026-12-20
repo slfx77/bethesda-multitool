@@ -2,10 +2,12 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json.Nodes;
 using BethesdaMultitool.Core.Formats.Travels.Shadowkey;
+using BethesdaMultitool.Core.Modeling.Shadowkey;
 using BethesdaMultitool.Core.Vfs;
 using Slfx77.Multitool.Core.Assets;
 using Slfx77.Multitool.Core.Browsing;
 using Slfx77.Multitool.Core.Models;
+using Slfx77.Multitool.Core.Models.Sources;
 
 namespace BethesdaMultitool.Core.AssetBrowse;
 
@@ -100,18 +102,18 @@ internal sealed class ShadowkeyPackPreviewSource
     ///     There is no color-key option: the adapter draws the skin as the game does (the displayed texels, 0x0F0F keyed
     ///     out; reverse-engineered 2026-10-12, <see cref="ShadowkeyMesh.DecodeSkin" />).
     /// </remarks>
-    internal ShadowkeyPackSelection CreateSelection(int slot, int frame = 0, int skin = 0)
+    internal ShadowkeyPackSelection CreateSelection(int slot, int frame = 0, int skin = 0, bool playClips = false)
     {
         Snapshot.CancellationToken.ThrowIfCancellationRequested();
         ArgumentOutOfRangeException.ThrowIfNegative(slot);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(slot, Entries.Count);
-        return new ShadowkeyPackSelection(this, slot, frame, skin);
+        return new ShadowkeyPackSelection(this, slot, frame, skin, playClips);
     }
 
     /// <summary>Parses only the selected record and snapshots it through the existing fidelity adapter.</summary>
     /// <remarks>Call off the UI thread. Corrupt records throw without invalidating other catalog slots.
-    /// Empty/unsupported records retain a reason and selection identity. An animated record shows the selected frame
-    /// and no clip.</remarks>
+    /// Empty/unsupported records retain a reason and selection identity. Playback uses the authored sequence clock.
+    /// An explicit frame selection or a declined clip retains the existing still-frame preview.</remarks>
     internal ShadowkeyPackPreview Prepare(ShadowkeyPackSelection selection,
         CancellationToken cancellationToken = default)
     {
@@ -126,7 +128,8 @@ internal sealed class ShadowkeyPackPreviewSource
             return new ShadowkeyPackPreview(selection, 0, 0, null, "The selected Shadowkey pack slot is empty.");
 
         // GetEntryBytes is a read-only slice. Do not use GetMesh: its lazy mutable cache has no concurrency contract.
-        var mesh = ShadowkeyMesh.Parse(_pack.GetEntryBytes(selection.Slot).Span,
+        var record = _pack.GetEntryBytes(selection.Slot).Span;
+        var mesh = ShadowkeyMesh.Parse(record,
             entry.FileName ?? $"models.huge[{entry.Index}]");
         token.ThrowIfCancellationRequested();
         var identity = new JsonObject
@@ -140,10 +143,36 @@ internal sealed class ShadowkeyPackPreviewSource
             ["indexSource"] = IndexProvenance.Source,
             ["namesSource"] = NamesProvenance?.Source
         }.ToJsonString();
+        var canPlayClips = mesh.FrameCount > 1 && mesh.Faces.Count > 0 && mesh.Sequences.Count > 0 &&
+            mesh.Sequences.All(sequence => ShadowkeyMeshModelAnimation.Speed(sequence.Rate) != 0);
+        string? playbackIssue = null;
+        if (canPlayClips && selection.PlayClips && selection.Frame == 0 &&
+            (uint)selection.Skin < (uint)mesh.Textures.Skins.Count)
+        {
+            try
+            {
+                var source = new ShadowkeyMeshDocumentSource(mesh.Name, identity, null, selection.Reference.SourceId,
+                    selection.Reference, entry.Offset, "");
+                var animated = ShadowkeyMeshDocumentBuilder.Build(mesh, record,
+                    ShadowkeyMeshDocumentShape.AnimatedPreview, source, ModelNativeDetail.Metadata,
+                    selection.Skin, baseFrame: 0, cancellationToken: token);
+                SceneValidation.Validate(animated, token);
+                return new ShadowkeyPackPreview(selection, mesh.FrameCount, mesh.Textures.Skins.Count,
+                    animated, null, CanPlayClips: true);
+            }
+            catch (InvalidDataException exception)
+            {
+                // Some malformed meshes can still be inspected as an unrolled still frame.
+                canPlayClips = false;
+                playbackIssue = exception.Message;
+            }
+        }
+
         ShadowkeyNeutralSceneAdapter.TryAdapt(mesh, selection.Frame, selection.Skin,
             out var scene, out var reason, token, identity);
         token.ThrowIfCancellationRequested();
-        return new ShadowkeyPackPreview(selection, mesh.FrameCount, mesh.Textures.Skins.Count, scene, reason);
+        return new ShadowkeyPackPreview(selection, mesh.FrameCount, mesh.Textures.Skins.Count, scene, reason,
+            canPlayClips, playbackIssue);
     }
 
     private static ShadowkeyPackPreviewSource Read(BrowserSnapshot snapshot, IGameFileSystem filesystem,
@@ -191,7 +220,7 @@ internal sealed class ShadowkeyPackPreviewSource
 internal sealed class ShadowkeyPackSelection
 {
     internal ShadowkeyPackSelection(ShadowkeyPackPreviewSource source, int slot,
-        int frame, int skin)
+        int frame, int skin, bool playClips)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentOutOfRangeException.ThrowIfNegative(slot);
@@ -202,6 +231,7 @@ internal sealed class ShadowkeyPackSelection
         Slot = slot;
         Frame = frame;
         Skin = skin;
+        PlayClips = playClips;
     }
 
     internal ShadowkeyPackPreviewSource Source { get; }
@@ -209,8 +239,10 @@ internal sealed class ShadowkeyPackSelection
     internal int Slot { get; }
     internal int Frame { get; }
     internal int Skin { get; }
+    internal bool PlayClips { get; }
 }
 
 /// <summary>One preparation result, including honest empty/unsupported status and available selection ranges.</summary>
 internal sealed record ShadowkeyPackPreview(
-    ShadowkeyPackSelection Selection, int FrameCount, int SkinCount, ModelDocument? Scene, string? UnsupportedReason);
+    ShadowkeyPackSelection Selection, int FrameCount, int SkinCount, ModelDocument? Scene, string? UnsupportedReason,
+    bool CanPlayClips = false, string? PlaybackIssue = null);
