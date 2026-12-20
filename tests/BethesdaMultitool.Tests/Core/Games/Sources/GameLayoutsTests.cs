@@ -113,11 +113,11 @@ public sealed class GameLayoutsTests : IDisposable
     }
 
     /// <summary>
-    ///     A classic platform: Brotherhood of Steel by its boot file, the J2ME titles none, any other game its first
+    ///     A classic platform: Brotherhood of Steel by its boot file, the J2ME titles by their runtime, any other game its first
     ///     row (Van Buren's F3.exe row says PC; without the row it would be Unknown).
     /// </summary>
     [Fact]
-    public void ClassicPlatformFollowsTheBootFileOrTheFirstRow()
+    public void ClassicPlatformFollowsTheBootFileRuntimeOrFirstRow()
     {
         var xbox = Directory.CreateDirectory(Path.Combine(_root, "xbox")).FullName;
         File.WriteAllBytes(Path.Combine(xbox, "default.xbe"), [0x01]);
@@ -133,7 +133,7 @@ public sealed class GameLayoutsTests : IDisposable
             GameLayouts.ClassicPlatform(GameProfiles.For(BethesdaGame.OblivionPsp), _root));
         Assert.Equal(GameSourcePlatform.NGage,
             GameLayouts.ClassicPlatform(GameProfiles.For(BethesdaGame.Shadowkey), _root));
-        Assert.Equal(GameSourcePlatform.Unknown,
+        Assert.Equal(GameSourcePlatform.J2me,
             GameLayouts.ClassicPlatform(GameProfiles.For(BethesdaGame.OblivionMobile), _root));
         Assert.Equal(GameSourcePlatform.Pc,
             GameLayouts.ClassicPlatform(GameProfiles.For(BethesdaGame.VanBuren), _root));

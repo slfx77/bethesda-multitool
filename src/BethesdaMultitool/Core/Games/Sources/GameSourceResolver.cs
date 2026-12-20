@@ -361,7 +361,7 @@ internal static class GameSourceResolver
     /// <summary>A classic install at <paramref name="root" />, opened through <paramref name="path" />.</summary>
     /// <param name="path">What was opened: the root, a wrapper folder, or a file inside the install.</param>
     /// <param name="profile">The classic game's profile.</param>
-    /// <param name="root">The install's data root.</param>
+    /// <param name="root">The install's data folder or self-contained archive.</param>
     /// <returns>An Install with the root as install root and primary, and the platform its layout states.</returns>
     internal static GameSourceResolution DescribeClassic(string path, GameProfile profile, string root)
     {

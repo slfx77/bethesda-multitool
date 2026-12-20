@@ -5,6 +5,7 @@ using BethesdaMultitool.Core.EsmView.Dialogue;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Presentation;
 using BethesdaMultitool.Core.Formats.Esm.Script.Conditions;
+using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Layouts;
 using BethesdaMultitool.Core.Localization;
 using BethesdaMultitool.Core.Ui;
@@ -99,6 +100,7 @@ public sealed partial class SingleFileTab
     internal event EventHandler<bool>? BusyChanged;
     internal bool IsBusy => _pipelinePhase != AnalysisPipelinePhase.Idle;
     internal AnalysisFileType SourceType => _session.FileType;
+    internal BethesdaGame AnalyzedGame => _session.SemanticResult?.Game ?? BethesdaGame.Unknown;
 
     internal AnalysisResult? ExploreDumpAnalysis => SourceType == AnalysisFileType.Minidump ? _analysisResult : null;
     internal RecordAssetLinks? RecordAssets { get; set; }

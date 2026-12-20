@@ -1,12 +1,12 @@
 namespace BethesdaMultitool.Core.Games.Sources;
 
 /// <summary>
-///     The platform a game install was made for, as its program proves it (a master found without its program
-///     reports <see cref="Unknown" />).
+///     The platform or runtime established by the source (a master found without its program reports
+///     <see cref="Unknown" />).
 /// </summary>
 internal enum GameSourcePlatform
 {
-    /// <summary>No program proved the platform.</summary>
+    /// <summary>The source did not establish a platform.</summary>
     Unknown,
 
     /// <summary>Windows or DOS.</summary>
@@ -28,5 +28,8 @@ internal enum GameSourcePlatform
     Psp,
 
     /// <summary>The Nokia N-Gage (Symbian).</summary>
-    NGage
+    NGage,
+
+    /// <summary>Java ME, without identifying a handset.</summary>
+    J2me
 }

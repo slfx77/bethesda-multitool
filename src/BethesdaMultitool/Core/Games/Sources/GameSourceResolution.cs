@@ -35,7 +35,10 @@ internal enum GameSourceKind
     SeveralGames,
 
     /// <summary>Nothing placed; <see cref="GameSourceResolution.LookedFor" /> says what was looked for.</summary>
-    Unknown
+    Unknown,
+
+    /// <summary>A directly opened save; its game is known after the save reader succeeds.</summary>
+    Save
 }
 
 /// <summary>
@@ -47,13 +50,14 @@ internal enum GameSourceKind
 ///     DiscImage: <see cref="Game" /> and <see cref="Platform" />; Plugins: <see cref="DataDirectory" />,
 ///     <see cref="RecordCandidates" /> and the sole plugin as <see cref="PrimaryPath" />, or null; SeveralGames:
 ///     <see cref="FoundGames" />, with the candidates and their folder when the games were found among plugins;
-///     Unknown: <see cref="LookedFor" /> (engine-relative names, never localized).
+///     Save: <see cref="PrimaryPath" /> is the file to read; Unknown: <see cref="LookedFor" /> (engine-relative names,
+///     never localized).
 /// </summary>
 /// <param name="Input">What was opened.</param>
 /// <param name="Kind">What it turned out to be.</param>
 /// <param name="SourcePath">The opened path.</param>
 /// <param name="Game">The game, or <see cref="BethesdaGame.Unknown" /> where none applies.</param>
-/// <param name="Platform">The platform a program proved, or <see cref="GameSourcePlatform.Unknown" />.</param>
+/// <param name="Platform">The confirmed platform or runtime, or <see cref="GameSourcePlatform.Unknown" />.</param>
 /// <param name="InstallRoot">The install folder, or null.</param>
 /// <param name="DataDirectory">The folder of the plugins, or null.</param>
 /// <param name="PrimaryPath">The record source to load first, or null.</param>

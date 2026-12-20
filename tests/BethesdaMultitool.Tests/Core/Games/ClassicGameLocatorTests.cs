@@ -1,5 +1,7 @@
 using System.IO.Compression;
+using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Core.Games.Sources;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.Games;
@@ -304,6 +306,13 @@ public sealed class ClassicGameLocatorTests : IDisposable
         // identifies the archive, and the archive's own path is the install root.
         var jar = MakeJar($"{expected}.jar", [.. markers, "META-INF/MANIFEST.MF", "a.class"]);
         Assert.Equal(expected, ClassicGameLocator.DetectFromArchive(jar)?.Game);
+        var plan = ExploreSourcePlanner.Create(jar, TestContext.Current.CancellationToken);
+        Assert.Equal(ExploreAssetSourceKind.Archive, plan.AssetKind);
+        Assert.Equal(jar, plan.AnalysisPath);
+        var resolution = Assert.IsType<GameSourceResolution>(plan.Resolution);
+        Assert.Equal(GameSourceKind.Install, resolution.Kind);
+        Assert.Equal(expected, resolution.Game);
+        Assert.Equal(GameSourcePlatform.J2me, resolution.Platform);
     }
 
     [Fact]

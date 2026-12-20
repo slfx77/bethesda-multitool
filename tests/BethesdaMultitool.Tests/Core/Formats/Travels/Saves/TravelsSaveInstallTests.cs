@@ -7,6 +7,7 @@ using BethesdaMultitool.Core.Formats.Classic;
 using BethesdaMultitool.Core.Formats.SaveGame;
 using BethesdaMultitool.Core.Formats.Travels.Saves;
 using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Core.Games.Sources;
 using BethesdaMultitool.Tests.Core.Formats.Travels.Generation;
 using BethesdaMultitool.Tests.Helpers;
 using Xunit;
@@ -38,6 +39,10 @@ public sealed class TravelsSaveInstallTests
         Assert.Equal(AnalysisFileType.ClassicGameData, plan.AnalysisType);
         Assert.Equal(selected, plan.AnalysisPath);
         Assert.Equal(temp.Path, plan.AssetPath);
+        var resolution = Assert.IsType<GameSourceResolution>(plan.Resolution);
+        Assert.Equal(GameSourceKind.Save, resolution.Kind);
+        Assert.Equal(GameSourcePlatform.J2me, resolution.Platform);
+        Assert.Equal(BethesdaGame.Unknown, resolution.Game);
         using var result = await ClassicGameAnalyzer.LoadAsync(plan.AnalysisPath!, token);
         Assert.Equal(game, result.Records.Game);
         var row = Assert.Single(ClassicSaveSlotRecord.Find(result.Records.Game, result.RawResult.FilePath));
@@ -54,7 +59,9 @@ public sealed class TravelsSaveInstallTests
             new Dictionary<int, byte[]> { [1] = [1] });
 
         Assert.Equal(AnalysisFileType.Unknown, FileTypeDetector.Detect(marker));
-        Assert.Null(ExploreSourcePlanner.Create(marker, TestContext.Current.CancellationToken).AnalysisPath);
+        var plan = ExploreSourcePlanner.Create(marker, TestContext.Current.CancellationToken);
+        Assert.Null(plan.AnalysisPath);
+        Assert.Null(plan.Resolution);
     }
 
     [Fact]

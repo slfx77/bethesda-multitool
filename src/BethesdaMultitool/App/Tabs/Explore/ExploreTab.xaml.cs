@@ -584,6 +584,15 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
             {
                 if (transition.IsInitialSource && WorkspaceShell.SelectedView != "maps") WorkspaceShell.SelectedView = "data";
                 await LoadRecordsAsync(primaryPath, autoOpen, plan.MountedPrimary, cancellation.Token);
+                var analyzedGame = DataBrowser.AnalyzedGame;
+                if (plan.Resolution is { Kind: GameSourceKind.Save } saveResolution &&
+                    analyzedGame != BethesdaGame.Unknown)
+                {
+                    plan = plan with { Resolution = saveResolution with { Game = analyzedGame } };
+                    _plan = plan;
+                    UpdateRecordSourceSummary();
+                }
+
                 if (plan.AssetKind == ExploreAssetSourceKind.MemoryDump)
                 {
                     var source = (BethesdaBrowseSource)_browser.Current!.Source;

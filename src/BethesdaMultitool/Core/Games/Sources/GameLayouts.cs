@@ -202,8 +202,7 @@ internal static class GameLayouts
 
     /// <summary>
     ///     The platform of a classic install: Brotherhood of Steel's by its boot file (Xbox for default.xbe,
-    ///     PlayStation 2 for SYSTEM.CNF); none for the J2ME titles (a JAR names no handset); any other classic game's
-    ///     first row.
+    ///     PlayStation 2 for SYSTEM.CNF); Java ME for the J2ME titles; any other classic game's first row.
     /// </summary>
     /// <param name="profile">The classic game's profile.</param>
     /// <param name="root">The install's data root (a folder, or a disc image that is the install).</param>
@@ -225,7 +224,7 @@ internal static class GameLayouts
             case BethesdaGame.Stormhold:
             case BethesdaGame.Dawnstar:
             case BethesdaGame.OblivionMobile:
-                return GameSourcePlatform.Unknown;
+                return GameSourcePlatform.J2me;
             default:
                 foreach (var layout in All)
                 {

@@ -1045,6 +1045,7 @@
   <data name="OpenSource_Platform_PlayStation3" xml:space="preserve"><value>PlayStation 3</value></data>
   <data name="OpenSource_Platform_Psp" xml:space="preserve"><value>PSP</value></data>
   <data name="OpenSource_Platform_NGage" xml:space="preserve"><value>N-Gage</value></data>
+  <data name="OpenSource_Platform_J2me" xml:space="preserve"><value>J2ME</value></data>
   <data name="OpenSource_Game_Morrowind" xml:space="preserve"><value>The Elder Scrolls III: Morrowind</value></data>
   <data name="OpenSource_Game_Oblivion" xml:space="preserve"><value>The Elder Scrolls IV: Oblivion</value></data>
   <data name="OpenSource_Game_Fallout3" xml:space="preserve"><value>Fallout 3</value></data>

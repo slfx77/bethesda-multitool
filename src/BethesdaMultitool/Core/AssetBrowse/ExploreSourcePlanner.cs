@@ -73,7 +73,17 @@ internal static class ExploreSourcePlanner
                                  ClassicOblivionMobileSaveFields.TryDescribeFreeJ2meSaveFile(fullPath)) is { } save)
             {
                 return new ExploreSourcePlan(fullPath, Path.GetDirectoryName(save.PrimaryPath)!,
-                    ExploreAssetSourceKind.Folder, fullPath, type, []);
+                    ExploreAssetSourceKind.Folder, fullPath, type, [],
+                    new GameSourceResolution(GameSourceInput.File, GameSourceKind.Save, fullPath,
+                        BethesdaGame.Unknown, GameSourcePlatform.J2me, null, null, fullPath, [], [], []));
+            }
+
+            if (!isDirectory && Path.GetExtension(fullPath).Equals(".jar", StringComparison.OrdinalIgnoreCase) &&
+                ClassicGameLocator.DetectFromArchive(fullPath) is
+                    { Game: BethesdaGame.Stormhold or BethesdaGame.Dawnstar or BethesdaGame.OblivionMobile } suite)
+            {
+                return new ExploreSourcePlan(fullPath, fullPath, ExploreAssetSourceKind.Archive, fullPath, type, [],
+                    GameSourceResolver.DescribeClassic(fullPath, suite, fullPath));
             }
 
             if (!isDirectory && ClassicGameLocator.DetectRootForFile(fullPath) is { } install)
@@ -92,7 +102,7 @@ internal static class ExploreSourcePlanner
 
             // A disc image is named by the resolver; a refused one (a classic game whose readers need a folder) is
             // a plain archive with no record source, so the records pane states the sentence instead of the
-            // analyzer's refusal. A JAR keeps today's plan.
+            // analyzer's refusal.
             var disc = SceneDiscImage.IsDiscImage(fullPath) || FloppyImage.IsCandidate(fullPath) ||
                        ArenaInstallerArchive.IsAnchorName(fullPath)
                 ? GameSourceResolver.ResolveDiscImage(fullPath, cancellationToken)
