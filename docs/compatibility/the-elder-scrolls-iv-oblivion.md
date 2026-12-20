@@ -21,7 +21,7 @@ Verified as of 2026-12-15. [All games](README.md) · [Back to the README](../../
   - Mesh (✓): Previews, thumbnails, moving flame, KF animation
   - World (✓): Full world; no NPCs, fire particles, LOD trees
   - NPC construction (◐): FaceGen, gear, thumbnails; wrist seam, colors unverified
-  - Saves (?): Untested: CLI reader built on the remaster's saves
+  - Saves (?): Explore and CLI route tested with fixtures; no original save
 - **PC (install discs):** PC DVD 2006-5-4; Game of the Year Edition 2007-8-21; Shivering Isles 2007-3-5; Knights of the Nine 2006-9-26.
   - Records (◐): Four discs' masters read in place (tests); the DVD's records seen
   - Dialogue (◐): Four discs' masters read in place (tests); the DVD's dialogue seen
@@ -30,7 +30,7 @@ Verified as of 2026-12-15. [All games](README.md) · [Back to the README](../../
   - Mesh (◐): Models previewed from four discs' cabinets (tests)
   - World (◐): Four discs' land read in place (tests)
   - NPC construction (◐): Four discs' actors built in place (tests)
-  - Saves (?): Untested: CLI reader built on the remaster's saves
+  - Saves (?): Explore and CLI route tested with fixtures; no original save
 - **Xbox 360:** Xbox 360 2006-2-13.
   - Records (◐): As Steam; exterior cells in their worlds (code)
   - Dialogue (◐): Split responses and scripts merged (tests); not yet seen

@@ -6,7 +6,7 @@ Verified as of 2026-12-15. [All games](README.md) · [Back to the README](../../
 
 | Release | Records | Dialogue | Audio | Video | Mesh | World | NPC construction | Saves |
 | ------- | ------- | -------- | ----- | ----- | ---- | ----- | ---------------- | ----- |
-| PC      | ✓       | ✓        | ◐     | ◐     | ✓    | ✓     | ✓                | CLI   |
+| PC      | ✓       | ✓        | ◐     | ◐     | ✓    | ✓     | ✓                | ◐     |
 
 - **PC:** Steam install (open `Content\Dev\ObvData\Data`, pick Oblivion.esm).
   - Records (✓): Original Oblivion.esm; remaster plugins not applied
@@ -16,7 +16,7 @@ Verified as of 2026-12-15. [All games](README.md) · [Back to the README](../../
   - Mesh (✓): Original models; Unreal Engine assets unread
   - World (✓): Original world data; Unreal Engine content unread
   - NPC construction (✓): Original data: actors drawn; Unreal Engine characters unread
-  - Saves (CLI): save decode and save report read the .sav; Explore does not
+  - Saves (◐): Open a Remastered .sav in Explore Records or decode it in the CLI
 
 **Out of scope** (no support is planned):
 
