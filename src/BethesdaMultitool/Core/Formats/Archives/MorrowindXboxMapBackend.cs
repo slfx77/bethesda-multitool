@@ -8,7 +8,6 @@ namespace BethesdaMultitool.Core.Formats.Archives;
 /// <summary>Exposes the original Xbox map pictures as independently browsable and extractable images.</summary>
 internal sealed class MorrowindXboxMapBackend : IArchiveBackend
 {
-    internal const int MaximumSourceBytes = 256 * 1024 * 1024;
     private const int TgaHeaderSize = 18;
 
     private readonly IReadOnlyList<ArchiveEntry> _pictures;
@@ -54,7 +53,7 @@ internal sealed class MorrowindXboxMapBackend : IArchiveBackend
 
     public int TotalFiles => _pictures.Count;
 
-    internal static bool IsMapName(string name) => name.Equals("Morrowind.esm.map", StringComparison.OrdinalIgnoreCase);
+    internal static bool IsMapName(string name) => name.Equals(MorrowindXboxMapFile.FileName, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Reads just the two identifying record tags before admitting the file to the container reader.</summary>
     internal static bool TryProbe(string path)
@@ -62,7 +61,7 @@ internal sealed class MorrowindXboxMapBackend : IArchiveBackend
         if (!IsMapName(Path.GetFileName(path))) return false;
         using var stream = File.OpenRead(path);
         Span<byte> header = stackalloc byte[16];
-        if (stream.Length < header.Length || stream.Length > MaximumSourceBytes ||
+        if (stream.Length < header.Length || stream.Length > MorrowindXboxMapFile.MaximumSourceBytes ||
             stream.ReadAtLeast(header, header.Length, throwOnEndOfStream: false) != header.Length ||
             !header[..4].SequenceEqual("TES3"u8)) return false;
 
@@ -77,7 +76,7 @@ internal sealed class MorrowindXboxMapBackend : IArchiveBackend
     internal static MorrowindXboxMapBackend Open(string path)
     {
         using var stream = File.OpenRead(path);
-        if (stream.Length > MaximumSourceBytes)
+        if (stream.Length > MorrowindXboxMapFile.MaximumSourceBytes)
             throw new InvalidDataException("The Morrowind Xbox map exceeds the source size limit.");
 
         var bytes = new byte[(int)stream.Length];

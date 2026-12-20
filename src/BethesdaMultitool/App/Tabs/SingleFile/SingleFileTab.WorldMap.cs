@@ -281,7 +281,7 @@ public sealed partial class SingleFileTab
                 MeshRenameMapService.TryLoad(MeshRenameMapService.SidecarPathFor(dumpPath));
         }
 
-        WorldMapControl.LoadData(worldData);
+        WorldMapControl.LoadData(worldData, _layoutSource);
         WorldView3DControl.LoadData(worldData);
         WorldPerformance.SetWorld(worldData);
         if (WorldPanelRail.SettingsToggle.IsEnabled == false)

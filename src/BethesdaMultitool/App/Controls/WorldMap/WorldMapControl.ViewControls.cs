@@ -141,6 +141,7 @@ public sealed partial class WorldMapControl
 
         Wire(p.CellGridCheckBox, CellGridCheckBox_Changed);
         Wire(p.NavMeshCheckBox, NavMeshCheckBox_Changed);
+        p.BakedMapToggle.Click += BakedMapToggle_Click;
         Wire(p.WaterCheckBox, WaterCheckBox_Changed);
         Wire(p.MapMarkersCheckBox, MapMarkersCheckBox_Changed);
         Wire(p.DisabledCheckBox, DisabledCheckBox_Changed);

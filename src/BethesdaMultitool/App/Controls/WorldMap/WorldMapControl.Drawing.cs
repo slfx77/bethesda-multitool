@@ -165,7 +165,8 @@ public sealed partial class WorldMapControl
                 overlayDrawsWater: _lastTopDownWaterNote is null,
                 openSeaPeriodBitmap: openSea?.Bitmap,
                 openSeaPeriod: openSea?.Period ?? 0f,
-                openSeaOrigin: openSea?.Origin ?? default);
+                openSeaOrigin: openSea?.Origin ?? default,
+                bakedImages: ActiveBakedMap);
 
             if (_showNavMesh)
             {
@@ -199,7 +200,7 @@ public sealed partial class WorldMapControl
                 _state.SelectedObject, _hoveredObject,
                 _showRenderedObjects && IsTopDownEligible(), _topDownOverlay,
                 _topDownWorldMinX, _topDownWorldMaxX, _topDownWorldMinY, _topDownWorldMaxY,
-                _cellWaterBitmap, _showWater);
+                _cellWaterBitmap, _showWater, ActiveBakedMap);
 
             if (_showNavMesh)
             {

@@ -71,7 +71,8 @@ internal static class WorldMapOverviewRenderer
         bool overlayDrawsWater = true,
         CanvasBitmap? openSeaPeriodBitmap = null,
         float openSeaPeriod = 0f,
-        Vector2 openSeaOrigin = default)
+        Vector2 openSeaOrigin = default,
+        WorldMapBakedImages? bakedImages = null)
     {
         var transform = WorldMapViewportHelper.GetViewTransform(zoom, panOffset);
         ds.Transform = transform;
@@ -83,18 +84,19 @@ internal static class WorldMapOverviewRenderer
         // objects and the 3D top-down overlay (which both use raw world coords). Defaults to 4096.
         var cellWorldSize = data.CellWorldSize;
 
+        var baked = bakedImages?.DrawOverview(ds) == true;
         var overlayActive = showRenderedObjects && renderedObjectsOverlay is not null;
 
         // 1. Layer background — one of: coarse multi-cell tiles (oversized worldspace, e.g. FO76
         //    APPALACHIA), a per-cell composite (TerrainTextures, to dodge the GPU max-texture-size
         //    limit), or a single giant bitmap (most layers at normal sizes). Only one is set at a time
         //    per EnsureHeightmapBitmap.
-        if (coarseTileBitmaps is not null && coarseTileCellSpan > 0)
+        if (!baked && coarseTileBitmaps is not null && coarseTileCellSpan > 0)
         {
             WorldMapTerrainTileRenderer.DrawCoarseTileBitmaps(
                 ds, coarseTileBitmaps, coarseTileCellSpan, coarseTilePixelsPerCell, zoom, cellWorldSize);
         }
-        else if (textureCellBitmaps is not null)
+        else if (!baked && textureCellBitmaps is not null)
         {
             var counts = WorldMapTerrainTileRenderer.DrawTextureCellBitmaps(
                 ds, textureCellBitmaps, zoom, cellWorldSize, tlWorld, brWorld);
@@ -105,7 +107,7 @@ internal static class WorldMapOverviewRenderer
                     $"drawnCells={counts.DrawnCells} culled={counts.CulledEntries}");
             }
         }
-        else if (worldHeightmapBitmap != null)
+        else if (!baked && worldHeightmapBitmap != null)
         {
             // Scale by the bitmap's actual px/cell: heightmap-family aggregates are 33 px/cell, but the
             // TerrainTextures aggregate LOD uses an adaptive (smaller) px/cell sized to the worldspace.
@@ -134,7 +136,7 @@ internal static class WorldMapOverviewRenderer
         if (showCellGrid)
         {
             DrawCellGrid(ds, activeCells, cellGridLookup,
-                worldHeightmapBitmap is not null || textureCellBitmaps is not null
+                baked || worldHeightmapBitmap is not null || textureCellBitmaps is not null
                                                  || (coarseTileBitmaps is not null && coarseTileCellSpan > 0),
                 zoom, panOffset, canvasWidth, canvasHeight, cellWorldSize);
         }
@@ -149,7 +151,7 @@ internal static class WorldMapOverviewRenderer
         //     heights to respect, so flat-water-over-terrain is correct. Exactly one source: per-cell tiles for the
         //     zoomed-in TerrainTextures path, else the shared world water bitmap for the aggregate + secondary
         //     layers. Morrowind's sea continues past the last cells, as the game's does (openSeaPeriodBitmap).
-        if (showWater && (!overlayActive || !overlayDrawsWater))
+        if (!baked && showWater && (!overlayActive || !overlayDrawsWater))
         {
             if (waterCellBitmaps is null && openSeaPeriodBitmap is not null && openSeaPeriod > 0f &&
                 worldWaterPixelWidth > 0)

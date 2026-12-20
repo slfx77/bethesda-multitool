@@ -38,15 +38,17 @@ internal static class WorldMapCellDetailRenderer
         float overlayWorldMinX = 0f, float overlayWorldMaxX = 0f,
         float overlayWorldMinY = 0f, float overlayWorldMaxY = 0f,
         CanvasBitmap? cellWaterBitmap = null,
-        bool showWater = true)
+        bool showWater = true,
+        WorldMapBakedImages? bakedImages = null)
     {
         ds.Transform = WorldMapViewportHelper.GetViewTransform(zoom, panOffset);
 
+        var baked = bakedImages?.DrawCell(ds, selectedCell) == true;
         var overlayActive = showRenderedObjects && renderedObjectsOverlay is not null;
         var cellWorldSize = data.CellWorldSize;
 
         // 1. Cell heightmap background
-        if (cellHeightmapBitmap != null && selectedCell.GridX.HasValue && selectedCell.GridY.HasValue)
+        if (!baked && cellHeightmapBitmap != null && selectedCell.GridX.HasValue && selectedCell.GridY.HasValue)
         {
             var cellX = selectedCell.GridX.Value;
             var cellY = selectedCell.GridY.Value;
@@ -71,7 +73,7 @@ internal static class WorldMapCellDetailRenderer
         // 2a. Water layer (flat) — over the water-free cell bitmap; suppressed when the overlay is active
         //     (it supplies height-correct water). Drawn as its tile holds it: the game's own opacity and colour at
         //     each pixel's depth (MapWaterLook), with no extra factor. Same gate as overview step 2c.
-        if (showWater && !overlayActive && cellWaterBitmap != null
+        if (!baked && showWater && !overlayActive && cellWaterBitmap != null
             && selectedCell.GridX.HasValue && selectedCell.GridY.HasValue)
         {
             var wOriginX = selectedCell.GridX.Value * cellWorldSize;

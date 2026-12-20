@@ -11,6 +11,7 @@ using Microsoft.UI.Xaml.Controls;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 using BethesdaMultitool.Core.Formats.Esm.Models.World;
 using BethesdaMultitool.Core.WorldData;
+using Slfx77.Multitool.Core.Browsing;
 
 namespace BethesdaMultitool;
 
@@ -564,7 +565,7 @@ public sealed partial class WorldMapControl : UserControl, IDisposable
     /// <summary>Raised when the user requests inspection of a cell.</summary>
     public event EventHandler<CellRecord>? InspectCell;
 
-    internal void LoadData(WorldViewData data)
+    internal void LoadData(WorldViewData data, BrowserSnapshot? browseSource = null)
     {
         UnbindAssetSources();
         // A second LoadData means a new scene. Drop streams, device bitmaps, and any top-down
@@ -579,6 +580,7 @@ public sealed partial class WorldMapControl : UserControl, IDisposable
         ExportPanel.FileNameTextBox.Text = "";
 
         _data = data;
+        SetBakedMapSource(browseSource);
         BindAssetSources(data);
         _cellSize = data.CellWorldSize;
         // DMP-only data-source checkbox (mirrors the 3D panel's): swapping terrain sources only
@@ -821,6 +823,7 @@ public sealed partial class WorldMapControl : UserControl, IDisposable
     public void Reset()
     {
         UnbindAssetSources();
+        ResetBakedMapSource();
         _data = null;
         _state.Reset();
         _hiddenCategories.Clear();
@@ -860,6 +863,7 @@ public sealed partial class WorldMapControl : UserControl, IDisposable
     public void Dispose()
     {
         UnbindAssetSources();
+        ResetBakedMapSource();
         CancelTerrainStream();
         CancelTopDownOverlay();
         DisposeWorldBitmaps();

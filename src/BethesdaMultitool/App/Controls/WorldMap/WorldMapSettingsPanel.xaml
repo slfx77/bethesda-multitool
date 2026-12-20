@@ -49,6 +49,10 @@
       <StackPanel Spacing="8">
         <CheckBox x:Name="CellGridCheckBox" x:FieldModifier="internal" live:RuntimeLocalization.Uid="WorldMapSettingsPanel_CellGridCheckBox" IsChecked="True" />
         <CheckBox x:Name="NavMeshCheckBox" x:FieldModifier="internal" live:RuntimeLocalization.Uid="WorldMapSettingsPanel_NavMeshCheckBox" IsChecked="False" />
+        <ToggleButton x:Name="BakedMapToggle" x:FieldModifier="internal" Visibility="Collapsed"
+                      HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                      AutomationProperties.AutomationId="Maps.BakedMap"
+                      live:RuntimeLocalization.Uid="WorldMapSettingsPanel_BakedMapToggle" />
       </StackPanel>
     </Expander>
 

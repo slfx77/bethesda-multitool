@@ -30,6 +30,9 @@ namespace BethesdaMultitool.Core.Formats.Tes3;
 /// </summary>
 internal sealed class MorrowindXboxMapFile
 {
+    internal const string FileName = "Morrowind.esm.map";
+    internal const int MaximumSourceBytes = 256 * 1024 * 1024;
+
     /// <summary>The side of a cell's or a tile's picture, in pixels.</summary>
     public const int TileSide = 256;
 

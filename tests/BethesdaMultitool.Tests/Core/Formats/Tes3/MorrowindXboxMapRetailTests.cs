@@ -1,9 +1,11 @@
 using System.Globalization;
+using System.Numerics;
 using System.Security.Cryptography;
 using System.Text;
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Formats.Tes3;
 using BethesdaMultitool.Core.Media.Sprite;
+using BethesdaMultitool.Core.WorldData;
 using BethesdaMultitool.Tests.Helpers;
 using Xunit;
 
@@ -57,6 +59,11 @@ public sealed class MorrowindXboxMapRetailTests
         Assert.Equal(canon, Sha256(string.Join('\n', map.Cells.Select(Line))));
         Assert.Equal((512, 9), (map.World.Side, map.World.Second));
         Assert.Equal(world, Sha256(map.World.Rgb));
+        var fit = new MorrowindXboxBakedMap(map).OverviewToMapPlane;
+        Assert.NotNull(fit);
+        Assert.InRange(Vector2.Transform(new Vector2(257, 265), fit.Value).Length(), 0f, .04f);
+        Assert.InRange(Vector2.Distance(new Vector2(8192, -8192),
+            Vector2.Transform(new Vector2(266, 256), fit.Value)), 0f, .04f);
         Assert.All(map.Cells.Where(cell => !cell.IsInterior), cell =>
         {
             Assert.Equal(cell.First * 8192f, cell.Tiles[0].X);

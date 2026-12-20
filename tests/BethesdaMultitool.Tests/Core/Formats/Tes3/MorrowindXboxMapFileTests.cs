@@ -1,9 +1,13 @@
 using System.Buffers.Binary;
+using System.Numerics;
 using System.Text;
 using BethesdaMultitool.Core.AssetBrowse;
+using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
+using BethesdaMultitool.Core.Formats.Esm.Models.World;
 using BethesdaMultitool.Core.Formats.Png;
 using BethesdaMultitool.Core.Formats.Tes3;
 using BethesdaMultitool.Core.Media.Sprite;
+using BethesdaMultitool.Core.WorldData;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.Formats.Tes3;
@@ -63,6 +67,33 @@ public sealed class MorrowindXboxMapFileTests
         Assert.False(MorrowindXboxMapFile.IsMapFile([.. Record("TES3", Sub("HEDR", new byte[300])),
             .. Record("GMST", Sub("NAME", "sKey\0"u8.ToArray()))]));
         Assert.False(MorrowindXboxMapFile.IsMapFile("TES3"u8));
+    }
+
+    [Fact]
+    public void BakedTilesUseTheExteriorGridAndTheInteriorsNorthMarker()
+    {
+        var map = new MorrowindXboxBakedMap(MorrowindXboxMapFile.Parse(MapFile(), "Morrowind.esm.map"));
+        Assert.Null(map.OverviewToMapPlane);
+
+        var exterior = Assert.Single(map.GetCellTiles(new CellRecord { GridX = -2, GridY = -9 }));
+        Assert.Equal(new Vector2(-16384, 65536), Vector2.Transform(Vector2.Zero, exterior.ToMapPlane));
+        Assert.Equal(new Vector2(-8192, 73728), Vector2.Transform(new Vector2(256, 256), exterior.ToMapPlane));
+        Assert.Empty(map.GetCellTiles(new CellRecord { GridX = 8, GridY = 9 }));
+
+        var interior = new CellRecord { Flags = 1, EditorId = "Fargoth\u2019s House" };
+        var northUp = map.GetCellTiles(interior);
+        Assert.Equal(2, northUp.Count);
+        Assert.Equal(new Vector2(100.5f, 200.125f), Vector2.Transform(new Vector2(0, 256), northUp[0].ToMapPlane));
+        var rotated = map.GetCellTiles(interior with
+        {
+            PlacedObjects = [new PlacedReference { BaseEditorId = "northmarker", RotZ = MathF.PI / 2 }]
+        });
+        Assert.Equal(2, rotated.Count);
+        Assert.InRange(Vector2.Distance(new Vector2(8292.5f, 200.125f),
+            Vector2.Transform(Vector2.Zero, rotated[0].ToMapPlane)), 0f, .001f);
+        Assert.InRange(Vector2.Distance(new Vector2(100.5f, 200.125f),
+            Vector2.Transform(new Vector2(0, 256), rotated[0].ToMapPlane)), 0f, .001f);
+        Assert.Empty(map.GetCellTiles(interior with { EditorId = "Interior added by another plugin" }));
     }
 
     [Fact]

@@ -91,7 +91,7 @@ internal static class AssetImageDecoding
             if (bakedMap)
             {
                 var read = session.FileSystem.TryReadAllBytesBounded(node.VirtualPath,
-                    MorrowindXboxMapBackend.MaximumSourceBytes);
+                    MorrowindXboxMapFile.MaximumSourceBytes);
                 if (read is null || !string.Equals(read.Entry.Source, node.Source, StringComparison.Ordinal)) return null;
 
                 var world = MorrowindXboxMapFile.Parse(read.Data, node.Name).World;

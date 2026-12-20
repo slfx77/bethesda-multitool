@@ -129,7 +129,8 @@ public sealed class WorldMapWaterSourceContractTests
         // Starfield (not read) and below its pixel-per-cell floor it draws none, and the map must still show the 2D
         // water or its stated reason. Near miss: the old "showWater && !overlayActive", which left those maps empty.
         var overview = SourceContract.ReadAppSource("WorldMapOverviewRenderer.cs");
-        Assert.Contains("if (showWater && (!overlayActive || !overlayDrawsWater))", overview, StringComparison.Ordinal);
+        Assert.Contains("if (!baked && showWater && (!overlayActive || !overlayDrawsWater))", overview,
+            StringComparison.Ordinal);
         Assert.DoesNotContain("if (showWater && !overlayActive)", overview, StringComparison.Ordinal);
 
         // Morrowind's sea reads no CELL or LAND (0x51ba20), so past the world's cells the overview fills the visible

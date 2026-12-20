@@ -5914,6 +5914,7 @@ Creature type: {3}</value></data>
   <data name="WorldMapSettingsPanel_NavMeshCheckBox.Content" xml:space="preserve"><value>Nav mesh</value><comment>WorldMapSettingsPanel.xaml: CheckBox NavMeshCheckBox; caption</comment></data>
   <data name="WorldMapSettingsPanel_NavMeshCheckBox.ToolTipService.ToolTip" xml:space="preserve"><value>Show the navmesh overlay</value><comment>WorldMapSettingsPanel.xaml: CheckBox NavMeshCheckBox; tooltip</comment></data>
   <data name="WorldMapSettingsPanel_NavMeshCheckBox.AutomationProperties.Name" xml:space="preserve"><value>Nav mesh</value><comment>WorldMapSettingsPanel.xaml: CheckBox NavMeshCheckBox; accessible name</comment></data>
+  <data name="WorldMapSettingsPanel_BakedMapToggle.Content" xml:space="preserve"><value>Baked map</value></data>
   <data name="WorldMapSettingsPanel_Visibility.Text" xml:space="preserve"><value>Visibility</value><comment>WorldMapSettingsPanel.xaml: TextBlock; text</comment></data>
   <data name="WorldMapSettingsPanel_WaterCheckBox.Content" xml:space="preserve"><value>Water</value><comment>WorldMapSettingsPanel.xaml: CheckBox WaterCheckBox; caption</comment></data>
   <data name="WorldMapSettingsPanel_WaterCheckBox.ToolTipService.ToolTip" xml:space="preserve"><value>Show water surfaces</value><comment>WorldMapSettingsPanel.xaml: CheckBox WaterCheckBox; tooltip</comment></data>
