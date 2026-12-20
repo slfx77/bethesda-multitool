@@ -53,7 +53,8 @@ internal sealed class AnalysisSessionState : ITrackableResource, IDisposable
     public RecordCollection? SemanticResult { get; set; }
 
     /// <summary>Selected plugin records, or the original records for a single source or capture.</summary>
-    internal RecordCollection? EffectiveRecords => LoadOrder.SelectedView?.Records ?? SemanticResult;
+    internal RecordCollection? EffectiveRecords =>
+        LoadOrder.SelectedView?.Records ?? LoadOrder.Tes3View?.Records ?? SemanticResult;
 
     /// <summary>Unified FormID resolver built from SemanticResult. Set when SemanticResult is assigned.</summary>
     public FormIdResolver? Resolver { get; set; }
@@ -152,6 +153,7 @@ internal sealed class AnalysisSessionState : ITrackableResource, IDisposable
         get
         {
             if (LoadOrder.SelectedView is { } selected) { return selected.Resolver; }
+            if (LoadOrder.Tes3View is { } tes3) { return tes3.Resolver; }
             var primary = Resolver;
             var loadOrderMerged = LoadOrder.BuildMergedResolver();
             if (primary != null && loadOrderMerged != null)
@@ -163,8 +165,16 @@ internal sealed class AnalysisSessionState : ITrackableResource, IDisposable
     /// <summary>Subtitle index from load order data, if loaded.</summary>
     public SubtitleIndex? EffectiveSubtitles => LoadOrder.Subtitles;
 
-    internal Task<Core.Semantic.LoadOrder.LoadOrderSelectionView?> GetSelectedViewAsync(bool forDialogue = false) =>
-        LoadOrder.GetSelectedViewAsync(FilePath, FileType, SemanticResult, AnalysisResult?.EsmRecords, forDialogue);
+    internal async Task<Core.Semantic.LoadOrder.LoadOrderSelectionView?> GetSelectedViewAsync(bool forDialogue = false)
+    {
+        if (SemanticResult is { IsTes3: true } tes3)
+        {
+            await LoadOrder.PrepareTes3ViewAsync(FilePath, FileType, tes3, AnalysisResult?.MountedPluginMasters);
+            return null;
+        }
+
+        return await LoadOrder.GetSelectedViewAsync(FilePath, FileType, SemanticResult, AnalysisResult?.EsmRecords, forDialogue);
+    }
 
     public bool IsAnalyzed => AnalysisResult != null;
     public bool HasAccessor => Accessor != null;

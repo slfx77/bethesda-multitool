@@ -142,8 +142,7 @@ public sealed partial class SingleFileTab
     }
 
     /// <summary>
-    ///     Morrowind before the Dialogue tab was populated: a Choice step id, or a DIAL or INFO of the primary (stamp
-    ///     0x00) or of load-order entry i (stamp i + 1, as LoadOrder.BuildMergedRecordsFrom stamps it).
+    ///     Morrowind before the Dialogue tab was populated: a Choice step id, or a DIAL or INFO in the active records.
     /// </summary>
     private bool IsUnpopulatedTes3DialogueRecord(uint formId)
     {
@@ -158,6 +157,12 @@ public sealed partial class SingleFileTab
         }
 
         var stamp = (int)(formId >> 24);
+        if (_session.LoadOrder.Tes3View is { Records: var merged })
+        {
+            return merged.DialogTopics.Exists(topic => topic.FormId == formId) ||
+                   merged.Dialogues.Exists(info => info.FormId == formId);
+        }
+
         RecordCollection? records = primary;
         if (stamp > 0)
         {
@@ -794,14 +799,15 @@ public sealed partial class SingleFileTab
             IReadOnlyList<string> loadedPlugins = [Path.GetFileName(_session.FilePath ?? "")];
             if (result.IsTes3)
             {
-                // Morrowind: the whole load order, topics merged by name (the selection view is FO3/FNV/Skyrim
-                // only, so the entries are merged here as the Data tab merges them). Every other game reads what
-                // it read before.
+                // Morrowind merges topics by name over the same inputs and stamps as the Records tab.
                 var primary = result;
+                var tes3Selection = _session.LoadOrder.Tes3View;
                 var entries = _session.LoadOrder.Entries.ToList();
                 var primaryPath = _session.IsEsmFile ? _session.FilePath : null;
                 var primaryMasters = _session.AnalysisResult?.MountedPluginMasters;
-                string[] pluginNames =
+                string[] pluginNames = (tes3Selection is { Records: var selectedTes3 }
+                    ? Tes3PluginNames.Get(selectedTes3)
+                    : null) ??
                 [
                     Path.GetFileName(_session.FilePath ?? ""),
                     .. entries.Select(entry => entry.DisplayName)
@@ -810,9 +816,10 @@ public sealed partial class SingleFileTab
                 var generation = _session.DialogueLoadOrderGeneration;
                 (result, tes3) = await Task.Run(() =>
                 {
-                    var merged = (entries.Count == 0 ? null : LoadOrder.BuildMergedRecordsFrom(entries, primaryPath, primaryMasters))
-                        ?.MergeWith(primary) ?? primary;
-                    Tes3PluginNames.Register(merged, pluginNames);
+                    var merged = tes3Selection?.Records
+                        ?? (entries.Count == 0 ? null : LoadOrder.BuildMergedRecordsFrom(entries, primaryPath, primaryMasters))
+                            ?.MergeWith(primary) ?? primary;
+                    if (tes3Selection == null) Tes3PluginNames.Register(merged, pluginNames);
                     return (merged, Tes3DialogueContext.For(merged));
                 }, cancellationToken);
                 cancellationToken.ThrowIfCancellationRequested();

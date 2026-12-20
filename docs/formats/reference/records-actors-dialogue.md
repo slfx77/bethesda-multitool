@@ -2269,9 +2269,9 @@ presence is the only route to the Morrowind views (NPC\_, CREA, WEAP, ARMO, DIAL
 carry null. A reference is an editor id resolved case-insensitively in the record types its field names (xEdit's target
 comments; Tes3ReferenceFields) and shown as a link; ids collide only between an object and a topic, class, faction or
 spell (289 ids in Morrowind.esm, none between two objects: measured by the package, not pinned). The last loaded
-definition wins (OURS: the highest synthetic FormID); in the GUI the primary plugin is stamped 0x00 and the Load Order
-entries 1 to n, so an expansion opened as the primary loses to its entries (the app's rule, not the game's). A deleted
-winner (a DELE subrecord or the deleted flag) shows "(deleted)" without a link (no master deletes a record, so this
+definition wins (the highest synthetic FormID). The GUI puts each plugin's selected MAST dependencies before it
+and uses that order for synthetic FormIDs across Records, Actors, Dialogue and Maps. A deleted winner (a DELE
+subrecord or the deleted flag) shows "(deleted)" without a link (no master deletes a record, so this
 branch has met no real data); an id that resolves nowhere shows the stored id and "(not found)", without a link; a
 replaced INFO shows "Replaced by". Every other TES3 type keeps its decoded field tree, whose reference leaves link
 through the same index. Labels and enum names are xEdit's (wbDefinitionsTES3.pas, wbDefinitionsCommon.pas), with these

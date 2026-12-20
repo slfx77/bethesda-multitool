@@ -149,7 +149,8 @@ public sealed partial class SingleFileTab
 
             var selectedView = await GetSelectedLoadOrderViewAsync();
             cancellationToken.ThrowIfCancellationRequested();
-            var semantic = selectedView?.Records ?? _session.SemanticResult;
+            var tes3Selection = _session.LoadOrder.Tes3View;
+            var semantic = selectedView?.Records ?? tes3Selection?.Records ?? _session.SemanticResult;
             if (semantic == null)
             {
                 RuntimeLocalization.SetText(WorldMapStatusText, "Status_NoWorldData");
@@ -187,7 +188,7 @@ public sealed partial class SingleFileTab
                 }
                 var records = actorSelection?.Records ?? semantic;
 
-                var loadOrderRecords = selectedView == null
+                var loadOrderRecords = selectedView == null && tes3Selection == null
                     ? LoadOrder.BuildMergedRecordsFrom(loadOrderEntries, primaryFilePath, primaryMasters) : null;
                 if (loadOrderRecords is not null)
                 {

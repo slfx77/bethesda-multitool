@@ -479,6 +479,7 @@ public sealed partial class SingleFileTab
             // masters on the slots its own raw FormIDs already name (Tes4LoadOrderFormIdMapper).
             var primaryFilePath = _session.IsEsmFile ? _session.FilePath : null;
             var primaryMasters = _session.AnalysisResult?.MountedPluginMasters;
+            var tes3Selection = _session.LoadOrder.Tes3View;
             var isDump = ExploreDumpAnalysis is not null;
             var loadOrderEntries = _session.LoadOrder.Entries.ToList();
             var resolver = _session.EffectiveResolver ?? _session.Resolver;
@@ -528,15 +529,14 @@ public sealed partial class SingleFileTab
                     // Merge load order records so DLC content appears in the browser. An ESM/ESP primary's
                     // MAST list anchors the slots, so entries land where its raw FormIDs already point.
                     Core.Diagnostics.Logger.Instance.Debug("[Records] step: merge");
-                    var loadOrderRecords = selectedView == null
+                    var loadOrderRecords = selectedView == null && tes3Selection == null
                         ? LoadOrder.BuildMergedRecordsFrom(loadOrderEntries, primaryFilePath, primaryMasters) : null;
-                    var merged = selectedView?.Records ?? (loadOrderRecords != null
+                    var merged = selectedView?.Records ?? tes3Selection?.Records ?? (loadOrderRecords != null
                         ? loadOrderRecords.MergeWith(primaryResult)
                         : primaryResult);
-                    if (selectedView == null && merged.IsTes3)
+                    if (tes3Selection == null && merged.IsTes3)
                     {
-                        // Morrowind: the plugin file of each load stamp (the primary 0x00, entry i at i + 1), so a
-                        // replaced INFO's view can name the plugin that replaced it.
+                        // The standalone or mixed-source path retains the original input stamps.
                         Core.Formats.Tes3.Tes3PluginNames.Register(merged,
                         [
                             Path.GetFileName(browserSourcePath ?? ""),

@@ -3,6 +3,7 @@ using BethesdaMultitool.Core.Formats.Esm.Export.Support;
 using BethesdaMultitool.Core.Formats.Esm.Export;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Subtitles;
+using BethesdaMultitool.Core.Formats.Tes3;
 using BethesdaMultitool.Core.Semantic;
 using BethesdaMultitool.Core.Semantic.LoadOrder;
 using BethesdaMultitool.Core.Formats.Esm.Records;
@@ -30,6 +31,9 @@ internal sealed class LoadOrder : IDisposable
     private Task<LoadOrderSelectionView?>? _selectionTask;
     private RecordCollection? _selectionPrimary;
     internal LoadOrderSelectionView? SelectedView => _selectionTask is { IsCompletedSuccessfully: true } ? _selectionTask.Result : null;
+    private Task<(RecordCollection Records, FormIdResolver Resolver)>? _tes3ViewTask;
+    internal (RecordCollection Records, FormIdResolver Resolver)? Tes3View =>
+        _tes3ViewTask is { IsCompletedSuccessfully: true } ? _tes3ViewTask.Result : null;
 
     /// <summary>
     ///     Games whose physical plugin winners can supply the selected-record view.
@@ -96,6 +100,91 @@ internal sealed class LoadOrder : IDisposable
             return LoadOrderSelectionView.FromParsedSources(order, sources);
         });
         return _selectionTask;
+    }
+
+    /// <summary>Builds one TES3 view for the tabs that work with synthetic FormIDs.</summary>
+    internal Task PrepareTes3ViewAsync(string? primaryPath, AnalysisFileType primaryType,
+        RecordCollection? primary, IReadOnlyList<string>? mountedPrimaryMasters)
+    {
+        if (primaryPath is null || primaryType != AnalysisFileType.EsmFile || primary is not { IsTes3: true } ||
+            Entries.Count == 0 || Entries.Any(entry => entry.FileType != AnalysisFileType.EsmFile ||
+                entry.Records is not { IsTes3: true }))
+        {
+            return Task.CompletedTask;
+        }
+
+        if (_tes3ViewTask is not null)
+        {
+            return _tes3ViewTask;
+        }
+
+        // Capture the parsed records and mounted headers before leaving the UI thread.
+        (string Path, RecordCollection Records, IReadOnlyList<string>? Masters)[] sources =
+        [
+            (primaryPath, primary, mountedPrimaryMasters),
+            .. Entries.Select(entry => (entry.FilePath, entry.Records!, entry.MountedAnalysis?.MountedPluginMasters))
+        ];
+
+        _tes3ViewTask = Task.Run(() =>
+        {
+            var records = MergeTes3Plugins(sources);
+            return (records, records.CreateResolver());
+        });
+        return _tes3ViewTask;
+    }
+
+    private static RecordCollection MergeTes3Plugins(
+        IReadOnlyList<(string Path, RecordCollection Records, IReadOnlyList<string>? Masters)> sources)
+    {
+        if (sources.Count > Tes3FormIdScheme.MaxLoadIndex + 1)
+        {
+            throw new InvalidDataException("The Morrowind selection has more than 255 plugins.");
+        }
+
+        var byName = sources.ToDictionary(source => Path.GetFileName(source.Path), StringComparer.OrdinalIgnoreCase);
+        var ordered = new List<(string Path, RecordCollection Records)>(sources.Count);
+        var pending = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var placed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var source in sources)
+        {
+            AddWithMasters(source);
+        }
+
+        void AddWithMasters((string Path, RecordCollection Records, IReadOnlyList<string>? Masters) source)
+        {
+            var name = Path.GetFileName(source.Path);
+            if (placed.Contains(name)) return;
+            if (!pending.Add(name))
+            {
+                throw new InvalidDataException($"Morrowind plugin dependencies form a cycle at {name}.");
+            }
+
+            foreach (var master in source.Masters ?? EsmLoadOrderResolver.ReadTes3Masters(source.Path))
+            {
+                if (byName.TryGetValue(master, out var dependency))
+                {
+                    AddWithMasters(dependency);
+                }
+            }
+            pending.Remove(name);
+            placed.Add(name);
+            ordered.Add((source.Path, source.Records));
+        }
+
+        var merged = ordered[0].Records;
+        for (var index = 1; index < ordered.Count; index++)
+        {
+            merged = merged.MergeWith(Tes3LoadOrderNamespacer.Namespaced(ordered[index].Records, index));
+        }
+
+        // The fold can retain cells from individual sources. Copy their lists before filling missing models.
+        merged = merged with
+        {
+            Cells = merged.Cells.Select(cell => cell with { PlacedObjects = [.. cell.PlacedObjects] }).ToList()
+        };
+        merged.RelinkWorldspaceCells().ResolvePlacedModels();
+        Tes3PluginNames.Register(merged, [.. ordered.Select(source => Path.GetFileName(source.Path))]);
+        return merged;
     }
 
     /// <summary>
@@ -212,6 +301,7 @@ internal sealed class LoadOrder : IDisposable
     {
         _selectionTask = null;
         _selectionPrimary = null;
+        _tes3ViewTask = null;
         foreach (var entry in Entries)
             entry.Dispose();
         Entries.Clear();

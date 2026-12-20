@@ -7,8 +7,8 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Morrowind;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Textures;
+using BethesdaMultitool.Core.Formats.Tes3;
 using BethesdaMultitool.Core.Games;
-using BethesdaMultitool.Core.Semantic;
 using BethesdaMultitool.Core.Vfs;
 using BethesdaMultitool.Core.WorldData;
 using BethesdaMultitool.Tests.Helpers;
@@ -89,19 +89,11 @@ public sealed class InstallerExpansionCdRetailTests
 
     /// <summary>
     ///     The expansion's actors as the Actors tab builds them once Load Order adds the Morrowind.esm the same disc
-    ///     carries (Explore offers it as a load-order candidate; it is the expansion master's only MAST): the base
-    ///     master is stamped at load index 1 and the unstamped expansion master merged over it, as SingleFileTab merges
-    ///     a load order under a mounted primary. Every actor the expansion master defines is resolved by its id in the
+    ///     carries (Explore offers it as a load-order candidate; it is the expansion master's only MAST). The base
+    ///     master loads before the expansion. Every actor the expansion master defines is resolved by its id in the
     ///     merged records, composed and built from the installer mount's archives (AssetSourceDiscovery.FromInstaller:
     ///     Morrowind.bsa beside the expansion's own), with no refusal and no lost part; the first of its NPCs in record
     ///     order loads every texture it names through the Actors tab's service. The disc folder is unchanged.
-    ///     <para>
-    ///         An id both masters define (in the Steam masters 42 of Tribunal's 256 actors and 2 of Bloodmoon's
-    ///         290) resolves to Morrowind.esm's definition: the highest FormID wins and the opened file is stamped
-    ///         first, the app's rule and not the game's, which loads the expansion last (records-actors-dialogue.md).
-    ///         For those ids this builds the base master's actor; it checks that every id builds, not which
-    ///         definition the game shows.
-    ///     </para>
     /// </summary>
     [Theory]
     [InlineData(Tribunal2002, 256)]
@@ -126,7 +118,18 @@ public sealed class InstallerExpansionCdRetailTests
         var masters = expansion.RawResult.MountedPluginMasters;
         Assert.NotNull(masters);
         Assert.Equal("Morrowind.esm", Assert.Single(masters));
-        var merged = Tes3LoadOrderNamespacer.Namespaced(morrowind.Records, 1).MergeWith(expansion.Records);
+        using var selection = new LoadOrder();
+        selection.Entries.Add(new LoadOrderEntry
+        {
+            FilePath = master.Identity,
+            FileType = AnalysisFileType.EsmFile,
+            Records = morrowind.Records,
+            MountedAnalysis = morrowind.RawResult
+        });
+        await selection.PrepareTes3ViewAsync(source.Identity, AnalysisFileType.EsmFile, expansion.Records, masters);
+        var merged = selection.Tes3View!.Value.Records;
+        var pluginNames = Assert.IsType<string[]>(Tes3PluginNames.Get(merged));
+        Assert.Equal(["Morrowind.esm", source.Name], pluginNames);
         var ids = expansion.Records.GenericRecords
             .Where(record => record.Tes3 is { Deleted: false, Actor: not null })
             .Select(record => record.EditorId ?? "").ToList();
@@ -144,6 +147,7 @@ public sealed class InstallerExpansionCdRetailTests
                 continue;
             }
 
+            Assert.Equal(1u, formId >> 24);
             var actorPlan = MorrowindActorComposer.Compose(merged, formId);
             if (!actorPlan.IsCreature) { firstNpc ??= formId; }
             var built = MorrowindActorSceneBuilder.Build(actorPlan, archives);
