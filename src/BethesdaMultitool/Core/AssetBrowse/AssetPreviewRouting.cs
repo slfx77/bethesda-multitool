@@ -89,7 +89,7 @@ internal static class AssetPreviewRouting
             return AssetPreviewSurface.Sky;
         }
 
-        if (AssetThumbnailSource.IsPicture(node))
+        if (AssetThumbnailSource.IsPicture(node) || AssetImageDecoding.IsMorrowindXboxMap(node))
         {
             return AssetPreviewSurface.Image;
         }

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Formats.Tes3;
 using BethesdaMultitool.Core.Media.Sprite;
 using BethesdaMultitool.Tests.Helpers;
@@ -73,7 +74,8 @@ public sealed class MorrowindXboxMapRetailTests
     [InlineData("GOTY", 3_100)]
     public void Sprite_ListsEveryPictureUnderItsOwnName(string build, int frames)
     {
-        var list = SpriteRenderPipeline.Describe(MapPath(build), null, ClassicSpriteGame.Auto, out _, out var game,
+        var path = MapPath(build);
+        var list = SpriteRenderPipeline.Describe(path, null, ClassicSpriteGame.Auto, out _, out var game,
             out _);
 
         Assert.Equal(ClassicSpriteGame.MorrowindXbox, game);
@@ -81,6 +83,14 @@ public sealed class MorrowindXboxMapRetailTests
         Assert.Equal(frames, list.Select(frame => frame.Label).Distinct(StringComparer.OrdinalIgnoreCase).Count());
         Assert.Equal(("world", 512), (list[0].Label, list[0].Width));
         Assert.All(list.Skip(1), frame => Assert.Equal((256, 256), (frame.Width, frame.Height)));
+
+        using var assets = AssetBrowseSession.OpenArchive(path);
+        var images = assets.FileSystem.EnumerateFiles().ToArray();
+        Assert.Equal(frames, images.Length);
+        Assert.Equal(frames, images.Select(image => image.Path).Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        var overview = Assert.Single(assets.Root.Children, node => node.Name == "World map.tga");
+        var view = Assert.Single(AssetImagePreviewSource.TryLoad(assets, overview, TestContext.Current.CancellationToken)!.Frames);
+        Assert.Equal((512, 512), (view.Width, view.Height));
     }
 
     private static MorrowindXboxCellMap Interior(MorrowindXboxMapFile map, string name) =>

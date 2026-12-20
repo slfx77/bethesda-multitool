@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Text;
+using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Formats.Png;
 using BethesdaMultitool.Core.Formats.Tes3;
 using BethesdaMultitool.Core.Media.Sprite;
@@ -62,6 +63,53 @@ public sealed class MorrowindXboxMapFileTests
         Assert.False(MorrowindXboxMapFile.IsMapFile([.. Record("TES3", Sub("HEDR", new byte[300])),
             .. Record("GMST", Sub("NAME", "sKey\0"u8.ToArray()))]));
         Assert.False(MorrowindXboxMapFile.IsMapFile("TES3"u8));
+    }
+
+    [Fact]
+    public async Task ExplorePreviewsTheWorldAndExtractsNorthUpCellPictures()
+    {
+        var folder = Directory.CreateTempSubdirectory("bmt-xbox-map-assets-");
+        var token = TestContext.Current.CancellationToken;
+        try
+        {
+            var input = Path.Combine(folder.FullName, "Morrowind.esm.map");
+            var original = MapFile();
+            await File.WriteAllBytesAsync(input, original, token);
+
+            using var loose = AssetBrowseSession.OpenFolder(folder.FullName);
+            var packed = Assert.Single(loose.Root.Children);
+            Assert.Equal(AssetNodeKind.Archive, packed.Kind);
+            Assert.Equal(AssetPreviewSurface.Image, AssetPreviewRouting.Select(null, packed, false));
+            var world = Assert.Single(AssetImagePreviewSource.TryLoad(loose, packed, token)!.Frames);
+            Assert.Equal((2, 2), (world.Width, world.Height));
+            Assert.Equal([1, 2, 3, 255, 4, 5, 6, 255, 7, 8, 9, 255, 10, 11, 12, 255], world.Rgba);
+
+            var plan = ExploreSourcePlanner.Create(input, token);
+            Assert.Equal(ExploreAssetSourceKind.Archive, plan.AssetKind);
+            Assert.Null(plan.AnalysisPath);
+            await using var contents = BethesdaBrowseSource.Open(plan, cancellationToken: token);
+            var session = contents.Session;
+            var mapFolder = Assert.Single(session.Root.Children, node => node.Name == "Contents");
+            var exterior = Assert.Single(Assert.Single(mapFolder.Children, node => node.Name == "Exteriors").Children);
+            Assert.Equal("Seyda Neen (-2, -9).tga", exterior.Name);
+            Assert.Equal(AssetNodeKind.Texture, exterior.Kind);
+            var tile = Assert.Single(AssetImagePreviewSource.TryLoad(session, exterior, token)!.Frames);
+            Assert.Equal(MorrowindXboxMapFile.Parse(original, input).Cells[0].Tiles[0].DecodeRgba(), tile.Rgba);
+
+            using var copy = new MemoryStream();
+            await AssetSelectionExtraction.CopySelectedAsync(session.FileSystem, exterior, copy, token);
+            Assert.Equal(exterior.Size, copy.Length);
+            Assert.Equal([85, 0, 170, 255], copy.ToArray().AsSpan(22, 4).ToArray());
+
+            var interior = Assert.Single(Assert.Single(mapFolder.Children, node => node.Name == "Interiors").Children);
+            Assert.Equal("Fargoth\u2019s House (1)", interior.Name);
+            Assert.Equal(["Tile 1.tga", "Tile 2.tga"], interior.Children.Select(node => node.Name));
+            Assert.Equal(original, await File.ReadAllBytesAsync(input, token));
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
     }
 
     [Theory]

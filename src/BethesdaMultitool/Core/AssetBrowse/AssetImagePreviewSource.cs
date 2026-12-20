@@ -36,11 +36,6 @@ internal static class AssetImagePreviewSource
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(node);
         cancellationToken.ThrowIfCancellationRequested();
-        if (!AssetThumbnailSource.IsPicture(node))
-        {
-            return null;
-        }
-
         var decoded = AssetImageDecoding.TryDecode(session, node, arenaPaletteSource,
             includePaletteChoices: true, cancellationToken: cancellationToken, includeMipLevels: true);
         cancellationToken.ThrowIfCancellationRequested();

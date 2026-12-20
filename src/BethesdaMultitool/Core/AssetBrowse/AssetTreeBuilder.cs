@@ -609,6 +609,11 @@ public static class AssetTreeBuilder
             return AssetNodeKind.Sprite;
         }
 
+        if (MorrowindXboxMapBackend.IsMapName(fileName))
+        {
+            return AssetNodeKind.Archive;
+        }
+
         // Fallout 1/2 and Van Buren .MAP, Tactics .MIS and the Arena, Oblivion mobile, Shadowkey and Daggerfall
         // world maps: whatever the 2D level view opens, by the list it asks (AssetLevel2DSource.CanOpen).
         if (Level2DViewPolicy.Supports(fileName))

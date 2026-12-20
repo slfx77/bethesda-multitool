@@ -1,6 +1,8 @@
 using BethesdaMultitool.Core.Formats.Dds;
 using BethesdaMultitool.Core.Formats.Arena;
+using BethesdaMultitool.Core.Formats.Archives;
 using BethesdaMultitool.Core.Formats.Daggerfall;
+using BethesdaMultitool.Core.Formats.Tes3;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Media.Sprite;
 using BethesdaMultitool.Core.Vfs;
@@ -31,6 +33,10 @@ internal static class AssetImageDecoding
 
     /// <summary>The resource key of the stated reason an Oblivion mobile atlas has no picture: a sheet it names is missing.</summary>
     internal const string AtlasSheetMissingKey = "AssetGallery_AtlasSheetMissing";
+
+    internal static bool IsMorrowindXboxMap(AssetNode node) =>
+        node.Kind == AssetNodeKind.Archive && MorrowindXboxMapBackend.IsMapName(node.Name);
+
     /// <summary>
     ///     Decodes every frame of a picture node at its stored size, or returns null when the node has
     ///     no picture in it: a kind that is not a picture (a movie included, which is never read here; its
@@ -64,7 +70,8 @@ internal static class AssetImageDecoding
         cancellationToken.ThrowIfCancellationRequested();
         // IsPicture, not CanRender: CanRender also admits movies for their posters, and a movie must not be read whole
         // only to fail the sprite pipeline.
-        if (!AssetThumbnailSource.IsPicture(node))
+        var bakedMap = IsMorrowindXboxMap(node);
+        if (!bakedMap && !AssetThumbnailSource.IsPicture(node))
         {
             return null;
         }
@@ -81,6 +88,18 @@ internal static class AssetImageDecoding
 
         try
         {
+            if (bakedMap)
+            {
+                var read = session.FileSystem.TryReadAllBytesBounded(node.VirtualPath,
+                    MorrowindXboxMapBackend.MaximumSourceBytes);
+                if (read is null || !string.Equals(read.Entry.Source, node.Source, StringComparison.Ordinal)) return null;
+
+                var world = MorrowindXboxMapFile.Parse(read.Data, node.Name).World;
+                cancellationToken.ThrowIfCancellationRequested();
+                return new ImageDecode([new AssetImageFrame(node.Name, world.Side, world.Side, world.DecodeRgba())],
+                    null, null);
+            }
+
             var bytes = capturedBytes ?? session.FileSystem.TryReadAllBytes(node.VirtualPath);
             if (bytes is null)
             {

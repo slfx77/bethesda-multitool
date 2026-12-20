@@ -1,6 +1,7 @@
 using BethesdaMultitool.Core.Analysis;
 using BethesdaMultitool.Core.FileFormat;
 using BethesdaMultitool.Core.Formats.Arena;
+using BethesdaMultitool.Core.Formats.Archives;
 using BethesdaMultitool.Core.Formats.DiscImage;
 using BethesdaMultitool.Core.Formats.SaveGame;
 using BethesdaMultitool.Core.Formats.Travels.Dawnstar;
@@ -58,6 +59,12 @@ internal static class ExploreSourcePlanner
         var isDirectory = Directory.Exists(fullPath);
         if (!isDirectory && !File.Exists(fullPath))
             throw new FileNotFoundException("The selected source does not exist.", fullPath);
+
+        if (!isDirectory && MorrowindXboxMapBackend.TryProbe(fullPath))
+        {
+            return new ExploreSourcePlan(fullPath, fullPath, ExploreAssetSourceKind.Archive,
+                null, AnalysisFileType.Unknown, []);
+        }
 
         var type = FileTypeDetector.Detect(fullPath);
         if (type == AnalysisFileType.ClassicGameData)

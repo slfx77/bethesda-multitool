@@ -66,6 +66,11 @@ internal static class ArchiveProbe
             return WwiseBankBackend.Open(path);
         }
 
+        if (MorrowindXboxMapBackend.TryProbe(path))
+        {
+            return MorrowindXboxMapBackend.Open(path);
+        }
+
         // 3a-bis. Strong magic at a fixed offset: XDVDFS, the original Xbox's disc filesystem
         //     ("MICROSOFT*XBOX*MEDIA" at 0x10000 of the game partition, and again at the end of
         //     that sector). This MUST precede the ISO9660 probe below and not the other way round:
