@@ -41,7 +41,7 @@ Verified as of 2026-12-15. **✓** works · **◐** partly works (the game's pag
 | [The Elder Scrolls V: Skyrim Special Edition](docs/compatibility/the-elder-scrolls-v-skyrim-special-edition.md)       | PC       | ◐       | ◐        | ◐     | ◐     | ◐    | ◐     | ◐                | ◐     |
 | [The Elder Scrolls Travels: Stormhold](docs/compatibility/the-elder-scrolls-travels-stormhold.md)                     | J2ME     | ◐       | ◐        | n/a   | n/a   | ◐    | ◐     | ◐                | ◐     |
 | [The Elder Scrolls Travels: Dawnstar](docs/compatibility/the-elder-scrolls-travels-dawnstar.md)                       | J2ME     | ◐       | ◐        | n/a   | n/a   | ◐    | ◐     | ◐                | ◐     |
-| [The Elder Scrolls Travels: Shadowkey](docs/compatibility/the-elder-scrolls-travels-shadowkey.md)                     | N-Gage   | ◐       | ◐        | ◐     | n/a   | ◐    | ◐     | ◐                | ✗     |
+| [The Elder Scrolls Travels: Shadowkey](docs/compatibility/the-elder-scrolls-travels-shadowkey.md)                     | N-Gage   | ◐       | ◐        | ◐     | n/a   | ◐    | ◐     | ◐                | ◐     |
 | [Fallout and Fallout 2](docs/compatibility/fallout-and-fallout-2.md)                                                  | PC       | ◐       | ◐        | ◐     | ◐     | n/a  | ✓     | ◐                | ◐     |
 | [Fallout Tactics: Brotherhood of Steel](docs/compatibility/fallout-tactics-brotherhood-of-steel.md)                   | PC       | ✓       | ◐        | ◐     | ◐     | n/a  | ✓     | ◐                | ◐     |
 | [Fallout: Brotherhood of Steel](docs/compatibility/fallout-brotherhood-of-steel.md)                                   | PS2      | ◐       | ◐        | ◐     | ◐     | ◐    | ◐     | ◐                | ✗     |

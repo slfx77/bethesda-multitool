@@ -6,7 +6,7 @@ Verified as of 2026-12-15. [All games](README.md) · [Back to the README](../../
 
 | Release | Records | Dialogue | Audio | Video | Mesh | World | NPC construction | Saves |
 | ------- | ------- | -------- | ----- | ----- | ---- | ----- | ---------------- | ----- |
-| N-Gage  | ◐       | ◐        | ◐     | n/a   | ◐    | ◐     | ◐                | ✗     |
+| N-Gage  | ◐       | ◐        | ◐     | n/a   | ◐    | ◐     | ◐                | ◐     |
 
 - **N-Gage:** N-Gage 2004-10-27 (open `system\apps\6r51`).
   - Records (◐): 16,562 records: scripts, strings, menus, entities, products, sounds
@@ -16,7 +16,7 @@ Verified as of 2026-12-15. [All games](README.md) · [Back to the README](../../
   - Mesh (◐): Packed models preview with timed clips and still frames
   - World (◐): 21 zones; Azra seen in the 2D map and interactive 3D viewer
   - NPC construction (◐): Creature and merchant models preview through the pack catalog
-  - Saves (✗): Saves stay on the phone; no reader
+  - Saves (◐): Read-only character and zone reader verified with game-writer fixtures
 
 ## Notes
 
