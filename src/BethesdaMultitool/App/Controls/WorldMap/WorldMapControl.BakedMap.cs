@@ -24,13 +24,42 @@ public sealed partial class WorldMapControl
         if (_data?.Game != BethesdaGame.Morrowind || snapshot?.Source is not BethesdaBrowseSource source ||
             snapshot.CancellationToken.IsCancellationRequested) return;
 
-        var files = source.Session.FileSystem;
-        _bakedMapEntry = files.TryStat(MorrowindXboxMapFile.FileName)
-                         ?? files.TryStat("Data Files\\" + MorrowindXboxMapFile.FileName);
-        if (_bakedMapEntry is null) return;
-
         _bakedMapSource = snapshot;
-        SettingsPanel.BakedMapToggle.Visibility = Visibility.Visible;
+        _ = FindBakedMapAsync(snapshot, source);
+    }
+
+    private async Task FindBakedMapAsync(BrowserSnapshot snapshot, BethesdaBrowseSource source)
+    {
+        using var request = CancellationTokenSource.CreateLinkedTokenSource(snapshot.CancellationToken);
+        _bakedMapLoad = request;
+        try
+        {
+            await using var lease = snapshot.AcquireLease();
+            var entry = await Task.Run(() =>
+            {
+                request.Token.ThrowIfCancellationRequested();
+                var files = source.Session.FileSystem;
+                // On an installed game the map sits loose beside its master. A miss must not wake every lazy BSA.
+                var lookup = files is LayeredGameFileSystem { Layers: [LooseFileSystem loose, ..] } ? loose : files;
+                return lookup.TryStat(MorrowindXboxMapFile.FileName)
+                       ?? lookup.TryStat("Data Files\\" + MorrowindXboxMapFile.FileName);
+            }, request.Token);
+            if (!ReferenceEquals(_bakedMapLoad, request) || request.IsCancellationRequested ||
+                entry is not { Size: > 0 and <= MorrowindXboxMapFile.MaximumSourceBytes }) return;
+
+            _bakedMapEntry = entry;
+            SettingsPanel.BakedMapToggle.Visibility = Visibility.Visible;
+        }
+        catch (OperationCanceledException) when (request.IsCancellationRequested) { }
+        catch (Exception failure) when (failure is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            if (ReferenceEquals(_bakedMapLoad, request) && !request.IsCancellationRequested)
+                Logger.Instance.Warn("Could not locate the Morrowind Xbox baked map: {0}", failure.Message);
+        }
+        finally
+        {
+            if (ReferenceEquals(_bakedMapLoad, request)) _bakedMapLoad = null;
+        }
     }
 
     private async void BakedMapToggle_Click(object sender, RoutedEventArgs args)
@@ -66,7 +95,8 @@ public sealed partial class WorldMapControl
             MapCanvas.Invalidate();
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested) { }
-        catch (Exception failure) when (failure is IOException or InvalidDataException or InvalidOperationException or NotSupportedException)
+        catch (Exception failure) when (failure is IOException or InvalidDataException or UnauthorizedAccessException
+                                       or InvalidOperationException or NotSupportedException)
         {
             if (!ReferenceEquals(_bakedMapLoad, request) || request.IsCancellationRequested) return;
             SettingsPanel.BakedMapToggle.IsChecked = false;
