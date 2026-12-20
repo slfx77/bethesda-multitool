@@ -68,23 +68,26 @@ internal static class Tes3LocationMarkers
         if (string.IsNullOrEmpty(place.MarkerName) || !float.IsFinite(place.X) || !float.IsFinite(place.Y))
             return null;
 
-        var cell = cells.Where(candidate => !candidate.IsInterior && candidate.GridX.HasValue &&
-                                            candidate.GridY.HasValue &&
-                                            string.Equals(candidate.EditorId, place.MarkerName,
-                                                StringComparison.OrdinalIgnoreCase))
-            .MinBy(candidate => DistanceSquared(CellCenter(candidate.GridX!.Value),
-                CellCenter(candidate.GridY!.Value), place.X, place.Y));
-        if (cell?.GridX is not { } gridX || cell.GridY is not { } gridY) return null;
-
-        var x = (float)CellCenter(gridX);
-        var y = (float)CellCenter(gridY);
+        var namedCells = cells.Where(cell => !cell.IsInterior && cell.GridX.HasValue && cell.GridY.HasValue &&
+                                              string.Equals(cell.EditorId, place.MarkerName,
+                                                  StringComparison.OrdinalIgnoreCase))
+            .OrderBy(cell => DistanceSquared(CellCenter(cell.GridX!.Value),
+                CellCenter(cell.GridY!.Value), place.X, place.Y));
         var halfCell = MorrowindCellWorldSize / 2f;
-        var door = cell.PlacedObjects.Where(reference =>
-                reference is { DestinationCellFormId: > 0, TeleportPosRot: not null, IsInitiallyDisabled: false } &&
-                reference.X >= x - halfCell && reference.X < x + halfCell &&
-                reference.Y >= y - halfCell && reference.Y < y + halfCell)
-            .MinBy(reference => DistanceSquared(reference.X, reference.Y, x, y));
-        return door is null ? (x, y) : (door.X, door.Y);
+        (float X, float Y)? nearestCenter = null;
+        foreach (var cell in namedCells)
+        {
+            var x = (float)CellCenter(cell.GridX!.Value);
+            var y = (float)CellCenter(cell.GridY!.Value);
+            nearestCenter ??= (x, y);
+            var door = cell.PlacedObjects.Where(reference =>
+                    reference is { DestinationCellFormId: > 0, TeleportPosRot: not null, IsInitiallyDisabled: false } &&
+                    reference.X >= x - halfCell && reference.X < x + halfCell &&
+                    reference.Y >= y - halfCell && reference.Y < y + halfCell)
+                .MinBy(reference => DistanceSquared(reference.X, reference.Y, x, y));
+            if (door is not null) return (door.X, door.Y);
+        }
+        return nearestCenter;
     }
 
     /// <summary>

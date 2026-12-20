@@ -88,8 +88,12 @@ public sealed class MorrowindPlaceMarkerTests
         };
         var farther = new CellRecord { FormId = 1, EditorId = "Balmora", GridX = -8, GridY = -1 };
         var other = new CellRecord { FormId = 3, EditorId = "Other", GridX = -3, GridY = -1 };
+        var nearbyWithoutDoor = new CellRecord { FormId = 4, EditorId = "Balmora", GridX = -2, GridY = -1 };
 
         Assert.Equal((linkedDoor.X, linkedDoor.Y), Tes3LocationMarkers.FindViewTarget(place, [farther, closest, other]));
+        var nearWithoutDoor = place with { X = -12_000 };
+        Assert.Equal((linkedDoor.X, linkedDoor.Y),
+            Tes3LocationMarkers.FindViewTarget(nearWithoutDoor, [nearbyWithoutDoor, closest]));
         Assert.Equal((-61_440f, -4_096f), Tes3LocationMarkers.FindViewTarget(place, [farther]));
         Assert.Null(Tes3LocationMarkers.FindViewTarget(place, [other]));
     }
