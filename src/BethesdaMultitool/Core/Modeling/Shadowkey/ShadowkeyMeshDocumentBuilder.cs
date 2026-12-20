@@ -143,21 +143,34 @@ internal static class ShadowkeyMeshDocumentBuilder
             cancellationToken.ThrowIfCancellationRequested();
             // Placement and Assets playback each bind one selected source skin.
             var shown = placement || preview ? selectedSkin : skin;
-            var (offset, length) = sky ? mesh.SkyTexelBlock() : mesh.DisplayedSkinTexelBlock(shown);
             IReadOnlyList<ushort> texels = sky
                 ? mesh.SkyTexels()
                 : ShadowkeyMeshTexelFetch.ShownTexels(mesh.DisplayedSkinTexels(shown), mesh.Textures.Width,
                     mesh.Textures.Height);
-            length = 2 * texels.Count;
             var skinName = ShadowkeyMeshModelLayers.SkinName(source.Name, shown);
-            images.Add(ShadowkeyModelImages.Skin(skinName, texels, record.Slice(offset, length), textureWidth,
-                textureHeight, source.Locate(string.Create(CultureInfo.InvariantCulture, $"skin:{shown}"), offset, length),
-                keyed, layout));
+            if (preview)
+            {
+                images.Add(new SceneImage(skinName, ShadowkeyNeutralSceneAdapter.Png(mesh, shown)));
+            }
+            else
+            {
+                var (offset, _) = sky ? mesh.SkyTexelBlock() : mesh.DisplayedSkinTexelBlock(shown);
+                var length = 2 * texels.Count;
+                images.Add(ShadowkeyModelImages.Skin(skinName, texels, record.Slice(offset, length), textureWidth,
+                    textureHeight,
+                    source.Locate(string.Create(CultureInfo.InvariantCulture, $"skin:{shown}"), offset, length),
+                    keyed, layout));
+            }
             var cutout = keyed && ShadowkeyModelImages.KeyedTexelCount(texels) > 0;
             materials.Add(new SceneMaterial(skinName, Vector4.One, new SceneTextureBinding(skin, 0),
                 cutout ? SceneAlphaMode.Mask : SceneAlphaMode.Opaque, 0.5f, doubleSided: false, unlit: true));
             var meshName = skins == 1 ? source.Name : skinName;
-            meshes.Add(new SceneMesh(meshName, [ShadowkeyMeshModelGeometry.Primitive(meshName, geometry, skin)]));
+            // Playback uses the explicit UV-domain triangles through the native pose path.
+            var primitive = preview
+                ? new ScenePrimitive(meshName, geometry.Vertices, geometry.Indices, skin,
+                    morphTargets: geometry.Targets, normalMode: SceneNormalMode.Flat)
+                : ShadowkeyMeshModelGeometry.Primitive(meshName, geometry, skin);
+            meshes.Add(new SceneMesh(meshName, [primitive]));
         }
 
         var animations = new List<SceneAnimation>();

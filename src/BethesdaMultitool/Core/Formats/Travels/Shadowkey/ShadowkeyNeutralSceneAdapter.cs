@@ -164,7 +164,7 @@ internal static class ShadowkeyNeutralSceneAdapter
     ///     Resolves one alternative skin to PNG bytes through the format's own decoder (displayed texels, keyed), cropped
     ///     to the rows the game shows (<see cref="ShadowkeyMeshTexelFetch.ShownRows" />).
     /// </summary>
-    private static byte[] Png(ShadowkeyMesh mesh, int skin)
+    internal static byte[] Png(ShadowkeyMesh mesh, int skin)
     {
         var decoded = mesh.DecodeSkin(skin);
         var bitmap = decoded.Bitmap;

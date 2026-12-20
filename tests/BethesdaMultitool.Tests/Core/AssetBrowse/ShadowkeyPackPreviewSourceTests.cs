@@ -249,7 +249,7 @@ public sealed class ShadowkeyPackPreviewSourceTests
         var result = source.Prepare(selection, TestContext.Current.CancellationToken);
 
         Assert.Same(selection, result.Selection);
-        Assert.True(result.CanPlayClips);
+        Assert.True(result.CanPlayClips, result.PlaybackIssue);
         Assert.Null(result.PlaybackIssue);
         var scene = Assert.IsType<ModelDocument>(result.Scene);
         Assert.EndsWith(".skin01", Assert.Single(scene.Images).Name);
