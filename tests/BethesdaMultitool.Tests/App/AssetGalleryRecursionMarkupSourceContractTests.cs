@@ -78,6 +78,8 @@ public sealed class AssetGalleryRecursionMarkupSourceContractTests
         // The row spans the side strip's column like the location bar, so the two right ends line up (design-claude, 7e20).
         Assert.Equal("6", Attribute(row, "Grid.ColumnSpan"));
         Assert.Same(row, commands.Parent);
+        // A StackPanel lays out exactly what it measures, so the last command meets the row's right end (design-claude, ab4b).
+        Assert.Equal("StackPanel", commands.Name.LocalName);
         Assert.Equal(new[] { status, commands }, row.Elements().Where(element =>
             !element.Name.LocalName.Contains('.', StringComparison.Ordinal)).ToArray());
         Assert.Null(Attribute(status, "Grid.Column"));

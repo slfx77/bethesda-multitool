@@ -218,7 +218,7 @@ public sealed class AssetConsoleSelectionSourceContractTests
     /// <summary>The Assets pane's export command row.</summary>
     private static XElement Commands() => XDocument.Parse(SourceContract.ReadAppSource("AssetBrowserTab.xaml"))
         .Descendants()
-        .Single(element => element.Name.LocalName == "WrapPanel" &&
+        .Single(element => element.Name.LocalName == "StackPanel" &&
                            (string?)element.Attribute(Xaml + "Name") == "AssetExportCommands");
 
     /// <summary>The one element of the given x:Name directly under <paramref name="owner" />.</summary>

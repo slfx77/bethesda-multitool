@@ -1058,15 +1058,16 @@
                 TextTrimming="CharacterEllipsis"
                 Style="{StaticResource TabSubtitleStyle}"
                 Text="" />
-              <ctk:WrapPanel x:Name="AssetExportCommands" Grid.Column="1" Orientation="Horizontal" HorizontalSpacing="8"
-                             VerticalSpacing="8">
+              <!--  A StackPanel, not a WrapPanel: the Auto column gives it all the width it asks for, so it never wraps, and with the
+                    toolkit WrapPanel the last command ended about 9 DIP short of the right edge (design-claude, December 21).  -->
+              <StackPanel x:Name="AssetExportCommands" Grid.Column="1" Orientation="Horizontal" Spacing="8">
                 <Button live:RuntimeLocalization.Uid="AssetExport_SelectAll" Click="SelectAllAssets_Click" AutomationProperties.AutomationId="Assets.SelectAll" />
                 <Button live:RuntimeLocalization.Uid="AssetExport_SelectNone" Click="ClearAssetSelection_Click" AutomationProperties.AutomationId="Assets.SelectNone" />
                 <!--  Shown only while the source's columns include Format, until its census finds nothing in console form
                       (AssetConsoleChecks).  -->
                 <Button x:Name="SelectConsoleButton" Visibility="Collapsed" live:RuntimeLocalization.Uid="AssetExport_SelectConsole" Click="SelectConsoleFiles_Click" AutomationProperties.AutomationId="Assets.SelectConsole" />
                 <Button x:Name="ExtractSelectedButton" IsEnabled="False" Style="{StaticResource AccentButtonStyle}" live:RuntimeLocalization.Uid="AssetExport_Original" Click="ExtractSelected_Click" AutomationProperties.AutomationId="Assets.Extract" />
-              </ctk:WrapPanel>
+              </StackPanel>
             </Grid>
           </Grid>
   </Grid>
