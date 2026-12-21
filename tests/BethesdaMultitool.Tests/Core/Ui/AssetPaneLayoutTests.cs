@@ -5,19 +5,19 @@ namespace BethesdaMultitool.Tests.Core.Ui;
 
 /// <summary>
 ///     Pins the persisted three-column layout of the asset browser: defaults, minima, clamping, the settings round trip,
-///     and the preview column's default width (half of the columns until the user drags it).
+///     and the preview column's default width (responsive workspace proportions until the user drags it).
 /// </summary>
 public sealed class AssetPaneLayoutTests
 {
     /// <summary>
-    ///     First launch shows a 280 DIP tree and a 420 DIP preview (the XAML width, replaced by the default once laid out),
+    ///     First launch shows a 220 DIP tree and a 420 DIP preview (the XAML width, replaced by the default once laid out),
     ///     both expanded and the preview width not chosen, over the documented minima.
     /// </summary>
     [Fact]
     public void Default_IsTheDocumentedLayout()
     {
-        Assert.Equal(new AssetPaneLayout(280, 420, false, false), AssetPaneLayout.Default);
-        Assert.Equal(280, AssetPaneLayout.Default.TreeWidth);
+        Assert.Equal(new AssetPaneLayout(220, 420, false, false), AssetPaneLayout.Default);
+        Assert.Equal(220, AssetPaneLayout.Default.TreeWidth);
         Assert.Equal(420, AssetPaneLayout.Default.PreviewWidth);
         Assert.False(AssetPaneLayout.Default.TreeCollapsed);
         Assert.False(AssetPaneLayout.Default.PreviewCollapsed);
@@ -39,7 +39,7 @@ public sealed class AssetPaneLayoutTests
     }
 
     /// <summary>
-    ///     The default preview width is half of the three columns, rounded down, at least the preview minimum and at most
+    ///     The default preview uses the workspace proportions, rounded down, at least the preview minimum and at most
     ///     what leaves the gallery its minimum beside the tree, visible dividers and section rail; the preview minimum wins on a window too
     ///     narrow for both.
     /// </summary>
@@ -47,27 +47,29 @@ public sealed class AssetPaneLayoutTests
     /// <param name="tree">The tree column's width.</param>
     /// <param name="expected">The default preview width.</param>
     [Theory]
-    [InlineData(1200, 280, 600)]
-    [InlineData(1672, 280, 836)]
-    [InlineData(2312, 280, 1156)]
-    [InlineData(900, 280, 340)]
-    [InlineData(952, 280, 392)]
-    [InlineData(951, 0, 475)]
+    [InlineData(1200, 280, 336)]
+    [InlineData(1672, 280, 468)]
+    [InlineData(2312, 280, 470)]
+    [InlineData(900, 280, 320)]
+    [InlineData(952, 280, 333)]
+    [InlineData(951, 0, 332)]
     [InlineData(640, 0, 320)]
     [InlineData(700, 280, 320)]
-    [InlineData(1201, 280, 600)]
-    public void DefaultPreviewWidth_IsHalfOfTheColumnsWithinTheGalleryAndPreviewMinima(double columns, double tree,
+    [InlineData(1201, 280, 336)]
+    [InlineData(779, 0, 320)]
+    [InlineData(1206, 220, 337)]
+    public void DefaultPreviewWidth_UsesWorkspaceProportionsWithinTheGalleryAndPreviewMinima(double columns, double tree,
         double expected)
     {
         Assert.Equal(expected, AssetPaneLayout.DefaultPreviewWidth(columns, tree));
     }
 
     [Theory]
-    [InlineData(false, false, 280, 952)]
-    [InlineData(true, true, 280, 952)]
+    [InlineData(false, false, 280, 1000)]
+    [InlineData(true, true, 280, 1000)]
     [InlineData(true, false, 280, 1030)]
     [InlineData(true, false, 320, 1070)]
-    [InlineData(true, false, 36, 952)]
+    [InlineData(true, false, 36, 1000)]
     public void TreeDockThreshold_PreservesDetailFieldsAndRetainedLayout(bool details, bool previewCollapsed,
         double treeWidth, double expected)
     {
@@ -75,32 +77,21 @@ public sealed class AssetPaneLayoutTests
     }
 
     [Theory]
-    [InlineData(781, 0, 352)]
-    [InlineData(760, 0, 331)]
-    [InlineData(951, 0, 475)]
+    [InlineData(781, 0, 320)]
+    [InlineData(760, 0, 320)]
+    [InlineData(951, 0, 332)]
     [InlineData(952, 280, 320)]
     public void DetailsDefaultPreview_ReservesPrimaryFileColumnsWherePossible(double columns, double tree, double expected)
     {
         Assert.Equal(expected, AssetPaneLayout.DefaultPreviewWidth(columns, tree, details: true));
     }
 
-    [Theory]
-    [InlineData(224, true)] // Dragged gallery minimum, after the 8 DIP insets.
-    [InlineData(269, true)] // Native 1280-wide capture: the thumbnail selector clipped here.
-    [InlineData(309, true)]
-    [InlineData(310, false)]
-    [InlineData(374, false)] // Default Details gallery.
-    public void GalleryToolbar_StacksExternalCommandsBeforeTheViewSelectorClips(double innerWidth, bool expected)
-    {
-        Assert.Equal(expected, AssetPaneLayout.StackGalleryToolbar(innerWidth));
-    }
-
-    /// <summary>A collapsed tree's strip leaves the gallery more room, so the half rule wins where a full tree would not.</summary>
+    /// <summary>The default respects the available gallery space beside either the tree or its strip.</summary>
     [Fact]
     public void DefaultPreviewWidth_UsesTheTreeWidthItIsGiven()
     {
-        Assert.Equal(340, AssetPaneLayout.DefaultPreviewWidth(900, 280));
-        Assert.Equal(450, AssetPaneLayout.DefaultPreviewWidth(900, AssetPaneLayout.StripWidth));
+        Assert.Equal(320, AssetPaneLayout.DefaultPreviewWidth(900, 280));
+        Assert.Equal(320, AssetPaneLayout.DefaultPreviewWidth(900, AssetPaneLayout.StripWidth));
         Assert.Throws<ArgumentOutOfRangeException>(() => AssetPaneLayout.DefaultPreviewWidth(double.NaN, 280));
         Assert.Throws<ArgumentOutOfRangeException>(() => AssetPaneLayout.DefaultPreviewWidth(1200, double.PositiveInfinity));
     }
@@ -193,6 +184,15 @@ public sealed class AssetPaneLayoutTests
         Assert.Equal(new AssetPaneLayout(312.5, 420, false, true), layout);
     }
 
+    [Fact]
+    public void Parse_PreservesAnExplicitEarlierDefaultTreeWidth()
+    {
+        Assert.Equal(280, AssetPaneLayout.Parse(new Dictionary<string, string>
+        {
+            [AssetPaneLayout.TreeWidthKey] = "280"
+        }).TreeWidth);
+    }
+
     /// <summary>A stored width below its minimum or above the ceiling is clamped, not ignored.</summary>
     [Theory]
     [InlineData("50", 180)]
@@ -240,7 +240,7 @@ public sealed class AssetPaneLayoutTests
             ["Browser.Assets.PreviewCollapsed"] = "TRUE"
         });
 
-        Assert.Equal(new AssetPaneLayout(280, 420, false, true), layout);
+        Assert.Equal(new AssetPaneLayout(220, 420, false, true), layout);
         Assert.Equal(AssetPaneLayout.Default, AssetPaneLayout.Parse(new Dictionary<string, string>()));
     }
 
@@ -281,7 +281,7 @@ public sealed class AssetPaneLayoutTests
 
         var moved = AssetPaneLayout.Default.WithTreeWidth(300).WithPreviewWidth(500);
         Assert.Equal(new AssetPaneLayout(300, 500, false, false), moved);
-        Assert.Equal(AssetPaneLayout.Default, AssetPaneLayout.Default.WithTreeWidth(280));
+        Assert.Equal(AssetPaneLayout.Default, AssetPaneLayout.Default.WithTreeWidth(220));
     }
 
     /// <summary>Collapsing one pane leaves the other pane and both widths alone.</summary>
@@ -289,10 +289,10 @@ public sealed class AssetPaneLayoutTests
     public void WithCollapsed_TogglesOnePaneAtATime()
     {
         var treeCollapsed = AssetPaneLayout.Default.WithTreeCollapsed(true);
-        Assert.Equal(new AssetPaneLayout(280, 420, true, false), treeCollapsed);
+        Assert.Equal(new AssetPaneLayout(220, 420, true, false), treeCollapsed);
 
         var both = treeCollapsed.WithPreviewCollapsed(true);
-        Assert.Equal(new AssetPaneLayout(280, 420, true, true), both);
+        Assert.Equal(new AssetPaneLayout(220, 420, true, true), both);
 
         Assert.Equal(AssetPaneLayout.Default, both.WithTreeCollapsed(false).WithPreviewCollapsed(false));
         Assert.Equal(312.5, new AssetPaneLayout(312.5, 420, false, false).WithTreeCollapsed(true).TreeWidth);

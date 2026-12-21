@@ -33,14 +33,8 @@ internal sealed record AssetPaneLayout(double TreeWidth, double PreviewWidth, bo
     /// <summary>Details needs room for Name, Type, Size and the existing header/card insets.</summary>
     internal const double DetailsGalleryWidth = 390;
 
-    // The external tree and sort buttons consume about 104 DIPs with their gaps. Shared's icon-mode
-    // view selector needs 182 DIPs, so leave a margin before squeezing all three onto the same row.
-    internal const double GalleryToolbarSingleRowMinimum = 310;
-
-    internal static bool StackGalleryToolbar(double innerWidth) => innerWidth < GalleryToolbarSingleRowMinimum;
-
     /// <summary>The thumbnail layout and collapsed-preview docking threshold, in DIPs.</summary>
-    internal const double StandardTreeDockWidth = 952;
+    internal const double StandardTreeDockWidth = 1000;
 
     /// <summary>The narrowest the preview column can be dragged, in DIPs.</summary>
     internal const double PreviewMinWidth = 320;
@@ -52,7 +46,10 @@ internal sealed record AssetPaneLayout(double TreeWidth, double PreviewWidth, bo
     internal const double StripWidth = 36;
 
     /// <summary>The asset tree column's width on first launch, in DIPs.</summary>
-    internal const double DefaultTreeWidth = 280;
+    internal const double DefaultTreeWidth = 220;
+
+    /// <summary>The width of the tree when opened over the gallery on compact windows.</summary>
+    internal const double CompactTreeWidth = 260;
 
     /// <summary>
     ///     The preview column's width before the first layout (the XAML width) and the width every save stored before
@@ -82,7 +79,7 @@ internal sealed record AssetPaneLayout(double TreeWidth, double PreviewWidth, bo
     /// <summary>The workflow-settings key of <see cref="PreviewWidthChosen" />.</summary>
     internal const string PreviewWidthChosenKey = "Browser.Assets.PreviewWidthChosen";
 
-    /// <summary>The layout on first launch: 280 and 420 DIPs, both panes expanded, the preview width not chosen.</summary>
+    /// <summary>The layout on first launch: 220 and 420 DIPs, both panes expanded, the preview width not chosen.</summary>
     internal static AssetPaneLayout Default { get; } = new(DefaultTreeWidth, InitialPreviewWidth, false, false);
 
     /// <summary>The asset tree column's expanded width in DIPs, clamped to its allowed range.</summary>
@@ -128,7 +125,7 @@ internal sealed record AssetPaneLayout(double TreeWidth, double PreviewWidth, bo
         };
 
     /// <summary>
-    ///     The preview column's width while the user has not chosen one: half of the three columns, rounded down, at least
+    ///     The preview column's width while the user has not chosen one: 35% of compact workspaces and 28% of wider ones, at least
     ///     <see cref="PreviewMinWidth" /> and at most what leaves the gallery <see cref="GalleryMinWidth" /> beside the tree
     ///     and the visible dividers and section rail. Details reserves additional room for its primary columns
     ///     before expanding the preview (the preview minimum wins on a window too narrow for both).
@@ -136,7 +133,7 @@ internal sealed record AssetPaneLayout(double TreeWidth, double PreviewWidth, bo
     /// <param name="columnsWidth">The three-column grid's width in DIPs, gaps included.</param>
     /// <param name="treeWidth">The tree column's width in DIPs (zero for the overlay).</param>
     /// <param name="details">Whether the undragged preview is beside the Details table.</param>
-    /// <returns>The width in DIPs, for example 600 for (1200, 280) and 340 for (900, 280).</returns>
+    /// <returns>The width in DIPs, for example 336 for (1200, 280) and 320 for (900, 280).</returns>
     /// <exception cref="ArgumentOutOfRangeException">A width is NaN or infinite.</exception>
     internal static double DefaultPreviewWidth(double columnsWidth, double treeWidth, bool details = false)
     {
@@ -152,11 +149,13 @@ internal sealed record AssetPaneLayout(double TreeWidth, double PreviewWidth, bo
                 "The tree column's width must be a finite number of DIPs.");
         }
 
-        var half = Math.Floor(columnsWidth / 2);
+        var preferred = columnsWidth < StandardTreeDockWidth
+            ? Math.Floor(columnsWidth * 0.35)
+            : Math.Min(470, Math.Floor(columnsWidth * 0.28));
         var dividerWidth = treeWidth > 0 ? 2 * ColumnGap : ColumnGap;
         var galleryWidth = details ? DetailsGalleryWidth : GalleryMinWidth;
         var galleryLimit = columnsWidth - treeWidth - dividerWidth - PreviewRailWidth - galleryWidth;
-        return Math.Max(PreviewMinWidth, Math.Min(half, galleryLimit));
+        return Math.Max(PreviewMinWidth, Math.Min(preferred, galleryLimit));
     }
 
     /// <summary>Dock the tree only when an expanded Details preview leaves room for the primary file fields.</summary>

@@ -24,7 +24,7 @@ namespace BethesdaMultitool;
 ///         mesh viewer and the native document preview) observe no ancestor visibility, so they are told here.
 ///     </para>
 ///     <para>
-///         Until the user drags the preview splitter, the preview column follows the window at half of the three
+///         Until the user drags the preview splitter, the preview column follows the workspace proportions of the three
 ///         columns (<see cref="AssetPaneLayout.DefaultPreviewWidth" />); a width the pane applied itself is never stored
 ///         as a choice (<see cref="AssetPaneLayout.IsUserWidth" />), and a dragged width is kept from then on
 ///         (<see cref="AssetPaneLayout.PreviewWidthChosen" />).
@@ -51,20 +51,6 @@ public sealed partial class AssetBrowserTab
     private bool _updatingTreePlacement;
     private bool _treePlacementQueued;
     private bool _openTreeAfterPlacement;
-
-    /// <summary>Gives the retained Shared filter toolbar the full gallery width when tree and sort would clip its view selector.</summary>
-    private void GalleryToolbar_SizeChanged(object sender, SizeChangedEventArgs args)
-    {
-        if (_disposed || args.NewSize.Width <= 0) return;
-        var stacked = AssetPaneLayout.StackGalleryToolbar(args.NewSize.Width);
-        var toolbarRow = stacked ? 1 : 0;
-        if (Grid.GetRow(AssetGalleryFilter) == toolbarRow) return;
-
-        Grid.SetRow(AssetGalleryFilter, toolbarRow);
-        Grid.SetColumn(AssetGalleryFilter, stacked ? 0 : 1);
-        Grid.SetColumnSpan(AssetGalleryFilter, stacked ? 3 : 1);
-        GalleryToolbarHost.RowSpacing = stacked ? 4 : 0;
-    }
 
     /// <summary>Connects both side panels, the clamp and the save timer, then restores the persisted layout.</summary>
     /// <param name="localization">The window's localization owner, which names the panels and their commands.</param>
@@ -137,8 +123,8 @@ public sealed partial class AssetBrowserTab
     }
 
     /// <summary>
-    ///     Applies persisted widths to expanded columns (a preview width only when the user chose it, else the default
-    ///     half of the columns), then the collapsed flags through the Shared panels.
+    ///     Applies persisted widths to expanded columns (a preview width only when the user chose it, else the responsive
+    ///     proportions of the columns), then the collapsed flags through the Shared panels.
     /// </summary>
     /// <param name="layout">The parsed, already clamped layout.</param>
     private void ApplyPaneLayout(AssetPaneLayout layout)
@@ -168,7 +154,7 @@ public sealed partial class AssetBrowserTab
     }
 
     /// <summary>
-    ///     Gives an expanded preview column the default width for the current columns (half of them, within the gallery's
+    ///     Gives an expanded preview column the default width for the current columns (responsive proportions, within the gallery's
     ///     and the preview's minima) while the user has not chosen one; a column not laid out yet waits for its size.
     /// </summary>
     private void ApplyDefaultPreviewWidth()
@@ -417,7 +403,7 @@ public sealed partial class AssetBrowserTab
 
     private void ShowCompactFileTree()
     {
-        AssetTreeContent.Width = AssetPaneLayout.DefaultTreeWidth;
+        AssetTreeContent.Width = AssetPaneLayout.CompactTreeWidth;
         AssetTreeContent.Height = Math.Clamp(AssetColumns.ActualHeight - 85, 160, 700);
         _compactFileTree.ShowAt(FileTreeToggle);
         FileTreeToggle.IsChecked = _compactFileTree.IsOpen;
