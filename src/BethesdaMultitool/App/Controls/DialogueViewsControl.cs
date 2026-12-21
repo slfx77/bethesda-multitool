@@ -8,7 +8,6 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
-using Slfx77.Multitool.WinUI.Layout;
 using Slfx77.Multitool.WinUI.Localization;
 using Slfx77.Multitool.WinUI.Workspaces;
 using Path = System.IO.Path;
@@ -85,7 +84,8 @@ public sealed partial class DialogueViewsControl : UserControl, IDisposable
     }
 
     /// <summary>Mounts the Shared document browser with the existing authored canvas and source commands.</summary>
-    internal void Initialize(LocalizationController localization)
+    internal void Initialize(LocalizationController localization,
+        Func<CancellationToken, Task<PluginDialogueViewSource?>> loadPlugin)
     {
         ArgumentNullException.ThrowIfNull(localization);
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -116,18 +116,7 @@ public sealed partial class DialogueViewsControl : UserControl, IDisposable
             _workspace.ShowName(_entries[_selectedIndex].Title);
         }
         _workspace.Status = _status.Text;
-        var tools = new ResponsiveCommandPanel { Gap = 8 };
-        tools.Children.Add(_open);
-        tools.Children.Add(_folder);
-        tools.Children.Add(_tables);
-        tools.Children.Add(_colors);
-        var body = new Grid { RowSpacing = 8 };
-        body.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        body.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        Grid.SetRow(_workspace, 1);
-        body.Children.Add(tools);
-        body.Children.Add(_workspace);
-        Content = body;
+        InitializePluginModes(localization, loadPlugin);
     }
 
     /// <summary>Requests navigation using an explicitly selected potential plugin FormID.</summary>
@@ -136,14 +125,22 @@ public sealed partial class DialogueViewsControl : UserControl, IDisposable
     internal DialogueViewDocument? CurrentDocument => _selectedIndex >= 0 && _selectedIndex < _documents.Count
         ? _documents[_selectedIndex] : null;
 
-    internal DialogueViewNavLocation? CaptureLocation() => CurrentDocument is null ? null :
-        new(_listRevision, _selectedIndex, _scroll.HorizontalOffset, _scroll.VerticalOffset, _scroll.ZoomFactor);
+    internal DialogueViewNavLocation? CaptureLocation() => !IsXmlMode ? CapturePluginLocation() :
+        CurrentDocument is null ? null :
+            new(_listRevision, _selectedIndex, _scroll.HorizontalOffset, _scroll.VerticalOffset, _scroll.ZoomFactor);
 
     internal bool CanRestore(DialogueViewNavLocation state) =>
-        state.Revision == _listRevision && state.Index >= 0 && state.Index < _documents.Count;
+        state.PluginEntryId is { } entry ? state.Revision == _pluginRevision && _pluginEntries.ContainsKey(entry) :
+            state.Revision == _listRevision && state.Index >= 0 && state.Index < _documents.Count;
 
     internal void RestoreLocation(DialogueViewNavLocation state)
     {
+        if (state.PluginEntryId is not null)
+        {
+            RestorePluginLocation(state);
+            return;
+        }
+        _modes?.Select(XmlMode);
         OpenDocument(state.Index, fit: false);
         UpdateLayout();
         _scroll.ChangeView(state.X, state.Y, state.Zoom, true);
@@ -157,6 +154,7 @@ public sealed partial class DialogueViewsControl : UserControl, IDisposable
         _listRevision++;
         _loading?.Cancel();
         SetDocuments([]);
+        ResetPluginSource();
         RuntimeLocalization.Set(_status, TextBlock.TextProperty, "DialogueViews_Description");
     }
 
@@ -243,7 +241,12 @@ public sealed partial class DialogueViewsControl : UserControl, IDisposable
 
     /// <summary>Shows an unresolved reference beside the diagram even without plugin dialogue.</summary>
     public void ShowUnresolvedReference(uint formId)
-        => RuntimeLocalization.Set(_status, TextBlock.TextProperty, "DialogueViews_Unresolved", $"{formId:X8}");
+    {
+        if (!IsXmlMode && _pluginWorkspace is not null)
+            _pluginWorkspace.Status = PluginText("DialogueViews_PluginUnresolved", $"{formId:X8}");
+        else
+            RuntimeLocalization.Set(_status, TextBlock.TextProperty, "DialogueViews_Unresolved", $"{formId:X8}");
+    }
 
     private void SetDocuments(IReadOnlyList<DialogueViewDocument> documents)
     {
@@ -267,6 +270,7 @@ public sealed partial class DialogueViewsControl : UserControl, IDisposable
         _scroll.Visibility = Visibility.Collapsed;
         if (_zoom is not null) _zoom.Zoom = double.NaN;
         ClearNodeDetails();
+        UpdateMatchingCommands();
     }
 
     private void Document_SelectionChanged(object? sender, EventArgs args)
@@ -290,6 +294,7 @@ public sealed partial class DialogueViewsControl : UserControl, IDisposable
         }
         ClearNodeDetails();
         RenderDocument(resetView: true);
+        UpdateMatchingCommands();
         if (fit && _scroll.Visibility == Visibility.Visible)
         {
             _scroll.UpdateLayout();
@@ -534,6 +539,7 @@ public sealed partial class DialogueViewsControl : UserControl, IDisposable
             workspace.Dispose();
             _workspace = null;
         }
+        DisposePluginModes();
         _documents = [];
         _entries = [];
         _selectedIndex = -1;

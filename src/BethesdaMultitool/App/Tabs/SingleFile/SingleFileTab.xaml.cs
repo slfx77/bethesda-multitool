@@ -284,7 +284,7 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
     public SingleFileTab()
     {
         InitializeComponent();
-        DialogueViewsSidecar.Initialize(MainWindow.Instance!.Localization);
+        InitializeDialogueViews();
         SetDialogueBrowseWord(BethesdaGame.Unknown);
         MainWindow.Instance!.Localization.BindChoice(DialogueBrowseNpcChoice, "Dialogue_Browse_Npc");
         SummaryOverview.ShowsCommands = false;

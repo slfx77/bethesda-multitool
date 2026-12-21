@@ -1105,6 +1105,35 @@
   <data name="DialogueViews_XmlTables" xml:space="preserve"><value>XML tables</value></data>
   <data name="DialogueViews_OriginalColors" xml:space="preserve"><value>Original colors</value></data>
   <data name="DialogueViews_Focus" xml:space="preserve"><value>Focus</value></data>
+  <data name="DialogueViews_CreationKitXml" xml:space="preserve"><value>Creation Kit XML</value></data>
+  <data name="DialogueViews_PluginRecords" xml:space="preserve"><value>Plugin records</value></data>
+  <data name="DialogueViews_PluginViews" xml:space="preserve"><value>Plugin views</value></data>
+  <data name="DialogueViews_AllPluginViews" xml:space="preserve"><value>All plugin views</value></data>
+  <data name="DialogueViews_EmptyBranches" xml:space="preserve"><value>Branches with no lines</value></data>
+  <data name="DialogueViews_OtherQuestBranches" xml:space="preserve"><value>Other quest's branch</value></data>
+  <data name="DialogueViews_OutsideViews" xml:space="preserve"><value>Outside any view</value></data>
+  <data name="DialogueViews_SameQuest" xml:space="preserve"><value>Same quest</value></data>
+  <data name="DialogueViews_ViewCount" xml:space="preserve"><value>{0:N0} of {1:N0} views</value></data>
+  <data name="DialogueViews_QuestCount" xml:space="preserve"><value>{0:N0} of {1:N0} quests</value></data>
+  <data name="DialogueViews_MatchingPlugin" xml:space="preserve"><value>Matching plugin view</value></data>
+  <data name="DialogueViews_MatchingXml" xml:space="preserve"><value>Matching XML</value></data>
+  <data name="DialogueViews_OpenView" xml:space="preserve"><value>Open view record</value></data>
+  <data name="DialogueViews_OpenRecord" xml:space="preserve"><value>Open in Records</value></data>
+  <data name="DialogueViews_PluginLoading" xml:space="preserve"><value>Reading plugin dialogue views…</value></data>
+  <data name="DialogueViews_PluginNoSource" xml:space="preserve"><value>Open a Skyrim or Fallout 4 plugin to inspect its dialogue views.</value></data>
+  <data name="DialogueViews_PluginNoViews" xml:space="preserve"><value>No readable dialogue views or unlisted branches in this source.</value></data>
+  <data name="DialogueViews_PluginFailed" xml:space="preserve"><value>Could not read plugin dialogue views: {0}</value></data>
+  <data name="DialogueViews_PluginUnresolved" xml:space="preserve"><value>Plugin view or record {0} is unresolved in the opened record set.</value></data>
+  <data name="DialogueViews_OutsideQuest" xml:space="preserve"><value>Outside any view · {0}</value></data>
+  <data name="DialogueViews_UnknownQuest" xml:space="preserve"><value>Unknown quest</value></data>
+  <data name="DialogueViews_PluginSummary" xml:space="preserve"><value>{0:N0} branches · {1:N0} topic links</value></data>
+  <data name="DialogueViews_NoLines" xml:space="preserve"><value>No lines</value></data>
+  <data name="DialogueViews_IncompleteFields" xml:space="preserve"><value>Some source fields or references are unavailable</value></data>
+  <data name="DialogueViews_StartTopic" xml:space="preserve"><value>Start · {0}</value></data>
+  <data name="DialogueViews_InfoCount" xml:space="preserve"><value>{0:N0} INFO</value></data>
+  <data name="DialogueViews_MissingRecord" xml:space="preserve"><value>Unresolved record</value></data>
+  <data name="DialogueViews_PluginOrigin" xml:space="preserve"><value>Plugin: {0}</value></data>
+  <data name="DialogueViews_OverrideOrder" xml:space="preserve"><value>Override order: {0}</value></data>
   <data name="DialogueViews_Description" xml:space="preserve"><value>Optional authored diagrams. Record links may be stale or refer to a different plugin load order.</value></data>
   <data name="DialogueViews_Loaded" xml:space="preserve"><value>Loaded {0} diagram(s). Links use the FormIDs authored in the sidecar.</value></data>
   <data name="DialogueViews_Unresolved" xml:space="preserve"><value>Sidecar reference {0} is unresolved in the opened record set.</value></data>

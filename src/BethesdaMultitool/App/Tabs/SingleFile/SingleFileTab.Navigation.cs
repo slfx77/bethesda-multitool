@@ -37,7 +37,8 @@ internal sealed record WorldMapNavLocation(WorldMapControl.WorldNavState State) 
 internal sealed record MorrowindPlaceNavLocation(WorldViewFocus MapFocus, bool Show3D) : UnifiedNavLocation;
 
 /// <summary>A sidecar document and its viewport within the currently loaded set of diagrams.</summary>
-internal sealed record DialogueViewNavLocation(int Revision, int Index, double X, double Y, float Zoom) : UnifiedNavLocation;
+internal sealed record DialogueViewNavLocation(int Revision, int Index, double X, double Y, float Zoom,
+    string? PluginEntryId = null, string? PluginNodeId = null) : UnifiedNavLocation;
 
 /// <summary>
 ///     A navigation history entry for the dialogue viewer: the step (its topic, the player's line, where it came from,
