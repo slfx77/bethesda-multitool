@@ -30,6 +30,17 @@ internal static class LoadOrderChildEvidence
         }
     }
 
+    internal static RecordCollection WithPhysicalCells(RecordCollection records, EsmRecordScanResult scan) =>
+        records with
+        {
+            Cells = PlacementQuery.ReadCells(records, scan).Select(cell => cell with
+            {
+                PlacedObjects = [],
+                PlacedHazards = []
+            }).ToList(),
+            Worldspaces = records.Worldspaces.Select(world => world with { Cells = [] }).ToList()
+        };
+
     internal static RecordCollection WithPhysicalPlacements(UnifiedAnalysisResult loaded, CancellationToken cancellationToken)
         => WithPhysicalPlacements(loaded.Records, loaded.RawResult.EsmRecords, cancellationToken);
 

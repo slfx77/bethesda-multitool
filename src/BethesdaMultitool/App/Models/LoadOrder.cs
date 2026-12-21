@@ -97,7 +97,8 @@ internal sealed class LoadOrder : IDisposable
                 var source = entries.Single(e => Path.GetFullPath(e.FilePath).Equals(entry.Path, StringComparison.OrdinalIgnoreCase));
                 return (entry, source.Records!, source.SelectionEvidence!);
             }).ToArray();
-            return LoadOrderSelectionView.FromParsedSources(order, sources);
+            // The active session holds the primary file open while its Records and Dialogue views use it.
+            return LoadOrderSelectionView.FromParsedSources(order, sources, keepSingleMasterSchemaTreesLazy: true);
         });
         return _selectionTask;
     }

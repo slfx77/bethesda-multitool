@@ -7,8 +7,8 @@ namespace BethesdaMultitool.Core.Formats.Esm.Parsing;
 /// <summary>
 ///     Where a record the FormID rebaser cloned (a selection or load-order view) still finds its stored subrecords:
 ///     the original record's <see cref="DecodedTreeSource" /> and descriptor, with the FormID mapping the rebase
-///     applied to that record's file. The clone's own TreeSource and Descriptor stay null, so its decoded tree, its
-///     <c>ReadSubrecords</c> are null; a reader of a clone's stored bytes falls back to this when its own read is
+///     applied to that record's file. The clone's own TreeSource and Descriptor stay null. A live selection can
+///     decode its original field tree through this origin. A reader of a clone's stored bytes falls back to this when its own read is
 ///     null (the Papyrus script reader <c>RecordScriptData</c>, Oblivion's world-object views
 ///     <c>OblivionWorldObjectFields</c> and the dialogue story order's <c>QuestStageScales</c>) and maps every
 ///     FormID it reads through <see cref="MapFormId" /> before a view resolves or links it (a QUST INDX, a stage
@@ -27,14 +27,18 @@ namespace BethesdaMultitool.Core.Formats.Esm.Parsing;
 internal sealed class StoredSubrecordOrigin
 {
     private StoredSubrecordOrigin(DecodedTreeSource source, DetectedMainRecord descriptor,
-        DetectedMainRecord? splitResponseDescriptor, Func<uint, uint> mapFormId, Func<uint, uint?> mapScriptReference)
+        DetectedMainRecord? splitResponseDescriptor, Func<uint, uint> mapFormId, Func<uint, uint?> mapScriptReference,
+        bool keepDecodedTreeLazy)
     {
         Source = source;
         Descriptor = descriptor;
         SplitResponseDescriptor = splitResponseDescriptor;
         MapFormId = mapFormId;
         MapScriptReference = mapScriptReference;
+        _keepDecodedTreeLazy = keepDecodedTreeLazy;
     }
+
+    private readonly bool _keepDecodedTreeLazy;
 
     /// <summary>The original record's lazy reader over its (perhaps closed) file.</summary>
     internal DecodedTreeSource Source { get; }
@@ -60,7 +64,7 @@ internal sealed class StoredSubrecordOrigin
     ///     composed. Null when the original has no stored bytes behind it.
     /// </summary>
     internal static StoredSubrecordOrigin? For(GenericEsmRecord original, Func<uint, uint> mapFormId,
-        Func<uint, uint?> mapScriptReference)
+        Func<uint, uint?> mapScriptReference, bool keepDecodedTreeLazy = false)
     {
         ArgumentNullException.ThrowIfNull(original);
         ArgumentNullException.ThrowIfNull(mapFormId);
@@ -69,14 +73,18 @@ internal sealed class StoredSubrecordOrigin
             var first = earlier.MapFormId;
             return new StoredSubrecordOrigin(earlier.Source, earlier.Descriptor, earlier.SplitResponseDescriptor,
                 id => mapFormId(first(id)),
-                local => earlier.MapScriptReference(local) is { } id ? mapScriptReference(id) : null);
+                local => earlier.MapScriptReference(local) is { } id ? mapScriptReference(id) : null,
+                keepDecodedTreeLazy);
         }
 
         return original.TreeSource is { } source && original.Descriptor is { } descriptor
             ? new StoredSubrecordOrigin(source, descriptor, original.SplitResponseDescriptor, mapFormId,
-                mapScriptReference)
+                mapScriptReference, keepDecodedTreeLazy)
             : null;
     }
+
+    internal IReadOnlyList<DecodedNode>? ReadDecodedTree() =>
+        _keepDecodedTreeLazy ? Source.GetTree(Descriptor, SplitResponseDescriptor) : null;
 
     /// <summary>
     ///     The stored subrecords (both records of a console split INFO, spliced), or null when the file behind them is

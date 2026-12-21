@@ -352,21 +352,14 @@ internal static class SemanticFileLoader
         SemanticFileLoadOptions options,
         CancellationToken cancellationToken)
     {
-        if (fileType == AnalysisFileType.EsmFile && options is { DefinitionIds.Count: > 0, MountedPluginOpenRead: null })
-        {
-            var definitions = await Task.Run(() => EsmDefinitionScanner.TryAnalyze(filePath, options.DefinitionIds,
-                options.AnalysisProgress, cancellationToken), cancellationToken);
-            if (definitions is not null)
-            {
-                return definitions;
-            }
-        }
-
         var result = fileType switch
         {
             AnalysisFileType.EsmFile when options.MountedPluginOpenRead is { } openRead =>
                 (await EsmFileAnalyzer.AnalyzeMountedWithArtifactsAsync(filePath, openRead, options.AnalysisProgress,
                     options.VerboseEsmAnalysis, cancellationToken)).Result,
+            AnalysisFileType.EsmFile when options.DefinitionIds is { Count: > 0 } ids =>
+                await EsmFileAnalyzer.AnalyzeWithDefinitionLookupAsync(filePath, ids, options.AnalysisProgress,
+                    options.VerboseEsmAnalysis, cancellationToken),
             AnalysisFileType.EsmFile => await EsmFileAnalyzer.AnalyzeAsync(
                 filePath,
                 options.AnalysisProgress,

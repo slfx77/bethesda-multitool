@@ -5,6 +5,7 @@ using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 using BethesdaMultitool.Core.Formats.Esm.Parsing;
 using BethesdaMultitool.Core.Formats.Esm.Presentation;
+using BethesdaMultitool.Core.Formats.Esm.RecordModel.Generated;
 using BethesdaMultitool.Core.Formats.Esm.RecordModel.Schema;
 using BethesdaMultitool.Core.Formats.Esm.Records;
 using BethesdaMultitool.Core.Formats.Esm.Subrecords.Vmad;
@@ -52,6 +53,29 @@ public sealed class RebasedRecordScriptDataTests
         Assert.Equal(0x0110FF8Fu, alias.FormId);
         Assert.Equal((short)5, alias.Alias);
         Assert.Equal(0x0102AC73u, Assert.IsType<VmadObjectValue>(properties[1].Value).FormId);
+    }
+
+    [Fact]
+    public void Live_schema_clone_decodes_details_on_demand_and_still_maps_script_references()
+    {
+        var definition = Assert.Single(SkyrimSchema.Records, record => record.Signature == "QUST");
+        var (original, _) = VmadTestBytes.Record("QUST", QuestFormId, false,
+            new Dictionary<string, RecordDef> { ["QUST"] = definition }, "DA15Return",
+            ("EDID", "DA15Return\0"u8.ToArray()),
+            ("VMAD", PapyrusScriptSectionsTests.Da15ReturnPayload(new VmadTestBytes()).ToArray()));
+
+        var clone = Assert.Single(RecordCollectionFormIdRebaser.Rebase(Skyrim(original), ToSlotOne,
+            keepSchemaTreesLazy: true).GenericRecords);
+
+        Assert.Null(clone.MaterializedDecodedTree);
+        Assert.Null(clone.TreeSource);
+        Assert.Null(clone.ReadSubrecords());
+        var tree = clone.DecodedTree;
+        Assert.NotNull(tree);
+        Assert.Contains(tree, node => node.Signature == "EDID");
+        Assert.Same(original.DecodedTree, tree);
+        var script = Assert.Single(RecordScriptData.Read(clone, BethesdaGame.Skyrim)!.Scripts);
+        Assert.Equal(ToSlotOne(QuestFormId), Assert.IsType<VmadObjectValue>(script.Properties[0].Value).FormId);
     }
 
     [Fact]

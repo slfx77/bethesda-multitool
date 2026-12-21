@@ -57,6 +57,15 @@ public static class EsmFileAnalyzer
             cancellationToken);
     }
 
+    /// <summary>Tries a definition lookup and uses the same input for full analysis if needed.</summary>
+    internal static Task<AnalysisResult> AnalyzeWithDefinitionLookupAsync(
+        string filePath, IReadOnlyList<string> ids, IProgress<AnalysisProgress>? progress,
+        bool verbose, CancellationToken cancellationToken)
+    {
+        return Task.Run(() => AnalyzeArtifactsCore(filePath, progress, verbose, false, cancellationToken,
+            definitionIds: ids).Result, cancellationToken);
+    }
+
     /// <summary>Reads and closes one seekable cabinet member. Its snapshot also backs deferred record reads.</summary>
     internal static Task<EsmAnalysisArtifacts> AnalyzeMountedWithArtifactsAsync(
         string sourceIdentity, Func<Stream> openRead, IProgress<AnalysisProgress>? progress,
@@ -119,7 +128,8 @@ public static class EsmFileAnalyzer
         bool verbose,
         bool retainFileBuffer,
         CancellationToken cancellationToken,
-        Func<Stream>? openRead = null)
+        Func<Stream>? openRead = null,
+        IReadOnlyList<string>? definitionIds = null)
     {
         var logger = Logger.Instance;
         var previousLevel = logger.Level;
@@ -136,11 +146,19 @@ public static class EsmFileAnalyzer
             }
 
             var stopwatch = Stopwatch.StartNew();
-            var fileName = Path.GetFileName(filePath);
-            var result = new AnalysisResult { FilePath = filePath };
             var fileData = ReadPluginBytes(filePath, openRead, progress, cancellationToken);
-            result.FileSize = fileData.LongLength;
             cancellationToken.ThrowIfCancellationRequested();
+
+            if (definitionIds is { Count: > 0 } &&
+                EsmDefinitionScanner.TryAnalyze(filePath, fileData, definitionIds, progress, cancellationToken)
+                    is { } definitions)
+            {
+                definitions.AnalysisTime = stopwatch.Elapsed;
+                return new EsmAnalysisArtifacts(definitions, retainFileBuffer ? fileData : null);
+            }
+
+            var fileName = Path.GetFileName(filePath);
+            var result = new AnalysisResult { FilePath = filePath, FileSize = fileData.LongLength };
 
             // Phase 2: Parse file header (8%)
             progress?.Report(new AnalysisProgress
