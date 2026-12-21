@@ -737,6 +737,122 @@ authored conditions and actions without running the script.
   ReverseEngineered; the oracle `tools/scripts/gate2/shadowkey_cover.py` (sequence_speed) and
   `cut2-shadowkey-expectations.jsonl` follow the same rule.
 
+### Clip calls in the retail scripts (measured 2026-12-18)
+
+- **Calls** (Measured over the 1,535 `.s` with the gate-2 model of BMT's script reader, refused files included):
+  PlayAnimation 24, all in Init, 23 with one argument (sequence 8 eleven times, 0 ten, 7 twice), so looping;
+  dstar_e\dead_citizen.s line 10 `PlayAnimation(6, 127, 0)` plays sequence 6 once and holds its last frame (the 127 rule
+  above; Inferred). PlayAnimationOffset 285, SetIdleAnimation 311, SetWalkAnimation 306, SetSwingAnimation 307,
+  SetDeathAnimation 308, StopAnimating 1, SetAttachedWeapon 91 (values 222 to 226 only), SetWeaponAttach 0 calls.
+
+## How the game reads a script file (emulated 2026-12-18)
+
+- **The root ends the read** (Emulated: simkin.dll's reader, ordinal 211, under Unicorn through 6r51.app's stubs
+  SIMKIN#80 and #211 as called at 0x1006DA0C and 0x1006DA1C, on 17 retail and 8 synthetic files). It returns when the
+  root's closing `}` closes and ignores the rest: a stray `}`, a member, a second root, an `@` or an unclosed `[` after
+  the root change nothing (arat.s, spider.s and monsters\azra_rat.s, a second `}` after the root, read whole). A file
+  with no `{` gets a root labelled with its first token, no member, no error (delfhide\chest_warpaint.s,
+  lockeddoor_10.s, lockeddoor_5.s: root `//`).
+- **Faults and data runs** (Read in the simkin pseudocode; Emulated). A fault inside the root refuses the whole file:
+  null, state 4 and an error record naming the file. Faults: outside brackets a character other than a letter, digit,
+  white space or one of `- : / . _ \ ~ [ { }`; the file ending inside an open `[` or `{`. A `[` opens a data run that
+  ends at the `]` bringing the bracket depth back to zero (a backslash takes the next character literally), so an
+  unclosed `[` swallows the members after it. Lines count LF only; a missing file gives an empty tree.
+- **Calls** (Read, 0x1006144C and simkin 0x1001C80C): the game attaches the tree unchecked; a call by name finding no
+  member (a null tree included) returns 0 with no error, and a member holding `(`, `)` and `{` in order answers 1 even
+  when its body does not parse.
+- **Census** (Measured over the 1,535 retail scripts with the rule above, against the gate-2 model of BMT's reader as it
+  stood; a method here is a member whose data starts with `(`): 1,524 give BMT's methods, 3 are refused, 8 differ.
+  Refused (Emulated null, so none of their methods runs): crypt2\exit.s and dstar_e\thief_convoasdf.s (the file ends
+  inside a `[`; BMT tolerated both, keeping Init), raiders\blu_spider.s (a `(` outside brackets, line 42; BMT kept Init
+  and OnDetect). Member-walk differences (Emulated): delfhide\blanden_grizzle.s, game Init and OnHit (OnHit's `[`
+  swallows OnUse, OnKilled and OnDecay), BMT also OnKilled; crypt2\pedestal_entity.s, game also ClientShowCrystal1 to 7,
+  lost by BMT after its tolerated missing `]`. The other six hold a member whose data starts with `(` but has no body
+  once comments are dropped: five commented out line by line under a label such as `//OnDetect`, which no call names,
+  and raiders\shadowloot.s MenuQuit, written `MenuQuit[();` with a `;` before its `{` (what the game does when it is
+  called is not read). A name declared twice keeps both members (which one a call reaches is not read).
+- **BMT:** ShadowkeySimkinScript follows this rule (2026-12-18), and so does the gate-2 oracle
+  (tools/scripts/gate2/shadowkey_simkin.py): the three refused files are not read, and a commented-out member is listed
+  with no body.
+
+## Entity kinds and their object classes (read 2026-12-18)
+
+The factory 0x1002AA14 (game object table slot +0x18) runs the kind's constructor; the class is the table only that
+constructor stores; its record is the writer at +0x130, saved when the predicate at +0x104 holds (Read; kind names
+ShadowkeyWorldLegend.KindName).
+
+| Kind | Class (table) | Saved record (writer) |
+| --- | --- | --- |
+| 0 (no retail row) and any unlisted kind | Entity (0x100FF2E0) | Entity 0x10066614 |
+| 1 static prop | StaticEntity (0x100FBF80) | none (predicate false) |
+| 2 monster or NPC, 7 merchant | NPC (0x100FE2B8; 0x100FFAF4) | NPC 0x10086514, while byte +0x1E4 is 0 |
+| 3 loose item, 6 armor, 9 consumable, 15 shield | DragonStarItem (0x100FC784), DragonStarArmor (0x100FCB74), DragonStarConsumable (0x100FDA5C), DragonStarShield (0x100FD4D8) | DragonStarItem 0x1002ED3C |
+| 4 weapon, 16 special weapon | DragonStarWeapon (0x100FD65C; 0x100FDC9C) | DragonStarWeapon 0x1002EAA0 |
+| 5 spell, 14 spell upgrade scroll | DragonStarSpell (0x100FCD4C; 0x100FD344) | DragonStarSpell 0x10047584 |
+| 8 loot container | Container (0x100FFF90) | Container 0x10028A60 |
+| 10 trap | `Actor` (0x100FE62C, not the plain Actor table 0x100FE898) | Actor 0x10005164 |
+| 11 door | DragonStarDoor (0x100FC620) | ModelEntity 0x10067DB0 |
+| 12 trapped door or chest | DragonStarTrap (0x100FC974) | Container 0x10028A60 |
+| 13 (no retail row) | MPNPC (0x100FEE0C) | none (predicate false) |
+
+- **Not saved:** kinds 1 and 13, and an NPC (kind 2 or 7) whose byte +0x1E4 is set (0x10086F70; Read). No retail row has
+  kind 0 or 13 (Measured 2026-12-02, above).
+- **The kind is `entities.txt` column 3** (Emulated): the game's loader 0x10068854 filled the template table (world
+  +0xBE34), its lookup 0x1008C1CC gave (id, column 2, column 3, name) for all 735 rows with 0 differing, and a load
+  called the factory with (kind, id) (2, 89) and (8, 21); with row 89 made kind 8 it got (8, 89) and the read faulted. A
+  save stores no kind. Kinds 0, 2, 3, 4, 5, 6, 8, 9 and 15 were built under emulation; the other rows are Read only.
+
+## Zone map cell byte 1 (measured 2026-12-18)
+
+- **A movement layer** (Read, by search): copied verbatim to memory (0x1001B964), never read by the zone renderer
+  0x100166C8 or the corner light 0x1005D784. Counts (Measured on the 21 retail `.zmp` as stored, before load-time
+  stamps): 58,739 cells carry a bit; 0x01, 0x08, 0x10 and 0x80 are on none (byte 0 bit 0x80, never tested, is on 477 in
+  11 zones).
+- **0x04 blocks movement:** 40,517 cells, all 21 zones: the move test 0x10000AB8 refuses the cell and the rays
+  0x100182D0 and 0x1005F928 stop on it; it is also set at load under each solid entity (0x10066204; `models.txt` column
+  2 the solid flag, columns 3 and 4 the half extents) and by SetPassable, SetCellBlocking, UnlockZone and LockZone
+  (Read).
+- **0x20 lethal floor:** 13,064 cells in six zones (fearfrst 9,859, erthcave 1,681, broken2 588, lothcav 433, delfhide
+  324, ffarena 179): at or below the deck-aware floor the tick 0x10000498 calls the entity's stats slot +0x10 with its
+  whole current health, for an NPC a thunk (0x100A4320) to its hit routine 0x10081844 (Read); pits: Inferred.
+- **0x40 NPC barrier:** 6,242 cells in 13 zones (fearfrst 2,542, lothcav 1,522, delfhide 1,000, erthcave 694, nine with
+  fewer): blocks only entities whose IsNPC (slot +0xE4) is true (0x10000AB8; Read).
+- **0x02 deck:** 1,921 cells, dstar_w 1,723 and glaciercrawl 198: the floor 0x1001BEAC is the ceiling height when the
+  ceiling is usable and at or below z + 0x180 (Read); a bridge or upper deck (Inferred).
+- **BMT:** ShadowkeyMapCell.Flags2's doc ("Not read by the zone draw path; never holds a bit outside 0x02/0x04/0x20/0x40
+  on retail") holds; ShadowkeyWorldInspection reads only `Flags2 & 0x02`, for its "deck cells not modeled" note; nothing
+  applies 0x04, 0x20 or 0x40 (Read).
+
+## Save file layout (read and emulated 2026-12-18)
+
+- **Files** (Read; Emulated, which wins where they differ): `current.sav` in `c:\system\apps\6R51\` is rewritten on
+  every save, autosave and zone change and read on load and zone entry; `game00.sav` to `game03.sav` are its byte copies
+  (autosave: slot 0). All values little-endian and byte-packed, nothing compressed; slot names and times are kept only
+  in memory.
+- **BigFile** (Read; Emulated): u32 the total length (empty: `04 00 00 00`; a mismatch opens SaveGameCorrupted), s32 the
+  member count, per member an s16 name length (strlen + 1), the name and its NUL, an s32 offset counted from file byte 4
+  and an s32 size, then the members unpadded; a change rebuilds the file through `tmp.big`. Members: `character.dat`,
+  the player's record (DragonStarPlayer 0x10043308: a UTF-16 string, the name (Inferred), the stats, the Camera, Actor
+  with carried items, Container, ModelEntity and Entity records, quick slots, the 18 native `saved_` quest integers),
+  and one `<zone>.dat` per zone saved in or left.
+- **`<zone>.dat`** (Read; Emulated): the DragonStarLevel record (0x1002FA5C): s32 width, s32 height, (w x h) >> 3 bytes
+  of a one-bit-per-cell map, raw32 +0x460, u16 +0x468, u16 +0x478; the Level record (0x10071AC4): u16 world +0x12618,
+  the level's script variables, 0xFF, s32 +0x428, six s32, an s16 count and that many (x, y, value) triples that restore
+  cell byte 1; then per saved entity but the player u8 1, its s16 template id and its class's record; u8 0 ends the
+  list; u8 world +0xBE0E. A script variable (u8 1, wide name, wide value) is each direct child of the script tree whose
+  value holds no `{`, `saved_` or not, in tree order (Emulated).
+- **Template id = `entities.txt` id** (Emulated): the zone writer put 89 and 21 before a monsters\Azra.s NPC and a
+  !footlocker chest; the load rebuilt each through the factory with its row's column 3 and consumed the member exactly
+  (448 of 448 bytes).
+- **Corrections** (Emulated: a round trip of 187 fields, 0 differing, without the readers 168 of 178): the zone member
+  starts with DragonStarLevel's record, not the base Level's; the Entity string at +0xE2 is the SCRIPT the load reopens,
+  not the model; container entries come back REVERSED; quick slots are compacted on load and the equipped items restored
+  by position, so a gap loses one; level +0x428 reads back 0 (Read, 0x10072410). Neither reader checks its member's end.
+- **Not proven:** no save from real play has been read (a save from EKA2L1 is the stated final check); kinds 1, 7, 10 to
+  14 and 16 never built; no load through `current.sav` and the BigFile reader (members read as captured); no script code
+  after the load (Init patched to return 0); the file system and some world fields were stand-ins. A Python prototype
+  parses every harness member to its end.
+
 ## N-Gage save files
 
 Open `current.sav` or a `game00.sav`–`game03.sav` slot in Explore Records, or run `save decode <slot.sav>`.
