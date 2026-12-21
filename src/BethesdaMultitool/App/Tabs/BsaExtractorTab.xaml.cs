@@ -3,16 +3,16 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
 using Slfx77.Multitool.WinUI.Workflows;
+using Slfx77.Multitool.WinUI.Localization;
+using Slfx77.Multitool.WinUI.Workspaces;
 using BethesdaMultitool.Core.Formats.Bsa.Extraction;
 using BethesdaMultitool.Core.Formats.Bsa.Index;
 using BethesdaMultitool.Core.Formats.Bsa.Models;
 using BethesdaMultitool.Core.Formats.Bsa;
 using BethesdaMultitool.Core.Formats.Papyrus;
 using BethesdaMultitool.Core.Localization;
-using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
 using Slfx77.Multitool.Core.Localization;
 using Slfx77.Multitool.Core.Presentation;
 using FormatRegistry = BethesdaMultitool.Core.Formats.FormatRegistry;
@@ -43,11 +43,20 @@ public sealed partial class BsaExtractorTab : UserControl, IDisposable
     private string _currentSortColumn = "Path";
     private bool _sortAscending = true;
     private bool _disposed;
+    private ToolWorkspace _page = null!;
+    private FrameworkElement _detectedField = null!;
+    private TextBlock _detectedText = null!;
+    private TextBlock _platformText = null!;
+    private PanelSection _archiveFacts = null!;
+    private PanelSection _fileDetails = null!;
+    private string _filterStatus = string.Empty;
+    private bool _updatingChecks;
 
     /// <summary>Creates the archive controls and one shared table projection over the original archive rows.</summary>
     public BsaExtractorTab()
     {
         InitializeComponent();
+        ComposePage(MainWindow.Instance!.Localization);
         _filesView = new SortedTableView(
             _allFiles,
             callback => DispatcherQueue.TryEnqueue(() => callback()),
@@ -57,6 +66,38 @@ public sealed partial class BsaExtractorTab : UserControl, IDisposable
         FilesListView.ItemsSource = _filesView;
 
         UpdateEmptyState();
+    }
+
+    /// <summary>Adopts Shared's tool frame while retaining the archive's original row projection and extraction commands.</summary>
+    private void ComposePage(LocalizationController localization)
+    {
+        PartsHolder.Children.Clear();
+        var page = _page = new ToolWorkspace(localization, "ArchiveExtractor");
+        page.AddField("Archive", catalog => catalog.GetString("ArchiveExtractor_ArchiveField"), ArchiveNameText, OpenArchiveButton);
+        _detectedText = PanelRow.Note(string.Empty);
+        _platformText = new TextBlock { Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"] };
+        var badge = new Border { Child = _platformText, Style = (Style)Application.Current.Resources["WorkspaceBadgeStyle"] };
+        var detection = new Grid { ColumnSpacing = 8 };
+        detection.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        detection.ColumnDefinitions.Add(new ColumnDefinition());
+        detection.Children.Add(badge);
+        Grid.SetColumn(_detectedText, 1);
+        detection.Children.Add(_detectedText);
+        _detectedField = page.AddField("Detected", catalog => catalog.GetString("ArchiveExtractor_DetectedField"), detection);
+        page.AddField("Output", catalog => catalog.GetString("ArchiveExtractor_OutputField"), OutputDirectoryTextBox, BrowseOutputButton);
+        page.Bar.Add(ExtensionFilterCombo);
+        page.Bar.Add(FolderFilterBox, stretches: true);
+        page.Bar.Add(SelectAllButton);
+        page.Bar.Add(SelectNoneButton);
+        page.Body = FileTableHost;
+        _archiveFacts = PanelSection.Untitled();
+        _fileDetails = new PanelSection(ArchiveStrings.GetString("ArchiveExtractor_FileDetails"));
+        page.Options.Children.Add(_archiveFacts);
+        page.Options.Children.Add(new PanelSection(ArchiveStrings.GetString("BsaExtractorTab_Extraction.Text"), ConvertFilesCheckbox));
+        page.Options.Children.Add(_fileDetails);
+        page.Actions.Children.Add(CancelButton);
+        page.Actions.Children.Add(ExtractButton);
+        Content = page;
     }
 
     /// <summary>Borrows the original window services before native picker requests can begin.</summary>
@@ -104,6 +145,7 @@ public sealed partial class BsaExtractorTab : UserControl, IDisposable
         }
 
         _disposed = true;
+        _page.Dispose();
         _filesView.ProjectionChanged -= FilesView_ProjectionChanged;
         _filesView.Dispose();
         ReleaseRowSubscriptions();
@@ -133,7 +175,7 @@ public sealed partial class BsaExtractorTab : UserControl, IDisposable
     /// <param name="e">The name of the changed row property.</param>
     private void File_PropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(BsaFileEntry.IsSelected))
+        if (!_updatingChecks && e.PropertyName == nameof(BsaFileEntry.IsSelected))
         {
             UpdateSelectionStats();
         }
@@ -143,8 +185,11 @@ public sealed partial class BsaExtractorTab : UserControl, IDisposable
     {
         var hasArchive = _reader is not null;
         NoArchivePanel.Visibility = hasArchive ? Visibility.Collapsed : Visibility.Visible;
-        ArchiveInfoCard.Visibility = hasArchive ? Visibility.Visible : Visibility.Collapsed;
-        StatsCard.Visibility = hasArchive ? Visibility.Visible : Visibility.Collapsed;
+        _detectedField.Visibility = hasArchive ? Visibility.Visible : Visibility.Collapsed;
+        _archiveFacts.Visibility = hasArchive ? Visibility.Visible : Visibility.Collapsed;
+        _page.Bar.Visibility = hasArchive ? Visibility.Visible : Visibility.Collapsed;
+        BrowseOutputButton.IsEnabled = hasArchive && _cts is null;
+        UpdateFileDetails();
         ExtractButton.IsEnabled = hasArchive && _cts is null && _filesView.Cast<BsaFileEntry>().Any(f => f.IsSelected);
     }
 
@@ -154,7 +199,7 @@ public sealed partial class BsaExtractorTab : UserControl, IDisposable
     /// <remarks>Only native picker faults after pane or window shutdown are ignored; active-owner faults propagate.</remarks>
     private async void SelectBsaButton_Click(object sender, RoutedEventArgs e)
     {
-        if (!CanUsePickers)
+        if (!CanUsePickers || _cts is not null)
         {
             return;
         }
@@ -167,7 +212,7 @@ public sealed partial class BsaExtractorTab : UserControl, IDisposable
         {
             return;
         }
-        if (path is null || !CanUsePickers)
+        if (path is null || !CanUsePickers || _cts is not null)
         {
             return;
         }
@@ -197,7 +242,7 @@ public sealed partial class BsaExtractorTab : UserControl, IDisposable
                 }
             });
 
-            if (generation != _loadGeneration)
+            if (generation != _loadGeneration || !CanUsePickers || _cts is not null)
             {
                 // A newer load superseded this one while it parsed; discard quietly.
                 reader.Dispose();
@@ -210,35 +255,9 @@ public sealed partial class BsaExtractorTab : UserControl, IDisposable
             _reader = reader;
             _archiveName = Path.GetFileName(path);
 
-            // Update UI with archive info (format-aware: BSA or BA2)
-            ArchiveNameText.Text = _archiveName;
-            ArchivePlatformText.Text = _reader.PlatformLabel;
-            ArchivePlatformText.Foreground = _reader.PlatformLabel == "Xbox 360"
-                ? new SolidColorBrush(Colors.Yellow)
-                : new SolidColorBrush(Colors.Green);
-            ArchiveFileCountText.Text = _reader.TotalFiles.ToString("N0");
-
-            if (_reader.Bsa is { } bsa)
-            {
-                ArchiveFolderCountText.Text = bsa.Header.FolderCount.ToString("N0");
-                ArchiveCompressedText.Text = bsa.Header.DefaultCompressed ? "Yes" : "No";
-
-                var contentTypes = new List<string>();
-                if (bsa.Header.FileFlags.HasFlag(BsaFileFlags.Meshes)) contentTypes.Add("Meshes");
-                if (bsa.Header.FileFlags.HasFlag(BsaFileFlags.Textures)) contentTypes.Add("Textures");
-                if (bsa.Header.FileFlags.HasFlag(BsaFileFlags.Sounds)) contentTypes.Add("Sounds");
-                if (bsa.Header.FileFlags.HasFlag(BsaFileFlags.Voices)) contentTypes.Add("Voices");
-                if (bsa.Header.FileFlags.HasFlag(BsaFileFlags.Menus)) contentTypes.Add("Menus");
-                if (bsa.Header.FileFlags.HasFlag(BsaFileFlags.Misc)) contentTypes.Add("Misc");
-                ArchiveContentText.Text = contentTypes.Count > 0 ? string.Join(", ", contentTypes) : "Unknown";
-            }
-            else
-            {
-                // BA2: flat container with no folder tree or content flags.
-                ArchiveFolderCountText.Text = _reader.GetFolderStats().Count.ToString("N0");
-                ArchiveCompressedText.Text = _reader.Ba2!.Header.CompressionFormat.ToString();
-                ArchiveContentText.Text = "—";
-            }
+            ArchiveNameText.Text = path;
+            OutputDirectoryTextBox.Text = string.Empty;
+            ShowArchiveFacts();
 
             // Load files
             ReleaseRowSubscriptions();
@@ -290,6 +309,51 @@ public sealed partial class BsaExtractorTab : UserControl, IDisposable
         }
     }
 
+    private void ShowArchiveFacts()
+    {
+        if (_reader is not { } archive) return;
+        var strings = ArchiveStrings;
+        var folderCount = archive.Bsa is { } bsa ? bsa.Header.FolderCount.ToString("N0", strings.Culture)
+            : archive.GetFolderStats().Count.ToString("N0", strings.Culture);
+        var fileCount = archive.TotalFiles.ToString("N0", strings.Culture);
+        _platformText.Text = archive.PlatformLabel;
+        _detectedText.Text = strings.Format("ArchiveExtractor_DetectedSummary", folderCount, fileCount);
+        var content = "—";
+        var compression = archive.Ba2?.Header.CompressionFormat.ToString() ?? "—";
+        if (archive.Bsa is { } legacy)
+        {
+            var types = new List<string>();
+            if (legacy.Header.FileFlags.HasFlag(BsaFileFlags.Meshes)) types.Add("Meshes");
+            if (legacy.Header.FileFlags.HasFlag(BsaFileFlags.Textures)) types.Add("Textures");
+            if (legacy.Header.FileFlags.HasFlag(BsaFileFlags.Sounds)) types.Add("Sounds");
+            if (legacy.Header.FileFlags.HasFlag(BsaFileFlags.Voices)) types.Add("Voices");
+            if (legacy.Header.FileFlags.HasFlag(BsaFileFlags.Menus)) types.Add("Menus");
+            if (legacy.Header.FileFlags.HasFlag(BsaFileFlags.Misc)) types.Add("Misc");
+            content = types.Count > 0 ? string.Join(", ", types) : "Unknown";
+            compression = legacy.Header.DefaultCompressed ? strings.GetString("BsaExtractor_CompressedYes") : strings.GetString("ArchiveExtractor_No");
+        }
+        _archiveFacts.Items.Clear();
+        _archiveFacts.Items.Add(PanelRow.Facts((strings.GetString("ArchiveExtractor_Content"), content),
+            (strings.GetString("Col_Compressed.Text"), compression)));
+    }
+
+    private async void BrowseOutputButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_reader is null || _cts is not null || !CanUsePickers) return;
+        var generation = _loadGeneration;
+        var path = await PickOutputFolderAsync();
+        if (path is not null && CanUsePickers && _cts is null && generation == _loadGeneration)
+        {
+            OutputDirectoryTextBox.Text = path;
+        }
+    }
+
+    private async Task<string?> PickOutputFolderAsync()
+    {
+        try { return await WindowServices.PickFolderAsync(); }
+        catch (Exception) when (!CanUsePickers) { return null; }
+    }
+
     /// <summary>Applies the current archive predicates and shared GUI sort policy without rebuilding or cloning source rows.</summary>
     /// <param name="updateSort">Whether an explicit header change also updates the retained projection sort.</param>
     /// <remarks>Names use Shared's natural case-insensitive ordering; active status sorts update with row status changes.</remarks>
@@ -313,7 +377,7 @@ public sealed partial class BsaExtractorTab : UserControl, IDisposable
             _filesView.SetSort(GetSortProperty(_currentSortColumn), _sortAscending);
         }
 
-        FilterStatusText.Text = string.IsNullOrEmpty(extensionFilter) && string.IsNullOrEmpty(folderFilter)
+        _filterStatus = string.IsNullOrEmpty(extensionFilter) && string.IsNullOrEmpty(folderFilter)
             ? ArchiveStrings.Format("BsaExtractor_ShowingAll", _filesView.Count)
             : ArchiveStrings.Format("BsaExtractor_ShowingFiltered", _filesView.Count, _allFiles.Count);
 
@@ -343,8 +407,12 @@ public sealed partial class BsaExtractorTab : UserControl, IDisposable
         var selectedCount = selectedFiles.Count;
         var selectedSize = selectedFiles.Sum(f => f.Size);
 
-        SelectedCountText.Text = ArchiveStrings.Format("BsaExtractor_SelectedCount", selectedCount);
-        SelectedSizeText.Text = BsaExtractionEngine.FormatSize(selectedSize, ArchiveStrings.Culture);
+        if (_reader is not null && _cts is null)
+        {
+            var count = ArchiveStrings.Format("BsaExtractor_SelectedCount", selectedCount);
+            var size = BsaExtractionEngine.FormatSize(selectedSize, ArchiveStrings.Culture);
+            _page.Status.Text = $"{_filterStatus} · {count} · {size}";
+        }
         ExtractButton.IsEnabled = _cts is null && selectedCount > 0;
     }
 
@@ -364,29 +432,47 @@ public sealed partial class BsaExtractorTab : UserControl, IDisposable
     /// <summary>Checks only currently visible rows while retaining hidden export checks and independent preview focus.</summary>
     /// <param name="sender">The selection command button.</param>
     /// <param name="e">The native button invocation.</param>
-    private void SelectAllButton_Click(object sender, RoutedEventArgs e)
-    {
-        foreach (var file in _filesView.Cast<BsaFileEntry>())
-        {
-            file.IsSelected = true;
-        }
-    }
+    private void SelectAllButton_Click(object sender, RoutedEventArgs e) => SetVisibleChecks(true);
 
     /// <summary>Clears checks only on currently visible rows without changing hidden checks or preview focus.</summary>
     /// <param name="sender">The selection command button.</param>
     /// <param name="e">The native button invocation.</param>
-    private void SelectNoneButton_Click(object sender, RoutedEventArgs e)
+    private void SelectNoneButton_Click(object sender, RoutedEventArgs e) => SetVisibleChecks(false);
+
+    private void SetVisibleChecks(bool isChecked)
     {
-        foreach (var file in _filesView.Cast<BsaFileEntry>())
+        _updatingChecks = true;
+        try
         {
-            file.IsSelected = false;
+            foreach (var file in _filesView.Cast<BsaFileEntry>()) file.IsSelected = isChecked;
+        }
+        finally
+        {
+            _updatingChecks = false;
+            UpdateSelectionStats();
         }
     }
 
-    private void FilesListView_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void FilesListView_SelectionChanged(object sender, SelectionChangedEventArgs e) => UpdateFileDetails();
+
+    private void UpdateFileDetails()
     {
-        ViewPapyrusButton.IsEnabled = FilesListView.SelectedItem is BsaFileEntry entry &&
-                                     entry.Extension.Equals(".pex", StringComparison.OrdinalIgnoreCase);
+        if (_fileDetails is null) return;
+        _fileDetails.Items.Clear();
+        var entry = FilesListView.SelectedItem as BsaFileEntry;
+        _fileDetails.Visibility = entry is null ? Visibility.Collapsed : Visibility.Visible;
+        ViewPapyrusButton.IsEnabled = entry?.Extension.Equals(".pex", StringComparison.OrdinalIgnoreCase) == true;
+        if (entry is null) return;
+        var strings = ArchiveStrings;
+        _fileDetails.Items.Add(new TextBlock { Text = entry.FileName, TextWrapping = TextWrapping.Wrap,
+            Style = (Style)Application.Current.Resources["BodyStrongTextBlockStyle"] });
+        var folder = string.IsNullOrEmpty(entry.FolderPath) ? strings.GetString("ArchiveExtractor_Root") : entry.FolderPath;
+        var offset = entry.Record.Offset >= 0 ? $"0x{entry.Record.Offset:X}" : "—";
+        _fileDetails.Items.Add(PanelRow.Facts((strings.GetString("Col_Folder.Text"), folder),
+            (strings.GetString("ArchiveExtractor_MemberOffset"), offset),
+            (strings.GetString("Col_Size.Text"), entry.SizeDisplay),
+            (strings.GetString("Col_Compressed.Text"), entry.IsCompressed ? strings.GetString("BsaExtractor_CompressedYes") : strings.GetString("ArchiveExtractor_No"))));
+        if (ViewPapyrusButton.IsEnabled) _fileDetails.Items.Add(ViewPapyrusButton);
     }
 
     private async void ViewPapyrusButton_Click(object sender, RoutedEventArgs e)
@@ -482,26 +568,21 @@ public sealed partial class BsaExtractorTab : UserControl, IDisposable
     /// <remarks>Late picker results or faults cannot start extraction after shutdown; processing retains its existing handling.</remarks>
     private async void ExtractButton_Click(object sender, RoutedEventArgs e)
     {
-        if (_reader is null || !CanUsePickers)
+        if (_reader is null || _cts is not null || !CanUsePickers)
         {
             return;
         }
 
-        string? outputPath;
-        try
-        {
-            outputPath = await WindowServices.PickFolderAsync();
-        }
-        catch (Exception) when (!CanUsePickers)
+        var generation = _loadGeneration;
+        string? outputPath = OutputDirectoryTextBox.Text;
+        if (string.IsNullOrWhiteSpace(outputPath)) outputPath = await PickOutputFolderAsync();
+        if (string.IsNullOrWhiteSpace(outputPath) || !CanUsePickers || _reader is null || _cts is not null || generation != _loadGeneration)
         {
             return;
         }
-        if (outputPath is null || !CanUsePickers || _reader is null)
-        {
-            return;
-        }
-
+        OutputDirectoryTextBox.Text = outputPath;
         var selectedEntries = _filesView.Cast<BsaFileEntry>().Where(f => f.IsSelected).ToList();
+        if (selectedEntries.Count == 0) return;
         var convertFiles = ConvertFilesCheckbox.IsChecked == true;
 
         // Enable conversions if requested. Conversion (DDX/XMA/NIF) is an Xbox 360 / BSA concern; for a
@@ -532,8 +613,9 @@ public sealed partial class BsaExtractorTab : UserControl, IDisposable
         _cts = new CancellationTokenSource();
         ExtractButton.IsEnabled = false;
         CancelButton.Visibility = Visibility.Visible;
-        ExtractionProgress.Visibility = Visibility.Visible;
-        ExtractionProgress.Value = 0;
+        OpenArchiveButton.IsEnabled = false;
+        BrowseOutputButton.IsEnabled = false;
+        _page.Progress = 0;
 
         var options = new BsaExtractionEngine.ExtractionOptions
         {
@@ -571,11 +653,11 @@ public sealed partial class BsaExtractorTab : UserControl, IDisposable
             };
             await dialog.ShowAsync();
 
-            FilterStatusText.Text = strings.Format("BsaExtractor_ShowingCount", _filesView.Count);
+            _filterStatus = strings.Format("BsaExtractor_ShowingCount", _filesView.Count);
         }
         catch (OperationCanceledException)
         {
-            FilterStatusText.Text = strings.GetString("BsaExtractor_ExtractionCanceled");
+            _filterStatus = strings.GetString("BsaExtractor_ExtractionCanceled");
 
             // Mark remaining as skipped
             foreach (var entry in selectedEntries.Where(e =>
@@ -598,10 +680,13 @@ public sealed partial class BsaExtractorTab : UserControl, IDisposable
         }
         finally
         {
+            _cts?.Dispose();
             _cts = null;
-            ExtractButton.IsEnabled = true;
             CancelButton.Visibility = Visibility.Collapsed;
-            ExtractionProgress.Visibility = Visibility.Collapsed;
+            _page.Progress = null;
+            OpenArchiveButton.IsEnabled = CanUsePickers;
+            BrowseOutputButton.IsEnabled = CanUsePickers;
+            UpdateSelectionStats();
         }
     }
 
@@ -624,8 +709,8 @@ public sealed partial class BsaExtractorTab : UserControl, IDisposable
                 {
                     try
                     {
-                        ExtractionProgress.Value = (double)current / total * 100;
-                        FilterStatusText.Text = strings.Format("BsaExtractor_Extracting", fileName, current, total);
+                        _page.Progress = total > 0 ? (double)current / total : 0;
+                        _page.Status.Text = strings.Format("BsaExtractor_Extracting", fileName, current, total);
                     }
                     catch { /* ignore UI errors */ }
                 });
@@ -634,7 +719,7 @@ public sealed partial class BsaExtractorTab : UserControl, IDisposable
             {
                 DispatcherQueue.TryEnqueue(() =>
                 {
-                    try { FilterStatusText.Text = message; }
+                    try { _page.Status.Text = message; }
                     catch { /* ignore UI errors */ }
                 });
             },

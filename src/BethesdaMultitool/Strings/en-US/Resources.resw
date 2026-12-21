@@ -848,6 +848,15 @@
     <value>Extract Selected</value>
   </data>
   <data name="BsaExtractor_AllTypes" xml:space="preserve"><value>All types</value></data>
+  <data name="ArchiveExtractor_ArchiveField" xml:space="preserve"><value>Archive</value></data>
+  <data name="ArchiveExtractor_DetectedField" xml:space="preserve"><value>Detected</value></data>
+  <data name="ArchiveExtractor_OutputField" xml:space="preserve"><value>Output</value></data>
+  <data name="ArchiveExtractor_DetectedSummary" xml:space="preserve"><value>Folders {0} · Files {1}</value></data>
+  <data name="ArchiveExtractor_Content" xml:space="preserve"><value>Content</value></data>
+  <data name="ArchiveExtractor_FileDetails" xml:space="preserve"><value>File details</value></data>
+  <data name="ArchiveExtractor_MemberOffset" xml:space="preserve"><value>Member offset</value></data>
+  <data name="ArchiveExtractor_No" xml:space="preserve"><value>No</value></data>
+  <data name="ArchiveExtractor_Root" xml:space="preserve"><value>Root</value></data>
   <data name="BsaExtractor_LoadFailed" xml:space="preserve"><value>Failed to load archive:&#10;{0}</value><comment>{0} = error detail</comment></data>
   <data name="BsaExtractor_ShowingAll" xml:space="preserve"><value>Showing all {0:N0} files</value><comment>{0} = visible file count</comment></data>
   <data name="BsaExtractor_ShowingFiltered" xml:space="preserve"><value>Showing {0:N0} of {1:N0} files</value><comment>{0} = visible file count, {1} = total file count</comment></data>
