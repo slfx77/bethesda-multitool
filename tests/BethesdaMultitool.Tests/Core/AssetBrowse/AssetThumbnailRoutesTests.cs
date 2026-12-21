@@ -225,6 +225,7 @@ public sealed class AssetThumbnailRoutesTests : IDisposable
 
         Assert.Equal("\uF158", AssetKindGlyphs.For(AssetNodeKind.Model));
         Assert.Equal("\uE8B7", AssetKindGlyphs.For(AssetNodeKind.Folder));
+        Assert.Equal("\uE7B8", AssetKindGlyphs.For(AssetNodeKind.Archive));
         Assert.Equal(AssetKindGlyphs.For(AssetNodeKind.Folder),
             new AssetNode("Data", "", AssetNodeKind.Folder, 0).DisplayGlyph);
         Assert.All(glyphs, glyph => Assert.Single(Assert.IsType<string>(glyph)));

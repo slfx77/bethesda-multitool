@@ -52,7 +52,7 @@ internal static class AssetKindGlyphs
         AssetNodeKind.Audio => "",
         AssetNodeKind.Model => Model,
         AssetNodeKind.Map => "",
-        AssetNodeKind.Archive => "",
+        AssetNodeKind.Archive => "\uE7B8",
         AssetNodeKind.Plugin => "",
         AssetNodeKind.Text => "",
         AssetNodeKind.Save => "",
