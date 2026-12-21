@@ -307,7 +307,13 @@ internal sealed class LoadOrderSelectionView
                         : models.GetValueOrDefault(reference.BaseFormId),
                     Bounds = leveledLists.Contains(reference.BaseFormId)
                         ? reference.Bounds
-                        : bounds.GetValueOrDefault(reference.BaseFormId)
+                        : bounds.GetValueOrDefault(reference.BaseFormId),
+                    // Its plugin's parse moved it out of this cell; it is back under its physical parent here, and the
+                    // move below takes it to its grid cell again.
+                    OriginCellFormId = reference.OriginCellFormId == cell.FormId ? null : reference.OriginCellFormId,
+                    AssignmentSource = reference.OriginCellFormId == cell.FormId
+                        ? "CellGrup"
+                        : reference.AssignmentSource
                 }).ToList()
                 : [];
             var terrain = terrainByCell.TryGetValue(cell.FormId, out var candidates) && candidates.Length == 1
@@ -332,6 +338,13 @@ internal sealed class LoadOrderSelectionView
                 RuntimeTerrainMesh = null
             };
         }
+        // A worldspace keeps its persistent references under one container CELL, and the engine files each under the
+        // grid cell its position falls in (TESWorldSpace::AssignPersistentRefsToCell). The maps draw the grid cells and
+        // never the container, so left there FalloutNV.esm's 6,060 (doors, people, the REPCONN launch dome) were
+        // missing from every view of a plugin opened this way. The same move as a plain parse's; PlacementComponents
+        // keep the physical parents.
+        CellLinkageHandler.RedistributePersistentRefs(Records.Cells,
+            new RecordParserContext(new EsmRecordScanResult()));
         Records.RelinkWorldspaceCells();
         // The reset above draws each cell's winning LAND. In Fallout 3, New Vegas and Skyrim a WRLD PNAM bit 0
         // child then holds its source worldspace's winning LAND in every exterior cell, and every exterior cell takes
