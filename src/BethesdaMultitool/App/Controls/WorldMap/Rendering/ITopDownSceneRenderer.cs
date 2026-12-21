@@ -1,4 +1,5 @@
 using BethesdaMultitool.Core.Formats.Esm.Models;
+using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Camera;
 using BethesdaMultitool.Core.WorldData;
 
@@ -99,13 +100,20 @@ internal interface ITopDownSceneRenderer
     ///     a single tilted view hides whatever stands behind the near-side walls.
     /// </param>
     /// <param name="interactiveOverlay">Limits GPU mesh uploads in one pass of the live 2D map.</param>
+    /// <param name="mapWeather">
+    ///     The weather the 2D map is lit by (its Weather choice, else the worldspace's climate default as
+    ///     <see cref="MapDaylightResolver.ResolveWeather" /> picks it), so the overlay's references and water share
+    ///     the ground's weather (owner request of December 18). Null keeps the 3D view's own selected weather (the
+    ///     profiler's and the viewer session's route).
+    /// </param>
     Task<TopDownRender?> RenderTopDownAsync(
         float worldMinX, float worldMaxX, float worldMinY, float worldMaxY,
         int pixelWidth, int pixelHeight, bool showDisabled, bool showWater, uint? worldspaceFormId,
         IReadOnlyCollection<PlacedObjectCategory> hiddenCategories,
         bool enableLighting, float gameHour, uint? interiorCellFormId, bool includeTerrainColor,
         TopDownProjection projection, (float Min, float Max)? contentWorldZ,
-        float trimetricYawDegrees, CancellationToken ct, bool interactiveOverlay = false);
+        float trimetricYawDegrees, CancellationToken ct, bool interactiveOverlay = false,
+        WeatherRecord? mapWeather = null);
 }
 
 /// <summary>

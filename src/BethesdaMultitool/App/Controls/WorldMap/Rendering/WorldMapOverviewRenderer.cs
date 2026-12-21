@@ -72,7 +72,8 @@ internal static class WorldMapOverviewRenderer
         CanvasBitmap? openSeaPeriodBitmap = null,
         float openSeaPeriod = 0f,
         Vector2 openSeaOrigin = default,
-        WorldMapBakedImages? bakedImages = null)
+        WorldMapBakedImages? bakedImages = null,
+        bool showMarkerLabels = true)
     {
         var transform = WorldMapViewportHelper.GetViewTransform(zoom, panOffset);
         ds.Transform = transform;
@@ -235,7 +236,7 @@ internal static class WorldMapOverviewRenderer
         if (locations is null)
         {
             DrawMapMarkers(ds, filteredMarkers, markers, hiddenCategories,
-                zoom, panOffset, canvasWidth, canvasHeight, colorScheme);
+                zoom, panOffset, canvasWidth, canvasHeight, colorScheme, showMarkerLabels);
         }
 
         // 4b. NPC/Creature dots (always visible)
@@ -248,7 +249,7 @@ internal static class WorldMapOverviewRenderer
         if (locations is not null && !hiddenCategories.Contains(PlacedObjectCategory.MapMarker))
         {
             DrawMorrowindLocations(ds, locations, filteredMarkers, selectedObject, hoveredObject,
-                zoom, panOffset, canvasWidth, canvasHeight, colorScheme);
+                zoom, panOffset, canvasWidth, canvasHeight, colorScheme, showMarkerLabels);
         }
 
         // 5. Selected object highlight
@@ -267,7 +268,7 @@ internal static class WorldMapOverviewRenderer
 
     private static void DrawMorrowindLocations(CanvasDrawingSession ds, MorrowindLocationSquares locations,
         List<PlacedReference> places, PlacedReference? selected, PlacedReference? hovered,
-        float zoom, Vector2 panOffset, float width, float height, HeightmapColorScheme colorScheme)
+        float zoom, Vector2 panOffset, float width, float height, HeightmapColorScheme colorScheme, bool showLabels)
     {
         var transform = ds.Transform;
         var accent = Microsoft.UI.Xaml.Application.Current?.Resources.TryGetValue("SystemAccentColor", out var value)
@@ -293,6 +294,11 @@ internal static class WorldMapOverviewRenderer
                     if (MorrowindLocationSquares.Clip(square, width, height) is not null)
                         WorldMapDrawingHelper.DrawLocationSquare(ds, square, stroke, squareColor);
                 }
+            }
+
+            if (!showLabels)
+            {
+                return;
             }
 
             var focus = places.Find(place => place.FormId == selected?.FormId);
@@ -472,7 +478,8 @@ internal static class WorldMapOverviewRenderer
         HashSet<PlacedObjectCategory> hiddenCategories,
         float zoom, Vector2 panOffset,
         float canvasWidth, float canvasHeight,
-        HeightmapColorScheme colorScheme)
+        HeightmapColorScheme colorScheme,
+        bool showLabels = true)
     {
         if (filteredMarkers.Count == 0 ||
             hiddenCategories.Contains(PlacedObjectCategory.MapMarker))
@@ -559,7 +566,7 @@ internal static class WorldMapOverviewRenderer
                 markerHalfWidth = radius;
             }
 
-            if (zoom > 0.05f && labelsDrawn < maxLabelsPerDraw && !string.IsNullOrEmpty(marker.MarkerName))
+            if (showLabels && zoom > 0.05f && labelsDrawn < maxLabelsPerDraw && !string.IsNullOrEmpty(marker.MarkerName))
             {
                 DrawMarkerLabel(ds, marker.MarkerName, pos, markerHalfWidth, labelFormat, tint, zoom);
                 labelsDrawn++;

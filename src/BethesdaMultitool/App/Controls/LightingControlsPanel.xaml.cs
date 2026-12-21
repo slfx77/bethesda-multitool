@@ -1,4 +1,5 @@
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
+using BethesdaMultitool.Localization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
@@ -11,8 +12,8 @@ namespace BethesdaMultitool;
 ///     fog / shadows / skybox toggles + time-of-day slider with stepper + lunar day) and "Weather"
 ///     (weather dropdown + wind override row) — and raises an event per change. The host owns the scene
 ///     state — this control is pure UI. Rows can be hidden per host (<see cref="ShowFog" /> /
-///     <see cref="ShowWeather" /> / <see cref="ShowSkybox" /> …); the 2D map only drives the hillshade
-///     light direction from the time-of-day slider.
+///     <see cref="ShowWeather" /> / <see cref="ShowWind" /> / <see cref="ShowSkybox" /> …); the 2D map and its
+///     export show Lighting, the time of day and the Weather list.
 /// </summary>
 public sealed partial class LightingControlsPanel : UserControl
 {
@@ -24,6 +25,8 @@ public sealed partial class LightingControlsPanel : UserControl
     // refreshes the segment text, so hosts see one unified time source.
 
     private bool _minutesSegmentSelected;
+    private bool _showWeather = true;
+    private bool _showWind = true;
     private bool _suppressWeatherSelectionEvent;
     private bool _suppressWindEvents;
 
@@ -144,19 +147,62 @@ public sealed partial class LightingControlsPanel : UserControl
 
     /// <summary>
     ///     Whether the whole Weather section (separator, header, dropdown, wind row) is shown
-    ///     (default true; the 2D map hides it).
+    ///     (default true). The wind row also follows <see cref="ShowWind" />.
     /// </summary>
     public bool ShowWeather
     {
-        get => WeatherComboBox.Visibility == Visibility.Visible;
+        get => _showWeather;
         set
         {
+            _showWeather = value;
             var vis = value ? Visibility.Visible : Visibility.Collapsed;
             WeatherSeparator.Visibility = vis;
             WeatherComboBox.Visibility = vis;
             WeatherHeader.Visibility = vis;
-            WindRow.Visibility = vis;
+            WindRow.Visibility = value && _showWind ? Visibility.Visible : Visibility.Collapsed;
         }
+    }
+
+    /// <summary>
+    ///     Whether the wind override row is shown with the Weather section (default true). The 2D map and its export
+    ///     hide it: wind moves nothing a top-down picture shows.
+    /// </summary>
+    public bool ShowWind
+    {
+        get => _showWind;
+        set
+        {
+            _showWind = value;
+            WindRow.Visibility = value && _showWeather ? Visibility.Visible : Visibility.Collapsed;
+        }
+    }
+
+    /// <summary>
+    ///     Selects <paramref name="weather" /> in the Weather list (null: the climate-default item), as a pick by the
+    ///     user does, so <see cref="WeatherChanged" /> fires when the selection moves. A weather not in the list selects
+    ///     the climate-default item.
+    /// </summary>
+    public void SelectWeather(WeatherRecord? weather)
+    {
+        if (WeatherComboBox.ItemsSource is not IReadOnlyList<WeatherDropdownItem> items || items.Count == 0)
+        {
+            return;
+        }
+
+        var index = 0;
+        if (weather is not null)
+        {
+            for (var i = 1; i < items.Count; i++)
+            {
+                if (items[i].Weather?.FormId == weather.FormId)
+                {
+                    index = i;
+                    break;
+                }
+            }
+        }
+
+        WeatherComboBox.SelectedIndex = index;
     }
 
     /// <summary>Raised when the Lighting toggle changes. Argument is the new on/off state.</summary>
@@ -221,12 +267,21 @@ public sealed partial class LightingControlsPanel : UserControl
     }
 
     /// <summary>
-    ///     Populates the weather dropdown with a "(Climate default)" entry followed by every weather,
+    ///     Populates the weather dropdown with a climate-default entry followed by every weather,
     ///     and selects the climate-default entry. Suppresses the change event during population.
     /// </summary>
-    public void SetWeathers(IReadOnlyList<WeatherRecord> weathers, string defaultLabel = "(Climate default)")
+    /// <param name="weathers">The weathers listed after the climate-default entry.</param>
+    /// <param name="defaultLabel">
+    ///     The climate-default entry's text; null is the localized "(Climate default)"
+    ///     (LightingControlsPanel_ClimateDefault), which the 2D map, its export and the 3D view share.
+    /// </param>
+    public void SetWeathers(IReadOnlyList<WeatherRecord> weathers, string? defaultLabel = null)
     {
-        var items = new List<WeatherDropdownItem> { new(defaultLabel, null, true) };
+        ArgumentNullException.ThrowIfNull(weathers);
+        var items = new List<WeatherDropdownItem>
+        {
+            new(defaultLabel ?? Strings.Get("LightingControlsPanel_ClimateDefault"), null, true)
+        };
         foreach (var w in weathers)
         {
             items.Add(new WeatherDropdownItem(WeatherLabel(w), w, false));

@@ -81,7 +81,8 @@ internal static class WorldMapExporter
         CancellationToken cancellationToken = default,
         CanvasBitmap? worldWaterBitmap = null,
         int worldWaterMinX = 0, int worldWaterMaxY = 0,
-        int worldWaterPixelWidth = 0, int worldWaterPixelHeight = 0)
+        int worldWaterPixelWidth = 0, int worldWaterPixelHeight = 0,
+        bool drawMarkerLabels = true)
     {
         using var renderTarget = CreateRenderTarget(
             mapCanvas,
@@ -202,7 +203,7 @@ internal static class WorldMapExporter
                 DrawExportMapMarkers(ds, device, pixelsPerWorldUnit, imageW, imageH,
                     gridWorldBounds, exportWorldBounds, sizing,
                     filteredMarkers, hiddenCategories, markerIconBitmaps, colorScheme,
-                    data?.Game ?? BethesdaGame.Unknown, data?.MorrowindLocations);
+                    data?.Game ?? BethesdaGame.Unknown, data?.MorrowindLocations, drawMarkerLabels);
             }
 
             ObservePhase(
@@ -387,7 +388,7 @@ internal static class WorldMapExporter
         HashSet<PlacedObjectCategory> hiddenCategories,
         IReadOnlyDictionary<int, CanvasBitmap>? markerIconBitmaps,
         HeightmapColorScheme colorScheme,
-        BethesdaGame game, MorrowindLocationSquares? locations)
+        BethesdaGame game, MorrowindLocationSquares? locations, bool drawLabels)
     {
         if (filteredMarkers.Count == 0 ||
             hiddenCategories.Contains(PlacedObjectCategory.MapMarker))
@@ -449,6 +450,11 @@ internal static class WorldMapExporter
 
         // Switch to pixel space for leader lines + labels
         ds.Transform = Matrix3x2.Identity;
+        if (!drawLabels)
+        {
+            // Marker labels off (the export's Include box): the markers keep the places the layout gave them.
+            return;
+        }
 
         var leaderColor = Color.FromArgb(150, 255, 255, 255);
         var leaderWidth = Math.Max(1f, markerSizing.MarkerRadius * 0.1f);

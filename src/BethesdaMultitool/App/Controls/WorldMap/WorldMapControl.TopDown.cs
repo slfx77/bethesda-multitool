@@ -256,6 +256,7 @@ public sealed partial class WorldMapControl
             // provider renders them in, so the world rect lines up.
             var selectedCell = _state.SelectedCell;
             var interiorCellFormId = selectedCell is { IsInterior: true } ? selectedCell.FormId : (uint?)null;
+            var mapWeather = interiorCellFormId is null ? CurrentMapWeather() : null;
 
             if (collectProfilerMetrics)
             {
@@ -272,7 +273,7 @@ public sealed partial class WorldMapControl
                     string.Create(CultureInfo.InvariantCulture,
                         $"pixels={pxW}x{pxH} showDisabled={!_hideDisabledActors} water={_showWater} "),
                     string.Create(CultureInfo.InvariantCulture,
-                        $"lighting={_gameLightingEnabled} hour={_gameHour:F2}"));
+                        $"lighting={_gameLightingEnabled} hour={_gameHour:F2} weather=0x{mapWeather?.FormId ?? 0u:X8}"));
                 Map2DProfilerTrace.Event("topdown-request-start", requestDetail);
             }
 
@@ -296,7 +297,10 @@ public sealed partial class WorldMapControl
                 projection: TopDownProjection.Straight,
                 contentWorldZ: null, // straight-down frames in XY only
                 trimetricYawDegrees: TrimetricViewProjBuilder.YawDegrees, // unused by Straight
-                ct, interactiveOverlay: true);
+                ct, interactiveOverlay: true,
+                // The map's weather (its Weather choice or the worldspace's climate default), so the references and
+                // water share the ground's weather. Interiors keep their own cell lighting route.
+                mapWeather: mapWeather);
 
             if (gen != _topDownGen)
             {

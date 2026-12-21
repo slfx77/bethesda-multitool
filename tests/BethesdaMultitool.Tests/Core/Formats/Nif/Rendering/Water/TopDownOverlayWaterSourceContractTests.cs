@@ -188,15 +188,45 @@ public sealed class TopDownOverlayWaterSourceContractTests
         var lighting = SourceContract.ReadAppSource("WorldMapControl.Lighting.cs");
         Assert.Contains("private bool _gameLightingEnabled = true;", lighting, StringComparison.Ordinal);
         var timeChanged = SourceContract.Extract(lighting,
-            "private void LightingPanel_TimeChanged(", "CurrentHillshadeZScale");
+            "private void LightingPanel_TimeChanged(", "private void LightingPanel_WeatherChanged(");
         // At the method body's own indent: outside the lit-only ground rebuild.
         Assert.Contains("\n        InvalidateTopDownOverlay();", timeChanged, StringComparison.Ordinal);
+        var weatherChanged = SourceContract.Extract(lighting,
+            "private void LightingPanel_WeatherChanged(", "CurrentHillshadeZScale");
+        Assert.Contains("_gameWeather = selection.IsClimateDefault ? null : selection.Weather;", weatherChanged,
+            StringComparison.Ordinal);
+        Assert.Contains("\n        InvalidateTopDownOverlay();", weatherChanged, StringComparison.Ordinal);
 
-        foreach (var caller in new[] { "WorldMapControl.TopDown.cs", "WorldMapControl.Export.cs" })
-        {
-            Assert.Contains("enableLighting: _gameLightingEnabled, gameHour: _gameHour,",
-                SourceContract.ReadAppSource(caller), StringComparison.Ordinal);
-        }
+        // The live overlay is lit by the map's switch, hour and weather; the export's by its own Lighting rows.
+        var live = SourceContract.ReadAppSource("WorldMapControl.TopDown.cs");
+        Assert.Contains("enableLighting: _gameLightingEnabled, gameHour: _gameHour,", live, StringComparison.Ordinal);
+        Assert.Contains("var mapWeather = interiorCellFormId is null ? CurrentMapWeather() : null;", live,
+            StringComparison.Ordinal);
+        Assert.Contains("mapWeather: mapWeather);", live, StringComparison.Ordinal);
+        var export = SourceContract.ReadAppSource("WorldMapControl.Export.cs");
+        Assert.Contains("enableLighting: req.LightingEnabled, gameHour: req.LightingHour,", export,
+            StringComparison.Ordinal);
+        Assert.Contains("mapWeather: MapWeatherFor(req.LightingWeather));", export, StringComparison.Ordinal);
+        Assert.Contains("var shading = TerrainShadingFor(exportGroundLight);", export, StringComparison.Ordinal);
+        Assert.DoesNotContain("CurrentWaterLook()", export, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheMapsWeatherReplacesTheThreeDViewsWeatherOnlyWhenGiven()
+    {
+        // Owner request of December 18: the overlay takes the 2D map's weather. Null keeps the 3D view's selection
+        // (the profilers' route), so the interface default and the atmosphere fallback must both stay.
+        var contract = SourceContract.ReadAppSource("ITopDownSceneRenderer.cs");
+        Assert.Contains("WeatherRecord? mapWeather = null);", contract, StringComparison.Ordinal);
+        var bindCall = SourceContract.Extract(SourceContract.ReadAppSource("WorldView3DControl.TopDown.cs"),
+            "BindAtmosphereConstants(cmd, recorder.FrameIndex, topDownInputs.World", "target.Bind(cmd);");
+        Assert.Contains("weatherOverride: mapWeather,", bindCall, StringComparison.Ordinal);
+        var atmosphere = SourceContract.ReadAppSource("WorldView3DControl.Atmosphere.cs");
+        Assert.Contains(
+            "var weather = weatherOverride is not null\n", atmosphere, StringComparison.Ordinal);
+        Assert.Contains("WeatherTransitionSelectionResolver.Atomic(weatherOverride, \"map-weather\", false)", atmosphere,
+            StringComparison.Ordinal);
+        Assert.Contains(": ResolveSelectedWeatherTransition(world);", atmosphere, StringComparison.Ordinal);
     }
 
     [Fact]

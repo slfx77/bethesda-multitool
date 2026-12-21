@@ -8,12 +8,13 @@
   xmlns:live="using:BethesdaMultitool.Localization">
 
   <!-- "Export as PNG (map image)", level 2 of the host's Export section (WorldExportNavigator), structured
-       to match WorldView3DExportPanel: Layer / Include / Output settings, then at the bottom the output
+       to match WorldView3DExportPanel: Layer / Include / Lighting / Output settings, then at the bottom the output
        readout, the Live preview check box and the Export button. Pure declarative XAML:
        WorldMapControl constructs this panel, reaches the internal fields, and subscribes every
        control's events in WireExportPanel() — no logic lives here; WorldExportPaneController owns
        the Live preview box. Include-checkbox defaults mirror the viewer's _show* initializers; the owner
-       re-seeds them from the live map when a worldspace loads (independent thereafter). -->
+       re-seeds them from the live map when a worldspace loads (independent thereafter), and the Lighting rows the
+       same way (owner request of December 18: Lighting, time of day and weather in the export too). -->
   <Grid RowSpacing="8">
     <Grid.RowDefinitions>
       <RowDefinition Height="*" />
@@ -81,12 +82,28 @@
           </Expander.Header>
           <StackPanel Spacing="8">
             <CheckBox x:Name="MarkersCheckBox" x:FieldModifier="internal" IsChecked="True" live:RuntimeLocalization.Uid="WorldMapExportPanel_MarkersCheckBox" />
+            <CheckBox x:Name="MarkerLabelsCheckBox" x:FieldModifier="internal" IsChecked="True" live:RuntimeLocalization.Uid="WorldMapExportPanel_MarkerLabelsCheckBox" />
             <CheckBox x:Name="NavMeshCheckBox" x:FieldModifier="internal" IsChecked="False" live:RuntimeLocalization.Uid="WorldMapExportPanel_NavMeshCheckBox" />
             <CheckBox x:Name="WaterCheckBox" x:FieldModifier="internal" IsChecked="True" live:RuntimeLocalization.Uid="WorldMapExportPanel_WaterCheckBox" />
             <CheckBox x:Name="GridCheckBox" x:FieldModifier="internal" IsChecked="True" live:RuntimeLocalization.Uid="WorldMapExportPanel_GridCheckBox" />
             <CheckBox x:Name="RenderedMeshesCheckBox" x:FieldModifier="internal" IsChecked="False"
                       live:RuntimeLocalization.Uid="WorldMapExportPanel_RenderedMeshesCheckBox" />
           </StackPanel>
+        </Expander>
+
+        <!-- ============================== Lighting ============================== -->
+        <!-- The export's own light, seeded from the map's when a worldspace loads: the Terrain textures ground, the
+             water and the Rendered models are lit by it, as the map's Settings > Lighting lights the view. -->
+        <Expander x:Name="LightingExpander"
+                  HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+          <Expander.Header>
+            <TextBlock live:RuntimeLocalization.Uid="WorldMapExportPanel_Lighting" FontWeight="SemiBold"
+                       AutomationProperties.HeadingLevel="Level3" />
+          </Expander.Header>
+          <local:LightingControlsPanel x:Name="Lighting" x:FieldModifier="internal"
+                                       live:RuntimeLocalization.Uid="WorldMapExportPanel_Lighting_2"
+                                       ShowFog="False" ShowWeather="True" ShowWind="False"
+                                       ShowDay="False" ShowShadows="False" ShowSkybox="False" />
         </Expander>
 
         <!-- ============================== Output ============================== -->

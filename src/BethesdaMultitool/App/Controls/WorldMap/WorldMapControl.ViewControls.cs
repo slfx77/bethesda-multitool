@@ -138,12 +138,14 @@ public sealed partial class WorldMapControl
 
         p.Lighting.LightingToggled += LightingPanel_LightingToggled;
         p.Lighting.TimeChanged += LightingPanel_TimeChanged;
+        p.Lighting.WeatherChanged += LightingPanel_WeatherChanged;
 
         Wire(p.CellGridCheckBox, CellGridCheckBox_Changed);
         Wire(p.NavMeshCheckBox, NavMeshCheckBox_Changed);
         p.BakedMapToggle.Click += BakedMapToggle_Click;
         Wire(p.WaterCheckBox, WaterCheckBox_Changed);
         Wire(p.MapMarkersCheckBox, MapMarkersCheckBox_Changed);
+        Wire(p.MarkerLabelsCheckBox, MarkerLabelsCheckBox_Changed);
         Wire(p.DisabledCheckBox, DisabledCheckBox_Changed);
         Wire(p.MasterTerrainCheckBox, MasterTerrainCheckBox_Changed);
         Wire(p.RenderedObjectsCheckBox, RenderedObjectsCheckBox_Changed);
@@ -297,12 +299,15 @@ public sealed partial class WorldMapControl
     ///     Current terrain-texture shading: the VCLR switch, the hill-shade diagnostic (its fixed north-west light, null
     ///     the renderer's default) and the map's light at the chosen hour (<see cref="CurrentGroundLight" />).
     /// </summary>
-    private TerrainShadingOptions CurrentTerrainShading() => new(
+    private TerrainShadingOptions CurrentTerrainShading() => TerrainShadingFor(CurrentGroundLight());
+
+    /// <summary>The terrain-texture shading under <paramref name="light" /> (the map's, or the export panel's).</summary>
+    private TerrainShadingOptions TerrainShadingFor(MapGroundLight? light) => new(
         _shadeVertexColors,
         _shadeHillshade,
         null,
         CurrentHillshadeZScale(),
-        CurrentGroundLight());
+        light);
 
     /// <summary>
     ///     Overlay request counters, convergence flags, coverage, and deterministic metrics from the

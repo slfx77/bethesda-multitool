@@ -345,7 +345,7 @@ public sealed partial class WorldView3DControl
     }
 
     private AtmosphereState.Resolved ResolveSceneAtmosphere(
-        FrameWorldContext world, float gameHour, bool lightingEnabled)
+        FrameWorldContext world, float gameHour, bool lightingEnabled, WeatherRecord? weatherOverride = null)
     {
         _starfieldEnvironmentAppliedChannels = StarfieldEnvironmentApproximationChannels.None;
         _starfieldEnvironmentRejectedChannels = StarfieldEnvironmentApproximationChannels.None;
@@ -362,7 +362,11 @@ public sealed partial class WorldView3DControl
                 cell.LightingData, template, cell.LightingTemplateInheritanceFlags ?? 0u, lightingEnabled);
         }
 
-        var weather = ResolveSelectedWeatherTransition(world);
+        // The 2D map's overlay names its own weather (the map's Weather choice or its climate default): one weather,
+        // no transition, as a pick from this view's list resolves. Null: this view's selection and region weather.
+        var weather = weatherOverride is not null
+            ? WeatherTransitionSelectionResolver.Atomic(weatherOverride, "map-weather", false)
+            : ResolveSelectedWeatherTransition(world);
         var resolved = AtmosphereState.ResolveWeatherTransition(
             gameHour, weather.CurrentWeather, weather.OutgoingWeather, weather.CurrentWeatherWeight,
             _currentClimateTiming, lightingEnabled, _data?.Game ?? default,
@@ -1614,14 +1618,15 @@ public sealed partial class WorldView3DControl
 
     /// <summary>
     ///     Builds the weather dropdown once per load via the shared lighting panel: a
-    ///     "(Climate default)" entry plus every weather in the file. Defaults to "(Climate default)".
+    ///     "(Climate default)" entry plus every weather in the file. Defaults to the panel's localized
+    ///     "(Climate default)", as the 2D map's list does.
     /// </summary>
     private void PopulateWeatherDropdown()
     {
         if (_data is null) return;
         var preview = (_data.Game == BethesdaGame.Morrowind || WeatherPreviewSelection.Applies(_data.Game)) &&
             _data.RuntimeWeatherTransition is null;
-        LightingPanel.SetWeathers(_data.AllWeathers, preview ? WeatherPreviewSelection.Label : "(Climate default)");
+        LightingPanel.SetWeathers(_data.AllWeathers, preview ? WeatherPreviewSelection.Label : null);
     }
 
     private void LightingPanel_WeatherChanged(object? sender, WeatherSelection sel)

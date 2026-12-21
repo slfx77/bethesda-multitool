@@ -16,10 +16,11 @@
   <StackPanel x:Name="FiltersSection" x:FieldModifier="internal" Spacing="8">
 
     <!-- ============================== Lighting ============================== -->
-    <!-- The map's light: on (the default) lights the Terrain textures ground and the Rendered models overlay with
-         the game's sun and ambient from the worldspace's weather at the chosen hour (noon by default); off draws the
-         3D shaders' fixed-sun flat shade, a labelled diagnostic. Fog and Weather rows are hidden: the 2D map uses
-         the on/off toggle and the time-of-day slider. The Slope layer keeps its own fixed north-west light. -->
+    <!-- The map's light: on (the default) lights the Terrain textures ground, the water and the Rendered models
+         overlay with the game's sun and ambient from the chosen weather at the chosen hour (noon and the worldspace's
+         climate default until the user picks others; owner request of December 18 for the Weather list); off draws
+         the 3D shaders' fixed-sun flat shade, a labelled diagnostic. Fog, shadows, sky, day and wind rows are hidden:
+         a top-down map shows none of them. The Slope layer keeps its own fixed north-west light. -->
     <Expander x:Name="LightingExpander" IsExpanded="True"
               HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
       <Expander.Header>
@@ -31,7 +32,7 @@
       </Expander.Header>
       <local:LightingControlsPanel x:Name="Lighting" x:FieldModifier="internal"
                                    live:RuntimeLocalization.Uid="WorldMapSettingsPanel_Lighting_2"
-                                   ShowFog="False" ShowWeather="False"
+                                   ShowFog="False" ShowWeather="True" ShowWind="False"
                                    ShowDay="False" ShowShadows="False" ShowSkybox="False" />
     </Expander>
 
@@ -57,7 +58,7 @@
     </Expander>
 
     <!-- ============================== Visibility ============================== -->
-    <!-- Water / map markers / disabled / rendered models / dangling-REFR picker. -->
+    <!-- Water / map markers / marker labels / disabled / rendered models / dangling-REFR picker. -->
     <Expander x:Name="VisibilityExpander"
               HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
       <Expander.Header>
@@ -70,6 +71,7 @@
       <StackPanel Spacing="8">
         <CheckBox x:Name="WaterCheckBox" x:FieldModifier="internal" live:RuntimeLocalization.Uid="WorldMapSettingsPanel_WaterCheckBox" IsChecked="True" />
         <CheckBox x:Name="MapMarkersCheckBox" x:FieldModifier="internal" live:RuntimeLocalization.Uid="WorldMapSettingsPanel_MapMarkersCheckBox" IsChecked="True" />
+        <CheckBox x:Name="MarkerLabelsCheckBox" x:FieldModifier="internal" live:RuntimeLocalization.Uid="WorldMapSettingsPanel_MarkerLabelsCheckBox" IsChecked="True" />
         <CheckBox x:Name="DisabledCheckBox" x:FieldModifier="internal" live:RuntimeLocalization.Uid="WorldMapSettingsPanel_DisabledCheckBox" IsChecked="False" />
         <!--  Memory dumps only (visibility gated from LoadData). Mirrors the 3D panel's checkbox of
               the same name: the terrain source is decided when the host tab builds the shared world

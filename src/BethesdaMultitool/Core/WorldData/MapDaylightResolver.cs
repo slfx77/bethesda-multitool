@@ -11,7 +11,9 @@ namespace BethesdaMultitool.Core.WorldData;
 ///     weather at that hour). The climate and weather are picked as the 3D view picks them for an exterior with its
 ///     weather list at "(Climate default)" (WorldView3DControl.Atmosphere.cs, ResolveClimate and
 ///     ResolveClimateDefaultWeather): the worldspace's CNAM, Fallout 3 and New Vegas through the parent's inherited
-///     climate, else the loaded default climate; the climate's first ungated weather, else its first. The hour's
+///     climate, else the loaded default climate; the climate's first ungated weather, else its first. A weather the
+///     user picks from the map's own Weather list (owner request of December 18: weather for the view and the export)
+///     replaces that default, as a pick from the 3D view's list does there. The hour's
 ///     atmosphere is <see cref="AtmosphereState.Resolve" /> with the climate's timing and the sun GMSTs, and for
 ///     Fallout 76 the sky term the 3D view adds (<see cref="Fallout76ExteriorAmbient" />). Without a weather there is
 ///     no game light to draw: <see cref="Resolve" /> returns null and says why, rather than fall back to
@@ -27,24 +29,51 @@ internal static class MapDaylightResolver
     internal const float DefaultHour = 12f;
 
     /// <summary>
-    ///     The ground light of <paramref name="worldspace" /> at <paramref name="hour" />, or null with
+    ///     The ground light of <paramref name="worldspace" /> at <paramref name="hour" /> under
+    ///     <paramref name="chosenWeather" /> (the map's Weather choice; null is the climate default), or null with
     ///     <paramref name="unlitReason" /> when no weather resolves for it.
     /// </summary>
     internal static MapGroundLight? Resolve(WorldViewData data, WorldspaceRecord? worldspace, float hour,
-        out string? unlitReason)
+        WeatherRecord? chosenWeather, out string? unlitReason)
     {
-        return TryResolveAtmosphere(data, worldspace, hour, out var atmosphere, out unlitReason)
+        return TryResolveAtmosphere(data, worldspace, hour, chosenWeather, out var atmosphere, out unlitReason)
             ? MapGroundLight.FromAtmosphere(atmosphere, data.Game, hour)
             : null;
     }
 
     /// <summary>
-    ///     The hour's atmosphere over <paramref name="worldspace" /> with lighting on, as the 3D view resolves it for the
-    ///     same climate and weather (the sun, ambient and sky the map's ground and water are lit by); false with
-    ///     <paramref name="unlitReason" /> when no weather resolves.
+    ///     The weather the map is lit by over <paramref name="worldspace" />: <paramref name="chosenWeather" /> when the
+    ///     user picked one, else the climate's default weather; null for Starfield (its planet weather is the 3D view's
+    ///     environment route) or when none resolves. The Rendered models overlay is lit by this same weather
+    ///     (<c>ITopDownSceneRenderer</c>'s mapWeather), so the ground, the water and the models share one weather.
+    /// </summary>
+    internal static WeatherRecord? ResolveWeather(WorldViewData data, WorldspaceRecord? worldspace,
+        WeatherRecord? chosenWeather)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        if (data.Game == BethesdaGame.Starfield)
+        {
+            return null;
+        }
+
+        if (chosenWeather is not null)
+        {
+            return chosenWeather;
+        }
+
+        var climate = ResolveClimate(data.Game, worldspace, data.Worldspaces, data.ClimatesByFormId,
+            data.WeathersByFormId);
+        return ClimateDefaultWeather(climate, data.WeathersByFormId, data.Game, data.WeatherGlobalValues);
+    }
+
+    /// <summary>
+    ///     The hour's atmosphere over <paramref name="worldspace" /> with lighting on under <paramref name="chosenWeather" />
+    ///     (null: the climate's default weather), as the 3D view resolves it for the same climate and weather (the sun,
+    ///     ambient and sky the map's ground and water are lit by), with the climate's timing (no climate: the default
+    ///     timing, as the 3D view takes it); false with <paramref name="unlitReason" /> when no weather resolves.
     /// </summary>
     internal static bool TryResolveAtmosphere(WorldViewData data, WorldspaceRecord? worldspace, float hour,
-        out AtmosphereState.Resolved atmosphere, out string? unlitReason)
+        WeatherRecord? chosenWeather, out AtmosphereState.Resolved atmosphere, out string? unlitReason)
     {
         ArgumentNullException.ThrowIfNull(data);
         atmosphere = default;
@@ -58,8 +87,8 @@ internal static class MapDaylightResolver
         }
 
         var climate = ResolveClimate(game, worldspace, data.Worldspaces, data.ClimatesByFormId, data.WeathersByFormId);
-        var weather = ClimateDefaultWeather(climate, data.WeathersByFormId, game, data.WeatherGlobalValues);
-        if (climate is null || weather is null)
+        var weather = chosenWeather ?? ClimateDefaultWeather(climate, data.WeathersByFormId, game, data.WeatherGlobalValues);
+        if (weather is null)
         {
             unlitReason = climate is null
                 ? "Ground drawn unlit: no climate resolves for this worldspace, so no weather gives its light."
@@ -69,7 +98,7 @@ internal static class MapDaylightResolver
         }
 
         var settings = data.GameSettingsByEditorId;
-        var timing = AtmosphereState.ClimateTiming.FromClimateData(climate.Timing) with
+        var timing = AtmosphereState.ClimateTiming.FromClimateData(climate?.Timing) with
         {
             DaytimeColorExtensionHours = GmstFloat(settings, "fDaytimeColorExtension")
         };

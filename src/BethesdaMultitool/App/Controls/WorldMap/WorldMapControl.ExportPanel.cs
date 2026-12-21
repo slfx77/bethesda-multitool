@@ -23,13 +23,18 @@ internal sealed record MapExportRequest(
     bool IncludeWater,
     bool IncludeGrid,
     bool Tiled,
-    bool IncludeRenderedMeshes);
+    bool IncludeRenderedMeshes,
+    bool IncludeMarkerLabels,
+    bool LightingEnabled,
+    float LightingHour,
+    WeatherRecord? LightingWeather);
 
 /// <summary>
 ///     "Export as PNG (map image)" in the host's Export section (Layer / Include / Output), replacing the old modal
 ///     <c>MapExportDialog</c> + toolbar button and mirroring <c>WorldView3DControl.ExportPanel.cs</c>.
 ///     The viewer owns <see cref="ExportPanel" /> and wires it here; the include toggles are an
-///     INDEPENDENT copy (seeded once from the live map, then separate), and the "Export…" button drives
+///     INDEPENDENT copy (seeded once from the live map, then separate), as are its Lighting rows (the switch, the hour
+///     and the Weather list; owner request of December 18), and the "Export…" button drives
 ///     the same tile pipeline (<see cref="RunExportAsync" />) writing to the folder/name fields instead
 ///     of a save picker. Its Live preview shows the export's layer and includes on the live map with the
 ///     frame and tile seams of the plan Export… would run (<see cref="WorldMapExportPlanner" />).
@@ -135,6 +140,10 @@ public sealed partial class WorldMapControl
             include.Checked += ExportInclude_Changed;
             include.Unchecked += ExportInclude_Changed;
         }
+
+        p.Lighting.LightingToggled += (_, _) => RefreshExportPreview();
+        p.Lighting.TimeChanged += (_, _) => RefreshExportPreview();
+        p.Lighting.WeatherChanged += (_, _) => RefreshExportPreview();
 
         _suspendExportLongEdge = true;
         p.LongEdgeNumberBox.Value = ExportLongEdge;
@@ -245,9 +254,13 @@ public sealed partial class WorldMapControl
                 Math.Max(0, Array.FindIndex(s_exportLayers, entry => entry.Layer == _currentLayer));
             ExportPanel.MarkersCheckBox.IsChecked =
                 !_hiddenCategories.Contains(PlacedObjectCategory.MapMarker);
+            ExportPanel.MarkerLabelsCheckBox.IsChecked = _showMarkerLabels;
             ExportPanel.NavMeshCheckBox.IsChecked = _showNavMesh;
             ExportPanel.WaterCheckBox.IsChecked = _showWater;
             ExportPanel.GridCheckBox.IsChecked = _showCellGrid;
+            ExportPanel.Lighting.LightingEnabled = _gameLightingEnabled;
+            ExportPanel.Lighting.GameHour = _gameHour;
+            ExportPanel.Lighting.SelectWeather(_gameWeather);
         }
 
         if (_exportBoundsValid)
@@ -506,5 +519,9 @@ public sealed partial class WorldMapControl
             IncludeWater: ExportPanel.WaterCheckBox.IsChecked == true,
             IncludeGrid: ExportPanel.GridCheckBox.IsChecked == true,
             Tiled: ExportPanel.TiledCheckBox.IsChecked == true,
-            IncludeRenderedMeshes: ExportPanel.RenderedMeshesCheckBox.IsChecked == true);
+            IncludeRenderedMeshes: ExportPanel.RenderedMeshesCheckBox.IsChecked == true,
+            IncludeMarkerLabels: ExportPanel.MarkerLabelsCheckBox.IsChecked == true,
+            LightingEnabled: ExportPanel.Lighting.LightingEnabled,
+            LightingHour: (float)ExportPanel.Lighting.GameHour,
+            LightingWeather: ExportPanel.Lighting.CurrentWeatherSelection.Weather);
 }

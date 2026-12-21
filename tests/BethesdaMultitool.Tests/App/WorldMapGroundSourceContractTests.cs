@@ -64,7 +64,12 @@ public sealed class WorldMapGroundSourceContractTests
         var lighting = SourceContract.ReadAppSource("WorldMapControl.Lighting.cs");
         Assert.Contains("private float _gameHour = MapDaylightResolver.DefaultHour;", lighting, StringComparison.Ordinal);
         Assert.Contains("private bool _gameLightingEnabled = true;", lighting, StringComparison.Ordinal);
-        Assert.Contains("MapDaylightResolver.Resolve(_data, _state.SelectedWorldspace, _gameHour, out var unlitReason)",
+        // The map's own light is the shared builder at the map's switch, hour and Weather choice (owner request of
+        // December 18); the export builds its own from its Lighting rows.
+        Assert.Contains(
+            "private MapGroundLight? CurrentGroundLight() => GroundLightFor(_gameLightingEnabled, _gameHour, _gameWeather);",
+            lighting, StringComparison.Ordinal);
+        Assert.Contains("MapDaylightResolver.Resolve(_data, _state.SelectedWorldspace, hour, chosenWeather,",
             lighting, StringComparison.Ordinal);
         Assert.Contains("return MapGroundLight.FlatDiagnostic;", lighting, StringComparison.Ordinal);
         Assert.DoesNotContain("weather: null", lighting, StringComparison.Ordinal);

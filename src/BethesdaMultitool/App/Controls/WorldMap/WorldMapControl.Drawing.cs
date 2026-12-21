@@ -166,7 +166,8 @@ public sealed partial class WorldMapControl
                 openSeaPeriodBitmap: openSea?.Bitmap,
                 openSeaPeriod: openSea?.Period ?? 0f,
                 openSeaOrigin: openSea?.Origin ?? default,
-                bakedImages: ActiveBakedMap);
+                bakedImages: ActiveBakedMap,
+                showMarkerLabels: _showMarkerLabels);
 
             if (_showNavMesh)
             {

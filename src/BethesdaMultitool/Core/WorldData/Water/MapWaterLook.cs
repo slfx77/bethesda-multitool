@@ -89,12 +89,12 @@ internal sealed class MapWaterLook
 
     /// <summary>
     ///     The look of <paramref name="worldspace" /> at <paramref name="hour" />: lit by the hour's weather
-    ///     (<see cref="MapDaylightResolver.TryResolveAtmosphere" />) when <paramref name="gameLighting" /> is on and a
-    ///     weather resolves, unlit otherwise; Morrowind's sea from the install's [Water] settings, frame 00 through
+    ///     (<paramref name="chosenWeather" />, null the climate's default; <see cref="MapDaylightResolver.TryResolveAtmosphere" />)
+    ///     when <paramref name="gameLighting" /> is on and a weather resolves, unlit otherwise; Morrowind's sea from the install's [Water] settings, frame 00 through
     ///     <paramref name="loadTexture" /> and the world's sea height.
     /// </summary>
     internal static MapWaterLook ForWorld(WorldViewData data, WorldspaceRecord? worldspace, float hour,
-        bool gameLighting, Func<string, DecodedTexture?>? loadTexture)
+        WeatherRecord? chosenWeather, bool gameLighting, Func<string, DecodedTexture?>? loadTexture)
     {
         ArgumentNullException.ThrowIfNull(data);
         var game = data.Game;
@@ -104,7 +104,8 @@ internal sealed class MapWaterLook
         }
 
         var sky = UnlitSky;
-        if (gameLighting && MapDaylightResolver.TryResolveAtmosphere(data, worldspace, hour, out var atmosphere, out _))
+        if (gameLighting &&
+            MapDaylightResolver.TryResolveAtmosphere(data, worldspace, hour, chosenWeather, out var atmosphere, out _))
         {
             sky = ZenithSky.FromAtmosphere(atmosphere, 1f, skyEnabled: true, lit: true);
         }

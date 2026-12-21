@@ -88,7 +88,7 @@ public sealed class MapGroundLightTests
     [Fact]
     public void StarfieldIsDrawnUnlitWithItsReason()
     {
-        var light = MapDaylightResolver.Resolve(Data(BethesdaGame.Starfield), null, 12f, out var reason);
+        var light = MapDaylightResolver.Resolve(Data(BethesdaGame.Starfield), null, 12f, null, out var reason);
 
         Assert.Null(light);
         Assert.Contains("Starfield", reason, StringComparison.Ordinal);
@@ -99,7 +99,7 @@ public sealed class MapGroundLightTests
     {
         // Near miss: AtmosphereState.Resolve with weather null, which draws the invented clear-day palette (PAL-01).
         var world = new WorldspaceRecord { FormId = 0x3C };
-        var light = MapDaylightResolver.Resolve(Data(BethesdaGame.Skyrim, [world]), world, 12f, out var reason);
+        var light = MapDaylightResolver.Resolve(Data(BethesdaGame.Skyrim, [world]), world, 12f, null, out var reason);
 
         Assert.Null(light);
         Assert.Contains("no climate", reason, StringComparison.Ordinal);
@@ -125,12 +125,56 @@ public sealed class MapGroundLightTests
 
         var world = new WorldspaceRecord { FormId = 0x3C, ClimateFormId = 0x200 };
         var light = MapDaylightResolver.Resolve(Data(game, [world],
-            new Dictionary<uint, ClimateRecord> { [0x200] = climate }, weathers), world, 6.5f, out var reason);
+            new Dictionary<uint, ClimateRecord> { [0x200] = climate }, weathers), world, 6.5f, null, out var reason);
 
         Assert.NotNull(light);
         Assert.Null(reason);
         Assert.Equal(6.5f, light.Hour);
         Assert.Equal(game, light.Game);
+    }
+
+    [Fact]
+    public void TheMapsWeatherChoiceReplacesTheClimateDefault()
+    {
+        // Owner request of December 18: the map's Weather list lights the ground, the water and the overlay. Near
+        // misses: the choice ignored (the climate default's light), the choice applied to Starfield (no weather route),
+        // a world without a climate left unlit although a weather was picked.
+        const BethesdaGame game = BethesdaGame.Fallout3;
+        var red = Weather(0x102, new WeatherRgba(200, 40, 40, 255));
+        var blue = Weather(0x103, new WeatherRgba(40, 40, 200, 255));
+        var climate = new ClimateRecord
+        {
+            FormId = 0x200,
+            EditorId = "WastelandClimate",
+            WeatherTypes = [new ClimateWeatherEntry(0x102, 100, 0)]
+        };
+        var weathers = new Dictionary<uint, WeatherRecord> { [0x102] = red, [0x103] = blue };
+        var world = new WorldspaceRecord { FormId = 0x3C, ClimateFormId = 0x200 };
+        var data = Data(game, [world], new Dictionary<uint, ClimateRecord> { [0x200] = climate }, weathers);
+
+        Assert.Same(red, MapDaylightResolver.ResolveWeather(data, world, null));
+        Assert.Same(blue, MapDaylightResolver.ResolveWeather(data, world, blue));
+        Assert.Null(MapDaylightResolver.ResolveWeather(Data(BethesdaGame.Starfield, [world],
+            new Dictionary<uint, ClimateRecord> { [0x200] = climate }, weathers), world, blue));
+
+        var byDefault = MapDaylightResolver.Resolve(data, world, 12f, null, out _);
+        var pickedDefault = MapDaylightResolver.Resolve(data, world, 12f, red, out _);
+        var picked = MapDaylightResolver.Resolve(data, world, 12f, blue, out var reason);
+        Assert.NotNull(byDefault);
+        Assert.NotNull(pickedDefault);
+        Assert.NotNull(picked);
+        Assert.Null(reason);
+        var up = Vector3.UnitZ;
+        AssertClose(byDefault.ShadeAt(up), pickedDefault.ShadeAt(up));
+        var blueShade = picked.ShadeAt(up);
+        Assert.True(blueShade.Z > blueShade.X + 0.1f, $"the picked blue sun lights the ground: {blueShade}");
+        Assert.True(byDefault.ShadeAt(up).X > byDefault.ShadeAt(up).Z + 0.1f,
+            $"the climate default's red sun lights it: {byDefault.ShadeAt(up)}");
+
+        var noClimate = new WorldspaceRecord { FormId = 0x3D };
+        var noClimateData = Data(game, [noClimate], weathers: weathers);
+        Assert.Null(MapDaylightResolver.Resolve(noClimateData, noClimate, 12f, null, out _));
+        Assert.NotNull(MapDaylightResolver.Resolve(noClimateData, noClimate, 12f, blue, out _));
     }
 
     [Fact]
@@ -255,6 +299,20 @@ public sealed class MapGroundLightTests
         {
             SunWorldDirection = sunToLight, SunColor = sunColor, AmbientColor = ambient, DirectionalAmbient = null
         };
+    }
+
+    /// <summary>A weather whose ten NAM0 rows are a neutral gray but for its Sunlight row, <paramref name="sun" />.</summary>
+    private static WeatherRecord Weather(uint formId, WeatherRgba sun)
+    {
+        var gray = new WeatherRgba(60, 60, 60, 255);
+        var colors = new List<WeatherColor>();
+        for (var i = 0; i < 10; i++)
+        {
+            var c = i == (int)WeatherColorType.Sunlight ? sun : gray;
+            colors.Add(new WeatherColor(c, c, c, c));
+        }
+
+        return new WeatherRecord { FormId = formId, Colors = colors };
     }
 
     private static WorldViewData Data(BethesdaGame game, List<WorldspaceRecord>? worldspaces = null,

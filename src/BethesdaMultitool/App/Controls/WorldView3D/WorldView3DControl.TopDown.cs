@@ -60,7 +60,7 @@ public sealed partial class WorldView3DControl
         IReadOnlyCollection<PlacedObjectCategory> hiddenCategories,
         bool enableLighting, float gameHour, uint? interiorCellFormId, bool includeTerrainColor,
         TopDownProjection projection, (float Min, float Max)? contentWorldZ,
-        float trimetricYawDegrees, CancellationToken ct, bool interactiveOverlay)
+        float trimetricYawDegrees, CancellationToken ct, bool interactiveOverlay, WeatherRecord? mapWeather)
     {
         if (!CanRenderTopDownCore) return null;
         if (worldMaxX <= worldMinX || worldMaxY <= worldMinY) return null;
@@ -286,7 +286,8 @@ public sealed partial class WorldView3DControl
                 var tonemap = GpuTonemapSettings.ClampDefaults;
                 target.TonemapSettings = tonemap;
                 BindAtmosphereConstants(cmd, recorder.FrameIndex, topDownInputs.World, enableFog: false,
-                    enableLighting: enableLighting, gameHourOverride: gameHour, enableShadows: false,
+                    enableLighting: enableLighting, gameHourOverride: gameHour, weatherOverride: mapWeather,
+                    enableShadows: false,
                     shadingCameraPosOverride: cylinder.Position,
                     lightVisibility: cylinder, tonemapOverride: tonemap,
                     lightViewProjection: viewProj,

@@ -100,11 +100,15 @@ public sealed partial class WorldMapControl
             var sharedDataPrepStarted = exportTrace?.StartTiming() ?? 0;
             LandscapeTexturePalette? palette = null;
             MapWaterLook? waterLook = null;
+            // The export's own light (its Lighting rows, seeded from the map's): the ground, the water and the overlay.
+            var exportGroundLight = GroundLightFor(req.LightingEnabled, req.LightingHour, req.LightingWeather);
             if (req.Layer == WorldMapLayer.TerrainTextures && _data is not null)
             {
                 palette = LandscapeTexturePalette.GetOrCreate(_data);
-                // The live map's water at its light: each cell's own WATR, Morrowind's sea, none where not read.
-                waterLook = terrainShowWater ? CurrentWaterLook() : null;
+                // The map's water at the export's light: each cell's own WATR, Morrowind's sea, none where not read.
+                waterLook = terrainShowWater
+                    ? WaterLookFor(req.LightingEnabled, req.LightingHour, req.LightingWeather)
+                    : null;
             }
 
             WorldMapHeightmapBuilder.HeightmapInfo? single = null;
@@ -125,7 +129,8 @@ public sealed partial class WorldMapControl
                     null, CurrentHillshadeZScale());
                 singleWaterInfo = terrainShowWater
                     ? WorldMapLayerRenderer.RenderWorldWaterAggregate(
-                        activeCells, _currentDefaultWaterHeight, _data?.RenderCache, CurrentWaterLook())
+                        activeCells, _currentDefaultWaterHeight, _data?.RenderCache,
+                        WaterLookFor(req.LightingEnabled, req.LightingHour, req.LightingWeather))
                     : null;
                 if (singleWaterInfo is { } w)
                 {
@@ -197,7 +202,7 @@ public sealed partial class WorldMapControl
                             var waterHeight = _currentDefaultWaterHeight;
                             var pal = palette;
                             var wpal = waterLook;
-                            var shading = CurrentTerrainShading();
+                            var shading = TerrainShadingFor(exportGroundLight);
                             var tilePrepWallMs = tileTrace?.ElapsedMilliseconds(tilePrepStarted);
                             double? terrainWorkerWallMs = null;
                             var terrainAwaitStarted = tileTrace?.StartTiming() ?? 0;
@@ -291,7 +296,7 @@ public sealed partial class WorldMapControl
                             if (overlayMeshes && overlayProvider is not null)
                             {
                                 overlay = await RenderTileMeshOverlayAsync(
-                                    overlayProvider, tileWorldBounds, tileW, tileH, req.IncludeWater,
+                                    overlayProvider, tileWorldBounds, tileW, tileH, req.IncludeWater, req,
                                     hiddenCategories, progress, tileIndex, totalTiles, tileTrace, ct);
                                 overlayBitmap = overlay?.Bitmap;
                             }
@@ -334,7 +339,8 @@ public sealed partial class WorldMapControl
                                 worldWaterMinX: singleWaterInfo?.MinCellX ?? 0,
                                 worldWaterMaxY: singleWaterInfo?.MaxCellY ?? 0,
                                 worldWaterPixelWidth: singleWaterInfo?.Width ?? 0,
-                                worldWaterPixelHeight: singleWaterInfo?.Height ?? 0);
+                                worldWaterPixelHeight: singleWaterInfo?.Height ?? 0,
+                                drawMarkerLabels: req.IncludeMarkerLabels);
                             manifestInvalidated = true;
                             var physicalIndex = checked((tj * cols) + ti);
                             manifestTiles.Add((physicalIndex, new
@@ -468,7 +474,7 @@ public sealed partial class WorldMapControl
     private async Task<MapExportMeshOverlay?> RenderTileMeshOverlayAsync(
         ITopDownSceneRenderer provider,
         WorldMapExportWorldBounds worldBounds,
-        int tileW, int tileH, bool showWater,
+        int tileW, int tileH, bool showWater, MapExportRequest req,
         HashSet<PlacedObjectCategory> hiddenCategories,
         ExportProgressController progress, int tileIndex, int totalTiles,
         PngExportTileTrace? tileTrace, CancellationToken ct)
@@ -507,14 +513,16 @@ public sealed partial class WorldMapControl
                         showDisabled: !_hideDisabledActors, showWater: showWater,
                         worldspaceFormId: _state.SelectedWorldspace?.FormId,
                         hiddenCategories: hiddenCategories,
-                        enableLighting: _gameLightingEnabled, gameHour: _gameHour,
+                        enableLighting: req.LightingEnabled, gameHour: req.LightingHour,
                         // Export is exterior worldspace tiles only, and each tile is composited over
                         // the map's terrain layer exactly as the live overlay is.
                         interiorCellFormId: null, includeTerrainColor: false,
                         // Tiles are stitched into a world-aligned mosaic; a tilted camera would not
                         // seam.
                         projection: TopDownProjection.Straight, contentWorldZ: null,
-                        trimetricYawDegrees: TrimetricViewProjBuilder.YawDegrees, ct);
+                        trimetricYawDegrees: TrimetricViewProjBuilder.YawDegrees, ct,
+                        // The export's weather, the one its ground and water are lit by.
+                        mapWeather: MapWeatherFor(req.LightingWeather));
                 }
                 finally
                 {

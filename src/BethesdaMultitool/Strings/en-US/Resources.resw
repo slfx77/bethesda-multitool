@@ -5842,6 +5842,7 @@ Creature type: {3}</value></data>
   <data name="CellListControl_SortObjectCount.Content" xml:space="preserve"><value>Sort: Object count</value><comment>CellListControl.xaml: ComboBoxItem; caption</comment></data>
   <data name="CellListControl_CellListView.AutomationProperties.Name" xml:space="preserve"><value>Cells</value><comment>CellListControl.xaml: ListView CellListView; accessible name</comment></data>
   <!-- App/Controls/LightingControlsPanel.xaml -->
+  <data name="LightingControlsPanel_ClimateDefault" xml:space="preserve"><value>(Climate default)</value><comment>LightingControlsPanel.xaml.cs: SetWeathers; the Weather list's first entry, the worldspace climate's own weather</comment></data>
   <data name="LightingControlsPanel_LightingToggle.Header" xml:space="preserve"><value>Lighting</value><comment>LightingControlsPanel.xaml: ToggleSwitch LightingToggle; header</comment></data>
   <data name="LightingControlsPanel_LightingToggle.OnContent" xml:space="preserve"><value>On</value><comment>LightingControlsPanel.xaml: ToggleSwitch LightingToggle; caption when on</comment></data>
   <data name="LightingControlsPanel_LightingToggle.OffContent" xml:space="preserve"><value>Off</value><comment>LightingControlsPanel.xaml: ToggleSwitch LightingToggle; caption when off</comment></data>
@@ -5932,15 +5933,20 @@ Creature type: {3}</value></data>
   <data name="WorldMapExportPanel_Include.Text" xml:space="preserve"><value>Include</value><comment>WorldMapExportPanel.xaml: TextBlock; text</comment></data>
   <data name="WorldMapExportPanel_MarkersCheckBox.Content" xml:space="preserve"><value>Map markers</value><comment>WorldMapExportPanel.xaml: CheckBox MarkersCheckBox; caption</comment></data>
   <data name="WorldMapExportPanel_MarkersCheckBox.AutomationProperties.Name" xml:space="preserve"><value>Map markers</value><comment>WorldMapExportPanel.xaml: CheckBox MarkersCheckBox; accessible name</comment></data>
+  <data name="WorldMapExportPanel_MarkerLabelsCheckBox.Content" xml:space="preserve"><value>Marker labels</value><comment>WorldMapExportPanel.xaml: CheckBox MarkerLabelsCheckBox; caption</comment></data>
+  <data name="WorldMapExportPanel_MarkerLabelsCheckBox.ToolTipService.ToolTip" xml:space="preserve"><value>Write each map marker's name beside it</value><comment>WorldMapExportPanel.xaml: CheckBox MarkerLabelsCheckBox; tooltip</comment></data>
+  <data name="WorldMapExportPanel_MarkerLabelsCheckBox.AutomationProperties.Name" xml:space="preserve"><value>Marker labels</value><comment>WorldMapExportPanel.xaml: CheckBox MarkerLabelsCheckBox; accessible name</comment></data>
   <data name="WorldMapExportPanel_NavMeshCheckBox.Content" xml:space="preserve"><value>Nav mesh</value><comment>WorldMapExportPanel.xaml: CheckBox NavMeshCheckBox; caption</comment></data>
   <data name="WorldMapExportPanel_NavMeshCheckBox.AutomationProperties.Name" xml:space="preserve"><value>Nav mesh</value><comment>WorldMapExportPanel.xaml: CheckBox NavMeshCheckBox; accessible name</comment></data>
   <data name="WorldMapExportPanel_WaterCheckBox.Content" xml:space="preserve"><value>Water</value><comment>WorldMapExportPanel.xaml: CheckBox WaterCheckBox; caption</comment></data>
   <data name="WorldMapExportPanel_WaterCheckBox.AutomationProperties.Name" xml:space="preserve"><value>Water</value><comment>WorldMapExportPanel.xaml: CheckBox WaterCheckBox; accessible name</comment></data>
   <data name="WorldMapExportPanel_GridCheckBox.Content" xml:space="preserve"><value>Cell grid</value><comment>WorldMapExportPanel.xaml: CheckBox GridCheckBox; caption</comment></data>
   <data name="WorldMapExportPanel_GridCheckBox.AutomationProperties.Name" xml:space="preserve"><value>Cell grid</value><comment>WorldMapExportPanel.xaml: CheckBox GridCheckBox; accessible name</comment></data>
-  <data name="WorldMapExportPanel_RenderedMeshesCheckBox.Content" xml:space="preserve"><value>Rendered meshes (3D)</value><comment>WorldMapExportPanel.xaml: CheckBox RenderedMeshesCheckBox; caption</comment></data>
+  <data name="WorldMapExportPanel_RenderedMeshesCheckBox.Content" xml:space="preserve"><value>Rendered models</value><comment>WorldMapExportPanel.xaml: CheckBox RenderedMeshesCheckBox; caption</comment></data>
   <data name="WorldMapExportPanel_RenderedMeshesCheckBox.ToolTipService.ToolTip" xml:space="preserve"><value>Composite a top-down 3D render of the placed objects over the terrain (needs the 3D viewer ready; exterior worldspaces only)</value><comment>WorldMapExportPanel.xaml: CheckBox RenderedMeshesCheckBox; tooltip</comment></data>
-  <data name="WorldMapExportPanel_RenderedMeshesCheckBox.AutomationProperties.Name" xml:space="preserve"><value>Rendered meshes</value><comment>WorldMapExportPanel.xaml: CheckBox RenderedMeshesCheckBox; accessible name</comment></data>
+  <data name="WorldMapExportPanel_RenderedMeshesCheckBox.AutomationProperties.Name" xml:space="preserve"><value>Rendered models</value><comment>WorldMapExportPanel.xaml: CheckBox RenderedMeshesCheckBox; accessible name</comment></data>
+  <data name="WorldMapExportPanel_Lighting.Text" xml:space="preserve"><value>Lighting</value><comment>WorldMapExportPanel.xaml: TextBlock; text</comment></data>
+  <data name="WorldMapExportPanel_Lighting_2.ToolTipService.ToolTip" xml:space="preserve"><value>The export's light. On: the game's sun and ambient from the chosen weather at the chosen hour. Off: a fixed-sun flat shade, a diagnostic that is not the game's look.</value><comment>WorldMapExportPanel.xaml: LightingControlsPanel Lighting; tooltip</comment></data>
   <data name="WorldMapExportPanel_Output.Text" xml:space="preserve"><value>Output</value><comment>WorldMapExportPanel.xaml: TextBlock; text</comment></data>
   <data name="WorldMapExportPanel_TiledCheckBox.Content" xml:space="preserve"><value>Tiled high-res (multiple PNGs + manifest)</value><comment>WorldMapExportPanel.xaml: CheckBox TiledCheckBox; caption</comment></data>
   <data name="WorldMapExportPanel_TiledCheckBox.AutomationProperties.Name" xml:space="preserve"><value>Tiled high-res</value><comment>WorldMapExportPanel.xaml: CheckBox TiledCheckBox; accessible name</comment></data>
@@ -5981,7 +5987,7 @@ Creature type: {3}</value></data>
   <data name="MapExportProgress_Saving" xml:space="preserve"><value>Saving</value></data>
   <!-- App/Controls/WorldMap/WorldMapSettingsPanel.xaml -->
   <data name="WorldMapSettingsPanel_Lighting.Text" xml:space="preserve"><value>Lighting</value><comment>WorldMapSettingsPanel.xaml: TextBlock; text</comment></data>
-  <data name="WorldMapSettingsPanel_Lighting_2.ToolTipService.ToolTip" xml:space="preserve"><value>On: the game's sun and ambient from the worldspace's weather at the chosen hour. Off: a fixed-sun flat shade, a diagnostic that is not the game's look.</value><comment>WorldMapSettingsPanel.xaml: LightingControlsPanel Lighting; tooltip</comment></data>
+  <data name="WorldMapSettingsPanel_Lighting_2.ToolTipService.ToolTip" xml:space="preserve"><value>On: the game's sun and ambient from the chosen weather at the chosen hour. Off: a fixed-sun flat shade, a diagnostic that is not the game's look.</value><comment>WorldMapSettingsPanel.xaml: LightingControlsPanel Lighting; tooltip</comment></data>
   <data name="WorldMapSettingsPanel_Layers.Text" xml:space="preserve"><value>Layers</value><comment>WorldMapSettingsPanel.xaml: TextBlock; text</comment></data>
   <data name="WorldMapSettingsPanel_CellGridCheckBox.Content" xml:space="preserve"><value>Cell grid</value><comment>WorldMapSettingsPanel.xaml: CheckBox CellGridCheckBox; caption</comment></data>
   <data name="WorldMapSettingsPanel_CellGridCheckBox.ToolTipService.ToolTip" xml:space="preserve"><value>Show the cell grid overlay</value><comment>WorldMapSettingsPanel.xaml: CheckBox CellGridCheckBox; tooltip</comment></data>
@@ -5997,6 +6003,9 @@ Creature type: {3}</value></data>
   <data name="WorldMapSettingsPanel_MapMarkersCheckBox.Content" xml:space="preserve"><value>Map markers</value><comment>WorldMapSettingsPanel.xaml: CheckBox MapMarkersCheckBox; caption</comment></data>
   <data name="WorldMapSettingsPanel_MapMarkersCheckBox.ToolTipService.ToolTip" xml:space="preserve"><value>Show map markers</value><comment>WorldMapSettingsPanel.xaml: CheckBox MapMarkersCheckBox; tooltip</comment></data>
   <data name="WorldMapSettingsPanel_MapMarkersCheckBox.AutomationProperties.Name" xml:space="preserve"><value>Map markers</value><comment>WorldMapSettingsPanel.xaml: CheckBox MapMarkersCheckBox; accessible name</comment></data>
+  <data name="WorldMapSettingsPanel_MarkerLabelsCheckBox.Content" xml:space="preserve"><value>Marker labels</value><comment>WorldMapSettingsPanel.xaml: CheckBox MarkerLabelsCheckBox; caption</comment></data>
+  <data name="WorldMapSettingsPanel_MarkerLabelsCheckBox.ToolTipService.ToolTip" xml:space="preserve"><value>Show each map marker's name beside it</value><comment>WorldMapSettingsPanel.xaml: CheckBox MarkerLabelsCheckBox; tooltip</comment></data>
+  <data name="WorldMapSettingsPanel_MarkerLabelsCheckBox.AutomationProperties.Name" xml:space="preserve"><value>Marker labels</value><comment>WorldMapSettingsPanel.xaml: CheckBox MarkerLabelsCheckBox; accessible name</comment></data>
   <data name="WorldMapSettingsPanel_LocationsCheckBox.Content" xml:space="preserve"><value>Locations</value><comment>Morrowind 2D Maps location filter caption</comment></data>
   <data name="WorldMapSettingsPanel_LocationsCheckBox.ToolTipService.ToolTip" xml:space="preserve"><value>Show named exterior locations</value><comment>Morrowind 2D Maps location filter tooltip</comment></data>
   <data name="WorldMapSettingsPanel_LocationsCheckBox.AutomationProperties.Name" xml:space="preserve"><value>Locations</value><comment>Morrowind 2D Maps location filter accessible name</comment></data>

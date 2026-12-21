@@ -1,6 +1,7 @@
 using System.Numerics;
 using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.Dds;
+using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Water;
 using BethesdaMultitool.Core.WorldData;
 using BethesdaMultitool.Core.WorldData.Water;
@@ -16,6 +17,8 @@ namespace BethesdaMultitool;
 ///     Switching Lighting off draws the labelled diagnostic flat shade (<see cref="MapGroundLight.FlatDiagnostic" />,
 ///     the 3D shaders' lighting-off branch) and the water unlit. The Slope layer and the
 ///     hill-shade diagnostic keep their fixed north-west light: they are analysis views and do not follow the hour.
+///     The Weather list (owner request of December 18) picks the weather all three are lit by: the climate default
+///     (the worldspace's own, resolved per worldspace) until the user picks one (<see cref="CurrentMapWeather" />).
 /// </summary>
 public sealed partial class WorldMapControl
 {
@@ -24,11 +27,15 @@ public sealed partial class WorldMapControl
     // ON by default: the game's light at the chosen hour. Off is the labelled diagnostic flat shade.
     private bool _gameLightingEnabled = true;
 
+    // The weather picked from the Weather list; null is the climate default, resolved for each worldspace.
+    private WeatherRecord? _gameWeather;
+
     // The last reason the ground was drawn unlit, so each new one is logged once.
     private string? _lastUnlitReason;
 
-    // The water look and what it was built for: the data, the worldspace, the hour (-1 unlit) and the switch.
-    private (WorldViewData Data, uint? World, float Hour, bool Lit, MapWaterLook Look)? _waterLook;
+    // The water look and what it was built for: the data, the worldspace, the hour (-1 unlit), the switch and the
+    // Weather choice (null the climate default).
+    private (WorldViewData Data, uint? World, float Hour, bool Lit, WeatherRecord? Weather, MapWaterLook Look)? _waterLook;
 
     /// <summary>Pixels a side of the uploaded open-sea texture period (<see cref="OpenSeaBrushSource" />).</summary>
     private const int OpenSeaPeriodPixels = 128;
@@ -66,6 +73,34 @@ public sealed partial class WorldMapControl
         InvalidateTopDownOverlay();
     }
 
+    private void LightingPanel_WeatherChanged(object? sender, WeatherSelection selection)
+    {
+        if (_initializing)
+        {
+            return;
+        }
+
+        _gameWeather = selection.IsClimateDefault ? null : selection.Weather;
+        if (_gameLightingEnabled)
+        {
+            RebuildForLightingChange();
+        }
+
+        // The overlay's references and water take the map's weather (ITopDownSceneRenderer mapWeather).
+        InvalidateTopDownOverlay();
+    }
+
+    /// <summary>
+    ///     The weather the map is lit by over the selected worldspace: the Weather list's pick, else the worldspace's
+    ///     climate default (<see cref="MapDaylightResolver.ResolveWeather" />); null for Starfield or when none
+    ///     resolves. The Rendered models overlay is given this weather so it matches the ground and water.
+    /// </summary>
+    private WeatherRecord? CurrentMapWeather() => MapWeatherFor(_gameWeather);
+
+    /// <summary>The weather the map is lit by under the Weather choice <paramref name="chosenWeather" />.</summary>
+    private WeatherRecord? MapWeatherFor(WeatherRecord? chosenWeather) =>
+        _data is null ? null : MapDaylightResolver.ResolveWeather(_data, _state.SelectedWorldspace, chosenWeather);
+
     /// <summary>
     ///     Per-game hillshade slope-emphasis scale derived from the active worldspace cell size
     ///     (Morrowind's 8192-unit cells get a gentler scale so the relief isn't harsh).
@@ -77,9 +112,15 @@ public sealed partial class WorldMapControl
     ///     <see cref="_gameHour" />, or the labelled diagnostic flat shade with Lighting off. Null (drawn unlit, the reason
     ///     logged) when no weather resolves for the worldspace: the map does not substitute a placeholder palette.
     /// </summary>
-    private MapGroundLight? CurrentGroundLight()
+    private MapGroundLight? CurrentGroundLight() => GroundLightFor(_gameLightingEnabled, _gameHour, _gameWeather);
+
+    /// <summary>
+    ///     The ground light for a lighting switch, hour and Weather choice: the map's own (<see cref="CurrentGroundLight" />)
+    ///     or the export panel's, which may differ while it is not previewed.
+    /// </summary>
+    private MapGroundLight? GroundLightFor(bool lightingEnabled, float hour, WeatherRecord? chosenWeather)
     {
-        if (!_gameLightingEnabled)
+        if (!lightingEnabled)
         {
             return MapGroundLight.FlatDiagnostic;
         }
@@ -89,7 +130,8 @@ public sealed partial class WorldMapControl
             return null;
         }
 
-        var light = MapDaylightResolver.Resolve(_data, _state.SelectedWorldspace, _gameHour, out var unlitReason);
+        var light = MapDaylightResolver.Resolve(_data, _state.SelectedWorldspace, hour, chosenWeather,
+            out var unlitReason);
         if (unlitReason is not null && !string.Equals(unlitReason, _lastUnlitReason, StringComparison.Ordinal))
         {
             Logger.Instance.Info("World map: {0}", unlitReason);
@@ -106,7 +148,13 @@ public sealed partial class WorldMapControl
     ///     [Water] settings and frame 00; Fallout 4, Fallout 76 and Starfield none, with the reason the map states.
     ///     Built once per worldspace and light.
     /// </summary>
-    private MapWaterLook? CurrentWaterLook()
+    private MapWaterLook? CurrentWaterLook() => WaterLookFor(_gameLightingEnabled, _gameHour, _gameWeather);
+
+    /// <summary>
+    ///     The water look for a lighting switch, hour and Weather choice (the map's own or the export panel's). The live
+    ///     map's look is kept, so it is built once per worldspace and light; an export's other light is built per run.
+    /// </summary>
+    private MapWaterLook? WaterLookFor(bool lightingEnabled, float gameHour, WeatherRecord? chosenWeather)
     {
         if (_data is not { } data)
         {
@@ -114,9 +162,10 @@ public sealed partial class WorldMapControl
         }
 
         var world = _state.SelectedWorldspace?.FormId;
-        var hour = _gameLightingEnabled ? _gameHour : -1f;
+        var hour = lightingEnabled ? gameHour : -1f;
+        var weather = lightingEnabled ? chosenWeather : null;
         if (_waterLook is { } cached && ReferenceEquals(cached.Data, data) && cached.World == world &&
-            cached.Hour.Equals(hour) && cached.Lit == _gameLightingEnabled)
+            cached.Hour.Equals(hour) && cached.Lit == lightingEnabled && ReferenceEquals(cached.Weather, weather))
         {
             return cached.Look;
         }
@@ -127,13 +176,19 @@ public sealed partial class WorldMapControl
             loadTexture = palette.LoadTexture;
         }
 
-        var look = MapWaterLook.ForWorld(data, _state.SelectedWorldspace, _gameHour, _gameLightingEnabled, loadTexture);
+        var look = MapWaterLook.ForWorld(data, _state.SelectedWorldspace, gameHour, weather, lightingEnabled,
+            loadTexture);
         if (look.NotDrawnReason is { } reason)
         {
             Logger.Instance.Info("World map: {0}", reason);
         }
 
-        _waterLook = (data, world, hour, _gameLightingEnabled, look);
+        if (lightingEnabled == _gameLightingEnabled && gameHour.Equals(_gameHour) &&
+            ReferenceEquals(chosenWeather, _gameWeather))
+        {
+            _waterLook = (data, world, hour, lightingEnabled, weather, look);
+        }
+
         return look;
     }
 

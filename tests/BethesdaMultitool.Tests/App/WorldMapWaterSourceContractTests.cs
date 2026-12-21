@@ -87,8 +87,17 @@ public sealed class WorldMapWaterSourceContractTests
     {
         var lighting = SourceContract.ReadAppSource("WorldMapControl.Lighting.cs");
         Assert.Contains(
-            "MapWaterLook.ForWorld(data, _state.SelectedWorldspace, _gameHour, _gameLightingEnabled, loadTexture)",
+            "private MapWaterLook? CurrentWaterLook() => WaterLookFor(_gameLightingEnabled, _gameHour, _gameWeather);",
             lighting, StringComparison.Ordinal);
+        Assert.Contains("MapWaterLook.ForWorld(data, _state.SelectedWorldspace, gameHour, weather, lightingEnabled,",
+            lighting, StringComparison.Ordinal);
+        // The cache keys on the Weather choice too, and only the live map's light is kept: an export at another light
+        // must not evict it. Near miss: a cache hit across two weathers draws the first weather's water.
+        var waterLookFor = SourceContract.Extract(lighting, "private MapWaterLook? WaterLookFor(", "return look;");
+        Assert.Contains("ReferenceEquals(cached.Weather, weather)", waterLookFor, StringComparison.Ordinal);
+        SourceContract.AssertOrder(waterLookFor,
+            "if (lightingEnabled == _gameLightingEnabled && gameHour.Equals(_gameHour) &&",
+            "_waterLook = (data, world, hour, lightingEnabled, weather, look);");
         var rebuild = SourceContract.Extract(lighting, "private void RebuildForLightingChange()",
             "MapCanvas?.Invalidate();");
         SourceContract.AssertOrder(rebuild, "_worldWaterWorldspaceFormId = null;", "_worldWaterVersion++;",

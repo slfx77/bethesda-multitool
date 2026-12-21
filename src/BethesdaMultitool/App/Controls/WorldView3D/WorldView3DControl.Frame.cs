@@ -674,14 +674,17 @@ public sealed partial class WorldView3DControl
         Vortice.Direct3D12.ID3D12GraphicsCommandList cmd, int frameIndex, FrameWorldContext world,
         bool enableFog = true,
         bool enableLighting = true, bool cameraRelative = false, Vector3? shadingCameraPosOverride = null,
-        float? gameHourOverride = null, Vector3? cameraOriginOverride = null, bool enableShadows = true,
+        float? gameHourOverride = null, Core.Formats.Esm.Models.Records.World.WeatherRecord? weatherOverride = null,
+        Vector3? cameraOriginOverride = null, bool enableShadows = true,
         VisibilityCylinder? lightVisibility = null, GpuTonemapSettings? tonemapOverride = null,
         Vector4? clipPlane = null, Matrix4x4? lightViewProjection = null,
         int lightViewportWidth = 0, int lightViewportHeight = 0, bool followViewToggles = true)
     {
         // The top-down overlay drives lighting from the 2D map's own time-of-day, passed via
         // gameHourOverride; the live perspective path uses the 3D control's _gameHour. enableLighting is
-        // the per-call gate, AND-ed with the scene's _showLighting toggle unless followViewToggles is false.
+        // the per-call gate, AND-ed with the scene's _showLighting toggle unless followViewToggles is false. The overlay
+        // also passes the 2D map's weather (weatherOverride), so its references and water share the map ground's weather
+        // instead of this view's weather list or its camera's region weather; every other caller passes none.
         var gameHour = gameHourOverride ?? _gameHour;
         var lightingOn = enableLighting && (_showLighting || !followViewToggles);
         // Advance the scripted day/night reference states to this frame's hour BEFORE the placed
@@ -689,7 +692,7 @@ public sealed partial class WorldView3DControl
         // schedule slot). Overridden hours (top-down overlay) legitimately re-evaluate the shared
         // store — capture-equals-live requires the capture's hour to drive the same state machine.
         _dayNightStates.Apply(_data?.DayNightSchedule, gameHour);
-        var resolved = ResolveSceneAtmosphere(world, gameHour, lightingOn);
+        var resolved = ResolveSceneAtmosphere(world, gameHour, lightingOn, weatherOverride);
         // Stash the frame's directional-light direction for the frame-end shadow pass (the map is
         // fitted around this direction; see RecordSunShadowPass).
         _lastResolvedSunDirection = resolved.SunWorldDirection;

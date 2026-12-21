@@ -313,6 +313,8 @@ public sealed partial class WorldMapControl : UserControl, IDisposable
     private bool _showCellGrid = true;
 
     // --- Overlay toggles ---
+    // Marker names beside the map markers (and Morrowind's location squares); on, as before the switch existed.
+    private bool _showMarkerLabels = true;
     private bool _showNavMesh;
     private bool _showRenderedObjects;
     private bool _showWater = true;
@@ -582,6 +584,17 @@ public sealed partial class WorldMapControl : UserControl, IDisposable
         ExportPanel.FileNameTextBox.Text = "";
 
         _data = data;
+        // The Weather list (owner request of December 18): the climate default, which each worldspace resolves for
+        // itself, then every weather in the file. A new scene starts on the climate default. Starfield's planet weather
+        // is the 3D view's environment route, so its map has no list; neither has a file without weathers.
+        _gameWeather = null;
+        IReadOnlyList<WeatherRecord> weathers = data.Game == BethesdaGame.Starfield ? [] : data.AllWeathers;
+        foreach (var lighting in new[] { LightingPanel, ExportPanel.Lighting })
+        {
+            lighting.SetWeathers(weathers);
+            lighting.ShowWeather = weathers.Count > 0;
+        }
+
         SetBakedMapSource(browseSource);
         BindAssetSources(data);
         _cellSize = data.CellWorldSize;
@@ -733,6 +746,13 @@ public sealed partial class WorldMapControl : UserControl, IDisposable
 
         InvalidateTopDownOverlay();
         BuildLegendPanel();
+        MapCanvas?.Invalidate();
+    }
+
+    private void MarkerLabelsCheckBox_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_initializing) return;
+        _showMarkerLabels = SettingsPanel.MarkerLabelsCheckBox.IsChecked == true;
         MapCanvas?.Invalidate();
     }
 
