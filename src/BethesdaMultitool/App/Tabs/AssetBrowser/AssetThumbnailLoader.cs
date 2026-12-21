@@ -48,7 +48,7 @@ internal sealed class AssetThumbnailLoader : IAsyncDisposable
     {
         // File pictures need a bounded decode large enough for the largest Files slider step. The model and movie
         // routes retain their existing capture/poster extent and the cache charges each returned image's actual bytes.
-        var pictureCellPixels = (int)Math.Clamp(Math.Ceiling(ThumbnailGallery.MaximumFileArtworkDips * deviceScale), 1, 1024);
+        var pictureCellPixels = ThumbnailGallery.FileArtworkPixels(deviceScale);
         _loader = new ThumbnailLoader<AssetNode>(dispatcher, pictureCellPixels, deviceScale,
             maximumCacheEntries: 2048, maximumCacheBytes: 64L * 1024 * 1024);
         _persistentDds = new DdsThumbnailProducer(ApplicationThumbnailStorage.Thumbnails);
