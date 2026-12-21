@@ -75,6 +75,7 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
         SingleFileRetirement.RetainAttempt(() => RetireSynchronous(ClassicActorPanel.Dispose)),
         SingleFileRetirement.RetainAttempt(() => DialogueAudioPanel.DisposeAsync().AsTask()),
         SingleFileRetirement.RetainAttempt(() => RetireSynchronous(() => _dialogueLines?.Dispose())),
+        SingleFileRetirement.RetainAttempt(() => RetireSynchronous(DialogueViewsSidecar.Dispose)),
         SingleFileRetirement.RetainAttempt(RetireClassicSpeakerAsync),
         // The Records page lets go of the quest page and the player before they retire.
         SingleFileRetirement.RetainAttempt(RetireRecordsPageForCloseAsync),
@@ -283,6 +284,7 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
     public SingleFileTab()
     {
         InitializeComponent();
+        DialogueViewsSidecar.Initialize(MainWindow.Instance!.Localization);
         SetDialogueBrowseWord(BethesdaGame.Unknown);
         MainWindow.Instance!.Localization.BindChoice(DialogueBrowseNpcChoice, "Dialogue_Browse_Npc");
         SummaryOverview.ShowsCommands = false;

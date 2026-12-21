@@ -8,23 +8,40 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
+using Slfx77.Multitool.WinUI.Layout;
+using Slfx77.Multitool.WinUI.Localization;
+using Slfx77.Multitool.WinUI.Workspaces;
 using Path = System.IO.Path;
 using WinRT.Interop;
 
 namespace BethesdaMultitool;
 
 /// <summary>Displays optional Creation Kit diagrams separately from plugin-derived dialogue.</summary>
-public sealed partial class DialogueViewsControl : UserControl
+public sealed partial class DialogueViewsControl : UserControl, IDisposable
 {
-    private readonly ComboBox _documents = new() { MinWidth = 180, MaxWidth = 440 };
+    private IReadOnlyList<DialogueViewDocument> _documents = [];
+    private IReadOnlyList<WorkspaceEntry> _entries = [];
+    private int _selectedIndex = -1;
     private readonly Canvas _canvas = new();
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap };
     private readonly Button _open = new();
     private readonly Button _folder = new();
+    private readonly CheckBox _tables = new() { IsChecked = true };
+    private readonly CheckBox _colors = new() { IsChecked = true };
+    private readonly Button _focus = new() { IsEnabled = false };
+    private readonly StackPanel _nodeDetails = new() { Spacing = 8 };
     private readonly ScrollViewer _scroll;
+    private readonly long _statusCallback;
+    private DocumentWorkspace? _workspace;
+    private ZoomBar? _zoom;
+    private string? _selectedNodeId;
+    private FrameworkElement? _selectedNodeElement;
     private int _generation;
     private int _listRevision;
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "CA2213",
+        Justification = "Each LoadPathAsync owns its cancellation source until the worker drains; Dispose cancels that owner.")]
     private CancellationTokenSource? _loading;
+    private bool _disposed;
 
     /// <summary>Creates a sidecar picker and a zoomable diagram view that fills its containing tab.</summary>
     public DialogueViewsControl()
@@ -33,14 +50,25 @@ public sealed partial class DialogueViewsControl : UserControl
         VerticalContentAlignment = VerticalAlignment.Stretch;
         RuntimeLocalization.Set(_open, ContentControl.ContentProperty, "DialogueViews_Open");
         RuntimeLocalization.Set(_folder, ContentControl.ContentProperty, "DialogueViews_Folder");
+        RuntimeLocalization.Set(_tables, ContentControl.ContentProperty, "DialogueViews_XmlTables");
+        RuntimeLocalization.Set(_colors, ContentControl.ContentProperty, "DialogueViews_OriginalColors");
+        RuntimeLocalization.Set(_focus, ContentControl.ContentProperty, "DialogueViews_Focus");
         RuntimeLocalization.Set(_status, TextBlock.TextProperty, "DialogueViews_Description");
         AutomationProperties.SetAutomationId(_open, "DialogueViews.Open");
         AutomationProperties.SetAutomationId(_folder, "DialogueViews.Folder");
-        AutomationProperties.SetAutomationId(_documents, "DialogueViews.Documents");
-        RuntimeLocalization.Set(_documents, AutomationProperties.NameProperty, "DialogueViews_Documents");
+        AutomationProperties.SetAutomationId(_tables, "DialogueViews.XmlTables");
+        AutomationProperties.SetAutomationId(_colors, "DialogueViews.OriginalColors");
+        AutomationProperties.SetAutomationId(_focus, "DialogueViews.Focus");
+        RuntimeLocalization.Set(_open, AutomationProperties.NameProperty, "DialogueViews_Open");
+        RuntimeLocalization.Set(_folder, AutomationProperties.NameProperty, "DialogueViews_Folder");
+        RuntimeLocalization.Set(_tables, AutomationProperties.NameProperty, "DialogueViews_XmlTables");
+        RuntimeLocalization.Set(_colors, AutomationProperties.NameProperty, "DialogueViews_OriginalColors");
+        RuntimeLocalization.Set(_focus, AutomationProperties.NameProperty, "DialogueViews_Focus");
         _open.Click += Open_Click;
         _folder.Click += Folder_Click;
-        _documents.SelectionChanged += Documents_SelectionChanged;
+        _tables.Click += Restyle_Click;
+        _colors.Click += Restyle_Click;
+        _focus.Click += Focus_Click;
         _scroll = new ScrollViewer
         {
             Content = _canvas, ZoomMode = ZoomMode.Enabled, MinZoomFactor = 0.1f, MaxZoomFactor = 4,
@@ -48,37 +76,75 @@ public sealed partial class DialogueViewsControl : UserControl
             HorizontalScrollMode = ScrollMode.Enabled, VerticalScrollMode = ScrollMode.Enabled,
             Visibility = Visibility.Collapsed
         };
-        var tools = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        _scroll.ViewChanged += Scroll_ViewChanged;
+        _statusCallback = _status.RegisterPropertyChangedCallback(TextBlock.TextProperty, (_, _) =>
+        {
+            if (_workspace is not null) _workspace.Status = _status.Text;
+        });
+        Unloaded += OnUnloaded;
+    }
+
+    /// <summary>Mounts the Shared document browser with the existing authored canvas and source commands.</summary>
+    internal void Initialize(LocalizationController localization)
+    {
+        ArgumentNullException.ThrowIfNull(localization);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_workspace is not null) throw new InvalidOperationException("Dialogue Views is already initialized.");
+        _zoom = new ZoomBar(localization, "DialogueViews") { Zoom = double.NaN };
+        _zoom.Requested += Zoom_Requested;
+        _status.Style = (Style)Application.Current.Resources["ExploreMetadataStyle"];
+        var details = new StackPanel { Spacing = 8, Children = { _status, _nodeDetails } };
+        _workspace = new DocumentWorkspace(localization, new DocumentWorkspaceParts
+        {
+            ListTitleKey = "DialogueViews_Documents",
+            DetailsTitleKey = "DialogueViews_Selection",
+            Kinds = [new WorkspaceEntryKind("xml", "DialogueViews_Documents", "DialogueViews_Find", "DialogueViews_Count")],
+            Stage = _scroll,
+            StageFills = true,
+            HeadCommands = [_zoom, _focus],
+            Details = details,
+            DetailsFolded = true,
+            Sizes = new WorkspaceColumnSizes(List: 245, Main: 520, Panel: 298, ListMaximum: 245)
+        }, "DialogueViews");
+        AutomationProperties.SetAutomationId(_workspace.List, "DialogueViews.Documents");
+        RuntimeLocalization.Set(_workspace.List, AutomationProperties.NameProperty, "DialogueViews_Documents");
+        _workspace.List.SelectionChanged += Document_SelectionChanged;
+        _workspace.List.SetEntries(_entries);
+        if (CurrentDocument is not null)
+        {
+            _workspace.List.Selected = _entries[_selectedIndex];
+            _workspace.ShowName(_entries[_selectedIndex].Title);
+        }
+        _workspace.Status = _status.Text;
+        var tools = new ResponsiveCommandPanel { Gap = 8 };
         tools.Children.Add(_open);
         tools.Children.Add(_folder);
-        tools.Children.Add(_documents);
+        tools.Children.Add(_tables);
+        tools.Children.Add(_colors);
         var body = new Grid { RowSpacing = 8 };
         body.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        body.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         body.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        Grid.SetRow(_status, 1);
-        Grid.SetRow(_scroll, 2);
+        Grid.SetRow(_workspace, 1);
         body.Children.Add(tools);
-        body.Children.Add(_status);
-        body.Children.Add(_scroll);
+        body.Children.Add(_workspace);
         Content = body;
-        Unloaded += OnUnloaded;
     }
 
     /// <summary>Requests navigation using an explicitly selected potential plugin FormID.</summary>
     public event EventHandler<uint>? ReferenceRequested;
 
-    internal DialogueViewDocument? CurrentDocument => (_documents.SelectedItem as ComboBoxItem)?.Tag as DialogueViewDocument;
+    internal DialogueViewDocument? CurrentDocument => _selectedIndex >= 0 && _selectedIndex < _documents.Count
+        ? _documents[_selectedIndex] : null;
 
     internal DialogueViewNavLocation? CaptureLocation() => CurrentDocument is null ? null :
-        new(_listRevision, _documents.SelectedIndex, _scroll.HorizontalOffset, _scroll.VerticalOffset, _scroll.ZoomFactor);
+        new(_listRevision, _selectedIndex, _scroll.HorizontalOffset, _scroll.VerticalOffset, _scroll.ZoomFactor);
 
     internal bool CanRestore(DialogueViewNavLocation state) =>
-        state.Revision == _listRevision && state.Index >= 0 && state.Index < _documents.Items.Count;
+        state.Revision == _listRevision && state.Index >= 0 && state.Index < _documents.Count;
 
     internal void RestoreLocation(DialogueViewNavLocation state)
     {
-        _documents.SelectedIndex = state.Index;
+        OpenDocument(state.Index, fit: false);
         UpdateLayout();
         _scroll.ChangeView(state.X, state.Y, state.Zoom, true);
     }
@@ -86,12 +152,11 @@ public sealed partial class DialogueViewsControl : UserControl
     /// <summary>Clears sidecars and invalidates an unfinished load when the owning record source changes.</summary>
     public void Reset()
     {
+        if (_disposed) return;
         _generation++;
         _listRevision++;
         _loading?.Cancel();
-        _documents.ItemsSource = null;
-        _canvas.Children.Clear();
-        _scroll.Visibility = Visibility.Collapsed;
+        SetDocuments([]);
         RuntimeLocalization.Set(_status, TextBlock.TextProperty, "DialogueViews_Description");
     }
 
@@ -141,6 +206,7 @@ public sealed partial class DialogueViewsControl : UserControl
     /// <returns>Completion of loading and presentation.</returns>
     internal async Task LoadPathAsync(string path)
     {
+        ObjectDisposedException.ThrowIf(_disposed, this);
         var generation = ++_generation;
 #pragma warning disable S6966 // Cancel synchronously before replacing the load owner; awaiting here would allow a newer load to publish its owner first.
         _loading?.Cancel();
@@ -153,20 +219,9 @@ public sealed partial class DialogueViewsControl : UserControl
             var documents = await Task.Run(() => DialogueViewReader.ReadPath(path, cancellation.Token), cancellation.Token);
             if (generation != _generation) { return; }
             _listRevision++;
-            var choices = new ComboBoxItem[documents.Count];
-            var repeatedNames = documents.GroupBy(d => Path.GetFileName(d.Source), StringComparer.OrdinalIgnoreCase)
-                .Where(group => group.Count() > 1).Select(group => group.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            for (var i = 0; i < documents.Count; i++)
-            {
-                var document = documents[i];
-                var name = Path.GetFileName(document.Source);
-                var choice = new ComboBoxItem { Content = repeatedNames.Contains(name) ? document.Source : name, Tag = document };
-                ToolTipService.SetToolTip(choice, document.Source);
-                choices[i] = choice;
-            }
-            _documents.ItemsSource = choices;
+            SetDocuments(documents);
             RuntimeLocalization.Set(_status, TextBlock.TextProperty, "DialogueViews_Loaded", documents.Count);
-            if (documents.Count > 0) { _documents.SelectedIndex = 0; }
+            if (documents.Count > 0) { OpenDocument(0); }
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
         {
@@ -181,7 +236,7 @@ public sealed partial class DialogueViewsControl : UserControl
             if (ReferenceEquals(_loading, cancellation))
             {
                 _loading = null;
-                _open.IsEnabled = _folder.IsEnabled = true;
+                if (!_disposed) _open.IsEnabled = _folder.IsEnabled = true;
             }
         }
     }
@@ -190,13 +245,72 @@ public sealed partial class DialogueViewsControl : UserControl
     public void ShowUnresolvedReference(uint formId)
         => RuntimeLocalization.Set(_status, TextBlock.TextProperty, "DialogueViews_Unresolved", $"{formId:X8}");
 
-    /// <summary>Shows the selected diagram with its authored positions and link routing.</summary>
-    private void Documents_SelectionChanged(object sender, SelectionChangedEventArgs args)
+    private void SetDocuments(IReadOnlyList<DialogueViewDocument> documents)
     {
+        _documents = documents;
+        _selectedIndex = -1;
+        var repeatedNames = documents.GroupBy(d => Path.GetFileName(d.Source), StringComparer.OrdinalIgnoreCase)
+            .Where(group => group.Count() > 1).Select(group => group.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        _entries = documents.Select((document, index) =>
+        {
+            var name = Path.GetFileName(document.Source);
+            return new WorkspaceEntry(index.ToString(CultureInfo.InvariantCulture),
+                repeatedNames.Contains(name) ? document.Source : name, Kind: "xml");
+        }).ToArray();
+        if (_workspace is not null)
+        {
+            _workspace.List.Selected = null;
+            _workspace.List.SetEntries(_entries);
+        }
+        _workspace?.ShowName(string.Empty);
         _canvas.Children.Clear();
+        _scroll.Visibility = Visibility.Collapsed;
+        if (_zoom is not null) _zoom.Zoom = double.NaN;
+        ClearNodeDetails();
+    }
+
+    private void Document_SelectionChanged(object? sender, EventArgs args)
+    {
+        if (_workspace?.List.Selected is { } entry &&
+            int.TryParse(entry.Id, NumberStyles.None, CultureInfo.InvariantCulture, out var index))
+        {
+            OpenDocument(index);
+        }
+    }
+
+    private void OpenDocument(int index, bool fit = true)
+    {
+        if (index < 0 || index >= _documents.Count) return;
+        _selectedIndex = index;
+        if (_workspace is not null)
+        {
+            var entry = _entries[index];
+            _workspace.List.Selected = entry;
+            _workspace.ShowName(entry.Title);
+        }
+        ClearNodeDetails();
+        RenderDocument(resetView: true);
+        if (fit && _scroll.Visibility == Visibility.Visible)
+        {
+            _scroll.UpdateLayout();
+            Zoom_Requested(null, MapZoom.Fit);
+        }
+    }
+
+    private void Restyle_Click(object sender, RoutedEventArgs args) => RenderDocument(resetView: false);
+
+    /// <summary>Shows the selected diagram with its authored positions and link routing.</summary>
+    private void RenderDocument(bool resetView)
+    {
+        var oldX = _scroll.HorizontalOffset;
+        var oldY = _scroll.VerticalOffset;
+        var oldZoom = _scroll.ZoomFactor;
+        _canvas.Children.Clear();
+        _selectedNodeElement = null;
         var document = CurrentDocument;
-        ToolTipService.SetToolTip(_documents, document?.Source);
         if (document is null) { return; }
+        var originalColors = _colors.IsChecked == true;
+        var showTables = _tables.IsChecked == true;
         var bounds = document.Nodes.Select((node, index) => node.Bounds ??
             new DialogueViewBounds(index % 3 * 320, index / 3 * 160, 300, 120)).ToArray();
         var routes = document.Links.Select(link => ParseRoute(link.Points)).ToArray();
@@ -212,6 +326,8 @@ public sealed partial class DialogueViewsControl : UserControl
         {
             RuntimeLocalization.Set(_status, TextBlock.TextProperty, "DialogueViews_CoordinatesTooLarge");
             _scroll.Visibility = Visibility.Collapsed;
+            if (_zoom is not null) _zoom.Zoom = double.NaN;
+            ClearNodeDetails();
             return;
         }
         // A single scale preserves the authored geometry when the canvas needs a finite display extent.
@@ -222,7 +338,7 @@ public sealed partial class DialogueViewsControl : UserControl
         var missingLinks = document.Links.Count(link => link.OriginId is null || link.DestinationId is null ||
             !knownIds.Contains(link.OriginId) || !knownIds.Contains(link.DestinationId));
         RuntimeLocalization.Set(_status, TextBlock.TextProperty, "DialogueViews_DiagramSummary", document.Nodes.Count, document.Links.Count, missingLinks);
-        if (document.Nodes.Any(node => node.Table is not null))
+        if (showTables && document.Nodes.Any(node => node.Table is not null))
         {
             RuntimeLocalization.Set(_status, TextBlock.TextProperty, "DialogueViews_TableSummary", document.Nodes.Count, document.Links.Count, missingLinks);
         }
@@ -232,7 +348,7 @@ public sealed partial class DialogueViewsControl : UserControl
         {
             var line = new Polyline
             {
-                Stroke = link.StrokeColorArgb is { } argb ? SourceBrush(argb) : new SolidColorBrush(Colors.Gray),
+                Stroke = originalColors && link.StrokeColorArgb is { } argb ? SourceBrush(argb) : new SolidColorBrush(Colors.Gray),
                 StrokeThickness = link.StrokeWidth * scale ?? 2
             };
             AutomationProperties.SetAutomationId(line, "DialogueViews.Link." + link.Id);
@@ -255,11 +371,12 @@ public sealed partial class DialogueViewsControl : UserControl
         var index = 0;
         foreach (var node in document.Nodes)
         {
-            if (node.Table is { } table && table.SupportsNativeLayout(bounds[index]))
+            if (showTables && node.Table is { } table && table.SupportsNativeLayout(bounds[index]))
             {
-                var tableView = CreateTableView(node, table, bounds[index], scale, document);
+                var tableView = CreateTableView(node, table, bounds[index], scale, document, originalColors);
                 Canvas.SetLeft(tableView, (bounds[index].X - minX) * scale + 16);
                 Canvas.SetTop(tableView, (bounds[index].Y - minY) * scale + 16);
+                AttachNodeSelection(tableView, node, document);
                 elements.Add((tableView, node.ZIndex ?? Canvas.GetZIndex(tableView)));
                 index++;
                 continue;
@@ -267,7 +384,7 @@ public sealed partial class DialogueViewsControl : UserControl
             var panel = new StackPanel { Spacing = 4 };
             var label = new TextBlock { TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
             SetLabelText(label, node.LabelText, node.Text);
-            if (node.ShapeTextColorArgb is { } textColor) { label.Foreground = SourceBrush(textColor); }
+            if (originalColors && node.ShapeTextColorArgb is { } textColor) { label.Foreground = SourceBrush(textColor); }
             panel.Children.Add(label);
             foreach (var formId in node.FormIds)
             {
@@ -279,14 +396,15 @@ public sealed partial class DialogueViewsControl : UserControl
             {
                 Child = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto },
                 Padding = new Thickness(8), BorderThickness = new Thickness(1),
-                BorderBrush = node.ShapeStrokeColorArgb is { } stroke ? SourceBrush(stroke) : new SolidColorBrush(Colors.Gray),
-                Background = node.ShapeFillColorArgb is { } fill ? SourceBrush(fill) : (Brush)Application.Current.Resources["CardBackgroundFillColorDefaultBrush"],
+                BorderBrush = originalColors && node.ShapeStrokeColorArgb is { } stroke ? SourceBrush(stroke) : new SolidColorBrush(Colors.Gray),
+                Background = originalColors && node.ShapeFillColorArgb is { } fill ? SourceBrush(fill) : (Brush)Application.Current.Resources["CardBackgroundFillColorDefaultBrush"],
                 Width = bounds[index].Width * scale, Height = bounds[index].Height * scale
             };
             AutomationProperties.SetAutomationId(border, "DialogueViews.Node." + node.Id);
             ToolTipService.SetToolTip(border, node.ToolTip);
             Canvas.SetLeft(border, (bounds[index].X - minX) * scale + 16);
             Canvas.SetTop(border, (bounds[index].Y - minY) * scale + 16);
+            AttachNodeSelection(border, node, document);
             elements.Add((border, node.ZIndex ?? Canvas.GetZIndex(border)));
             index++;
         }
@@ -297,7 +415,78 @@ public sealed partial class DialogueViewsControl : UserControl
             _canvas.Children.Add(item.Element);
         }
         _scroll.Visibility = Visibility.Visible;
-        _scroll.ChangeView(0, 0, 1, true);
+        _scroll.ChangeView(resetView ? 0 : oldX, resetView ? 0 : oldY, resetView ? 1 : oldZoom, true);
+        if (_zoom is not null) _zoom.Zoom = resetView ? 1 : oldZoom;
+    }
+
+    private void AttachNodeSelection(FrameworkElement element, DialogueViewNode node, DialogueViewDocument document)
+    {
+        element.Tapped += (_, _) =>
+        {
+            if (ReferenceEquals(CurrentDocument, document)) SelectNode(element, node, reveal: true);
+        };
+        if (node.Id == _selectedNodeId) SelectNode(element, node, reveal: false);
+    }
+
+    private void SelectNode(FrameworkElement element, DialogueViewNode node, bool reveal)
+    {
+        _selectedNodeId = node.Id;
+        _selectedNodeElement = element;
+        _focus.IsEnabled = true;
+        _nodeDetails.Children.Clear();
+        _nodeDetails.Children.Add(new TextBlock { Text = node.Id, Style = (Style)Application.Current.Resources["ExploreMetadataStyle"] });
+        if (!string.IsNullOrWhiteSpace(node.Text))
+        {
+            _nodeDetails.Children.Add(new TextBlock { Text = node.Text, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true });
+        }
+        if (!string.IsNullOrWhiteSpace(node.ToolTip) && !StringComparer.Ordinal.Equals(node.Text, node.ToolTip))
+        {
+            _nodeDetails.Children.Add(new TextBlock { Text = node.ToolTip, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true });
+        }
+        foreach (var id in node.FormIds)
+        {
+            var link = new HyperlinkButton { Content = $"{id:X8}", Tag = id };
+            link.Click += Reference_Click;
+            _nodeDetails.Children.Add(link);
+        }
+        if (reveal) _workspace?.ShowDetails();
+    }
+
+    private void ClearNodeDetails()
+    {
+        _selectedNodeId = null;
+        _selectedNodeElement = null;
+        _focus.IsEnabled = false;
+        _nodeDetails.Children.Clear();
+    }
+
+    private void Zoom_Requested(object? sender, MapZoom zoom)
+    {
+        if (CurrentDocument is null || _scroll.Visibility != Visibility.Visible) return;
+        var factor = zoom switch
+        {
+            MapZoom.In => _scroll.ZoomFactor * 1.25,
+            MapZoom.Out => _scroll.ZoomFactor / 1.25,
+            MapZoom.Fit => Math.Min(_scroll.ViewportWidth / _canvas.Width, _scroll.ViewportHeight / _canvas.Height),
+            _ => 1
+        };
+        if (!double.IsFinite(factor) || factor <= 0) return;
+        var target = (float)Math.Clamp(factor, _scroll.MinZoomFactor, _scroll.MaxZoomFactor);
+        _scroll.ChangeView(null, null, target, disableAnimation: true);
+    }
+
+    private void Scroll_ViewChanged(object? sender, ScrollViewerViewChangedEventArgs args)
+    {
+        if (_zoom is not null && _scroll.Visibility == Visibility.Visible) _zoom.Zoom = _scroll.ZoomFactor;
+    }
+
+    private void Focus_Click(object sender, RoutedEventArgs args)
+    {
+        if (_selectedNodeElement is not { } element) return;
+        var factor = _scroll.ZoomFactor;
+        var x = (Canvas.GetLeft(element) + element.ActualWidth / 2) * factor - _scroll.ViewportWidth / 2;
+        var y = (Canvas.GetTop(element) + element.ActualHeight / 2) * factor - _scroll.ViewportHeight / 2;
+        _scroll.ChangeView(Math.Max(0, x), Math.Max(0, y), null, disableAnimation: true);
     }
 
     /// <summary>Reads finite route points without changing the source document's original route text.</summary>
@@ -325,5 +514,30 @@ public sealed partial class DialogueViewsControl : UserControl
     {
         _generation++;
         _loading?.Cancel();
+    }
+
+    public void Dispose()
+    {
+        if (!_disposed)
+        {
+            _disposed = true;
+            _generation++;
+            _loading?.Cancel();
+            Unloaded -= OnUnloaded;
+            _scroll.ViewChanged -= Scroll_ViewChanged;
+            _status.UnregisterPropertyChangedCallback(TextBlock.TextProperty, _statusCallback);
+            if (_zoom is not null) _zoom.Requested -= Zoom_Requested;
+        }
+        if (_workspace is { } workspace)
+        {
+            workspace.List.SelectionChanged -= Document_SelectionChanged;
+            workspace.Dispose();
+            _workspace = null;
+        }
+        _documents = [];
+        _entries = [];
+        _selectedIndex = -1;
+        _canvas.Children.Clear();
+        ClearNodeDetails();
     }
 }

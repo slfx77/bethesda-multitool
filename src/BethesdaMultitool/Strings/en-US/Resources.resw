@@ -1099,6 +1099,12 @@
   <data name="DialogueViews_Title" xml:space="preserve"><value>Creation Kit dialogue views</value></data>
   <data name="DialogueViews_Open" xml:space="preserve"><value>Open XML or ZIP</value></data>
   <data name="DialogueViews_Folder" xml:space="preserve"><value>Open sidecar folder</value></data>
+  <data name="DialogueViews_Find" xml:space="preserve"><value>Find a view</value></data>
+  <data name="DialogueViews_Count" xml:space="preserve"><value>{0:N0} of {1:N0} diagrams</value></data>
+  <data name="DialogueViews_Selection" xml:space="preserve"><value>Selection</value></data>
+  <data name="DialogueViews_XmlTables" xml:space="preserve"><value>XML tables</value></data>
+  <data name="DialogueViews_OriginalColors" xml:space="preserve"><value>Original colors</value></data>
+  <data name="DialogueViews_Focus" xml:space="preserve"><value>Focus</value></data>
   <data name="DialogueViews_Description" xml:space="preserve"><value>Optional authored diagrams. Record links may be stale or refer to a different plugin load order.</value></data>
   <data name="DialogueViews_Loaded" xml:space="preserve"><value>Loaded {0} diagram(s). Links use the FormIDs authored in the sidecar.</value></data>
   <data name="DialogueViews_Unresolved" xml:space="preserve"><value>Sidecar reference {0} is unresolved in the opened record set.</value></data>
