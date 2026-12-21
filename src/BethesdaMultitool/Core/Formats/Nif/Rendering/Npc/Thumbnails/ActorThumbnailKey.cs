@@ -14,7 +14,9 @@ internal sealed record ActorThumbnailKey
     ///     The FormID the actor list shows: the load-order FormID in a load order, the runtime FormID in a dump.
     /// </param>
     /// <param name="recipe">How the tile is drawn.</param>
-    internal ActorThumbnailKey(ActorThumbnailSourceIdentity source, uint formId, ActorThumbnailRecipe recipe)
+    /// <param name="preview">In-memory identity for one applied equipment preview, never a disk key.</param>
+    internal ActorThumbnailKey(ActorThumbnailSourceIdentity source, uint formId, ActorThumbnailRecipe recipe,
+        ActorPortraitPreview? preview = null)
     {
         ArgumentNullException.ThrowIfNull(source);
         if (string.IsNullOrWhiteSpace(recipe.Renderer))
@@ -22,10 +24,19 @@ internal sealed record ActorThumbnailKey
             throw new ArgumentException("A thumbnail key needs a recipe that names its renderer.", nameof(recipe));
         }
 
+        if (preview is not null && (preview.Actor.FormId != formId || preview.Blocked || !recipe.IsNativeActor))
+        {
+            throw new ArgumentException("The preview must be a drawable native portrait of this actor.", nameof(preview));
+        }
+
+        Preview = preview;
         Source = source;
         FormId = formId;
         Recipe = recipe;
     }
+
+    /// <summary>The selected inspector appearance, absent from the ordinary authored route.</summary>
+    internal ActorPortraitPreview? Preview { get; }
 
     /// <summary>The stated record and asset sources.</summary>
     internal ActorThumbnailSourceIdentity Source { get; }

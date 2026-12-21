@@ -92,10 +92,11 @@ internal sealed class ActorTileRoute
     /// <summary>The request a gallery hands its loader for one actor: equal to the other gallery's for the same actor.</summary>
     /// <param name="actor">A row of the route's actor service.</param>
     /// <returns>The request, keyed by this route's sources and recipe and the row's FormID.</returns>
-    internal ActorThumbnailRequest CreateRequest(NpcListItem actor)
+    /// <param name="preview">The selected appearance, if the inspector has applied one.</param>
+    internal ActorThumbnailRequest CreateRequest(NpcListItem actor, ActorPortraitPreview? preview = null)
     {
         ArgumentNullException.ThrowIfNull(actor);
-        return new ActorThumbnailRequest(new ActorThumbnailKey(Source, actor.FormId, Recipe), actor);
+        return new ActorThumbnailRequest(new ActorThumbnailKey(Source, actor.FormId, Recipe, preview), actor);
     }
 
     /// <summary>Opens a lane for another gallery on the Actors tab's scheduler.</summary>
@@ -204,7 +205,9 @@ internal sealed class ActorTileRoute
             try
             {
                 Interlocked.Increment(ref _compositions);
-                var result = _producer.Render(request.Actor, token);
+                var result = request.Key.Preview is { } preview
+                    ? _producer.RenderPreview(preview, token)
+                    : _producer.Render(request.Actor, token);
                 _tiles.Set(request.Key, result);
                 return result;
             }

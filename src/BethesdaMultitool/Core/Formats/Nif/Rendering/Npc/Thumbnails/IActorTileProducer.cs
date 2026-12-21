@@ -20,4 +20,8 @@ internal interface IActorTileProducer
     /// </param>
     /// <returns>The drawn tile, or the reason it cannot be drawn.</returns>
     ActorTileResult Render(NpcListItem actor, CancellationToken cancellationToken);
+
+    /// <summary>Only a producer that accepts the exact inspector appearance may draw a preview.</summary>
+    ActorTileResult RenderPreview(ActorPortraitPreview preview, CancellationToken cancellationToken) =>
+        throw new NotSupportedException("This producer does not draw inspector previews.");
 }

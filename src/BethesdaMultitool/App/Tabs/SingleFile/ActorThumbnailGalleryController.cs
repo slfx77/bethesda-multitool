@@ -50,6 +50,7 @@ internal sealed class ActorThumbnailGalleryController : IAsyncDisposable
     private IReadOnlyList<NpcListItem> _published = [];
     private NpcListItem? _publishedSelection;
     private ActorThumbnailRecipe _recipe;
+    private ActorPortraitPreview? _preview;
     private Task _retirement = Task.CompletedTask;
     private readonly HashSet<ActorThumbnailLoader> _retiringLoaders = [];
     private ActorThumbnailSourceIdentity? _source;
@@ -168,6 +169,8 @@ internal sealed class ActorThumbnailGalleryController : IAsyncDisposable
         _sourceRevision++;
         var loader = _loader;
         _loader = null;
+        _preview?.Retire();
+        _preview = null;
         _source = null;
         _service = null;
         _records = null;
@@ -429,6 +432,75 @@ internal sealed class ActorThumbnailGalleryController : IAsyncDisposable
             _scheduler.Preemptions, _scheduler.Abandonments);
     }
 
+    /// <summary>Replaces only the affected tiles, preserving checks and the selected actor across the change.</summary>
+    internal void SetPortraitPreview(NpcListItem? actor, NpcRenderOptions? options, bool blocked)
+    {
+        if (_disposal is not null || _source is null)
+        {
+            return;
+        }
+
+        ActorPortraitPreview? next = null;
+        if (actor is { IsCreature: false } && options is not null &&
+            (blocked || options.Generation is not null || options.PreviewPlayerLevel.HasValue ||
+             options.NoEquip || options.NoWeapon))
+        {
+            if (_preview?.Matches(actor, options.PreviewPlayerLevel, options.Generation, options.NoEquip,
+                    options.NoWeapon, blocked) == true)
+            {
+                return;
+            }
+            next = new ActorPortraitPreview(actor, options.PreviewPlayerLevel, options.Generation,
+                options.NoEquip, options.NoWeapon, blocked);
+        }
+
+        var previous = _preview;
+        _preview = next;
+        previous?.Retire();
+        if (previous is not null)
+        {
+            ReplacePortrait(previous.Actor);
+        }
+        if (next is not null && !ReferenceEquals(next.Actor, previous?.Actor))
+        {
+            ReplacePortrait(next.Actor);
+        }
+    }
+
+    private void ReplacePortrait(NpcListItem actor)
+    {
+        if (!_tiles.Remove(actor, out var old))
+        {
+            return;
+        }
+
+        var index = _items.IndexOf(old);
+        var selected = _gallery.ItemsView.SelectedItem as ActorGalleryItem;
+        old.Dispose();
+        Abandon(request => ReferenceEquals(request.Actor, actor));
+        if (index < 0)
+        {
+            return;
+        }
+
+        var synchronizing = _synchronizing;
+        _synchronizing = true;
+        try
+        {
+            var replacement = TileFor(actor);
+            _items[index] = replacement;
+            var restore = ReferenceEquals(selected, old) ? replacement : selected;
+            if (!ReferenceEquals(restore, _gallery.ItemsView.SelectedItem))
+            {
+                _gallery.ItemsView.SelectedItem = restore;
+            }
+        }
+        finally
+        {
+            _synchronizing = synchronizing;
+        }
+    }
+
     /// <summary>Makes, or reuses, the tile of one row under the current source.</summary>
     /// <param name="actor">The row.</param>
     /// <returns>The row's tile.</returns>
@@ -436,7 +508,8 @@ internal sealed class ActorThumbnailGalleryController : IAsyncDisposable
     {
         if (!_tiles.TryGetValue(actor, out var tile))
         {
-            tile = new ActorGalleryItem(actor, _language, _raceNames.Resolve, _checksChanged, _source is not null);
+            tile = new ActorGalleryItem(actor, _language, _raceNames.Resolve, _checksChanged, _source is not null,
+                ReferenceEquals(actor, _preview?.Actor) ? _preview : null);
             _tiles.Add(actor, tile);
         }
 

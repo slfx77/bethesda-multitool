@@ -1219,6 +1219,7 @@ public sealed partial class SingleFileTab
 
     private async void NpcRenderOption_Changed(object sender, RoutedEventArgs e)
     {
+        RefreshActorPortrait();
         await ReloadNpcAfterRenderOptionChangeAsync();
     }
 

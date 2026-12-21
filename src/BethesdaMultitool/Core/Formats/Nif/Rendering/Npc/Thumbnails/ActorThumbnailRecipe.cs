@@ -8,9 +8,8 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Thumbnails;
 ///     the camera, the cell and the display scale. Two tiles may share pixels only when every field is equal, so the
 ///     recipe is part of <see cref="ActorThumbnailKey" />.
 ///     <para>
-///         There is deliberately no inventory-generation field. Tile producers leave the actor service's generation
-///         argument null, so a key cannot describe a generated inventory and a generated preview can neither produce
-///         nor reuse a tile. Native tiles have a separate renderer identity and persist only with complete source
+///         A selected inventory is scoped to one actor, not to this whole gallery recipe. Its separate
+///         <see cref="ActorThumbnailKey.Preview" /> is memory-only. Authored native tiles persist only with complete source
 ///         receipts and the canonical native presentation profile.
 ///     </para>
 /// </summary>

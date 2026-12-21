@@ -10,14 +10,14 @@ namespace BethesdaMultitool;
 /// <summary>
 ///     Adapts one Actors list row to Shared's thumbnail tile (plan slice A3), modeled on <see cref="AssetGalleryItem" />.
 ///     <para>
-///         The reference is the stable actor row. Each immutable loader creates its full recipe-keyed request through
+///         The reference pairs the actor row with its current inspector appearance. Each immutable loader creates its full recipe-keyed request through
 ///         its own tile route, so a scale change resets artwork without replacing the selected tile. Every tile asks
 ///         for artwork: an NPC's head, and since plan slice A7 a whole creature. The
 ///         export check is the row's batch selection (<see cref="NpcListItem.IsSelected" />), so a check made on a tile and
 ///         one made in the list are the same check; creature rows have none (<see cref="NpcListItem.CanBatchSelect" />).
 ///     </para>
 /// </summary>
-internal sealed class ActorGalleryItem : ThumbnailItem<NpcListItem>, IDisposable
+internal sealed class ActorGalleryItem : ThumbnailItem<ActorPortraitSubject>, IDisposable
 {
     /// <summary>Segoe Fluent Icons "Contact": a tile still pending, or one with no artwork.</summary>
     private const string PersonGlyph = "";
@@ -33,11 +33,12 @@ internal sealed class ActorGalleryItem : ThumbnailItem<NpcListItem>, IDisposable
     /// <param name="raceName">Resolves a race FormID to its display name for the caption.</param>
     /// <param name="checksChanged">Tells the Actors tab that a batch check changed, so its count text follows.</param>
     /// <param name="hasThumbnailSource">Whether this record source can produce portrait artwork.</param>
+    /// <param name="preview">The selected equipment snapshot or null for an ordinary authored tile.</param>
     [SetsRequiredMembers]
     internal ActorGalleryItem(NpcListItem actor, IStringCatalog catalog, Func<uint, string?> raceName,
-        Action checksChanged, bool hasThumbnailSource)
+        Action checksChanged, bool hasThumbnailSource, ActorPortraitPreview? preview)
     {
-        Reference = actor;
+        Reference = new ActorPortraitSubject(actor, preview);
         DisplayName = actor.DisplayName;
         _catalog = catalog;
         _raceName = raceName;
@@ -48,13 +49,13 @@ internal sealed class ActorGalleryItem : ThumbnailItem<NpcListItem>, IDisposable
     }
 
     /// <summary>The Actors list row this tile shows.</summary>
-    internal NpcListItem Actor => Reference;
+    internal NpcListItem Actor => Reference.Actor;
 
     /// <summary>FormID, Editor ID and race (or creature type), in the display language.</summary>
     public override string Caption => ActorGalleryText.Caption(Actor, _raceName, _catalog);
 
     /// <summary>NPCs and creatures request artwork when their record source can supply it.</summary>
-    public override bool CanRequestThumbnail => _hasThumbnailSource;
+    public override bool CanRequestThumbnail => _hasThumbnailSource && Reference.Preview?.Blocked != true;
 
     /// <summary>The person glyph, shown while a tile is pending or when its actor composed to nothing.</summary>
     public override string NoArtworkGlyph => PersonGlyph;

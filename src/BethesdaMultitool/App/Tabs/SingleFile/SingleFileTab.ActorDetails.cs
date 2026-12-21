@@ -313,6 +313,7 @@ public sealed partial class SingleFileTab
     /// <param name="detail">The inspection already selected by the actor workflow.</param>
     private void ApplyActorDetailsText(ActorInspection? detail)
     {
+        RefreshActorPortrait();
         ActorStatisticsList.ItemsSource = ActorStatisticRows(detail);
         var inventoryRows = ActorInventoryRows(detail);
         ActorInventoryList.ItemsSource = inventoryRows;
@@ -409,6 +410,19 @@ public sealed partial class SingleFileTab
         !IsActorInventoryGenerationPending &&
         _session.FileType == Core.Analysis.AnalysisFileType.EsmFile &&
         SelectedNpc is NpcListItem { IsCreature: false };
+
+    /// <summary>Publish the inspector's existing result to portrait capture without invoking the generator.</summary>
+    private void RefreshActorPortrait()
+    {
+        if (_actorGallery is null || _npcViewerDisposed)
+        {
+            return;
+        }
+
+        var actor = SelectedNpc;
+        var options = actor is { IsCreature: false } ? BuildNpcRenderOptions() : null;
+        _actorGallery.SetPortraitPreview(actor, options, IsActorInventoryPreviewBlocked);
+    }
 
     /// <summary>Releases a retained generated result when the actor/source changes or authored mode is requested.</summary>
     private void ClearActorInventoryGeneration()

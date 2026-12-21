@@ -16,7 +16,7 @@ namespace BethesdaMultitool;
 ///     <para>
 ///         Shared runs one dedicated newest-first worker per session (NewestFirstWorker: the newest request is taken
 ///         first, the oldest waiting request is dropped past 512), skips a tile that is no longer realized when its turn
-///         comes (ThumbnailLoader.Work), and keys its byte-bounded cache by the stable actor row within this immutable
+///         comes (ThumbnailLoader.Work), and keys its byte-bounded cache by the stable row and inspector identity within this immutable
 ///         source/recipe session. The route and disk caches retain the full <see cref="ActorThumbnailKey" />. Both galleries retain their existing workers and scheduler
 ///         lanes. Their producer serializes native captures on one fixed owner thread so failed native retirement can
 ///         be retried safely. Every composition goes through <see cref="ActorTileScheduler{TRequest}" />, which keeps
@@ -65,7 +65,7 @@ internal sealed class ActorThumbnailLoader : IAsyncDisposable
     /// <summary>Shown under a tile whose composition failed; the exception type is the argument.</summary>
     private const string RenderFailedReason = "ActorGallery_RenderFailed";
 
-    private readonly ThumbnailLoader<NpcListItem> _loader;
+    private readonly ThumbnailLoader<ActorPortraitSubject> _loader;
     private readonly ThumbnailCacheObservation _observation;
     private readonly ThumbnailCacheObservation _routeObservation;
     private readonly ActorTileScheduler<ActorThumbnailRequest> _scheduler;
@@ -83,7 +83,7 @@ internal sealed class ActorThumbnailLoader : IAsyncDisposable
         ActorTileScheduler<ActorThumbnailRequest> scheduler)
     {
         ArgumentNullException.ThrowIfNull(scheduler);
-        _loader = new ThumbnailLoader<NpcListItem>(dispatcher, CellPixelsForScale(deviceScale), deviceScale,
+        _loader = new ThumbnailLoader<ActorPortraitSubject>(dispatcher, CellPixelsForScale(deviceScale), deviceScale,
             MaximumCacheEntries, MaximumCacheBytes);
         _scheduler = scheduler;
         _observation = new ThumbnailCacheObservation(ResourceRegistry.Instance, ResourceName);
@@ -120,14 +120,19 @@ internal sealed class ActorThumbnailLoader : IAsyncDisposable
         _route = route;
 
         // Disposal cancels the session itself (ThumbnailSession.DisposeAsync), so no separate retirement token is needed.
-        _loader.BeginContentSession((actor, _, token) => Decode(route, route.CreateRequest(actor), token), CancellationToken.None);
+        _loader.BeginContentSession((subject, _, token) =>
+            Decode(route, route.CreateRequest(subject.Actor, subject.Preview), token), CancellationToken.None);
     }
 
     /// <summary>Queues one realized current tile; Shared drops duplicates and tiles that already have artwork.</summary>
     /// <param name="item">The tile the gallery realized.</param>
     internal void Request(ActorGalleryItem item)
     {
-        _loader.Request(item);
+        // Scale refresh can also request a realized tile directly while an inventory is pending.
+        if (item.CanRequestThumbnail)
+        {
+            _loader.Request(item);
+        }
     }
 
     /// <summary>Stops the waiting or running tiles whose requests the gallery no longer shows.</summary>

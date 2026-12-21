@@ -1,3 +1,4 @@
+using BethesdaMultitool.Core.Actors;
 using BethesdaMultitool.Core.Assets;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Thumbnails;
@@ -31,6 +32,81 @@ public sealed class ActorTileRouteTests : IDisposable
     public void Dispose()
     {
         Directory.Delete(_root, recursive: true);
+    }
+
+    /// <summary>Resolve once in the inspector. Eviction may recompose, but cannot regenerate the inventory.</summary>
+    [Fact]
+    public void SelectedInventorySurvivesEvictionWithoutReplacingTheAuthoredAppearance()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var producer = new PreviewProducer();
+        var scheduler = new ActorTileScheduler<ActorThumbnailRequest>();
+        var route = new ActorTileRoute(producer, _source, scheduler);
+        var actor = Row(0x1234);
+        var authored = route.CreateRequest(actor);
+        var first = route.Draw(authored, scheduler.DefaultLane, token);
+        var empty = new ActorInventoryGeneration(7, 12, [], true) { SourceActorFormId = actor.FormId };
+        var preview = new ActorPortraitPreview(actor, 12, empty, false, false, false);
+        var request = route.CreateRequest(actor, preview);
+        var result = route.Draw(request, scheduler.DefaultLane, token);
+        Assert.NotSame(first, result);
+        Assert.Same(empty, Assert.Single(producer.Inventories));
+        Assert.Same(result, route.Draw(route.CreateRequest(actor, preview), scheduler.DefaultLane, token));
+        Assert.Same(first, route.Draw(authored, scheduler.DefaultLane, token));
+        Assert.Equal(2, route.Compositions);
+
+        route.TrimToBytes(0);
+        Assert.NotSame(result, route.Draw(request, scheduler.DefaultLane, token));
+        Assert.Equal(2, producer.Inventories.Count);
+        Assert.All(producer.Inventories, seen => Assert.Same(empty, seen));
+        var replaced = empty with { InventorySourceActorFormId = 0x4567 };
+        var replacement = new ActorPortraitPreview(actor, 12, replaced, false, false, false);
+        Assert.False(preview.Matches(actor, 12, replaced, false, false, false));
+        route.Draw(route.CreateRequest(actor, replacement), scheduler.DefaultLane, token);
+        Assert.Same(replaced, producer.Inventories[^1]);
+        Assert.Equal(4, route.Compositions);
+        preview.Retire();
+        Assert.Throws<InvalidOperationException>(() => preview.CaptureInventory());
+        Assert.Same(replaced, replacement.CaptureInventory());
+    }
+
+    /// <summary>Refused, mismatched and pending selections must never silently render an authored tile.</summary>
+    [Fact]
+    public void PreviewRequiresTheExactRowLevelAndNativeProducer()
+    {
+        var actor = Row(0x1234);
+        var inventory = new ActorInventoryGeneration(42, 8, [], true) { SourceActorFormId = actor.FormId };
+        Assert.Throws<ArgumentException>(() => new ActorPortraitPreview(actor, 7, inventory, false, false, false));
+        Assert.Throws<ArgumentException>(() => new ActorPortraitPreview(Row(0x1111), 8, inventory, false, false, false));
+        var selected = new ActorPortraitPreview(actor, 8, inventory, false, false, false);
+        var pending = new ActorPortraitPreview(actor, 8, null, false, false, true);
+        var scheduler = new ActorTileScheduler<ActorThumbnailRequest>();
+        var route = new ActorTileRoute(new PreviewProducer(), _source, scheduler);
+        Assert.Throws<ArgumentException>(() => route.CreateRequest(Row(actor.FormId), selected));
+        Assert.Throws<ArgumentException>(() => route.CreateRequest(actor, pending));
+        Assert.Throws<InvalidOperationException>(() => pending.CaptureInventory());
+        var cpu = new ActorTileRoute(new Producer(_recipe), _source, scheduler);
+        Assert.Throws<ArgumentException>(() => cpu.CreateRequest(actor, selected));
+        Assert.True(selected.Matches(actor, 8, inventory, false, false, false));
+        Assert.False(selected.Matches(actor, 8, inventory, true, false, false));
+        Assert.False(selected.Matches(actor, 8, inventory, false, true, false));
+        Assert.False(selected.Matches(actor, 8, inventory, false, false, true));
+        Assert.False(selected.Matches(actor, 8, null, false, false, false));
+    }
+
+    private sealed class PreviewProducer : IActorTileProducer
+    {
+        internal List<ActorInventoryGeneration?> Inventories { get; } = [];
+
+        public ActorThumbnailRecipe Recipe { get; } = ActorThumbnailRecipe.ActorsTabFullNative(96, 1.0);
+
+        public ActorTileResult Render(NpcListItem actor, CancellationToken cancellationToken) => Drawn();
+
+        public ActorTileResult RenderPreview(ActorPortraitPreview preview, CancellationToken cancellationToken)
+        {
+            Inventories.Add(preview.CaptureInventory());
+            return Drawn();
+        }
     }
 
     /// <summary>The route's request for an actor is the Actors tab's: the same source, FormID and recipe.</summary>

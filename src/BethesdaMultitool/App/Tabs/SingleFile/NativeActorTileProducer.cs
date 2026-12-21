@@ -3,7 +3,6 @@ using BethesdaMultitool.CLI.Rendering.Npc;
 using BethesdaMultitool.Core.Assets;
 using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc;
-using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Composition;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Npc.Thumbnails;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Rasterization;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
@@ -24,7 +23,7 @@ namespace BethesdaMultitool;
 internal sealed class NativeActorTileProducer : IActorTileProducer, IAsyncDisposable
 {
     private readonly NpcBrowserService _service;
-    private readonly NativeCaptureWorker<NpcListItem, ActorTileResult> _worker;
+    private readonly NativeCaptureWorker<ActorPortraitSubject, ActorTileResult> _worker;
     private readonly ActorTilePersistence? _persistence;
 
     /// <summary>Borrows the exact service already retained by the gallery route and its foreground-priority scheduler.</summary>
@@ -57,7 +56,7 @@ internal sealed class NativeActorTileProducer : IActorTileProducer, IAsyncDispos
         _service = service;
         _persistence = persistence;
         Recipe = recipe;
-        _worker = new NativeCaptureWorker<NpcListItem, ActorTileResult>(RenderCore, NpcNativeCapture12.RetryRetirementOnCurrentThread);
+        _worker = new NativeCaptureWorker<ActorPortraitSubject, ActorTileResult>(RenderCore, NpcNativeCapture12.RetryRetirementOnCurrentThread);
     }
 
     /// <inheritdoc />
@@ -66,18 +65,27 @@ internal sealed class NativeActorTileProducer : IActorTileProducer, IAsyncDispos
     /// <inheritdoc />
     public ActorTileResult Render(NpcListItem actor, CancellationToken cancellationToken)
     {
-        return _worker.Render(actor, cancellationToken);
+        return _worker.Render(new ActorPortraitSubject(actor, null), cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public ActorTileResult RenderPreview(ActorPortraitPreview preview, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(preview);
+        return _worker.Render(new ActorPortraitSubject(preview.Actor, preview), cancellationToken);
     }
 
     /// <summary>Drains and retires the fixed capture owner; failed native cleanup remains retryable there.</summary>
     public ValueTask DisposeAsync() => _worker.DisposeAsync();
 
-    private ActorTileResult RenderCore(NpcListItem actor, CancellationToken cancellationToken)
+    private ActorTileResult RenderCore(ActorPortraitSubject subject, CancellationToken cancellationToken)
     {
+        var actor = subject.Actor;
         ArgumentNullException.ThrowIfNull(actor);
         cancellationToken.ThrowIfCancellationRequested();
         ActorSpriteComposition? composition = null;
-        if (_persistence is { } persistence)
+        // The authored disk identity has no inspector snapshot. Never read or store preview pixels under it.
+        if (subject.Preview is null && _persistence is { } persistence)
         {
             var refusal = NativeActorTilePersistencePolicy.HasDefaultEnvironment()
                 ? persistence.WaitForContent(cancellationToken) : ActorTileRefusal.NativeRenderingProfile;
@@ -98,7 +106,7 @@ internal sealed class NativeActorTileProducer : IActorTileProducer, IAsyncDispos
             }
         }
 
-        var sprite = composition is null ? CaptureActor(actor, false, cancellationToken).Sprite : composition.Sprite;
+        var sprite = composition is null ? CaptureActor(actor, false, cancellationToken, subject.Preview).Sprite : composition.Sprite;
         cancellationToken.ThrowIfCancellationRequested();
         if (sprite is null)
         {
@@ -117,19 +125,17 @@ internal sealed class NativeActorTileProducer : IActorTileProducer, IAsyncDispos
 
     /// <summary>Composes and captures complete geometry on the fixed worker, with optional post-retirement native receipts.</summary>
     private (SpriteResult? Sprite, IReadOnlyList<AssetSelectionReceipt>? TextureReads, bool ProfileAdmitted)
-        CaptureActor(NpcListItem actor, bool captureDependencies, CancellationToken cancellationToken)
+        CaptureActor(NpcListItem actor, bool captureDependencies, CancellationToken cancellationToken,
+            ActorPortraitPreview? preview = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var started = Stopwatch.GetTimestamp();
         var scene = actor.IsCreature
             ? _service.BuildCreatureViewerScene(actor.FormId, cancellationToken: cancellationToken)
-            : _service.BuildViewerScene(actor.FormId, new NpcCompositionOptions
-            {
-                HeadOnly = false,
-                IncludeEquipment = true,
-                IncludeWeapon = true,
-                BindPose = false
-            }, cancellationToken: cancellationToken);
+            : _service.BuildViewerScene(actor.FormId, headOnly: false,
+                noEquip: preview?.NoEquip == true, noWeapon: preview?.NoWeapon == true,
+                bindPose: false, previewPlayerLevel: preview?.Level, generation: preview?.CaptureInventory(),
+                cancellationToken: cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         if (scene is null)
         {

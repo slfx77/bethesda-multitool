@@ -24,6 +24,11 @@ internal sealed class ActorThumbnailRequest : IEquatable<ActorThumbnailRequest>
                 $"The key names FormID 0x{key.FormId:X8} but the row is 0x{actor.FormId:X8}.", nameof(actor));
         }
 
+        if (key.Preview is { } preview && !ReferenceEquals(actor, preview.Actor))
+        {
+            throw new ArgumentException("The preview was captured for another row.", nameof(actor));
+        }
+
         Key = key;
         Actor = actor;
     }
