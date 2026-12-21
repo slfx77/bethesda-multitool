@@ -203,6 +203,10 @@ public sealed partial class WorldMapControl
                             var pal = palette;
                             var wpal = waterLook;
                             var shading = TerrainShadingFor(exportGroundLight, req.ShadedRelief);
+                            // The ground is drawn at one of the layer's fixed sizes, the first that holds this
+                            // export's cells, and the exporter scales it to the cell. Read at the export's own size
+                            // every row started a little further along, and each cell came out sheared.
+                            var texturePpc = WorldMapLayerRenderer.NormalizeTexturePixelsPerCell(ppc);
                             var tilePrepWallMs = tileTrace?.ElapsedMilliseconds(tilePrepStarted);
                             double? terrainWorkerWallMs = null;
                             var terrainAwaitStarted = tileTrace?.StartTiming() ?? 0;
@@ -218,7 +222,8 @@ public sealed partial class WorldMapControl
                                         try
                                         {
                                             return WorldMapLayerRenderer.RenderTerrainTexturesPerCell(
-                                                marginCells, pal, waterHeight, includeWater, cache, ppc, wpal, shading,
+                                                marginCells, pal, waterHeight, includeWater, cache, texturePpc, wpal,
+                                                shading,
                                                 (tgx0, tgx1, tgy0, tgy1));
                                         }
                                         finally
@@ -257,8 +262,8 @@ public sealed partial class WorldMapControl
                                 {
                                     foreach (var ((gx, gy), bytes) in perCell)
                                     {
-                                        tileBitmaps[(gx, gy, ppc)] = CanvasBitmap.CreateFromBytes(
-                                            MapCanvas, bytes, ppc, ppc,
+                                        tileBitmaps[(gx, gy, texturePpc)] = CanvasBitmap.CreateFromBytes(
+                                            MapCanvas, bytes, texturePpc, texturePpc,
                                             Windows.Graphics.DirectX.DirectXPixelFormat.R8G8B8A8UIntNormalized);
                                     }
 

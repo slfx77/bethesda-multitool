@@ -85,6 +85,22 @@ public sealed class WorldMapGroundSourceContractTests
     }
 
     /// <summary>
+    ///     The textured PNG export draws each cell at one of the layer's fixed sizes and must read it back at that size: at
+    ///     the export's own size (31 pixels a cell for New Vegas at the default 4,096 pixel edge) every cell was sheared.
+    /// </summary>
+    [Fact]
+    public void TheTexturedExportReadsEachCellAtTheSizeItWasDrawn()
+    {
+        var export = SourceContract.ReadAppSource("WorldMapControl.Export.cs");
+        SourceContract.AssertOrder(export,
+            "var texturePpc = WorldMapLayerRenderer.NormalizeTexturePixelsPerCell(ppc);",
+            "marginCells, pal, waterHeight, includeWater, cache, texturePpc, wpal,",
+            "tileBitmaps[(gx, gy, texturePpc)] = CanvasBitmap.CreateFromBytes(",
+            "MapCanvas, bytes, texturePpc, texturePpc,");
+        Assert.DoesNotContain("bytes, ppc, ppc", export, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     ///     Owner request of December 21: shaded relief over the textured map in the view and in the PNG export, following
     ///     the lighting controls. Both take their own light (the map's, the export panel's) through one method, which
     ///     steepens that light's slopes; the export and its Live preview have a box of their own.
