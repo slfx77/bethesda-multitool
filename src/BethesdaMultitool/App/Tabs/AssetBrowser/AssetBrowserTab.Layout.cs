@@ -75,6 +75,12 @@ public sealed partial class AssetBrowserTab
             treeCard.BorderThickness = new Thickness(1, 1, 0, 1);
         }
 
+        // The tree shows the panel's own title; give it the inset of the Preview panel's header (AssetSidebarTitle).
+        if (TreePanel.FindName("TitleText") is TextBlock treeTitle)
+        {
+            treeTitle.Margin = new Thickness(8, 4, 8, 4);
+        }
+
         if (PreviewPanel.FindName("ExpandedCard") is Border previewCard)
         {
             previewCard.CornerRadius = new CornerRadius(0);
