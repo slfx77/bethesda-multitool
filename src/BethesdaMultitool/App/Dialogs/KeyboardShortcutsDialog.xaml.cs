@@ -1,5 +1,6 @@
 using System.Linq;
 using BethesdaMultitool.Core.Ui;
+using BethesdaMultitool.Localization;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Data;
 
@@ -15,6 +16,8 @@ public sealed partial class KeyboardShortcutsDialog : ContentDialog
     public KeyboardShortcutsDialog()
     {
         InitializeComponent();
+        RuntimeLocalization.Set(this, ContentDialog.TitleProperty, "KeyboardShortcutsDialog_Title");
+        RuntimeLocalization.Set(this, ContentDialog.CloseButtonTextProperty, "KeyboardShortcutsDialog_Close");
 
         // ListView.GroupStyle.HeaderTemplate binds against a grouped CollectionViewSource
         // (System.Linq.IGrouping<K,V> surfaces via .Key and IEnumerable<V> items).

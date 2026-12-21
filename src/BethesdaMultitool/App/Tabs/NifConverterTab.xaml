@@ -485,7 +485,6 @@
 
                   <InfoBar
                     x:Name="NifViewerGeometryWarning"
-                    Title="Incomplete model"
                     Severity="Warning"
                     IsClosable="False"
                     IsOpen="False" />

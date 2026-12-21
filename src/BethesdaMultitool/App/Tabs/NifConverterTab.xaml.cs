@@ -48,6 +48,7 @@ public sealed partial class NifConverterTab : NifFileConverterBase
     public NifConverterTab()
     {
         InitializeComponent();
+        RuntimeLocalization.Set(NifViewerGeometryWarning, InfoBar.TitleProperty, "NifViewer_IncompleteModelTitle");
         ReorderTabsForModelWorkflow();
         SetupTextBoxContextMenus();
         NifSceneViewer.EmptySceneMessage = Strings.Get("Viewer_SelectNif");

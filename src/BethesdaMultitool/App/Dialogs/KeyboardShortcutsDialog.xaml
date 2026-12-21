@@ -8,8 +8,6 @@
   xmlns:ui="using:BethesdaMultitool.Core.Ui"
   xmlns:live="using:BethesdaMultitool.Localization"
   Style="{StaticResource MultitoolContentDialogStyle}"
-  Title="Keyboard shortcuts"
-  CloseButtonText="Close"
   DefaultButton="Close"
   live:RuntimeLocalization.Uid="KeyboardShortcutsDialog_KeyboardShortcuts"
   AutomationProperties.HeadingLevel="Level1">
