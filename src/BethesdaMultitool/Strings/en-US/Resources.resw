@@ -849,6 +849,7 @@
   </data>
   <data name="BsaExtractor_AllTypes" xml:space="preserve"><value>All types</value></data>
   <data name="ArchiveExtractor_ArchiveField" xml:space="preserve"><value>Archive</value></data>
+  <data name="ArchiveExtractor_ArchivePath.AutomationProperties.Name" xml:space="preserve"><value>Archive file path</value></data>
   <data name="ArchiveExtractor_DetectedField" xml:space="preserve"><value>Detected</value></data>
   <data name="ArchiveExtractor_OutputField" xml:space="preserve"><value>Output</value></data>
   <data name="ArchiveExtractor_DetectedSummary" xml:space="preserve"><value>Folders {0} · Files {1}</value></data>

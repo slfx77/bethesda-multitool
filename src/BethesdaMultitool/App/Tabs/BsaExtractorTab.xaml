@@ -9,7 +9,8 @@
 
   <!-- The archive's real controls move into Shared's ToolWorkspace (BA2). -->
   <Grid x:Name="PartsHolder">
-    <TextBox x:Name="ArchiveNameText" IsReadOnly="True" MinWidth="0" />
+    <TextBox x:Name="ArchiveNameText" IsReadOnly="True" MinWidth="0"
+             live:RuntimeLocalization.Uid="ArchiveExtractor_ArchivePath" />
     <Button x:Name="OpenArchiveButton" live:RuntimeLocalization.Uid="Button_OpenBsa" Click="SelectBsaButton_Click" />
     <TextBox x:Name="OutputDirectoryTextBox" IsReadOnly="True" MinWidth="0"
              live:RuntimeLocalization.Uid="Input_OutputPath" />
