@@ -277,6 +277,27 @@ public sealed class OblivionPspActorRecordsTests : IDisposable
     }
 
     /// <summary>
+    ///     The records carry their links beside them: the spawner its zone's entry, the template its member's entry and the
+    ///     template member's entry its template. Catches links dropped by the record source, set on the wrong record or
+    ///     lost from the instance the records list holds.
+    /// </summary>
+    [Fact]
+    public void Links_NameTheZoneTheTemplateAndTheMember()
+    {
+        var records = Records(("Hub_1", Zone(new Spawner { Guid = RazogaGuid })), (PrisonGuard, LootTemplate(null)));
+
+        var zone = Assert.Single(records, static record =>
+            record.RecordType == OblivionPspRecordSource.PackEntryRecordType && record.EditorId == "Hub_1");
+        var actor = Assert.Single(records, static record => record.FormId == RazogaFormId);
+        Assert.Equal(zone.FormId, OblivionPspRecordLinks.Of(actor)?.ZoneRecordId);
+        var template = Assert.Single(records, static record => record.FormId == PrisonGuardTemplateFormId);
+        Assert.Equal(PrisonGuardEntryFormId, OblivionPspRecordLinks.Of(template)?.MemberRecordId);
+        var entry = Assert.Single(records, static record => record.FormId == PrisonGuardEntryFormId);
+        Assert.Equal(PrisonGuardTemplateFormId, OblivionPspRecordLinks.Of(entry)?.TemplateRecordId);
+        Assert.Null(OblivionPspRecordLinks.Of(zone)?.TemplateRecordId);
+    }
+
+    /// <summary>
     ///     T03: the same spawner in a zone spelled <c>hub_1</c> gets the same index (the name hash ignores case, as the
     ///     OPAK hash does), and in a zone <c>Hub_2</c> another one. Done with two packs: one pack holding both spellings
     ///     would throw by design. Catches a case-sensitive identity and an identity without the zone.

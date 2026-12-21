@@ -277,15 +277,17 @@ internal static class OblivionPspActorRecords
         var fields = Assemble(front, TemplateHowToRead, rules, basis, details, reading.Label, context.Budget,
             out var over);
         context.NoteOverBudget(template.MemberIndex, editorId, over);
-        return new OblivionPspLinkedRecord
+        return OblivionPspRecordLinks.Attach(new GenericEsmRecord
         {
             FormId = MemberRecordId(template.MemberName, OblivionPspRecordSource.TemplateDomain),
-            MemberRecordId = MemberRecordId(template.MemberName, OblivionPspRecordSource.Domain),
             RecordType = OblivionPspRecordSource.TemplateRecordType,
             EditorId = editorId,
             FullName = name.FullName ?? template.MemberName,
             Fields = fields
-        };
+        }, new OblivionPspRecordLinks
+        {
+            MemberRecordId = MemberRecordId(template.MemberName, OblivionPspRecordSource.Domain)
+        });
     }
 
     private static string TemplateSentence(OblivionPspActorTemplate template)
@@ -536,9 +538,15 @@ internal static class OblivionPspActorRecords
         var fields = Assemble(front, cited => HowToRead(reading, spawnG36, cited), rules, basis, details,
             reading.Label, context.Budget, out var over);
         context.NoteOverBudget(actor.ZoneMemberIndex, editorId, over);
-        return new OblivionPspLinkedRecord
+        return OblivionPspRecordLinks.Attach(new GenericEsmRecord
         {
             FormId = ClassicFormIdScheme.Compose(OblivionPspRecordSource.ActorDomain, index),
+            RecordType = OblivionPspRecordSource.ActorRecordType,
+            EditorId = editorId,
+            FullName = name.FullName ?? ActorFallbackName(actor),
+            Fields = fields
+        }, new OblivionPspRecordLinks
+        {
             ZoneRecordId = MemberRecordId(actor.ZoneMember, OblivionPspRecordSource.Domain),
             MapPlacement = OblivionPspWorldMarkers.Position(actor.Matrix) is not null
                 ? new OblivionPspMapPlacement(OblivionPspWorldIds.Zone(actor.ZoneMember),
@@ -547,12 +555,8 @@ internal static class OblivionPspActorRecords
             TemplateRecordId = actor.TemplateMember is { } templateMember
                 ? MemberRecordId(templateMember,
                     template is null ? OblivionPspRecordSource.Domain : OblivionPspRecordSource.TemplateDomain)
-                : null,
-            RecordType = OblivionPspRecordSource.ActorRecordType,
-            EditorId = editorId,
-            FullName = name.FullName ?? ActorFallbackName(actor),
-            Fields = fields
-        };
+                : null
+        });
     }
 
     private static uint MemberRecordId(string name, byte domain) =>

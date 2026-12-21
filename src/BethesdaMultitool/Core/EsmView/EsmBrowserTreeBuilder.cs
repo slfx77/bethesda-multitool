@@ -1170,9 +1170,9 @@ internal static class EsmBrowserTreeBuilder
             }
 
             if (prop.Name == nameof(GenericEsmRecord.Fields) && value is Dictionary<string, object?> pspFields &&
-                (pspModelField is not null || record is OblivionPspLinkedRecord { TemplateRecordId: not null }))
+                (pspModelField is not null || OblivionPspRecordLinks.Of(record) is { TemplateRecordId: not null }))
             {
-                AddOblivionPspRecordFields(properties, pspFields, pspModelField, record as OblivionPspLinkedRecord);
+                AddOblivionPspRecordFields(properties, pspFields, pspModelField, OblivionPspRecordLinks.Of(record));
                 continue;
             }
 
@@ -1198,12 +1198,12 @@ internal static class EsmBrowserTreeBuilder
     }
 
     private static void AddOblivionPspRecordFields(List<EsmPropertyEntry> properties,
-        Dictionary<string, object?> fields, string? modelField, OblivionPspLinkedRecord? record)
+        Dictionary<string, object?> fields, string? modelField, OblivionPspRecordLinks? links)
     {
         var remaining = new Dictionary<string, object?>(fields, StringComparer.Ordinal);
-        AddLink("Zone", record?.ZoneRecordId);
-        AddLink("Template", record?.TemplateRecordId);
-        AddLink("Member", record?.MemberRecordId);
+        AddLink("Zone", links?.ZoneRecordId);
+        AddLink("Template", links?.TemplateRecordId);
+        AddLink("Member", links?.MemberRecordId);
         EsmItemPropertyBuilder.AddFieldsDictionary(properties, remaining, modelField);
 
         void AddLink(string field, uint? id)

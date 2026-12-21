@@ -897,7 +897,7 @@ public sealed partial class SingleFileTab
     ///     Returns true for a PSP map marker in Explore or a record with indexed plugin placements.
     /// </summary>
     private bool HasWorldPlacements(EsmBrowserNode node) =>
-        (RecordAssets is not null && node.DataObject is OblivionPspLinkedRecord { MapPlacement: not null }) ||
+        (RecordAssets is not null && OblivionPspRecordLinks.Of(node.DataObject) is { MapPlacement: not null }) ||
         (_placementIndex is not null && _placementIndex.ContainsKey(WorldRecordId(node)));
 
     private static uint WorldRecordId(EsmBrowserNode node) => EsmBrowserTreeBuilder.WorldRecordId(node);

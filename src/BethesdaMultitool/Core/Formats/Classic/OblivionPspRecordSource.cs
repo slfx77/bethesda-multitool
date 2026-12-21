@@ -637,17 +637,19 @@ internal static class OblivionPspRecordSource
             fields[name] = value;
         }
 
-        return new OblivionPspLinkedRecord
+        return OblivionPspRecordLinks.Attach(new GenericEsmRecord
         {
             FormId = formId,
             RecordType = PackEntryRecordType,
             EditorId = editorId,
             FullName = entry.Name,
+            Fields = fields
+        }, new OblivionPspRecordLinks
+        {
             TemplateRecordId = fields.ContainsKey(OblivionPspActorRecords.TemplateField)
                 ? ClassicFormIdScheme.Compose(TemplateDomain, ClassicFormIdScheme.IndexOf(formId))
-                : null,
-            Fields = fields
-        };
+                : null
+        });
     }
 
     /// <summary>
