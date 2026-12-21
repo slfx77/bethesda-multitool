@@ -11,6 +11,7 @@ namespace BethesdaMultitool;
 public sealed class EsmBrowserNode
 {
     private List<EsmPropertyEntry>? _properties;
+    private ObservableCollection<EsmBrowserNode>? _children;
     public string DisplayName { get; init; } = "";
     public string? FormIdHex { get; init; }
     public string? EditorId { get; init; }
@@ -62,7 +63,11 @@ public sealed class EsmBrowserNode
 
     public object? DataObject { get; init; }
     public long? FileOffset { get; init; }
-    public ObservableCollection<EsmBrowserNode> Children { get; } = [];
+    /// <summary>
+    ///     The stable mutable child collection, created when first inspected or populated. Most record rows are
+    ///     leaves; concurrent category builders still receive the same collection and lock identity.
+    /// </summary>
+    public ObservableCollection<EsmBrowserNode> Children => LazyInitializer.EnsureInitialized(ref _children);
     public bool HasUnrealizedChildren { get; set; }
 
     /// <summary>
