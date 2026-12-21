@@ -1896,7 +1896,7 @@ internal sealed class NifBrowserService : IDisposable
         var lastProgressTimestamp = Stopwatch.GetTimestamp();
         var lastReportedNifCount = 0;
 
-        foreach (var file in Directory.EnumerateFiles(rootDir, "*.nif", SearchOption.AllDirectories))
+        foreach (var file in HostPath.EnumerateTree(rootDir, "*.nif"))
         {
             cancellationToken.ThrowIfCancellationRequested();
             nifFilesFound++;

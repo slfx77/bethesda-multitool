@@ -131,7 +131,7 @@ public sealed class LooseFileSystem : IGameFileSystem
 
         var normalizedPrefix = prefix is null ? null : VfsPath.Normalize(prefix);
         var roots = EnumerationRoots(normalizedPrefix);
-        foreach (var file in roots.SelectMany(root => Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)))
+        foreach (var file in roots.SelectMany(static root => HostPath.EnumerateTree(root, "*")))
         {
             token.ThrowIfCancellationRequested();
             var relative = VfsPath.Normalize(Path.GetRelativePath(_root, file));

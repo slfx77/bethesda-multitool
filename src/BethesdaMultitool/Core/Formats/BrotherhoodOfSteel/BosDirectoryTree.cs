@@ -1,3 +1,5 @@
+using BethesdaMultitool.Core.Utils;
+
 namespace BethesdaMultitool.Core.Formats.BrotherhoodOfSteel;
 
 /// <summary>
@@ -28,7 +30,7 @@ internal sealed class BosDirectoryTree : IBosFileTree
             yield break;
         }
 
-        foreach (var file in Directory.EnumerateFiles(_root, "*", SearchOption.AllDirectories))
+        foreach (var file in HostPath.EnumerateTree(_root, "*"))
         {
             yield return Path.GetRelativePath(_root, file).Replace('\\', '/');
         }

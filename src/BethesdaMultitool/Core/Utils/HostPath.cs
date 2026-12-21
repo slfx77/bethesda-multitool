@@ -34,6 +34,18 @@ public static class HostPath
     };
 
     /// <summary>
+    ///     The <see cref="SearchOption.AllDirectories" /> semantics (Win32 pattern matching, hidden and system files
+    ///     included), except that a subfolder the user may not list is left out instead of ending the walk.
+    /// </summary>
+    private static readonly EnumerationOptions ReadableTree = new()
+    {
+        RecurseSubdirectories = true,
+        MatchType = MatchType.Win32,
+        AttributesToSkip = 0,
+        IgnoreInaccessible = true
+    };
+
+    /// <summary>
     ///     Whether the host file system is known to ignore case (Windows). The case walk is skipped
     ///     there, so the exact probe stays the whole answer.
     /// </summary>
@@ -117,6 +129,24 @@ public static class HostPath
     public static IEnumerable<string> EnumerateFiles(string directory, string searchPattern)
     {
         return Directory.EnumerateFiles(directory, searchPattern, CaseInsensitiveShallow);
+    }
+
+    /// <summary>
+    ///     Every file under <paramref name="directory" /> matching a Win32 pattern. A subfolder that may not be listed is
+    ///     left out, as Explorer's own searches do: a user's Documents holds such folders (the "My Music" junction), and
+    ///     one of them ended the opening of the whole folder. <paramref name="directory" /> itself must be readable: a
+    ///     folder the user chose that cannot be listed throws, and is never taken for an empty one.
+    /// </summary>
+    /// <exception cref="UnauthorizedAccessException"><paramref name="directory" /> itself may not be listed.</exception>
+    public static IEnumerable<string> EnumerateTree(string directory, string searchPattern)
+    {
+        // The options would hide a refusal at the top too, so the folder itself is opened first.
+        using (var probe = Directory.EnumerateFileSystemEntries(directory).GetEnumerator())
+        {
+            _ = probe.MoveNext();
+        }
+
+        return Directory.EnumerateFiles(directory, searchPattern, ReadableTree);
     }
 
     private static string? WalkIgnoringCase(string root, string engineRelativePath)

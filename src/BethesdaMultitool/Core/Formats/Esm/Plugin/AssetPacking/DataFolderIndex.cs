@@ -414,7 +414,7 @@ internal sealed class DataFolderIndex : IDisposable
         IEnumerable<string> looseFiles;
         try
         {
-            looseFiles = Directory.EnumerateFiles(dataRoot, "*", SearchOption.AllDirectories);
+            looseFiles = HostPath.EnumerateTree(dataRoot, "*");
         }
         catch
         {
