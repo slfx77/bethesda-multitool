@@ -2,6 +2,7 @@ using System.Globalization;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Core.Ui;
 using BethesdaMultitool.Localization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -182,7 +183,7 @@ internal sealed class FalloutTerminalLayoutsView : IDisposable
 
         if (page == 0)
         {
-            AddText(record.HeaderText);
+            AddText(record.HeaderText, "TerminalLayouts_HeaderText", "Layouts.Terminal.HeaderText");
             for (var index = 0; index < record.MenuItems.Count; index++)
             {
                 var itemPage = index + 1;
@@ -200,8 +201,8 @@ internal sealed class FalloutTerminalLayoutsView : IDisposable
 
         var selected = record.MenuItems[page - 1];
         _document.Children.Add(Command("TerminalLayouts_BackToMenu", () => Show(entry, 0)));
-        AddText(selected.Text);
-        AddText(selected.ResultText);
+        AddText(selected.Text, "TerminalLayouts_MenuItemText", "Layouts.Terminal.MenuItemText");
+        AddText(selected.ResultText, "TerminalLayouts_ResultText", "Layouts.Terminal.ResultText");
         if (selected.DisplayNoteFormId is { } note && note != 0)
         {
             _document.Children.Add(Command("TerminalLayouts_ViewNote", () => _openRecord(note)));
@@ -218,17 +219,21 @@ internal sealed class FalloutTerminalLayoutsView : IDisposable
         }
     }
 
-    private void AddText(string? text)
+    private void AddText(string? text, string labelKey, string automationId)
     {
-        if (!string.IsNullOrWhiteSpace(text))
+        if (string.IsNullOrWhiteSpace(text))
         {
-            _document.Children.Add(new TextBlock
-            {
-                Text = text,
-                TextWrapping = TextWrapping.Wrap,
-                IsTextSelectionEnabled = true
-            });
+            return;
         }
+
+        var label = Strings.Get(labelKey);
+        var plan = CodeBlockPlan.For(text, CodeBlockKind.Inline);
+        var block = CodeBlockView.Build(plan, label, automationId, insideListRow: false);
+        block.Margin = new Thickness(0);
+        var section = new StackPanel { Spacing = 4 };
+        section.Children.Add(CodeBlockView.BuildCopyButton(plan, label, automationId));
+        section.Children.Add(block);
+        _document.Children.Add(section);
     }
 
     private Button Command(string key, Action click)

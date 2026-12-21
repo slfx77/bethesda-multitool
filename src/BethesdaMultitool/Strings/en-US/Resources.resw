@@ -3021,6 +3021,9 @@ Creature type: {3}</value></data>
   <data name="TerminalLayouts_UntitledItem" xml:space="preserve"><value>Untitled menu item</value></data>
   <data name="TerminalLayouts_BackToMenu" xml:space="preserve"><value>Back to terminal menu</value></data>
   <data name="TerminalLayouts_ViewNote" xml:space="preserve"><value>View note record</value></data>
+  <data name="TerminalLayouts_HeaderText" xml:space="preserve"><value>Terminal header text</value></data>
+  <data name="TerminalLayouts_MenuItemText" xml:space="preserve"><value>Terminal menu item text</value></data>
+  <data name="TerminalLayouts_ResultText" xml:space="preserve"><value>Terminal result text</value></data>
   <data name="Records_QuestMode.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Quest page or record fields</value></data>
   <data name="Records_QuestModeQuest.Text" xml:space="preserve"><value>Quest</value></data>
   <data name="Records_QuestModeFields.Text" xml:space="preserve"><value>Fields</value></data>
