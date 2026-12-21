@@ -99,6 +99,16 @@ internal sealed class PluginSaveFile
             return null;
         }
 
+        using (var input = File.OpenRead(path))
+        {
+            Span<byte> prefix = stackalloc byte[SignatureLength];
+            var count = input.ReadAtLeast(prefix, prefix.Length, throwOnEndOfStream: false);
+            if (!HasSignature(prefix[..count]))
+            {
+                return null;
+            }
+        }
+
         var bytes = File.ReadAllBytes(path);
         return HasSignature(bytes) ? new PluginSaveFile(path, bytes, bytes.AsSpan().StartsWith(SkyrimMagic)) : null;
     }
