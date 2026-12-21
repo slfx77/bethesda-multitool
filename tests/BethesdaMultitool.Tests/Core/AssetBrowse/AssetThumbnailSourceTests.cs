@@ -31,6 +31,28 @@ public sealed class AssetThumbnailSourceTests : IDisposable
         Assert.Equal(new AssetImageInfo(6, 4, 3), info);
     }
 
+    [Theory]
+    [InlineData(8, 208, 1)]
+    [InlineData(32, 312, 1.5)]
+    public void GallerySpriteKeepsOriginalTransparentPixels(int size, int maximum, double dpiScale)
+    {
+        Write("ART.FRM", Frm(frames: 1, width: size, height: size, includeTransparent: true));
+        Write("COLOR.PAL", Palette768(7, 63, 0, 0));
+        using var session = Open();
+        var node = Node(session, "ART.FRM");
+        var frames = AssetImageDecoding.TryDecodeFrames(session, node);
+        Assert.NotNull(frames);
+        var frame = Assert.Single(frames);
+        var result = AssetThumbnailSource.Render(session, node, maximum, null, null, dpiScale,
+            TestContext.Current.CancellationToken, preserveNativePicturePixels: true);
+        var image = Assert.NotNull(result.Thumbnail);
+        Assert.Equal((size, size), (image.Width, image.Height));
+        Assert.Equal(new AssetImageInfo(size, size, 1), result.ImageInfo);
+        Assert.Equal(frame.Rgba, image.Rgba);
+        Assert.Equal((byte)0, image.Rgba[3]);
+        Assert.Equal((byte)255, image.Rgba[7]);
+    }
+
     /// <summary>A DDS decoded on the direct path is described as one frame at its header size.</summary>
     [Fact]
     public void TextureIsDescribedAsOneFrameAtItsHeaderSize()
@@ -70,7 +92,7 @@ public sealed class AssetThumbnailSourceTests : IDisposable
         Assert.Single(session.Root.Children, node => node.Name == name);
 
     /// <summary>An FRM with <paramref name="frames" /> equal frames of palette index seven in direction zero.</summary>
-    private static byte[] Frm(int frames, int width, int height)
+    private static byte[] Frm(int frames, int width, int height, bool includeTransparent = false)
     {
         var header = new byte[FalloutFrmFile.HeaderLength];
         BinaryPrimitives.WriteUInt32BigEndian(header, FalloutFrmFile.RetailVersion);
@@ -85,6 +107,10 @@ public sealed class AssetThumbnailSourceTests : IDisposable
             body.AddRange(frame);
             var pixels = new byte[width * height];
             Array.Fill(pixels, (byte)7);
+            if (includeTransparent)
+            {
+                for (var index = 0; index < pixels.Length; index += 2) pixels[index] = 0;
+            }
             body.AddRange(pixels);
         }
         BinaryPrimitives.WriteUInt32BigEndian(header.AsSpan(FalloutFrmFile.FrameAreaSizePosition), (uint)body.Count);

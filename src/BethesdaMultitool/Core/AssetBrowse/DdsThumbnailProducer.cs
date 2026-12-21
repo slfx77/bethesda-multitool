@@ -31,6 +31,11 @@ internal sealed class DdsThumbnailProducer
         "bmt-dds-thumbnail/v3;shared-bc2;AssetTextureDecoding(DdsTextureDecoder,DDXConv-relayout-then-DdsTextureDecoder);" +
         "exact-only-stored;first-surface;base-mip;frame-0;rgba8;whole-nearest-up;alpha-weighted-box-down";
 
+    /// <summary>Gallery pictures retain native small pixels; fitted legacy callers keep their original recipe.</summary>
+    internal const string NativePictureRecipe =
+        "bmt-dds-thumbnail/v4;shared-bc2;AssetTextureDecoding(DdsTextureDecoder,DDXConv-relayout-then-DdsTextureDecoder);" +
+        "exact-only-stored;first-surface;base-mip;frame-0;rgba8;native-small-no-upscale;alpha-weighted-box-down";
+
     private readonly ApplicationThumbnailCache? _cache;
     internal static DdsThumbnailProducer Uncached { get; } = new();
 
@@ -125,9 +130,10 @@ internal sealed class DdsThumbnailProducer
     /// <param name="cellPixels">The existing maximum pixel edge passed to ThumbnailScaler.</param>
     /// <param name="deviceScale">Captured finite positive presentation scale, included in the recipe identity.</param>
     /// <param name="cancellationToken">The caller/source lifetime; cancellation never becomes a cache miss.</param>
+    /// <param name="preserveNativePicturePixels">Leaves a small decoded picture at its original dimensions.</param>
     /// <returns>The tile's result; <see cref="AssetThumbnailResult.None" /> when the bytes cannot be read.</returns>
     internal AssetThumbnailResult Render(AssetBrowseSession session, AssetNode node, int cellPixels,
-        double deviceScale, CancellationToken cancellationToken)
+        double deviceScale, CancellationToken cancellationToken, bool preserveNativePicturePixels = false)
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(node);
@@ -156,6 +162,11 @@ internal sealed class DdsThumbnailProducer
         // A DDX tile's pixels come from DDXConv and whether it is stored at all from the DDX gate, so its identity names
         // both; a PS3 3PZO tile's identity names the rebuild rule; a DDS keeps the plain recipe.
         var recipe = RecipeFor(read.Data);
+        if (preserveNativePicturePixels)
+        {
+            // Keep every format-specific decoder/converter/gate suffix, but never reuse pre-enlarged pixels.
+            recipe = NativePictureRecipe + recipe[Recipe.Length..];
+        }
         var key = _cache is null ? null : PersistentThumbnailKey.TryCreate(recipe, session.SourcePath, node.VirtualPath, read, cellPixels,
             deviceScale);
         cancellationToken.ThrowIfCancellationRequested();
@@ -177,7 +188,8 @@ internal sealed class DdsThumbnailProducer
             return new AssetThumbnailResult(null, imageInfo, null, decoded.Diagnostic, false);
         }
         var thumbnail = ThumbnailScaler.Fit(
-            new RgbaThumbnail(texture.Width, texture.Height, texture.Pixels), cellPixels);
+            new RgbaThumbnail(texture.Width, texture.Height, texture.Pixels), cellPixels,
+            allowUpscale: !preserveNativePicturePixels);
         cancellationToken.ThrowIfCancellationRequested();
         if (storage is not null && key is not null && decoded.ApproximationReason is null)
         {

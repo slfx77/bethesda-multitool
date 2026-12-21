@@ -3,6 +3,7 @@ using Microsoft.UI.Dispatching;
 using Slfx77.Multitool.Core.Documents;
 using Slfx77.Multitool.Core.Media;
 using Slfx77.Multitool.WinUI.Images;
+using Slfx77.Multitool.WinUI.Browsing;
 
 namespace BethesdaMultitool;
 
@@ -39,13 +40,16 @@ internal sealed class AssetThumbnailLoader : IAsyncDisposable
 
     /// <summary>Registers a new shared loader before any decoder work can start, preserving BMT's memory limits.</summary>
     /// <param name="dispatcher">The owning native presentation dispatcher.</param>
-    /// <param name="cellPixels">The existing maximum decoded edge in device pixels.</param>
+    /// <param name="cellPixels">The existing model capture and movie poster edge in device pixels.</param>
     /// <param name="deviceScale">The current display scale used for device-correct image layout.</param>
     /// <param name="observation">The browser-lifetime resource observer; it owns no second image cache.</param>
     internal AssetThumbnailLoader(DispatcherQueue dispatcher, int cellPixels,
         double deviceScale, ThumbnailCacheObservation observation)
     {
-        _loader = new ThumbnailLoader<AssetNode>(dispatcher, cellPixels, deviceScale,
+        // File pictures need a bounded decode large enough for the largest Files slider step. The model and movie
+        // routes retain their existing capture/poster extent and the cache charges each returned image's actual bytes.
+        var pictureCellPixels = (int)Math.Clamp(Math.Ceiling(ThumbnailGallery.MaximumFileArtworkDips * deviceScale), 1, 1024);
+        _loader = new ThumbnailLoader<AssetNode>(dispatcher, pictureCellPixels, deviceScale,
             maximumCacheEntries: 2048, maximumCacheBytes: 64L * 1024 * 1024);
         _persistentDds = new DdsThumbnailProducer(ApplicationThumbnailStorage.Thumbnails);
         _videoPosters = new VideoPosterProducer(ApplicationThumbnailStorage.Thumbnails,
@@ -68,7 +72,8 @@ internal sealed class AssetThumbnailLoader : IAsyncDisposable
         {
             var result = AssetModelThumbnailProducer.IsCandidate(node)
                 ? _models.Render(node, token)
-                : AssetThumbnailSource.Render(source, node, pixels, _persistentDds, _videoPosters, _deviceScale, token);
+                : AssetThumbnailSource.Render(source, node, AssetThumbnailSource.IsPicture(node) ? pixels : _cellPixels,
+                    _persistentDds, _videoPosters, _deviceScale, token, preserveNativePicturePixels: true);
             // Published before the artwork crosses to the dispatcher, so the tile's caption can read it on arrival.
             node.ImageInfo = result.ImageInfo;
             // A movie's metadata travels with the content: Shared keeps it on the tile, which captions its duration.

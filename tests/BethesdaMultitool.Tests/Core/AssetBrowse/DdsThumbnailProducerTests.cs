@@ -116,6 +116,48 @@ public sealed class DdsThumbnailProducerTests
         Assert.Equal(expected.Rgba, image.Rgba);
     }
 
+    [Theory]
+    [InlineData(8, 208, 1)]
+    [InlineData(32, 312, 1.5)]
+    public void NativePictureRecipeRejectsPreEnlargedCacheAndKeepsExactPixels(int size, int maximum, double dpiScale)
+    {
+        using var fixture = new Fixture();
+        var bytes = Dds(0);
+        Array.Resize(ref bytes, 148 + size * size * 4);
+        BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(12), size);
+        BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(16), size);
+        "DX10"u8.CopyTo(bytes.AsSpan(84));
+        BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(128), 28);
+        BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(132), 3);
+        BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(140), 1);
+        for (var pixel = 0; pixel < size * size; pixel++)
+        {
+            var offset = 148 + pixel * 4;
+            bytes[offset] = 199;
+            bytes[offset + 1] = 71;
+            bytes[offset + 2] = 37;
+            bytes[offset + 3] = pixel % 2 == 0 ? (byte)0 : (byte)255;
+        }
+        fixture.Write("source", "texture.dds", bytes);
+        using var session = fixture.Open();
+        var node = Node(session, "texture.dds");
+        var producer = fixture.Producer();
+        var token = TestContext.Current.CancellationToken;
+        var prefit = producer.Render(session, node, maximum, dpiScale, token);
+        Assert.Equal(size * (maximum / size), Assert.NotNull(prefit.Thumbnail).Width);
+        var native = producer.Render(session, node, maximum, dpiScale, token, preserveNativePicturePixels: true);
+        var first = Assert.NotNull(native.Thumbnail);
+        Assert.False(native.CacheHit);
+        Assert.Equal((size, size), (first.Width, first.Height));
+        Assert.Equal(bytes.AsSpan(148).ToArray(), first.Rgba);
+        Assert.Equal(AssetImageInfo.Single(size, size), native.ImageInfo);
+        var stored = fixture.Producer().Render(session, node, maximum, dpiScale, token, preserveNativePicturePixels: true);
+        Assert.True(stored.CacheHit);
+        var second = Assert.NotNull(stored.Thumbnail);
+        Assert.Equal((size, size), (second.Width, second.Height));
+        Assert.Equal(first.Rgba, second.Rgba);
+    }
+
     /// <summary>Clearing the producer's real shared owner removes persistence while retained pixels and source data survive.</summary>
     [Fact]
     public void ClearAndReopenRetainCurrentPixelsAndRegenerateStoredArtwork()

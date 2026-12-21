@@ -28,9 +28,10 @@ internal static class ThumbnailScaler
     /// <summary>
     ///     Scales an image so its longest side fits <paramref name="cellPixels" />. Returns the
     ///     input buffer unchanged when it already fits exactly or when an upscale would not reach a
-    ///     whole factor — callers must not assume they own a fresh array.
+    ///     whole factor, or when native-sized artwork was requested with allowUpscale false — callers must not assume
+    ///     they own a fresh array.
     /// </summary>
-    public static RgbaThumbnail Fit(RgbaThumbnail image, int cellPixels)
+    public static RgbaThumbnail Fit(RgbaThumbnail image, int cellPixels, bool allowUpscale = true)
     {
         ArgumentNullException.ThrowIfNull(image.Rgba);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(cellPixels);
@@ -46,7 +47,7 @@ internal static class ThumbnailScaler
         }
 
         var longest = Math.Max(image.Width, image.Height);
-        if (longest == cellPixels)
+        if (longest == cellPixels || (longest < cellPixels && !allowUpscale))
         {
             return image;
         }

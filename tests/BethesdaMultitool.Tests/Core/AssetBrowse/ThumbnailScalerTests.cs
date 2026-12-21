@@ -45,6 +45,17 @@ public sealed class ThumbnailScalerTests
         Assert.Equal(fitted.Width * fitted.Height * 4, fitted.Rgba.Length);
     }
 
+    [Theory]
+    [InlineData(8, 208)]
+    [InlineData(32, 312)]
+    public void GalleryCanKeepSmallOriginalPixels(int size, int maximum)
+    {
+        var image = Solid(size, size, 200, 100, 50, 0);
+        var native = ThumbnailScaler.Fit(image, maximum, allowUpscale: false);
+        Assert.Equal((size, size), (native.Width, native.Height));
+        Assert.Same(image.Rgba, native.Rgba);
+    }
+
     [Fact]
     public void DownscalingKeepsAspectRatio()
     {

@@ -83,9 +83,11 @@ internal static class AssetThumbnailSource
     /// <param name="videoPosters">The persistent poster producer, or null to render posters without persistence.</param>
     /// <param name="deviceScale">The captured presentation scale; it is part of persistent identities only.</param>
     /// <param name="cancellationToken">Observed between steps; cancellation is never reported as a missing picture.</param>
+    /// <param name="preserveNativePicturePixels">Leaves small textures and sprites at their stored size for gallery rendering.</param>
     internal static AssetThumbnailResult Render(
         AssetBrowseSession session, AssetNode node, int cellPixels, DdsThumbnailProducer? persistentDds,
-        VideoPosterProducer? videoPosters, double deviceScale, CancellationToken cancellationToken)
+        VideoPosterProducer? videoPosters, double deviceScale, CancellationToken cancellationToken,
+        bool preserveNativePicturePixels = false)
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(node);
@@ -107,7 +109,8 @@ internal static class AssetThumbnailSource
         // A DDS or DDX by name, or a nameless texture the tree's content sniff named from its DDS head.
         if (AssetImageDecoding.TakesTextureDecode(node))
         {
-            return (persistentDds ?? DdsThumbnailProducer.Uncached).Render(session, node, cellPixels, deviceScale, cancellationToken);
+            return (persistentDds ?? DdsThumbnailProducer.Uncached).Render(session, node, cellPixels, deviceScale, cancellationToken,
+                preserveNativePicturePixels);
         }
 
         var decoded = AssetImageDecoding.TryDecode(session, node, cancellationToken: cancellationToken);
@@ -122,7 +125,8 @@ internal static class AssetThumbnailSource
         cancellationToken.ThrowIfCancellationRequested();
         var frames = decoded.Frames;
         var first = frames[0];
-        var thumbnail = ThumbnailScaler.Fit(new RgbaThumbnail(first.Width, first.Height, first.Rgba), cellPixels);
+        var thumbnail = ThumbnailScaler.Fit(new RgbaThumbnail(first.Width, first.Height, first.Rgba), cellPixels,
+            allowUpscale: !preserveNativePicturePixels);
         var approximation = decoded.ApproximationReason is { } reason
             ? DocumentText.Resource(AssetTextureDecoding.DdxApproximateKey, reason)
             : null;

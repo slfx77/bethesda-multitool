@@ -259,12 +259,12 @@ public sealed class AssetTextureDecodingTests
         var node = Node(session, "texture.ddx");
 
         var tile = AssetThumbnailSource.Render(session, node, 16, fixture.Producer(), null, 1,
-            TestContext.Current.CancellationToken);
+            TestContext.Current.CancellationToken, preserveNativePicturePixels: true);
         var pane = AssetImageDecoding.TryDecodeFrames(session, node);
 
         Assert.NotNull(pane);
         var frame = Assert.Single(pane);
-        var expected = ThumbnailScaler.Fit(new RgbaThumbnail(frame.Width, frame.Height, frame.Rgba), 16);
+        var expected = ThumbnailScaler.Fit(new RgbaThumbnail(frame.Width, frame.Height, frame.Rgba), 16, allowUpscale: false);
         Assert.Equal(expected.Rgba, Assert.NotNull(tile.Thumbnail).Rgba);
         Assert.Equal(AssetImageInfo.Single(Size, Size), tile.ImageInfo);
         Assert.Null(tile.Diagnostic);
@@ -283,8 +283,8 @@ public sealed class AssetTextureDecodingTests
         var node = Node(session, "texture.ddx");
         var producer = fixture.Producer();
 
-        var first = producer.Render(session, node, 16, 1, TestContext.Current.CancellationToken);
-        var second = producer.Render(session, node, 16, 1, TestContext.Current.CancellationToken);
+        var first = producer.Render(session, node, 16, 1, TestContext.Current.CancellationToken, preserveNativePicturePixels: true);
+        var second = producer.Render(session, node, 16, 1, TestContext.Current.CancellationToken, preserveNativePicturePixels: true);
 
         Assert.NotNull(first.Thumbnail);
         Assert.False(second.CacheHit);

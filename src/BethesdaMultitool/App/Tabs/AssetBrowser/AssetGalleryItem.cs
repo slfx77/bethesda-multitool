@@ -91,10 +91,11 @@ internal sealed class AssetGalleryItem : ThumbnailItem<AssetNode>, IDisposable
     public override bool CanRequestThumbnail =>
         AssetThumbnailSource.CanRender(Node) || AssetModelThumbnailProducer.IsCandidate(Node);
 
-    /// <summary>Only actual file-backed model and pixel-art sources opt into Shared artwork presentation.</summary>
+    /// <summary>Only native-resolution picture buffers take the pixel-art enlargement route; reduced pictures fit normally.</summary>
     public override ThumbnailArtworkMode ArtworkMode => AssetModelThumbnailProducer.IsCandidate(Node)
         ? ThumbnailArtworkMode.Model
-        : Node.Kind is AssetNodeKind.Texture or AssetNodeKind.Sprite
+        : AssetThumbnailSource.IsPicture(Node) && Thumbnail is WriteableBitmap bitmap && Node.ImageInfo is { } info &&
+          bitmap.PixelWidth == info.Width && bitmap.PixelHeight == info.Height
             ? ThumbnailArtworkMode.PixelArt
             : ThumbnailArtworkMode.Default;
     /// <summary>
@@ -209,7 +210,9 @@ internal sealed class AssetGalleryItem : ThumbnailItem<AssetNode>, IDisposable
             return;
         }
 
-        if (args.PropertyName != nameof(Thumbnail) || Thumbnail is not WriteableBitmap || Node.ImageInfo is not { } info) return;
+        if (args.PropertyName != nameof(Thumbnail)) return;
+        OnPropertyChanged(nameof(ArtworkMode));
+        if (Thumbnail is not WriteableBitmap || Node.ImageInfo is not { } info) return;
         if (_imageInfo == info) return;
         _imageInfo = info;
         OnPropertyChanged(nameof(Caption));

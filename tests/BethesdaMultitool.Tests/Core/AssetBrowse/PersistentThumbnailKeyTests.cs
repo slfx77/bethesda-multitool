@@ -48,6 +48,21 @@ public sealed class PersistentThumbnailKeyTests
             live.Digest);
     }
 
+    [Fact]
+    public void NativePictureRecipeHasItsOwnStoredDigest()
+    {
+        var fitted = PersistentThumbnailKey.TryCreate(DdsThumbnailProducer.Recipe, SourcePath, "textures/a.dds", Read(), 96, 1.25);
+        var native = PersistentThumbnailKey.TryCreate(DdsThumbnailProducer.NativePictureRecipe, SourcePath, "textures/a.dds", Read(), 96, 1.25);
+        Assert.NotNull(fitted);
+        Assert.NotNull(native);
+        // Independently encoded using the documented length-prefixed identity format, version four recipe.
+        Assert.Equal(OperatingSystem.IsWindows()
+                ? "b390c1abe02ea9329a9407985bf5d2fb6173711dfe371d3e1d6d6a4740b853c0"
+                : "e3a73d01b0f95bd36c63eec6eece3a093cf88dd38c30f0e0a3ce73546288a120",
+            native.Digest);
+        Assert.NotEqual(fitted.Digest, native.Digest);
+    }
+
     /// <summary>Equal inputs agree; a different recipe, payload, cell size or scale each change the identity.</summary>
     [Fact]
     public void EveryIdentityInputDiscriminates()
