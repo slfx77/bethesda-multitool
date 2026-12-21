@@ -6,3 +6,4 @@ App/Helpers/BandBrushes.cs|R6|TextFillColorPrimaryBrush|1|High Contrast's band: 
 App/Helpers/PropertyPanel/PropertyPanelBuilder.cs|R6|TextFillColorPrimaryBrush|2|band fills, not text: FIELDS-BANDS
 App/Tabs/SingleFile/SingleFileTab.Helpers.cs|R6|TextFillColorPrimaryBrush|1|band fill, not text: FIELDS-BANDS
 App/Tabs/SingleFile/SingleFileTab.WorldMap.cs|R6|TextFillColorPrimaryBrush|1|band fills, not text: FIELDS-BANDS
+App/Controls/WorldMap/Rendering/WorldMapOverviewRenderer.cs|R1|SystemAccentColor|1|the selected or hovered Morrowind location square's stroke, not text
