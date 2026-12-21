@@ -356,7 +356,9 @@
                             <ColumnDefinition Width="*" />
                           </Grid.ColumnDefinitions>
                           <TextBlock Grid.Column="2" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                                     Text="{x:Bind DisplayName, Mode=OneWay}" />
+                                     browsing:FileNameLabel.Source="{x:Bind DisplayName, Mode=OneWay}"
+                                     AutomationProperties.Name="{x:Bind DisplayName, Mode=OneWay}"
+                                     ToolTipService.ToolTip="{x:Bind DisplayName, Mode=OneWay}" />
                           <CheckBox Grid.Column="0" Width="32" MinWidth="0" Padding="0" VerticalAlignment="Center"
                                     shared:CheckBoxState.Value="{x:Bind ExportCheckState, Mode=OneWay}"
                                     Visibility="{x:Bind CheckVisibility, Mode=OneWay}"
@@ -370,24 +372,24 @@
                           <Image Grid.Column="1" Width="20" Height="20" Stretch="Uniform"
                                  Source="{x:Bind Thumbnail, Mode=OneWay}" />
                         </Grid>
-                        <TextBlock Tag="folder" VerticalAlignment="Center" Margin="0,0,8,0"
+                        <TextBlock Tag="folder" VerticalAlignment="Center" Margin="4,0,4,0"
                                    TextTrimming="CharacterEllipsis"
                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                    Text="{x:Bind FolderText, Mode=OneWay}"
                                    ToolTipService.ToolTip="{x:Bind FolderText, Mode=OneWay}" />
-                        <TextBlock Tag="modified" VerticalAlignment="Center" Margin="0,0,8,0"
+                        <TextBlock Tag="modified" VerticalAlignment="Center" Margin="4,0,4,0"
                                    TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                    Text="{x:Bind ModifiedText, Mode=OneWay}" />
                         <TextBlock Tag="type" VerticalAlignment="Center" Margin="0,0,8,0"
                                    TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                    Text="{x:Bind TypeText, Mode=OneWay}" />
-                        <TextBlock Tag="format" VerticalAlignment="Center" Margin="0,0,8,0"
+                        <TextBlock Tag="format" VerticalAlignment="Center" Margin="4,0,4,0"
                                    TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                    Text="{x:Bind FormatText, Mode=OneWay}" />
                         <TextBlock Tag="size" VerticalAlignment="Center" Margin="0,0,8,0" TextAlignment="Right"
                                    TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                    Text="{x:Bind SizeText, Mode=OneWay}" />
-                        <TextBlock Tag="dimensions" VerticalAlignment="Center" Margin="0,0,8,0"
+                        <TextBlock Tag="dimensions" VerticalAlignment="Center" Margin="4,0,4,0"
                                    TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                    Text="{x:Bind DimensionsText, Mode=OneWay}" />
                         <TextBlock Tag="frames" VerticalAlignment="Center" Margin="0,0,8,0" TextAlignment="Right"
@@ -396,7 +398,7 @@
                         <TextBlock Tag="duration" VerticalAlignment="Center" Margin="0,0,8,0" TextAlignment="Right"
                                    TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                    Text="{x:Bind DurationText, Mode=OneWay}" />
-                        <TextBlock Tag="source" VerticalAlignment="Center" Margin="0,0,8,0"
+                        <TextBlock Tag="source" VerticalAlignment="Center" Margin="4,0,4,0"
                                    TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                                    Text="{x:Bind SourceText, Mode=OneWay}"
                                    ToolTipService.ToolTip="{x:Bind SourcePath, Mode=OneWay}" />

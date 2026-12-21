@@ -65,7 +65,10 @@ public sealed class AssetDetailsTableMarkupSourceContractTests
         Assert.Equal(AssetGalleryColumns.All.Select(AssetGalleryColumns.Id), cells.Select(cell => Attribute(cell, "Tag")));
         var name = cells[0].Elements().First(element => !element.Name.LocalName.Contains('.', StringComparison.Ordinal));
         Assert.Equal("TextBlock", name.Name.LocalName);
-        Assert.Equal("{x:Bind DisplayName, Mode=OneWay}", Attribute(name, "Text"));
+        const string fullName = "{x:Bind DisplayName, Mode=OneWay}";
+        Assert.Equal(fullName, Attribute(name, "FileNameLabel.Source"));
+        Assert.Equal(fullName, Attribute(name, "AutomationProperties.Name"));
+        Assert.Equal(fullName, Attribute(name, "ToolTipService.ToolTip"));
         var check = Assert.Single(cells[0].Elements(), element => element.Name.LocalName == "CheckBox");
         Assert.Equal("DetailsCheck_Loaded", Attribute(check, "Loaded"));
         Assert.Equal("DetailsCheck_Click", Attribute(check, "Click"));
