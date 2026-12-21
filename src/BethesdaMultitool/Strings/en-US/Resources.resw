@@ -6203,6 +6203,73 @@ Creature type: {3}</value></data>
   <!-- App/Dialogs/KeyboardShortcutsDialog.xaml -->
   <data name="KeyboardShortcutsDialog_KeyboardShortcuts.AutomationProperties.Name" xml:space="preserve"><value>Keyboard shortcuts</value><comment>KeyboardShortcutsDialog.xaml: ContentDialog; accessible name</comment></data>
   <data name="KeyboardShortcutsDialog_ShortcutsList.AutomationProperties.Name" xml:space="preserve"><value>Keyboard shortcuts list</value><comment>KeyboardShortcutsDialog.xaml: ListView ShortcutsList; accessible name</comment></data>
+  <data name="KeyboardShortcut_Group_HexViewer" xml:space="preserve"><value>HexViewer</value></data>
+  <data name="KeyboardShortcut_Group_AssetBrowser" xml:space="preserve"><value>Asset Browser</value></data>
+  <data name="KeyboardShortcut_Group_AssetBrowser3D" xml:space="preserve"><value>Asset Browser 3D Preview</value></data>
+  <data name="KeyboardShortcut_Group_ModelToolsViewer" xml:space="preserve"><value>Model Tools — Viewer</value></data>
+  <data name="KeyboardShortcut_Group_Navigation" xml:space="preserve"><value>Navigation</value></data>
+  <data name="KeyboardShortcut_Group_WorldViewer3D" xml:space="preserve"><value>World Viewer — 3D</value></data>
+  <data name="KeyboardShortcut_Group_WorldViewer2D" xml:space="preserve"><value>World Viewer — 2D Map</value></data>
+  <data name="KeyboardShortcut_Group_OriginalArtMaps" xml:space="preserve"><value>Maps: Original Art (Stormhold, Dawnstar)</value></data>
+  <data name="KeyboardShortcut_Group_Dialogue" xml:space="preserve"><value>Dialogue</value></data>
+  <data name="KeyboardShortcut_Group_DialogueChoices" xml:space="preserve"><value>Dialogue choices</value></data>
+  <data name="KeyboardShortcut_Group_BrowserTrees" xml:space="preserve"><value>Record and dialogue trees</value></data>
+  <data name="KeyboardShortcut_Group_Help" xml:space="preserve"><value>Help</value></data>
+  <data name="KeyboardShortcut_Action_OpenSearch" xml:space="preserve"><value>Open the search bar</value></data>
+  <data name="KeyboardShortcut_Action_FindNextMatch" xml:space="preserve"><value>Find next match</value></data>
+  <data name="KeyboardShortcut_Action_FindPreviousMatch" xml:space="preserve"><value>Find previous match</value></data>
+  <data name="KeyboardShortcut_Action_CloseSearch" xml:space="preserve"><value>Close the search bar</value></data>
+  <data name="KeyboardShortcut_Action_MoveHexCursor" xml:space="preserve"><value>Move hex cursor</value></data>
+  <data name="KeyboardShortcut_Action_ScrollOneScreen" xml:space="preserve"><value>Scroll by one screen</value></data>
+  <data name="KeyboardShortcut_Action_ToggleAssetTree" xml:space="preserve"><value>Show or hide the asset tree panel</value></data>
+  <data name="KeyboardShortcut_Action_TogglePreview" xml:space="preserve"><value>Show or hide the preview panel</value></data>
+  <data name="KeyboardShortcut_Action_OpenSelectedMap" xml:space="preserve"><value>Open the selected map in the Map Viewer</value></data>
+  <data name="KeyboardShortcut_Action_ReturnToQuestPage" xml:space="preserve"><value>Back to the quest page that opened this view</value></data>
+  <data name="KeyboardShortcut_Action_UpOneLevel" xml:space="preserve"><value>Up one level</value></data>
+  <data name="KeyboardShortcut_Action_Orbit" xml:space="preserve"><value>Orbit</value></data>
+  <data name="KeyboardShortcut_Action_Pan" xml:space="preserve"><value>Pan</value></data>
+  <data name="KeyboardShortcut_Action_Zoom" xml:space="preserve"><value>Zoom</value></data>
+  <data name="KeyboardShortcut_Action_FrameWholeModel" xml:space="preserve"><value>Frame the whole model</value></data>
+  <data name="KeyboardShortcut_Action_OpenFolderOrArchive" xml:space="preserve"><value>Open folder or archive</value></data>
+  <data name="KeyboardShortcut_Action_ExportNifAsGlb" xml:space="preserve"><value>Export current NIF as GLB</value></data>
+  <data name="KeyboardShortcut_Action_RenderNifAsPng" xml:space="preserve"><value>Render current NIF as PNG</value></data>
+  <data name="KeyboardShortcut_Action_BackInHistory" xml:space="preserve"><value>Previously viewed tab (on the Dialogue tab, the conversation's previous step first)</value></data>
+  <data name="KeyboardShortcut_Action_ForwardInHistory" xml:space="preserve"><value>Next tab in history (on the Dialogue tab, the conversation's next step first)</value></data>
+  <data name="KeyboardShortcut_Action_MoveCamera" xml:space="preserve"><value>Move camera</value></data>
+  <data name="KeyboardShortcut_Action_DescendClimb" xml:space="preserve"><value>Descend / climb (fly mode)</value></data>
+  <data name="KeyboardShortcut_Action_MoveSpeed" xml:space="preserve"><value>Move faster / slower</value></data>
+  <data name="KeyboardShortcut_Action_LookAround" xml:space="preserve"><value>Look around</value></data>
+  <data name="KeyboardShortcut_Action_RotateProjection" xml:space="preserve"><value>Rotate a projection view</value></data>
+  <data name="KeyboardShortcut_Action_AdjustMoveSpeed" xml:space="preserve"><value>Adjust move speed</value></data>
+  <data name="KeyboardShortcut_Action_ToggleFlyWalk" xml:space="preserve"><value>Toggle fly / walk camera</value></data>
+  <data name="KeyboardShortcut_Action_FullDetailDistance" xml:space="preserve"><value>Increase / decrease full detail distance</value></data>
+  <data name="KeyboardShortcut_Action_ToggleVisibilityOverlays" xml:space="preserve"><value>Toggle visibility and overlays (cell grid, terrain, water, vertex colors, meshes, nav mesh, disabled objects)</value></data>
+  <data name="KeyboardShortcut_Action_ToggleLightingSkyFog" xml:space="preserve"><value>Toggle lighting / skybox / fog</value></data>
+  <data name="KeyboardShortcut_Action_SelectAtCrosshair" xml:space="preserve"><value>Select object at crosshair</value></data>
+  <data name="KeyboardShortcut_Action_ReselectPick" xml:space="preserve"><value>Reselect previous pick</value></data>
+  <data name="KeyboardShortcut_Action_WarpDoor" xml:space="preserve"><value>Warp through the selected door</value></data>
+  <data name="KeyboardShortcut_Action_CopyCameraPose" xml:space="preserve"><value>Copy camera pose as headless-capture arguments</value></data>
+  <data name="KeyboardShortcut_Action_ResetView" xml:space="preserve"><value>Reset view (re-frame the worldspace or interior)</value></data>
+  <data name="KeyboardShortcut_Action_ClearSelection" xml:space="preserve"><value>Clear selection</value></data>
+  <data name="KeyboardShortcut_Action_PanMap" xml:space="preserve"><value>Pan the map</value></data>
+  <data name="KeyboardShortcut_Action_ZoomMap" xml:space="preserve"><value>Zoom in / out</value></data>
+  <data name="KeyboardShortcut_Action_StepForwardCell" xml:space="preserve"><value>Step forward one cell</value></data>
+  <data name="KeyboardShortcut_Action_StepBackCell" xml:space="preserve"><value>Step back one cell</value></data>
+  <data name="KeyboardShortcut_Action_TurnLeftQuarter" xml:space="preserve"><value>Turn a quarter left</value></data>
+  <data name="KeyboardShortcut_Action_TurnRightQuarter" xml:space="preserve"><value>Turn a quarter right</value></data>
+  <data name="KeyboardShortcut_Action_SidestepLeft" xml:space="preserve"><value>Sidestep one cell left</value></data>
+  <data name="KeyboardShortcut_Action_SidestepRight" xml:space="preserve"><value>Sidestep one cell right</value></data>
+  <data name="KeyboardShortcut_Action_CopyResponse" xml:space="preserve"><value>Copy the selected response's line</value></data>
+  <data name="KeyboardShortcut_Action_PreviousNextResponse" xml:space="preserve"><value>Open the previous or next response</value></data>
+  <data name="KeyboardShortcut_Action_CloseOpenedResponse" xml:space="preserve"><value>Close the opened response</value></data>
+  <data name="KeyboardShortcut_Action_ToggleDetails" xml:space="preserve"><value>Open or close Details (when focused)</value></data>
+  <data name="KeyboardShortcut_Action_PickChoice" xml:space="preserve"><value>Pick the focused choice</value></data>
+  <data name="KeyboardShortcut_Action_PreviousChoices" xml:space="preserve"><value>Step back to the choices you came from</value></data>
+  <data name="KeyboardShortcut_Action_StepForwardPath" xml:space="preserve"><value>Step forward again on the path</value></data>
+  <data name="KeyboardShortcut_Action_CopyRowName" xml:space="preserve"><value>Copy the selected row's name</value></data>
+  <data name="KeyboardShortcut_Action_JumpByLetters" xml:space="preserve"><value>Go to the next row whose name starts with them</value></data>
+  <data name="KeyboardShortcut_Action_OpenRowMenu" xml:space="preserve"><value>Open the row's menu: copy name, editor ID or form ID</value></data>
+  <data name="KeyboardShortcut_Action_ShowShortcuts" xml:space="preserve"><value>Show this keyboard shortcuts dialog</value></data>
   <!-- App/HexViewer/HexViewerControl.xaml -->
   <data name="HexViewerControl_SearchToggleButton.ToolTipService.ToolTip" xml:space="preserve"><value>Search (Ctrl+F)</value><comment>HexViewerControl.xaml: Button SearchToggleButton; tooltip</comment></data>
   <data name="HexViewerControl_SearchToggleButton.AutomationProperties.Name" xml:space="preserve"><value>Search</value><comment>HexViewerControl.xaml: Button SearchToggleButton; accessible name</comment></data>

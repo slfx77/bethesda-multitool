@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Xml.Linq;
+using BethesdaMultitool.Core.Localization;
 using BethesdaMultitool.Core.Ui;
 using BethesdaMultitool.Tests.Helpers;
 using Xunit;
@@ -16,6 +18,26 @@ namespace BethesdaMultitool.Tests.Core.Ui;
 /// </summary>
 public class KeyboardShortcutRegistryTests
 {
+    [Fact]
+    public void ForDisplay_UsesLocalizedGroupAndActionForEveryRowWithoutChangingChords()
+    {
+        var culture = CultureInfo.GetCultureInfo("en-US");
+        var english = KeyboardShortcutRegistry.ForDisplay(ApplicationStrings.Create(culture));
+        var pseudo = KeyboardShortcutRegistry.ForDisplay(ApplicationStrings.Create(culture, pseudoLocalize: true));
+
+        Assert.Equal(KeyboardShortcutRegistry.All, english);
+        Assert.Equal(english.Count, pseudo.Count);
+        Assert.Equal(english.Select(row => row.Keys), pseudo.Select(row => row.Keys));
+        Assert.Equal(english.Select(row => row.Group).Distinct().Count(), pseudo.Select(row => row.Group).Distinct().Count());
+        for (int index = 0; index < english.Count; index++)
+        {
+            Assert.DoesNotContain("KeyboardShortcut_", english[index].Group, StringComparison.Ordinal);
+            Assert.DoesNotContain("KeyboardShortcut_", english[index].Action, StringComparison.Ordinal);
+            Assert.NotEqual(english[index].Group, pseudo[index].Group);
+            Assert.NotEqual(english[index].Action, pseudo[index].Action);
+        }
+    }
+
     [Fact]
     public void All_IsNotEmpty()
     {

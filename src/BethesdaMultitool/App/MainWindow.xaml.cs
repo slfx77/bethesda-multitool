@@ -991,7 +991,7 @@ public sealed partial class MainWindow : Window
         {
             return;
         }
-        var dialog = new KeyboardShortcutsDialog
+        var dialog = new KeyboardShortcutsDialog(DisplayLanguage.Catalog)
         {
             XamlRoot = Content.XamlRoot,
             RequestedTheme = ((FrameworkElement)Content).ActualTheme

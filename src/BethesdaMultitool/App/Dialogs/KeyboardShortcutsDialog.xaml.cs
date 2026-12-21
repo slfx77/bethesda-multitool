@@ -3,6 +3,7 @@ using BethesdaMultitool.Core.Ui;
 using BethesdaMultitool.Localization;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Data;
+using Slfx77.Multitool.Core.Localization;
 
 namespace BethesdaMultitool;
 
@@ -13,7 +14,7 @@ namespace BethesdaMultitool;
 /// </summary>
 public sealed partial class KeyboardShortcutsDialog : ContentDialog
 {
-    public KeyboardShortcutsDialog()
+    public KeyboardShortcutsDialog(IStringCatalog catalog)
     {
         InitializeComponent();
         RuntimeLocalization.Set(this, ContentDialog.TitleProperty, "KeyboardShortcutsDialog_Title");
@@ -21,7 +22,7 @@ public sealed partial class KeyboardShortcutsDialog : ContentDialog
 
         // ListView.GroupStyle.HeaderTemplate binds against a grouped CollectionViewSource
         // (System.Linq.IGrouping<K,V> surfaces via .Key and IEnumerable<V> items).
-        var grouped = KeyboardShortcutRegistry.All.GroupBy(s => s.Group).ToList();
+        var grouped = KeyboardShortcutRegistry.ForDisplay(catalog).GroupBy(s => s.Group).ToList();
         var source = new CollectionViewSource
         {
             IsSourceGrouped = true,
