@@ -7,7 +7,6 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
-using Microsoft.UI.Xaml.Documents;
 using BethesdaMultitool.Core.WorldData;
 
 namespace BethesdaMultitool;
@@ -174,14 +173,14 @@ public sealed partial class PerformanceSettingsCard : UserControl
     /// <param name="amount">The value on the line under the slider.</param>
     /// <param name="word">The optional secondary status on the same line.</param>
     private static void ShowRow(DetailCardRow row, DetailWorld? world, ComboBox choice, Slider cells,
-        TextBlock minimum, TextBlock maximum, Run amount, Run word)
+        TextBlock minimum, TextBlock maximum, TextBlock amount, TextBlock word)
     {
         choice.SelectedIndex = DetailCard.Choices(row.Row).ToList().IndexOf(row.Choice);
         cells.Value = Math.Clamp(row.Cells ?? GameDetailValues.OursFullDetailCells, cells.Minimum, cells.Maximum);
         ShowEnds(cells, minimum, maximum, DetailCard.UsesGameUnits(row.Row, world) ? world!.CellSize : null);
         var wordKey = row.Word == DetailRowWord.Changed ? null : DetailCard.WordKey(row.Word);
         var number = DetailCard.Amount(row, world) is { } shown ? AmountText(shown) : null;
-        ShowAmount(cells, amount, word, number, wordKey);
+        ShowAmount(amount, word, number, wordKey);
 
         ShowHelp(choice, row, number);
         ShowHelp(cells, row, number);
@@ -206,14 +205,11 @@ public sealed partial class PerformanceSettingsCard : UserControl
     }
 
     /// <summary>Shows a distance and optional secondary status, using the active display language.</summary>
-    private static void ShowAmount(Slider slider, Run amount, Run word,
+    private static void ShowAmount(TextBlock amount, TextBlock word,
         Func<Slfx77.Multitool.Core.Localization.IStringCatalog, string>? value, string? wordKey)
     {
-        // Runs have no visual parent for the localization controller's lookup.
-        RuntimeLocalization.InheritContext(amount, slider);
-        RuntimeLocalization.InheritContext(word, slider);
-        RuntimeLocalization.Bind(amount, Run.TextProperty, catalog => value?.Invoke(catalog) ?? string.Empty);
-        RuntimeLocalization.Bind(word, Run.TextProperty, catalog => wordKey is null ? string.Empty
+        RuntimeLocalization.Bind(amount, TextBlock.TextProperty, catalog => value?.Invoke(catalog) ?? string.Empty);
+        RuntimeLocalization.Bind(word, TextBlock.TextProperty, catalog => wordKey is null ? string.Empty
             : value is null ? catalog.GetString(wordKey)
             : catalog.Format("Performance_WordAfterValue", catalog.GetString(wordKey)));
     }
@@ -563,7 +559,7 @@ public sealed partial class PerformanceSettingsCard : UserControl
         {
             var row = drawDistance ? ViewerDetailPresets.DrawDistanceRow : ViewerDetailPresets.LodDistanceRow;
             var units = DetailCard.UsesGameUnits(row, _world) ? value.Number * _world!.CellSize : (float?)null;
-            ShowAmount(slider, amount, word, AmountText(new DetailRowAmount(value.Number, units)), null);
+            ShowAmount(amount, word, AmountText(new DetailRowAmount(value.Number, units)), null);
         }
         if (_store is not { } store) return;
         var current = drawDistance ? store.Current.DrawDistance : store.Current.LodDistance;

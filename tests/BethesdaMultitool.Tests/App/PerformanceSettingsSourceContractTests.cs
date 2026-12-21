@@ -843,7 +843,7 @@ public sealed class PerformanceSettingsSourceContractTests
             "DetailCard.ValueOf(choice, shown)",
             "if (_showing || _retired || sender is not Slider slider)",
             "DetailCard.ValueOf(DetailChoice.Custom, args.NewValue)",
-            "ShowAmount(slider, amount, word, AmountText(new DetailRowAmount(value.Number, units)), null);",
+            "ShowAmount(amount, word, AmountText(new DetailRowAmount(value.Number, units)), null);",
             "if (_store is not { } store) return;");
         Assert.DoesNotContain("SaveAsync", handlers, StringComparison.Ordinal);
         Assert.Equal(2, SourceContract.CountOccurrences(code, "SelectPresetAsync("));

@@ -41,7 +41,7 @@ public sealed class PerformanceWholeCellsSourceContractTests
             "private static void ShowRow(DetailCardRow row, DetailWorld? world,",
             "var wordKey = row.Word == DetailRowWord.Changed ? null : DetailCard.WordKey(row.Word);",
             "var number = DetailCard.Amount(row, world) is { } shown ? AmountText(shown) : null;",
-            "ShowAmount(cells, amount, word, number, wordKey);");
+            "ShowAmount(amount, word, number, wordKey);");
         Assert.DoesNotContain("CellsText(shown)", row, StringComparison.Ordinal);
 
         var text = SourceContract.Extract(code, "AmountText(DetailRowAmount amount)", "private static Func<");
@@ -139,14 +139,18 @@ public sealed class PerformanceWholeCellsSourceContractTests
     {
         var markup = SourceContract.ReadAppSource("PerformanceSettingsCard.xaml");
         Assert.Contains(
-            "<TextBlock x:Name=\"DrawDistanceAmount\" Grid.Row=\"2\" Grid.ColumnSpan=\"2\" TextWrapping=\"Wrap\">",
+            "<ctk:WrapPanel x:Name=\"DrawDistanceAmount\" Grid.Row=\"2\" Grid.ColumnSpan=\"2\" Orientation=\"Horizontal\">",
             markup, StringComparison.Ordinal);
         Assert.Contains(
-            "<TextBlock x:Name=\"LodDistanceAmount\" Grid.Row=\"2\" Grid.ColumnSpan=\"2\" TextWrapping=\"Wrap\">",
+            "<ctk:WrapPanel x:Name=\"LodDistanceAmount\" Grid.Row=\"2\" Grid.ColumnSpan=\"2\" Orientation=\"Horizontal\">",
             markup, StringComparison.Ordinal);
-        Assert.Contains("x:Name=\"DrawDistanceWord\" Foreground=\"{ThemeResource TextFillColorSecondaryBrush}\"", markup, StringComparison.Ordinal);
-        Assert.Contains("x:Name=\"LodDistanceWord\" Foreground=\"{ThemeResource TextFillColorSecondaryBrush}\"", markup, StringComparison.Ordinal);
+        Assert.Contains("<TextBlock x:Name=\"DrawDistanceValue\" TextWrapping=\"Wrap\"", markup, StringComparison.Ordinal);
+        Assert.Contains("<TextBlock x:Name=\"LodDistanceValue\" TextWrapping=\"Wrap\"", markup, StringComparison.Ordinal);
+        Assert.Contains("x:Name=\"DrawDistanceWord\" Foreground=\"{ThemeResource TextFillColorSecondaryBrush}\" TextWrapping=\"Wrap\"", markup, StringComparison.Ordinal);
+        Assert.Contains("x:Name=\"LodDistanceWord\" Foreground=\"{ThemeResource TextFillColorSecondaryBrush}\" TextWrapping=\"Wrap\"", markup, StringComparison.Ordinal);
         var code = SourceContract.ReadAppSource("PerformanceSettingsCard.xaml.cs");
-        Assert.Contains("ShowAmount(slider, amount, word, AmountText(new DetailRowAmount(value.Number, units)), null);", code, StringComparison.Ordinal);
+        Assert.Contains("ShowAmount(amount, word, AmountText(new DetailRowAmount(value.Number, units)), null);", code, StringComparison.Ordinal);
+        Assert.Contains("RuntimeLocalization.Bind(amount, TextBlock.TextProperty,", code, StringComparison.Ordinal);
+        Assert.Contains("RuntimeLocalization.Bind(word, TextBlock.TextProperty,", code, StringComparison.Ordinal);
     }
 }

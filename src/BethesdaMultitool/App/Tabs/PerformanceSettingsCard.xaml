@@ -3,6 +3,7 @@
 <UserControl x:Class="BethesdaMultitool.PerformanceSettingsCard"
   xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+  xmlns:ctk="using:CommunityToolkit.WinUI.Controls"
   xmlns:l10n="using:BethesdaMultitool.Localization">
   <Grid>
     <TextBlock x:Name="NoGamePrompt"
@@ -119,9 +120,10 @@
         <TextBlock x:Name="DrawDistanceMaximum" Grid.Column="2" VerticalAlignment="Center"
                    Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
       </Grid>
-      <TextBlock x:Name="DrawDistanceAmount" Grid.Row="2" Grid.ColumnSpan="2" TextWrapping="Wrap">
-        <Run x:Name="DrawDistanceValue" /><Run x:Name="DrawDistanceWord" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-      </TextBlock>
+      <ctk:WrapPanel x:Name="DrawDistanceAmount" Grid.Row="2" Grid.ColumnSpan="2" Orientation="Horizontal">
+        <TextBlock x:Name="DrawDistanceValue" TextWrapping="Wrap" />
+        <TextBlock x:Name="DrawDistanceWord" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+      </ctk:WrapPanel>
     </Grid>
     <Grid ColumnSpacing="8" RowSpacing="4">
       <Grid.ColumnDefinitions>
@@ -156,9 +158,10 @@
         <TextBlock x:Name="LodDistanceMaximum" Grid.Column="2" VerticalAlignment="Center"
                    Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
       </Grid>
-      <TextBlock x:Name="LodDistanceAmount" Grid.Row="2" Grid.ColumnSpan="2" TextWrapping="Wrap">
-        <Run x:Name="LodDistanceValue" /><Run x:Name="LodDistanceWord" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-      </TextBlock>
+      <ctk:WrapPanel x:Name="LodDistanceAmount" Grid.Row="2" Grid.ColumnSpan="2" Orientation="Horizontal">
+        <TextBlock x:Name="LodDistanceValue" TextWrapping="Wrap" />
+        <TextBlock x:Name="LodDistanceWord" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+      </ctk:WrapPanel>
     </Grid>
     <TextBlock x:Name="ViewLimitLine"
                Visibility="Collapsed"
