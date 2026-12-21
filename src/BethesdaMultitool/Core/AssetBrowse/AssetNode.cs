@@ -61,6 +61,9 @@ public sealed class AssetNode : INotifyPropertyChanged
     /// <summary>Classification driving the capability predicates and the GUI's icon/preview choice.</summary>
     public AssetNodeKind Kind { get; }
 
+    /// <summary>The same kind glyph used by the Assets gallery and Details when no artwork is present.</summary>
+    public string DisplayGlyph => AssetKindGlyphs.For(Kind) ?? AssetKindGlyphs.SharedPending;
+
     /// <summary>This GLB represents geometry reconstructed from runtime arrays in the open dump.</summary>
     internal bool IsRecoveredRuntimeMesh { get; init; }
 

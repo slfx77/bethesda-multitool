@@ -30,6 +30,23 @@ public sealed class ExploreShellMarkupSourceContractTests
             (string?)element.Attribute("Key") == "O");
     }
 
+    [Fact]
+    public void FilesTree_UserExpansionReevaluatesPlacementBeforeOpeningTheOverlay()
+    {
+        var source = SourceContract.ReadAppSource("AssetBrowserTab.Layout.cs");
+        var toggle = SourceContract.Extract(source, "private void ToggleFileTree()", "\n    }\n");
+        Assert.Contains("TreePanel.SetCollapsed(!TreePanel.IsCollapsed)", toggle, StringComparison.Ordinal);
+
+        var changed = SourceContract.Extract(source, "private void TreePanel_CollapsedChanged(", "\n    }\n");
+        SourceContract.AssertOrder(changed, "_updatingTreePlacement", "_paneLayout.WithTreeCollapsed(",
+            "if (_applyingPaneLayout) return;", "_openTreeAfterPlacement = !TreePanel.IsCollapsed;",
+            "DispatcherQueue.TryEnqueue(UpdateTreeAfterUserToggle)");
+
+        var deferred = SourceContract.Extract(source, "private void UpdateTreeAfterUserToggle()", "\n    }\n");
+        SourceContract.AssertOrder(deferred, "UpdateTreePlacement();", "ApplyDefaultPreviewWidth();",
+            "openTree && _treeIsOverlay && !_paneLayout.TreeCollapsed", "ShowCompactFileTree();");
+    }
+
     /// <summary>A shell change between Data and Maps during the scan must win over the opening tab.</summary>
     [Fact]
     public void LoadingRecordsDispatchesTheCurrentExploreTabAfterSelectionEventsResume()

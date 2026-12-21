@@ -4,6 +4,7 @@ using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Slfx77.Multitool.Core.Browsing;
 using Slfx77.Multitool.Core.Settings;
 using Slfx77.Multitool.WinUI.Layout;
 using Slfx77.Multitool.WinUI.Localization;
@@ -45,9 +46,11 @@ public sealed partial class AssetBrowserTab
     private bool _paneLayoutRestored;
     private bool _applyingPaneLayout;
     private bool _previewCollapsed;
-    private const double DockTreeAtWidth = 952;
     private readonly Flyout _compactFileTree = new();
     private bool _treeIsOverlay;
+    private bool _updatingTreePlacement;
+    private bool _treePlacementQueued;
+    private bool _openTreeAfterPlacement;
 
     /// <summary>Connects both side panels, the clamp and the save timer, then restores the persisted layout.</summary>
     /// <param name="localization">The window's localization owner, which names the panels and their commands.</param>
@@ -58,10 +61,17 @@ public sealed partial class AssetBrowserTab
             collapseToRight: false, stripWidth: AssetPaneLayout.StripWidth);
         PreviewPanel.Initialize(PreviewColumn, PreviewSplitter, localization, "Assets_PreviewPanel", "Assets.PreviewPanel",
             collapseToRight: true, stripWidth: AssetPaneLayout.StripWidth);
-        if (PreviewPanel.FindName("ExpandedCard") is Microsoft.UI.Xaml.Controls.Border card)
+        // Shared splitters draw the single visible divider. The neighboring cards must not draw another.
+        if (TreePanel.FindName("ExpandedCard") is Border treeCard)
         {
-            card.CornerRadius = new CornerRadius(8, 0, 0, 8);
-            card.BorderThickness = new Thickness(1, 1, 0, 1);
+            treeCard.CornerRadius = new CornerRadius(8, 0, 0, 8);
+            treeCard.BorderThickness = new Thickness(1, 1, 0, 1);
+        }
+
+        if (PreviewPanel.FindName("ExpandedCard") is Border previewCard)
+        {
+            previewCard.CornerRadius = new CornerRadius(0);
+            previewCard.BorderThickness = new Thickness(0, 1, 0, 1);
         }
         TreePanel.CollapsedChanged += TreePanel_CollapsedChanged;
         _compactFileTree.OverlayInputPassThroughElement = FileTreeToggle;
@@ -70,6 +80,7 @@ public sealed partial class AssetBrowserTab
         TreePanel.SizeChanged += Pane_SizeChanged;
         PreviewPanel.SizeChanged += Pane_SizeChanged;
         AssetColumns.SizeChanged += AssetColumns_SizeChanged;
+        AssetGalleryView.ViewModeChanged += AssetGalleryView_ModeChanged;
         _paneClamp = new PanelWidthClamp(AssetColumns, TreeColumn, GalleryColumn, PreviewColumn);
         var timer = DispatcherQueue.CreateTimer();
         timer.Interval = LayoutSaveDelay;
@@ -155,7 +166,8 @@ public sealed partial class AssetBrowserTab
         }
 
         var tree = TreeColumn.Width.IsAbsolute ? TreeColumn.Width.Value : TreeColumn.ActualWidth;
-        var width = AssetPaneLayout.DefaultPreviewWidth(columns, tree);
+        var width = AssetPaneLayout.DefaultPreviewWidth(columns, tree,
+            AssetGalleryView.ViewMode == BrowserViewMode.List);
         _appliedPreviewWidth = width;
         if (!PreviewColumn.Width.IsAbsolute || AssetPaneLayout.IsUserWidth(PreviewColumn.Width.Value, width))
         {
@@ -177,15 +189,47 @@ public sealed partial class AssetBrowserTab
         ApplyDefaultPreviewWidth();
     }
 
+    /// <summary>Rebalances the default preview when the retained gallery changes between thumbnails and Details.</summary>
+    private void AssetGalleryView_ModeChanged(object? sender, EventArgs args)
+    {
+        if (_disposed || !_paneLayoutRestored) return;
+        UpdateTreePlacement();
+        ApplyDefaultPreviewWidth();
+    }
+
     /// <summary>Records the tree panel's collapsed flag; hiding the file list changes no presentation.</summary>
     /// <param name="sender">The tree panel.</param>
     /// <param name="args">The completed transition.</param>
     private void TreePanel_CollapsedChanged(object? sender, EventArgs args)
     {
-        if (_disposed || _treeIsOverlay) return;
+        if (_disposed || _treeIsOverlay || _updatingTreePlacement) return;
         FileTreeToggle.IsChecked = !TreePanel.IsCollapsed;
         _paneLayout = _paneLayout.WithTreeCollapsed(TreePanel.IsCollapsed);
-        if (!_applyingPaneLayout) QueuePaneLayoutSave();
+        if (_applyingPaneLayout) return;
+
+        QueuePaneLayoutSave();
+        if (!_paneLayoutRestored) return;
+        _openTreeAfterPlacement = !TreePanel.IsCollapsed;
+        if (!_treePlacementQueued)
+        {
+            // Let Shared's collapse controller finish its native transition before changing parents or opening the flyout.
+            _treePlacementQueued = DispatcherQueue.TryEnqueue(UpdateTreeAfterUserToggle);
+        }
+    }
+
+    private void UpdateTreeAfterUserToggle()
+    {
+        _treePlacementQueued = false;
+        var openTree = _openTreeAfterPlacement;
+        _openTreeAfterPlacement = false;
+        if (_disposed || !_paneLayoutRestored) return;
+
+        UpdateTreePlacement();
+        ApplyDefaultPreviewWidth();
+        if (openTree && _treeIsOverlay && !_paneLayout.TreeCollapsed && !_compactFileTree.IsOpen)
+        {
+            ShowCompactFileTree();
+        }
     }
 
     /// <summary>Records the preview panel's collapsed flag and pauses the two Direct3D 12 surfaces; the media hosts stop by themselves.</summary>
@@ -199,7 +243,7 @@ public sealed partial class AssetBrowserTab
         var moveFocus = _previewCollapsed && XamlRoot is { } root &&
             ReferenceEquals(FocusManager.GetFocusedElement(root), PreviewPanel.FindName("ExpandButton"));
         Microsoft.UI.Xaml.Controls.Grid.SetColumn(AssetPanelRail, _previewCollapsed ? 4 : 5);
-        AssetPanelRail.Width = _previewCollapsed ? AssetPaneLayout.StripWidth : 38;
+        AssetPanelRail.Width = _previewCollapsed ? AssetPaneLayout.StripWidth : AssetPaneLayout.PreviewRailWidth;
         AssetPanelRail.CornerRadius = _previewCollapsed ? new CornerRadius(8) : new CornerRadius(0, 8, 8, 0);
         PreviewPanel.Visibility = _previewCollapsed ? Visibility.Collapsed : Visibility.Visible;
         if (moveFocus)
@@ -209,9 +253,10 @@ public sealed partial class AssetBrowserTab
         _extraction.UpdateExtractionPanels();
         _paneLayout = _paneLayout.WithPreviewCollapsed(PreviewPanel.IsCollapsed);
         // Expanding restores the width the column had; an undragged column takes the current default instead.
-        if (!_previewCollapsed && _paneLayoutRestored)
+        if (_paneLayoutRestored)
         {
-            ApplyDefaultPreviewWidth();
+            UpdateTreePlacement();
+            if (!_previewCollapsed) ApplyDefaultPreviewWidth();
         }
 
         if (!_applyingPaneLayout) QueuePaneLayoutSave();
@@ -353,6 +398,11 @@ public sealed partial class AssetBrowserTab
             return;
         }
 
+        ShowCompactFileTree();
+    }
+
+    private void ShowCompactFileTree()
+    {
         AssetTreeContent.Width = AssetPaneLayout.DefaultTreeWidth;
         AssetTreeContent.Height = Math.Clamp(AssetColumns.ActualHeight - 85, 160, 700);
         _compactFileTree.ShowAt(FileTreeToggle);
@@ -366,38 +416,50 @@ public sealed partial class AssetBrowserTab
 
     private void UpdateTreePlacement()
     {
-        if (AssetColumns.ActualWidth <= 0) return;
-        var overlay = AssetColumns.ActualWidth < DockTreeAtWidth;
+        if (_updatingTreePlacement || AssetColumns.ActualWidth <= 0) return;
+        var treeWidth = _paneLayout.TreeCollapsed ? AssetPaneLayout.StripWidth : _paneLayout.TreeWidth;
+        var dockThreshold = AssetPaneLayout.TreeDockThreshold(AssetGalleryView.ViewMode == BrowserViewMode.List,
+            PreviewPanel.IsCollapsed, treeWidth);
+        var overlay = AssetColumns.ActualWidth < dockThreshold;
         if (_treeIsOverlay == overlay) return;
-        _treeIsOverlay = overlay;
-        if (overlay)
+        _updatingTreePlacement = true;
+        try
         {
-            FileTreeToggle.IsChecked = false;
-            TreePanel.SetCollapsed(true);
-            TreePanel.Visibility = Visibility.Collapsed;
-            TreeColumn.MinWidth = 0;
-            TreeColumn.MaxWidth = 0;
-            TreeColumn.Width = new GridLength(0);
-            TreeGapColumn.Width = new GridLength(0);
-            TreePanel.PanelContent = null;
-            _compactFileTree.Content = AssetTreeContent;
-            return;
-        }
+            _treeIsOverlay = overlay;
+            if (overlay)
+            {
+                FileTreeToggle.IsChecked = false;
+                TreePanel.SetCollapsed(true);
+                TreePanel.Visibility = Visibility.Collapsed;
+                TreeColumn.MinWidth = 0;
+                TreeColumn.MaxWidth = 0;
+                TreeColumn.Width = new GridLength(0);
+                TreeGapColumn.Width = new GridLength(0);
+                GalleryCard.BorderThickness = new Thickness(1, 1, 0, 1);
+                GalleryCard.CornerRadius = new CornerRadius(8, 0, 0, 8);
+                TreePanel.PanelContent = null;
+                _compactFileTree.Content = AssetTreeContent;
+                return;
+            }
 
-        _compactFileTree.Hide();
-        _compactFileTree.Content = null;
-        AssetTreeContent.ClearValue(WidthProperty);
-        AssetTreeContent.ClearValue(HeightProperty);
-        TreePanel.PanelContent = AssetTreeContent;
-        TreeGapColumn.Width = new GridLength(8);
-        TreeColumn.MaxWidth = AssetPaneLayout.StripWidth;
-        TreeColumn.MinWidth = AssetPaneLayout.StripWidth;
-        TreeColumn.Width = new GridLength(AssetPaneLayout.StripWidth);
-        TreePanel.Visibility = Visibility.Visible;
-        TreePanel.SetCollapsed(_paneLayout.TreeCollapsed);
-        FileTreeToggle.IsChecked = !TreePanel.IsCollapsed;
-        if (!TreePanel.IsCollapsed)
-            TreeColumn.Width = new GridLength(_paneLayout.TreeWidth);
+            _compactFileTree.Hide();
+            _compactFileTree.Content = null;
+            AssetTreeContent.ClearValue(WidthProperty);
+            AssetTreeContent.ClearValue(HeightProperty);
+            TreePanel.PanelContent = AssetTreeContent;
+            TreeGapColumn.Width = new GridLength(AssetPaneLayout.ColumnGap);
+            GalleryCard.BorderThickness = new Thickness(0, 1, 0, 1);
+            GalleryCard.CornerRadius = new CornerRadius(0);
+            TreeColumn.MaxWidth = AssetPaneLayout.StripWidth;
+            TreeColumn.MinWidth = AssetPaneLayout.StripWidth;
+            TreeColumn.Width = new GridLength(AssetPaneLayout.StripWidth);
+            TreePanel.Visibility = Visibility.Visible;
+            TreePanel.SetCollapsed(_paneLayout.TreeCollapsed);
+            FileTreeToggle.IsChecked = !TreePanel.IsCollapsed;
+            if (!TreePanel.IsCollapsed)
+                TreeColumn.Width = new GridLength(_paneLayout.TreeWidth);
+        }
+        finally { _updatingTreePlacement = false; }
     }
 
     /// <summary>Ctrl+Shift+P while focus is inside the pane: shows or hides the preview panel.</summary>
@@ -421,6 +483,7 @@ public sealed partial class AssetBrowserTab
         TreePanel.SizeChanged -= Pane_SizeChanged;
         PreviewPanel.SizeChanged -= Pane_SizeChanged;
         AssetColumns.SizeChanged -= AssetColumns_SizeChanged;
+        AssetGalleryView.ViewModeChanged -= AssetGalleryView_ModeChanged;
         _compactFileTree.Closed -= OnCompactFileTreeClosed;
         _compactFileTree.Hide();
         _compactFileTree.Content = null;

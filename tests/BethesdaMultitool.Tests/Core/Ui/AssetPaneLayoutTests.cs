@@ -28,7 +28,9 @@ public sealed class AssetPaneLayoutTests
         Assert.Equal(36, AssetPaneLayout.StripWidth);
         Assert.Equal(4096, AssetPaneLayout.MaxWidth);
         Assert.Equal(420, AssetPaneLayout.InitialPreviewWidth);
-        Assert.Equal(8, AssetPaneLayout.ColumnGap);
+        Assert.Equal(1, AssetPaneLayout.ColumnGap);
+        Assert.Equal(390, AssetPaneLayout.DetailsGalleryWidth);
+        Assert.Equal(38, AssetPaneLayout.PreviewRailWidth);
         Assert.Equal("Browser.Assets.TreeWidth", AssetPaneLayout.TreeWidthKey);
         Assert.Equal("Browser.Assets.PreviewWidth", AssetPaneLayout.PreviewWidthKey);
         Assert.Equal("Browser.Assets.TreeCollapsed", AssetPaneLayout.TreeCollapsedKey);
@@ -38,7 +40,7 @@ public sealed class AssetPaneLayoutTests
 
     /// <summary>
     ///     The default preview width is half of the three columns, rounded down, at least the preview minimum and at most
-    ///     what leaves the gallery its minimum beside the tree and the two gaps; the preview minimum wins on a window too
+    ///     what leaves the gallery its minimum beside the tree, visible dividers and section rail; the preview minimum wins on a window too
     ///     narrow for both.
     /// </summary>
     /// <param name="columns">The three-column grid's width.</param>
@@ -48,7 +50,10 @@ public sealed class AssetPaneLayoutTests
     [InlineData(1200, 280, 600)]
     [InlineData(1672, 280, 836)]
     [InlineData(2312, 280, 1156)]
-    [InlineData(900, 280, 364)]
+    [InlineData(900, 280, 340)]
+    [InlineData(952, 280, 392)]
+    [InlineData(951, 0, 475)]
+    [InlineData(640, 0, 320)]
     [InlineData(700, 280, 320)]
     [InlineData(1201, 280, 600)]
     public void DefaultPreviewWidth_IsHalfOfTheColumnsWithinTheGalleryAndPreviewMinima(double columns, double tree,
@@ -57,11 +62,33 @@ public sealed class AssetPaneLayoutTests
         Assert.Equal(expected, AssetPaneLayout.DefaultPreviewWidth(columns, tree));
     }
 
+    [Theory]
+    [InlineData(false, false, 280, 952)]
+    [InlineData(true, true, 280, 952)]
+    [InlineData(true, false, 280, 1030)]
+    [InlineData(true, false, 320, 1070)]
+    [InlineData(true, false, 36, 952)]
+    public void TreeDockThreshold_PreservesDetailFieldsAndRetainedLayout(bool details, bool previewCollapsed,
+        double treeWidth, double expected)
+    {
+        Assert.Equal(expected, AssetPaneLayout.TreeDockThreshold(details, previewCollapsed, treeWidth));
+    }
+
+    [Theory]
+    [InlineData(781, 0, 352)]
+    [InlineData(760, 0, 331)]
+    [InlineData(951, 0, 475)]
+    [InlineData(952, 280, 320)]
+    public void DetailsDefaultPreview_ReservesPrimaryFileColumnsWherePossible(double columns, double tree, double expected)
+    {
+        Assert.Equal(expected, AssetPaneLayout.DefaultPreviewWidth(columns, tree, details: true));
+    }
+
     /// <summary>A collapsed tree's strip leaves the gallery more room, so the half rule wins where a full tree would not.</summary>
     [Fact]
     public void DefaultPreviewWidth_UsesTheTreeWidthItIsGiven()
     {
-        Assert.Equal(364, AssetPaneLayout.DefaultPreviewWidth(900, 280));
+        Assert.Equal(340, AssetPaneLayout.DefaultPreviewWidth(900, 280));
         Assert.Equal(450, AssetPaneLayout.DefaultPreviewWidth(900, AssetPaneLayout.StripWidth));
         Assert.Throws<ArgumentOutOfRangeException>(() => AssetPaneLayout.DefaultPreviewWidth(double.NaN, 280));
         Assert.Throws<ArgumentOutOfRangeException>(() => AssetPaneLayout.DefaultPreviewWidth(1200, double.PositiveInfinity));

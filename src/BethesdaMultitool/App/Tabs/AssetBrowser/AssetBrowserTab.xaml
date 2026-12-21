@@ -51,8 +51,8 @@
                           AutomationProperties.AutomationId="Explore.Maps.World" />
           <!--  Three columns: the asset tree, the gallery and the preview pane. The side columns are
                 Shared CollapsiblePanels (card, title, accessible collapse strip); PanelWidthClamp
-                shrinks them toward their minima on a narrow window. Minima sum to 756 DIPs
-                (180 + 8 + 240 + 8 + 320), inside the 850x650 compact gate. Ctrl+Shift+T / Ctrl+Shift+P
+                shrinks them toward their minima on a narrow window. The docked panes and section rail need
+                780 DIPs (180 + 1 + 240 + 1 + 320 + 38); below the docking threshold the tree opens as a flyout. Ctrl+Shift+T / Ctrl+Shift+P
                 toggle the side panes while focus is inside this grid; Ctrl+Shift+M opens the previewed
                 file's map in the Map Viewer; Alt+Up is Up one level. Alt+Left (BrowserLayout's accelerator)
                 returns to the quest page a place or movie link left.  -->
@@ -66,9 +66,9 @@
             </Grid.KeyboardAccelerators>
             <Grid.ColumnDefinitions>
               <ColumnDefinition x:Name="TreeColumn" Width="280" MinWidth="180" />
-              <ColumnDefinition x:Name="TreeGapColumn" Width="8" />
+              <ColumnDefinition x:Name="TreeGapColumn" Width="1" />
               <ColumnDefinition x:Name="GalleryColumn" Width="*" MinWidth="240" />
-              <ColumnDefinition Width="8" />
+              <ColumnDefinition Width="1" />
               <ColumnDefinition x:Name="PreviewColumn" Width="420" MinWidth="320" />
               <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
@@ -104,13 +104,18 @@
                         <Grid ColumnSpacing="8" VerticalAlignment="Center" AutomationProperties.Name="{Binding Content.Name}">
                           <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="16" />
                             <ColumnDefinition Width="*" />
                           </Grid.ColumnDefinitions>
                           <CheckBox IsThreeState="True" shared:CheckBoxState.Value="{Binding Content.IsChecked, Mode=OneWay}"
                                     Tag="{Binding Content}" Loaded="AssetCheckBox_Loaded" Click="AssetCheckBox_Click"
                                     IsEnabled="{Binding Content.IsCheckable}" AutomationProperties.Name="{Binding Content.Name}"
                                     Padding="0" MinWidth="0" VerticalAlignment="Center" />
-                          <TextBlock Grid.Column="1" Text="{Binding Content.Name}" VerticalAlignment="Center"
+                          <FontIcon Grid.Column="1" Glyph="{Binding Content.DisplayGlyph}" FontSize="14"
+                                    FontFamily="{ThemeResource SymbolThemeFontFamily}"
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    VerticalAlignment="Center" />
+                          <TextBlock Grid.Column="2" Text="{Binding Content.Name}" VerticalAlignment="Center"
                                      TextLineBounds="Tight" FontSize="12" TextTrimming="CharacterEllipsis" />
                         </Grid>
                       </DataTemplate>
@@ -162,12 +167,13 @@
             </layout:CollapsiblePanel>
 
             <ctk:GridSplitter x:Name="TreeSplitter" Grid.Row="0" Grid.Column="1"
-                              Style="{StaticResource MultitoolColumnSplitterStyle}"
+                              Style="{StaticResource ExploreColumnSplitterStyle}"
                               AutomationProperties.AutomationId="Assets.TreeSplitter"
                               live:RuntimeLocalization.Uid="Assets_ResizeTree" />
 
             <!--  Column 2: the gallery. Shared retains the native layouts, search and per-mode scrolling.  -->
-            <Border Grid.Row="0" Grid.Column="2" Style="{StaticResource MultitoolCardBorderStyle}" Padding="8">
+            <Border x:Name="GalleryCard" Grid.Row="0" Grid.Column="2" Style="{StaticResource MultitoolCardBorderStyle}"
+                    BorderThickness="0,1,0,1" CornerRadius="0" Padding="8">
               <Grid x:Name="AssetGalleryHost" RowSpacing="4">
                 <Grid.RowDefinitions>
                   <RowDefinition Height="Auto" />
@@ -245,6 +251,26 @@
                           <FontIcon FontSize="10" Visibility="Collapsed" />
                         </StackPanel>
                       </Button>
+                      <Button Tag="type" Style="{StaticResource SortableColumnHeaderButtonStyle}"
+                              HorizontalAlignment="Left" HorizontalContentAlignment="Left" Margin="0,0,4,0"
+                              Padding="4" CornerRadius="4" MinWidth="0" MinHeight="0"
+                              live:RuntimeLocalization.Uid="AssetDetails_SortType"
+                              AutomationProperties.AutomationId="Assets.Details.Sort.Type">
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                          <TextBlock live:RuntimeLocalization.Uid="AssetDetails_Type" FontWeight="SemiBold" />
+                          <FontIcon FontSize="10" Visibility="Collapsed" />
+                        </StackPanel>
+                      </Button>
+                      <Button Tag="size" Style="{StaticResource SortableColumnHeaderButtonStyle}"
+                              HorizontalAlignment="Right" HorizontalContentAlignment="Right" Margin="0,0,4,0"
+                              Padding="4" CornerRadius="4" MinWidth="0" MinHeight="0"
+                              live:RuntimeLocalization.Uid="AssetDetails_SortSize"
+                              AutomationProperties.AutomationId="Assets.Details.Sort.Size">
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                          <TextBlock live:RuntimeLocalization.Uid="AssetDetails_Size" FontWeight="SemiBold" />
+                          <FontIcon FontSize="10" Visibility="Collapsed" />
+                        </StackPanel>
+                      </Button>
                       <Button Tag="folder" Style="{StaticResource SortableColumnHeaderButtonStyle}"
                               HorizontalAlignment="Left" HorizontalContentAlignment="Left" Margin="0,0,4,0"
                               Padding="4" CornerRadius="4" MinWidth="0" MinHeight="0"
@@ -265,16 +291,6 @@
                           <FontIcon FontSize="10" Visibility="Collapsed" />
                         </StackPanel>
                       </Button>
-                      <Button Tag="type" Style="{StaticResource SortableColumnHeaderButtonStyle}"
-                              HorizontalAlignment="Left" HorizontalContentAlignment="Left" Margin="0,0,4,0"
-                              Padding="4" CornerRadius="4" MinWidth="0" MinHeight="0"
-                              live:RuntimeLocalization.Uid="AssetDetails_SortType"
-                              AutomationProperties.AutomationId="Assets.Details.Sort.Type">
-                        <StackPanel Orientation="Horizontal" Spacing="4">
-                          <TextBlock live:RuntimeLocalization.Uid="AssetDetails_Type" FontWeight="SemiBold" />
-                          <FontIcon FontSize="10" Visibility="Collapsed" />
-                        </StackPanel>
-                      </Button>
                       <Button Tag="format" Style="{StaticResource SortableColumnHeaderButtonStyle}"
                               HorizontalAlignment="Left" HorizontalContentAlignment="Left" Margin="0,0,4,0"
                               Padding="4" CornerRadius="4" MinWidth="0" MinHeight="0"
@@ -282,16 +298,6 @@
                               AutomationProperties.AutomationId="Assets.Details.Sort.Format">
                         <StackPanel Orientation="Horizontal" Spacing="4">
                           <TextBlock live:RuntimeLocalization.Uid="AssetDetails_Format" FontWeight="SemiBold" />
-                          <FontIcon FontSize="10" Visibility="Collapsed" />
-                        </StackPanel>
-                      </Button>
-                      <Button Tag="size" Style="{StaticResource SortableColumnHeaderButtonStyle}"
-                              HorizontalAlignment="Right" HorizontalContentAlignment="Right" Margin="0,0,4,0"
-                              Padding="4" CornerRadius="4" MinWidth="0" MinHeight="0"
-                              live:RuntimeLocalization.Uid="AssetDetails_SortSize"
-                              AutomationProperties.AutomationId="Assets.Details.Sort.Size">
-                        <StackPanel Orientation="Horizontal" Spacing="4">
-                          <TextBlock live:RuntimeLocalization.Uid="AssetDetails_Size" FontWeight="SemiBold" />
                           <FontIcon FontSize="10" Visibility="Collapsed" />
                         </StackPanel>
                       </Button>
@@ -423,7 +429,7 @@
             </Border>
 
             <ctk:GridSplitter x:Name="PreviewSplitter" Grid.Row="0" Grid.Column="3"
-                              Style="{StaticResource MultitoolColumnSplitterStyle}"
+                              Style="{StaticResource ExploreInspectorSplitterStyle}"
                               AutomationProperties.AutomationId="Assets.PreviewSplitter"
                               live:RuntimeLocalization.Uid="Assets_ResizePreview" />
 

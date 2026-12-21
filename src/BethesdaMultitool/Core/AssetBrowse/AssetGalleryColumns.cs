@@ -206,6 +206,19 @@ internal static class AssetGalleryColumns
     }
 
     /// <summary>
+    ///     Keep the file name, kind and size together at the start of Details. Optional metadata remains in its
+    ///     original relative order and is available by horizontally scrolling the same table.
+    /// </summary>
+    /// <param name="shown">The visible source and scope columns.</param>
+    /// <returns>The same column set, with the three primary file fields first.</returns>
+    internal static IReadOnlyList<AssetGalleryColumn> OrderForDetails(IReadOnlyList<AssetGalleryColumn> shown)
+    {
+        ArgumentNullException.ThrowIfNull(shown);
+        return Array.AsReadOnly(Always.Where(shown.Contains).Concat(shown.Where(column => !Always.Contains(column)))
+            .ToArray());
+    }
+
+    /// <summary>
     ///     Where each template cell goes for a column set: indexed by column value, the grid column the cell occupies,
     ///     or -1 when the column is hidden.
     /// </summary>

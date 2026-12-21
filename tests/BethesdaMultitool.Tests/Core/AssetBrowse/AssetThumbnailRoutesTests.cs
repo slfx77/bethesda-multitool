@@ -212,7 +212,8 @@ public sealed class AssetThumbnailRoutesTests : IDisposable
     {
         AssetNodeKind[] listed =
         [
-            AssetNodeKind.Video, AssetNodeKind.Audio, AssetNodeKind.Model, AssetNodeKind.Map, AssetNodeKind.Archive,
+            AssetNodeKind.Folder, AssetNodeKind.Video, AssetNodeKind.Audio, AssetNodeKind.Model, AssetNodeKind.Map,
+            AssetNodeKind.Archive,
             AssetNodeKind.Plugin, AssetNodeKind.Text, AssetNodeKind.Save, AssetNodeKind.Raw, AssetNodeKind.Actor
         ];
 
@@ -223,6 +224,9 @@ public sealed class AssetThumbnailRoutesTests : IDisposable
         ];
 
         Assert.Equal("\uF158", AssetKindGlyphs.For(AssetNodeKind.Model));
+        Assert.Equal("\uE8B7", AssetKindGlyphs.For(AssetNodeKind.Folder));
+        Assert.Equal(AssetKindGlyphs.For(AssetNodeKind.Folder),
+            new AssetNode("Data", "", AssetNodeKind.Folder, 0).DisplayGlyph);
         Assert.All(glyphs, glyph => Assert.Single(Assert.IsType<string>(glyph)));
         Assert.Equal(listed.Length, glyphs.Distinct(StringComparer.Ordinal).Count());
         Assert.Null(AssetKindGlyphs.For(AssetNodeKind.Texture));

@@ -90,6 +90,13 @@ internal sealed class AssetGalleryItem : ThumbnailItem<AssetNode>, IDisposable
     /// </summary>
     public override bool CanRequestThumbnail =>
         AssetThumbnailSource.CanRender(Node) || AssetModelThumbnailProducer.IsCandidate(Node);
+
+    /// <summary>Only actual file-backed model and pixel-art sources opt into Shared artwork presentation.</summary>
+    public override ThumbnailArtworkMode ArtworkMode => AssetModelThumbnailProducer.IsCandidate(Node)
+        ? ThumbnailArtworkMode.Model
+        : Node.Kind is AssetNodeKind.Texture or AssetNodeKind.Sprite
+            ? ThumbnailArtworkMode.PixelArt
+            : ThumbnailArtworkMode.Default;
     /// <summary>
     ///     A Segoe Fluent Icons glyph naming the kind (<see cref="AssetKindGlyphs" />), shown until (or instead of)
     ///     decoded artwork; a picture kind keeps the Shared tile's default.

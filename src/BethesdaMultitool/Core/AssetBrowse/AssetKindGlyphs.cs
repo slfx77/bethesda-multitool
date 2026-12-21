@@ -2,8 +2,8 @@ namespace BethesdaMultitool.Core.AssetBrowse;
 
 /// <summary>
 ///     The Segoe Fluent Icons glyph each kind's gallery tile shows until, or instead of, decoded artwork. Kept in Core so
-///     the table is tested without the GUI; the Assets gallery tile (<c>AssetGalleryItem</c>) reads it. A picture kind
-///     and a folder have no glyph of their own here: their tile shows the Shared tile's default artwork glyph.
+///     the table is tested without the GUI; the Assets gallery tile (<c>AssetGalleryItem</c>) and the tree both read it.
+///     A picture kind keeps the Shared tile's default artwork glyph.
 ///     <para>
 ///         Every listed kind has its own glyph. Until 2026-10-21 a model shared "Page" (U+E7C3) with unclassified files,
 ///         so a mesh (a Daggerfall ARCH3D record the tree's content sniff names, a Morrowind Xbox .nif entry) looked
@@ -42,7 +42,7 @@ internal static class AssetKindGlyphs
     /// <summary>The glyph the Shared tile shows when a decode failed (<c>ThumbnailTile.PlaceholderGlyph</c>).</summary>
     internal const string SharedFailure = "";
 
-    /// <summary>The kind's own glyph, or null when the tile keeps its default artwork glyph (pictures, folders).</summary>
+    /// <summary>The kind's own glyph, or null when the tile keeps its default artwork glyph (pictures).</summary>
     /// <param name="kind">Any node kind.</param>
     /// <returns>A single Segoe Fluent Icons code point, or null.</returns>
     internal static string? For(AssetNodeKind kind) => kind switch

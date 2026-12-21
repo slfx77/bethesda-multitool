@@ -141,6 +141,7 @@ internal sealed class AssetGalleryTable : IAsyncDisposable
     internal void ShowColumns(IReadOnlyList<AssetGalleryColumn> columns)
     {
         ArgumentNullException.ThrowIfNull(columns);
+        columns = AssetGalleryColumns.OrderForDetails(columns);
         if (_disposed || columns.SequenceEqual(_columns))
         {
             return;
@@ -241,11 +242,11 @@ internal sealed class AssetGalleryTable : IAsyncDisposable
     private static GridLength DefaultWidth(AssetGalleryColumn column) => column switch
     {
         AssetGalleryColumn.Name => new GridLength(1, GridUnitType.Star),
-        AssetGalleryColumn.Folder => new GridLength(200),
+        AssetGalleryColumn.Folder => new GridLength(140),
         AssetGalleryColumn.Modified => new GridLength(150),
-        AssetGalleryColumn.Type => new GridLength(96),
+        AssetGalleryColumn.Type => new GridLength(88),
         AssetGalleryColumn.Format => new GridLength(150),
-        AssetGalleryColumn.Size => new GridLength(88),
+        AssetGalleryColumn.Size => new GridLength(76),
         AssetGalleryColumn.Dimensions => new GridLength(104),
         AssetGalleryColumn.Frames => new GridLength(68),
         AssetGalleryColumn.Duration => new GridLength(80),
@@ -255,7 +256,7 @@ internal sealed class AssetGalleryTable : IAsyncDisposable
 
     /// <summary>The narrowest a column can be dragged; set here so Shared's own minimum does not apply.</summary>
     /// <param name="column">A defined column.</param>
-    private static double MinimumWidth(AssetGalleryColumn column) => column == AssetGalleryColumn.Name ? 140 : 48;
+    private static double MinimumWidth(AssetGalleryColumn column) => column == AssetGalleryColumn.Name ? 190 : 48;
 
     /// <summary>Applies a header activation: the same column reverses, another column sorts ascending.</summary>
     /// <param name="sender">The activated header button.</param>

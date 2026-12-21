@@ -30,6 +30,12 @@ internal sealed record AssetPaneLayout(double TreeWidth, double PreviewWidth, bo
     /// <summary>The narrowest the gallery column can be squeezed, in DIPs; recorded here beside its siblings.</summary>
     internal const double GalleryMinWidth = 240;
 
+    /// <summary>Details needs room for Name, Type, Size and the existing header/card insets.</summary>
+    internal const double DetailsGalleryWidth = 390;
+
+    /// <summary>The thumbnail layout and collapsed-preview docking threshold, in DIPs.</summary>
+    internal const double StandardTreeDockWidth = 952;
+
     /// <summary>The narrowest the preview column can be dragged, in DIPs.</summary>
     internal const double PreviewMinWidth = 320;
 
@@ -49,8 +55,11 @@ internal sealed record AssetPaneLayout(double TreeWidth, double PreviewWidth, bo
     /// </summary>
     internal const double InitialPreviewWidth = 420;
 
-    /// <summary>The gap between two neighboring columns, in DIPs; the three columns have two.</summary>
-    internal const double ColumnGap = 8;
+    /// <summary>The single visible divider between neighboring columns, in DIPs.</summary>
+    internal const double ColumnGap = 1;
+
+    /// <summary>The section rail beside an expanded preview, in DIPs.</summary>
+    internal const double PreviewRailWidth = 38;
 
     /// <summary>The workflow-settings key of <see cref="TreeWidth" />.</summary>
     internal const string TreeWidthKey = "Browser.Assets.TreeWidth";
@@ -115,13 +124,15 @@ internal sealed record AssetPaneLayout(double TreeWidth, double PreviewWidth, bo
     /// <summary>
     ///     The preview column's width while the user has not chosen one: half of the three columns, rounded down, at least
     ///     <see cref="PreviewMinWidth" /> and at most what leaves the gallery <see cref="GalleryMinWidth" /> beside the tree
-    ///     and the two gaps (the preview minimum wins on a window too narrow for both).
+    ///     and the visible dividers and section rail. Details reserves additional room for its primary columns
+    ///     before expanding the preview (the preview minimum wins on a window too narrow for both).
     /// </summary>
     /// <param name="columnsWidth">The three-column grid's width in DIPs, gaps included.</param>
-    /// <param name="treeWidth">The tree column's width in DIPs (its strip width while collapsed).</param>
-    /// <returns>The width in DIPs, for example 600 for (1200, 280) and 364 for (900, 280).</returns>
+    /// <param name="treeWidth">The tree column's width in DIPs (zero for the overlay).</param>
+    /// <param name="details">Whether the undragged preview is beside the Details table.</param>
+    /// <returns>The width in DIPs, for example 600 for (1200, 280) and 340 for (900, 280).</returns>
     /// <exception cref="ArgumentOutOfRangeException">A width is NaN or infinite.</exception>
-    internal static double DefaultPreviewWidth(double columnsWidth, double treeWidth)
+    internal static double DefaultPreviewWidth(double columnsWidth, double treeWidth, bool details = false)
     {
         if (!double.IsFinite(columnsWidth))
         {
@@ -136,9 +147,21 @@ internal sealed record AssetPaneLayout(double TreeWidth, double PreviewWidth, bo
         }
 
         var half = Math.Floor(columnsWidth / 2);
-        var galleryLimit = columnsWidth - treeWidth - 2 * ColumnGap - GalleryMinWidth;
+        var dividerWidth = treeWidth > 0 ? 2 * ColumnGap : ColumnGap;
+        var galleryWidth = details ? DetailsGalleryWidth : GalleryMinWidth;
+        var galleryLimit = columnsWidth - treeWidth - dividerWidth - PreviewRailWidth - galleryWidth;
         return Math.Max(PreviewMinWidth, Math.Min(half, galleryLimit));
     }
+
+    /// <summary>Dock the tree only when an expanded Details preview leaves room for the primary file fields.</summary>
+    /// <param name="details">Whether the gallery is in Details mode.</param>
+    /// <param name="previewCollapsed">Whether the preview presents its collapsed strip.</param>
+    /// <param name="treeWidth">The retained docked tree width or collapsed strip width.</param>
+    internal static double TreeDockThreshold(bool details, bool previewCollapsed, double treeWidth) =>
+        details && !previewCollapsed
+            ? Math.Max(StandardTreeDockWidth, treeWidth + 2 * ColumnGap + PreviewRailWidth +
+                PreviewMinWidth + DetailsGalleryWidth)
+            : StandardTreeDockWidth;
 
     /// <summary>
     ///     Whether a preview column's new width is the user's (a splitter drag) rather than the width the pane applied

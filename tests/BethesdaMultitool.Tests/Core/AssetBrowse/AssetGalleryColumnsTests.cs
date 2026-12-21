@@ -12,6 +12,18 @@ namespace BethesdaMultitool.Tests.Core.AssetBrowse;
 /// </summary>
 public sealed class AssetGalleryColumnsTests : IDisposable
 {
+    [Fact]
+    public void Details_PrioritizesFileIdentityAndKeepsAllOptionalFields()
+    {
+        var ordered = AssetGalleryColumns.OrderForDetails(AssetGalleryColumns.All);
+
+        Assert.Equal(AssetGalleryColumns.Always, ordered.Take(3));
+        Assert.Equal(AssetGalleryColumns.All.Where(column => !AssetGalleryColumns.Always.Contains(column)),
+            ordered.Skip(3));
+        Assert.Equal(AssetGalleryColumns.All.Count, ordered.Distinct().Count());
+        Assert.Equal(AssetGalleryColumns.Always, AssetGalleryColumns.OrderForDetails(AssetGalleryColumns.Always));
+    }
+
     /// <summary>The one resource suffix under a column header's Uid: its caption text.</summary>
     private static readonly string[] HeaderSuffixes = [".Text"];
 

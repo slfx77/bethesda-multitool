@@ -29,8 +29,10 @@ public sealed class AssetDetailsTableMarkupSourceContractTests
 
         var buttons = header.Elements().Where(element => element.Name.LocalName == "Button").ToArray();
 
-        Assert.Equal(AssetGalleryColumns.All.Select(AssetGalleryColumns.Id), buttons.Select(button => Attribute(button, "Tag")));
-        foreach (var (column, button) in AssetGalleryColumns.All.Zip(buttons))
+        // Native tab order follows the declaration order; it should follow the visual Details order too.
+        var order = AssetGalleryColumns.OrderForDetails(AssetGalleryColumns.All);
+        Assert.Equal(order.Select(AssetGalleryColumns.Id), buttons.Select(button => Attribute(button, "Tag")));
+        foreach (var (column, button) in order.Zip(buttons))
         {
             Assert.Equal(AssetGalleryColumns.SortUid(column), Attribute(button, "RuntimeLocalization.Uid"));
             Assert.Contains(Attribute(button, "HorizontalAlignment"), new[] { "Left", "Right" });
