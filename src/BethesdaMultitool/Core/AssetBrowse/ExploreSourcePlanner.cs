@@ -5,6 +5,8 @@ using BethesdaMultitool.Core.Formats.Archives;
 using BethesdaMultitool.Core.Formats.DiscImage;
 using BethesdaMultitool.Core.Formats.SaveGame;
 using BethesdaMultitool.Core.Formats.SaveGame.Oblivion;
+using BethesdaMultitool.Core.Formats.SaveGame.Psp;
+using BethesdaMultitool.Core.Formats.SaveGame.Starfield;
 using BethesdaMultitool.Core.Formats.Travels.Dawnstar;
 using BethesdaMultitool.Core.Formats.Travels.Shadowkey;
 using BethesdaMultitool.Core.Games;
@@ -81,6 +83,23 @@ internal static class ExploreSourcePlanner
                 };
                 return new ExploreSourcePlan(fullPath, Path.GetDirectoryName(fullPath)!, ExploreAssetSourceKind.Folder,
                     fullPath, type, [], saveSource);
+            }
+
+            if (!isDirectory && StarfieldSaveFile.Probe(fullPath))
+            {
+                return new ExploreSourcePlan(fullPath, Path.GetDirectoryName(fullPath)!,
+                    ExploreAssetSourceKind.Folder, fullPath, type, [],
+                    new GameSourceResolution(GameSourceInput.File, GameSourceKind.Save, fullPath,
+                        BethesdaGame.Starfield, GameSourcePlatform.Unknown, null, null, fullPath, [], [], []));
+            }
+
+            if (OblivionPspSaveFile.FindPayload(fullPath) is { } pspSave)
+            {
+                return new ExploreSourcePlan(fullPath, Path.GetDirectoryName(pspSave)!,
+                    ExploreAssetSourceKind.Folder, pspSave, type, [],
+                    new GameSourceResolution(isDirectory ? GameSourceInput.Folder : GameSourceInput.File,
+                        GameSourceKind.Save, fullPath, BethesdaGame.OblivionPsp, GameSourcePlatform.Psp,
+                        null, null, pspSave, [], [], []));
             }
 
             if (!isDirectory && ShadowkeySaveArchive.IsSave(fullPath))

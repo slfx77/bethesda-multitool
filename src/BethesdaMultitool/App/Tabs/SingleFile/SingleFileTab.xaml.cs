@@ -1228,6 +1228,9 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
         picker.FileTypeFilter.Add(".esp");
         picker.FileTypeFilter.Add(".fxs");
         picker.FileTypeFilter.Add(".fos");
+        picker.FileTypeFilter.Add(".sav");
+        picker.FileTypeFilter.Add(".sfo");
+        picker.FileTypeFilter.Add(".sfs");
         // A J2ME Travels title IS its JAR — one PKZIP that constitutes the whole install.
         picker.FileTypeFilter.Add(".jar");
         InitializeWithWindow.Initialize(picker,

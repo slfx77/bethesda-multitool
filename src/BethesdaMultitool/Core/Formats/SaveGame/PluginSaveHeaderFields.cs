@@ -61,6 +61,7 @@ internal static class PluginSaveHeaderFields
         {
             BethesdaGame.Skyrim => ".ess",
             BethesdaGame.Fallout4 => ".fos",
+            BethesdaGame.Starfield => ".sfs",
             _ => null
         };
         if (extension is null || !Directory.Exists(saveFolder))

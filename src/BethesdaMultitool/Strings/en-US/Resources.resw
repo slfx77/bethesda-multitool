@@ -5138,6 +5138,19 @@ Creature type: {3}</value></data>
   <data name="ClassicSave_Field_QuickMagickakey" xml:space="preserve"><value>Quick Magicka key</value></data>
   <data name="ClassicSave_Field_Race" xml:space="preserve"><value>Race</value></data>
   <data name="ClassicSave_Field_Reader" xml:space="preserve"><value>Reader</value></data>
+  <data name="ClassicSave_Field_Storedbytes" xml:space="preserve"><value>Stored bytes</value></data>
+  <data name="ClassicSave_Field_Saveddatadirectory" xml:space="preserve"><value>Saved data directory</value></data>
+  <data name="ClassicSave_Field_Profilecount" xml:space="preserve"><value>Profile count</value></data>
+  <data name="ClassicSave_Field_Description" xml:space="preserve"><value>Description</value></data>
+  <data name="ClassicSave_Field_Declaredchangedrecords" xml:space="preserve"><value>Declared changed records</value></data>
+  <data name="ClassicSave_Field_Declaredglobaldatagroup1" xml:space="preserve"><value>Declared global data group 1</value></data>
+  <data name="ClassicSave_Field_Declaredglobaldatagroup2" xml:space="preserve"><value>Declared global data group 2</value></data>
+  <data name="ClassicSave_Field_Declaredglobaldatagroup3" xml:space="preserve"><value>Declared global data group 3</value></data>
+  <data name="ClassicSave_Field_FormIDcount" xml:space="preserve"><value>Form ID count</value></data>
+  <data name="ClassicSave_Field_Plugintabletrailer" xml:space="preserve"><value>Plugin table trailer</value></data>
+  <data name="ClassicSave_Field_Records" xml:space="preserve"><value>Records</value></data>
+  <data name="ClassicSave_Field_Secondaryplugins" xml:space="preserve"><value>Secondary plugins</value></data>
+  <data name="ClassicSave_Field_Secondaryversion" xml:space="preserve"><value>Secondary version</value></data>
   <data name="ClassicSave_Field_Readiedspell" xml:space="preserve"><value>Readied spell</value></data>
   <data name="ClassicSave_Field_Reflexes" xml:space="preserve"><value>Reflexes</value></data>
   <data name="ClassicSave_Field_Region" xml:space="preserve"><value>Region</value></data>

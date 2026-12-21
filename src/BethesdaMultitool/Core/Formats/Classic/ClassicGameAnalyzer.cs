@@ -3,6 +3,8 @@ using BethesdaMultitool.Core.FileFormat;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.SaveGame;
 using BethesdaMultitool.Core.Formats.SaveGame.Oblivion;
+using BethesdaMultitool.Core.Formats.SaveGame.Psp;
+using BethesdaMultitool.Core.Formats.SaveGame.Starfield;
 using BethesdaMultitool.Core.Formats.Travels.Saves;
 using BethesdaMultitool.Core.Formats.Travels.Shadowkey;
 using BethesdaMultitool.Core.Games;
@@ -51,6 +53,18 @@ internal static class ClassicGameAnalyzer
         {
             return Task.FromResult(CreateResult(Path.GetFullPath(filePath), filePath,
                 new RecordCollection { Game = BethesdaGame.Oblivion }));
+        }
+
+        if (StarfieldSaveFile.Probe(filePath))
+        {
+            return Task.FromResult(CreateResult(Path.GetFullPath(filePath), filePath,
+                new RecordCollection { Game = BethesdaGame.Starfield }));
+        }
+
+        if (OblivionPspSaveFile.FindPayload(filePath) is { } pspSave)
+        {
+            return Task.FromResult(CreateResult(pspSave, pspSave,
+                new RecordCollection { Game = BethesdaGame.OblivionPsp }));
         }
 
         if (ShadowkeySaveArchive.IsSave(filePath))

@@ -1,6 +1,8 @@
 using BethesdaMultitool.Core.Formats.SaveGame.Models;
 using BethesdaMultitool.Core.Formats.SaveGame.Oblivion;
+using BethesdaMultitool.Core.Formats.SaveGame.Psp;
 using BethesdaMultitool.Core.Formats.SaveGame.Plugin;
+using BethesdaMultitool.Core.Formats.SaveGame.Starfield;
 using BethesdaMultitool.Core.Games;
 
 namespace BethesdaMultitool.Core.Formats.SaveGame;
@@ -55,6 +57,11 @@ internal sealed record ClassicSaveDetails(BethesdaGame Game, string SourcePath, 
                 return PluginSaveHeaderFields.TryRead(path);
             }
 
+            if (signature.StartsWith("BCPS"u8))
+            {
+                return StarfieldSaveFile.TryRead(path);
+            }
+
             if (OblivionSaveFile.HasSignature(signature))
             {
                 return OblivionSaveFile.TryRead(path)?.Describe();
@@ -77,7 +84,8 @@ internal sealed record ClassicSaveDetails(BethesdaGame Game, string SourcePath, 
             }
         }
 
-        return ClassicFalloutSaveFields.TryRead(path) ?? ClassicRedguardSaveFields.TryRead(path) ??
+        return OblivionPspSaveFile.TryRead(path) ?? ClassicFalloutSaveFields.TryRead(path) ??
+               ClassicRedguardSaveFields.TryRead(path) ??
                ClassicTesSaveFields.TryRead(path) ?? ClassicTravelsSaveFields.TryRead(path, installRoot) ??
                ClassicOblivionMobileSaveFields.TryRead(path, installRoot) ??
                ClassicShadowkeySaveFields.TryRead(path, installRoot);
@@ -91,7 +99,8 @@ internal sealed record ClassicSaveDetails(BethesdaGame Game, string SourcePath, 
             ClassicFalloutSaveFields.EnumeratePaths(game, installRoot),
         BethesdaGame.Redguard => ClassicRedguardSaveFields.EnumeratePaths(installRoot),
         // A plugin game keeps its saves outside the install: the caller passes the Saves folder itself.
-        BethesdaGame.Skyrim or BethesdaGame.Fallout4 => PluginSaveHeaderFields.EnumeratePaths(game, installRoot),
+        BethesdaGame.Skyrim or BethesdaGame.Fallout4 or BethesdaGame.Starfield =>
+            PluginSaveHeaderFields.EnumeratePaths(game, installRoot),
         BethesdaGame.Stormhold or BethesdaGame.Dawnstar => ClassicTravelsSaveFields.EnumeratePaths(game, installRoot),
         // The Van Buren demo, too, writes outside its install: the caller passes its Characters folder.
         BethesdaGame.VanBuren => ClassicVanBurenSaveFields.EnumeratePaths(installRoot),

@@ -1,6 +1,8 @@
 using BethesdaMultitool.Core.Analysis;
 using BethesdaMultitool.Core.Formats.SaveGame;
 using BethesdaMultitool.Core.Formats.SaveGame.Oblivion;
+using BethesdaMultitool.Core.Formats.SaveGame.Psp;
+using BethesdaMultitool.Core.Formats.SaveGame.Starfield;
 using BethesdaMultitool.Core.Formats.Travels.Shadowkey;
 using BethesdaMultitool.Core.Games;
 
@@ -24,7 +26,8 @@ public static class FileTypeDetector
         {
             // A classic game "file" can be a whole install directory — those games have no single
             // plugin to point at, so the install root is the analyzable unit.
-            return ClassicGameLocator.DetectDirectoryRoot(filePath) is not null
+            return OblivionPspSaveFile.FindPayload(filePath) is not null ||
+                   ClassicGameLocator.DetectDirectoryRoot(filePath) is not null
                 ? AnalysisFileType.ClassicGameData
                 : AnalysisFileType.Unknown;
         }
@@ -37,6 +40,15 @@ public static class FileTypeDetector
             {
                 return AnalysisFileType.Unknown;
             }
+
+            if (header.SequenceEqual("BCPS"u8))
+                return StarfieldSaveFile.Probe(fs) ? AnalysisFileType.ClassicGameData : AnalysisFileType.Unknown;
+
+            if ((header.SequenceEqual(new byte[] { 36, 0, 0, 0 }) ||
+                 filePath.EndsWith(".sav", StringComparison.OrdinalIgnoreCase) ||
+                 filePath.EndsWith(".sfo", StringComparison.OrdinalIgnoreCase)) &&
+                OblivionPspSaveFile.FindPayload(filePath) is not null)
+                return AnalysisFileType.ClassicGameData;
 
             var result = DetectFromMagic(header);
 
@@ -150,7 +162,9 @@ public static class FileTypeDetector
                filePath.EndsWith(".fxs", StringComparison.OrdinalIgnoreCase) ||
                filePath.EndsWith(".fos", StringComparison.OrdinalIgnoreCase) ||
                filePath.EndsWith(".ess", StringComparison.OrdinalIgnoreCase) ||
+               filePath.EndsWith(".sfs", StringComparison.OrdinalIgnoreCase) ||
                filePath.EndsWith(".sav", StringComparison.OrdinalIgnoreCase) ||
+               filePath.EndsWith(".sfo", StringComparison.OrdinalIgnoreCase) ||
                // A J2ME Travels title IS its JAR: one PKZIP that constitutes the whole install.
                filePath.EndsWith(".jar", StringComparison.OrdinalIgnoreCase);
     }

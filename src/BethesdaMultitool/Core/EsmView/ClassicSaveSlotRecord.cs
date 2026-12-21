@@ -1,6 +1,8 @@
 using BethesdaMultitool.Core.Formats.Classic;
 using BethesdaMultitool.Core.Formats.SaveGame;
 using BethesdaMultitool.Core.Formats.SaveGame.Oblivion;
+using BethesdaMultitool.Core.Formats.SaveGame.Psp;
+using BethesdaMultitool.Core.Formats.SaveGame.Starfield;
 using BethesdaMultitool.Core.Formats.Travels.Shadowkey;
 using BethesdaMultitool.Core.Games;
 
@@ -53,6 +55,8 @@ internal sealed record ClassicSaveSlotRecord(BethesdaGame Game, string SavePath)
                 ClassicTravelsSaveFields.TryDescribeFreeJ2meSaveFile(installRoot)?.PrimaryPath,
             BethesdaGame.Oblivion when OblivionSaveFile.Probe(installRoot) != OblivionSaveFile.SaveKind.Unknown =>
                 Path.GetFullPath(installRoot),
+            BethesdaGame.Starfield when StarfieldSaveFile.Probe(installRoot) => Path.GetFullPath(installRoot),
+            BethesdaGame.OblivionPsp => OblivionPspSaveFile.FindPayload(installRoot),
             BethesdaGame.Shadowkey when ShadowkeySaveArchive.IsSave(installRoot) => Path.GetFullPath(installRoot),
             _ => null
         };
