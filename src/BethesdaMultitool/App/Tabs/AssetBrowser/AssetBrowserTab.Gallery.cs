@@ -1027,25 +1027,25 @@ public sealed partial class AssetBrowserTab
     }
 
     /// <summary>
-    ///     Displays the shown, total and type-filtered counts of the listing (the folder's files, with its subfolders'
-    ///     while they are included). Preview messages live in the preview pane. The shown
-    ///     count is what the LIST shows (the published order), so the count and the list never disagree while a
-    ///     request runs off the UI thread: during the empty wait after a scope change it reads 0 of the listing.
+    ///     Displays the page's one status line (<see cref="AssetResultsStatus" />): the listing's count (the folder's
+    ///     files, with its subfolders' while they are included), what is checked, and the console census in short; the
+    ///     tooltip says it whole. Preview messages live in the preview pane, work in progress on the window's status
+    ///     line. The shown count is what the LIST shows (the published order), so the count and the list never disagree
+    ///     while a request runs off the UI thread: during the empty wait after a scope change it reads 0 of the listing.
     ///     The text is a polite live region (the markup's LiveSetting): a change is announced once, when the text
     ///     changes, which for a large listing is when a request's order is published, never per keystroke.
     /// </summary>
     private void UpdateGalleryStatus()
     {
-        if (_galleryLanguage is null) return;
-        var status = string.Empty;
-        if (_galleryProjection is { } projection)
-        {
-            status = _galleryLanguage.Format("AssetGallery_ItemCounts", _gallery.Count, projection.Items.Count,
-                projection.OtherCount);
-        }
-
-        if (_gallerySettingsFailed) status += " " + _galleryLanguage.GetString("AssetGallery_SettingsFailed");
-        var text = status.Trim();
+        if (_galleryLanguage is not { } language) return;
+        var count = _galleryProjection is { } projection
+            ? AssetResultsStatus.Count(language, _gallery.Count, projection.Items.Count)
+            : null;
+        var checkedPart = AssetResultsStatus.Checked(language, _extraction.CheckedCount, _extraction.CheckedBytes);
+        var settings = _gallerySettingsFailed ? language.GetString("AssetGallery_SettingsFailed") : null;
+        var text = AssetResultsStatus.Line([count, checkedPart, _consoleChecks?.ShortStatus(language), settings]);
+        var tip = AssetResultsStatus.ToolTip([count, checkedPart, _consoleChecks?.WholeStatus(language), settings]);
+        ToolTipService.SetToolTip(AssetGalleryStatusText, tip.Length == 0 ? null : tip);
         if (string.Equals(AssetGalleryStatusText.Text, text, StringComparison.Ordinal))
         {
             return;
@@ -1056,6 +1056,14 @@ public sealed partial class AssetBrowserTab
         var peer = FrameworkElementAutomationPeer.FromElement(AssetGalleryStatusText) ??
                    FrameworkElementAutomationPeer.CreatePeerForElement(AssetGalleryStatusText);
         peer.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+    }
+
+    /// <summary>Puts the checked count and size on the status line once the extraction page has counted the change.</summary>
+    /// <param name="sender">The current source's selection owner.</param>
+    /// <param name="args">The changed checks.</param>
+    private void SelectionChecksCounted(object? sender, AssetChecksChangedEventArgs<AssetNode> args)
+    {
+        if (!_disposed && ReferenceEquals(sender, _selection)) UpdateGalleryStatus();
     }
 
     /// <summary>Detaches every made tile, including filtered rows, without modifying source check values.</summary>

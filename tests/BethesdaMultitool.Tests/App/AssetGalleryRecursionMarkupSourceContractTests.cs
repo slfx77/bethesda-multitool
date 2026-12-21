@@ -53,30 +53,35 @@ public sealed class AssetGalleryRecursionMarkupSourceContractTests
     }
 
     /// <summary>
-    ///     The box sits in the status row after the count: the WrapPanel at row 2 of the gallery host holds the count
-    ///     first and the box second, so a narrow gallery moves the box under the count instead of squeezing the count
-    ///     (build 19 look: five short lines at a 1,436-pixel window). It starts checked (the owner asked for on by
-    ///     default), is named through its Uid and carries its AutomationId and Click handler; it starts collapsed until
-    ///     a scope with a subfolder is shown. Near misses: a box in the Filters flyout (hidden behind a button), a
-    ///     two-column Grid (the count wraps beside the box), a box that starts unchecked, and a box with no accessible
-    ///     name.
+    ///     The box sits under the results, at row 2 of the gallery host, and the count is no longer beside it: the count
+    ///     is the first part of the page's one status line at the left end of the command row, one line trimmed to the
+    ///     room the commands leave (design-claude's shape of December 21; build 19's look had found the count squeezed
+    ///     to five short lines beside the box). The box starts checked (the owner asked for on by default), is named
+    ///     through its Uid and carries its AutomationId and Click handler; it starts collapsed until a scope with a
+    ///     subfolder is shown. Near misses: a box in the Filters flyout (hidden behind a button), a count that wraps,
+    ///     a box that starts unchecked, and a box with no accessible name.
     /// </summary>
     [Fact]
-    public void TheBoxSitsBesideTheCount()
+    public void TheBoxSitsUnderTheResultsAndTheCountOnTheCommandRow()
     {
         var document = XDocument.Parse(SourceContract.ReadAppSource("AssetBrowserTab.xaml"));
         var box = Named(document, "GalleryRecursiveCheck");
         var status = Named(document, "AssetGalleryStatusText");
-        var row = box.Parent!;
-        var host = row.Parent!;
+        var commands = Named(document, "AssetExportCommands");
+        var host = box.Parent!;
+        var row = status.Parent!;
 
         Assert.Equal("CheckBox", box.Name.LocalName);
-        Assert.Equal("WrapPanel", row.Name.LocalName);
-        Assert.Equal("Horizontal", Attribute(row, "Orientation"));
-        Assert.Equal("2", Attribute(row, "Grid.Row"));
+        Assert.Equal("2", Attribute(box, "Grid.Row"));
         Assert.Equal("AssetGalleryHost", (string?)host.Attribute(Xaml + "Name"));
-        Assert.Same(row, status.Parent);
-        Assert.Equal(new[] { status, box }, row.Elements().ToArray());
+        Assert.Equal("Grid", row.Name.LocalName);
+        Assert.Same(row, commands.Parent);
+        Assert.Equal(new[] { status, commands }, row.Elements().Where(element =>
+            !element.Name.LocalName.Contains('.', StringComparison.Ordinal)).ToArray());
+        Assert.Null(Attribute(status, "Grid.Column"));
+        Assert.Equal("1", Attribute(commands, "Grid.Column"));
+        Assert.Equal("NoWrap", Attribute(status, "TextWrapping"));
+        Assert.Equal("CharacterEllipsis", Attribute(status, "TextTrimming"));
         Assert.Null(Attribute(box, "Grid.Column"));
         Assert.Equal("True", Attribute(box, "IsChecked"));
         // Hidden until a scope with a subfolder is shown (AssetGalleryRecursion.AppliesTo).

@@ -1209,7 +1209,11 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         var lease = _sourceLease;
         _sourceLease = null;
         _sourceSnapshot = null;
-        if (_selection is not null) _selection.SelectionChanged -= _extraction.ExtractionChecksChanged;
+        if (_selection is not null)
+        {
+            _selection.SelectionChanged -= _extraction.ExtractionChecksChanged;
+            _selection.SelectionChanged -= SelectionChecksCounted;
+        }
         _extraction.ClearCheckedAssets();
         _extraction.BrowsedAsset = null;
         _extraction.UpdateExtractionSelection();
@@ -1245,7 +1249,9 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         UpdateUpOneLevel();
         RuntimeLocalization.SetRaw(AssetTreeSourceText, TextBlock.TextProperty, string.Empty);
         RuntimeLocalization.SetText(AssetTreeStatusText, "AssetTree_NoSource.Text");
+        AssetTreeStatusText.Visibility = Visibility.Visible;
         AssetGalleryStatusText.Text = string.Empty;
+        ToolTipService.SetToolTip(AssetGalleryStatusText, null);
         try
         {
             // The decoded movie session owns the FLC's source lease, so it retires before that lease below.

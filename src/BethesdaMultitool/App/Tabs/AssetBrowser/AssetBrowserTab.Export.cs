@@ -1,6 +1,7 @@
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Formats.Audio;
 using BethesdaMultitool.Core.Media.Music;
+using BethesdaMultitool.Core.Orchestration;
 using BethesdaMultitool.Localization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -151,7 +152,7 @@ public sealed partial class AssetBrowserTab
     }
 
     /// <summary>
-    ///     Creates the owner of Select console files and of the census line under the commands
+    ///     Creates the owner of Select console files and of the census part of the status line under the results
     ///     (<see cref="AssetConsoleChecks" />) over this pane's named controls; InitializeGallery calls it once the census
     ///     presenter exists.
     /// </summary>
@@ -162,9 +163,31 @@ public sealed partial class AssetBrowserTab
         return new AssetConsoleChecks(formats, _extraction, () => CurrentAssetSelection)
         {
             SelectConsoleButton = SelectConsoleButton,
-            ConsoleCensusProgress = ConsoleCensusProgress,
-            ConsoleCensusText = ConsoleCensusText
+            ShowProgress = ShowConsoleProgress,
+            StatusChanged = UpdateGalleryStatus
         };
+    }
+
+    /// <summary>
+    ///     Puts the census's reading progress on the window's status line, as the window shows the work in progress of
+    ///     every page, or clears it with null. Before the window's services arrive there is no line to show it on.
+    /// </summary>
+    /// <param name="progress">The headers read and to read, or null when the census stopped reading.</param>
+    private void ShowConsoleProgress(WorkProgress? progress)
+    {
+        if (_window is not { } window)
+        {
+            return;
+        }
+
+        if (progress is { } reading)
+        {
+            window.SetStatusResource("AssetConsole_Reading", reading.Completed, reading.Total);
+        }
+        else
+        {
+            window.SetStatus(string.Empty);
+        }
     }
 
     /// <summary>

@@ -18,6 +18,7 @@ namespace BethesdaMultitool;
 public sealed partial class AssetBrowserTab
 {
     private AssetNativeDocumentPreview? _nativeDocument;
+    private IWindowWorkflowServices? _window;
     private bool _nativeDocumentActive;
     private bool _sourceClosing;
 
@@ -35,6 +36,7 @@ public sealed partial class AssetBrowserTab
         ArgumentNullException.ThrowIfNull(window);
         if (_nativeDocument is not null) throw new InvalidOperationException("The native document preview is already configured.");
         NativeResourcesRetired = false;
+        _window = window;
         _nativeDocument = new AssetNativeDocumentPreview(NativeDocumentView, graphics, window,
             () => _disposed || _sourceClosing, _nativeDocumentActive, _previewCollapsed);
         _nativeDocument.PresentationFailed += NativeDocumentPresentationFailed;

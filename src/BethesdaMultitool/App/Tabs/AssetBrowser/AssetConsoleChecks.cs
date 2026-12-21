@@ -2,9 +2,7 @@ using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Orchestration;
 using BethesdaMultitool.Core.Vfs;
-using BethesdaMultitool.Localization;
 using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Slfx77.Multitool.Core.Browsing;
 using Slfx77.Multitool.Core.Localization;
@@ -31,12 +29,14 @@ namespace BethesdaMultitool;
 ///         that Convert meshes was turned off.
 ///     </para>
 ///     <para>
-///         ConsoleCensusProgress shows the census's counts while it reads; it is no live region, since it changes every
-///         <see cref="AssetConsoleFormatCensus.ProgressStep" /> files. ConsoleCensusText, a polite live region, is set
-///         once when the census or the command ends, never during it: the census's counts (over the whole source, or
-///         over the command's rows), then what the command checked. A failure's text names local paths inside the opened
-///         source (<see cref="SourcePathDisplay.Shorten(string, string?)" />). SelectConsoleButton is shown only while the
-///         attached source's columns include Format, and hidden once its census finds nothing in console form.
+///         The census's reading progress goes to the window's status line (<see cref="ShowProgress" />), as all work in
+///         progress does: it changes every <see cref="AssetConsoleFormatCensus.ProgressStep" /> files. Its result is a
+///         part of the page's one status line (<see cref="ShortStatus" /> in the line, <see cref="WholeStatus" /> in its
+///         tooltip), set once when the census or the command ends, never during it: the census's counts (over the whole
+///         source, or over the command's rows), then what the command checked. A failure's text names local paths inside
+///         the opened source (<see cref="SourcePathDisplay.Shorten(string, string?)" />). SelectConsoleButton is shown
+///         only while the attached source's columns include Format, and hidden once its census finds nothing in console
+///         form.
 ///     </para>
 ///     <para>
 ///         A collaborator of <see cref="AssetBrowserTab" />, which creates it with its named controls after the census
@@ -51,6 +51,9 @@ internal sealed class AssetConsoleChecks
     private readonly AssetExtractionSettingsPane _extraction;
     private readonly Func<AssetTreeSelection?> _currentSelection;
     private bool _waiting;
+    private bool _progressShown;
+    private Func<IStringCatalog, string?>? _short;
+    private Func<IStringCatalog, string>? _whole;
 
     /// <summary>Follows the census presenter's source, progress and results; changes no control until they arrive.</summary>
     /// <param name="formats">The Assets pane's census presenter.</param>
@@ -72,10 +75,24 @@ internal sealed class AssetConsoleChecks
         formats.Failed += FormatsFailed;
     }
 
-    // The pane's named controls, each under its name in AssetBrowserTab.xaml and required at creation.
+    // The pane's named control, under its name in AssetBrowserTab.xaml and required at creation.
     internal required Button SelectConsoleButton { get; init; }
-    internal required TextBlock ConsoleCensusProgress { get; init; }
-    internal required TextBlock ConsoleCensusText { get; init; }
+
+    /// <summary>Shows how many headers the census has read on the window's status line, or clears it with null.</summary>
+    internal required Action<WorkProgress?> ShowProgress { get; init; }
+
+    /// <summary>Tells the page that the census part of its status line changed (<see cref="ShortStatus" />).</summary>
+    internal required Action StatusChanged { get; init; }
+
+    /// <summary>The census part of the page's status line, in short; null while it shows none.</summary>
+    /// <param name="catalog">The display catalog.</param>
+    /// <returns>The short text, or null.</returns>
+    internal string? ShortStatus(IStringCatalog catalog) => _short?.Invoke(catalog);
+
+    /// <summary>The census part of the status line's tooltip, as whole sentences; null while it shows none.</summary>
+    /// <param name="catalog">The display catalog.</param>
+    /// <returns>The whole text, or null.</returns>
+    internal string? WholeStatus(IStringCatalog catalog) => _whole?.Invoke(catalog);
 
     /// <summary>
     ///     Select console files: waits for the census, then checks exactly the console files among the rows, turns on
@@ -138,7 +155,7 @@ internal sealed class AssetConsoleChecks
 
         var summary = AssetConsoleCensusSummary.Of(census, checkable);
         var count = picked.Picks.Count;
-        ShowLine(catalog => Line(catalog, summary, count, meshesTurnedOff, false));
+        ShowLine(summary, count == 0, catalog => Line(catalog, summary, count, meshesTurnedOff, false));
     }
 
     /// <summary>Shows the command's button for a source with NIF models or DDX textures and clears the old source's lines.</summary>
@@ -146,15 +163,16 @@ internal sealed class AssetConsoleChecks
     {
         SelectConsoleButton.Visibility = _formats.HasCandidates ? Visibility.Visible : Visibility.Collapsed;
         HideProgress();
-        RuntimeLocalization.SetRaw(ConsoleCensusText, TextBlock.TextProperty, string.Empty);
-        ConsoleCensusText.Visibility = Visibility.Collapsed;
+        _short = null;
+        _whole = null;
+        StatusChanged();
     }
 
     /// <summary>Shows how many headers the running census has read.</summary>
     private void FormatsProgressed(object? sender, WorkProgress progress)
     {
-        RuntimeLocalization.SetText(ConsoleCensusProgress, "AssetConsole_Reading", progress.Completed, progress.Total);
-        ConsoleCensusProgress.Visibility = Visibility.Visible;
+        _progressShown = true;
+        ShowProgress(progress);
     }
 
     /// <summary>
@@ -183,7 +201,7 @@ internal sealed class AssetConsoleChecks
             return;
         }
 
-        ShowLine(catalog => Line(catalog, summary, null, false, false));
+        ShowLine(summary, false, catalog => Line(catalog, summary, null, false, false));
     }
 
     /// <summary>
@@ -207,7 +225,7 @@ internal sealed class AssetConsoleChecks
         }
 
         int? count = picked.Picks.Count > 0 ? picked.Picks.Count : null;
-        ShowLine(catalog => Line(catalog, summary, count, meshesTurnedOff, true));
+        ShowLine(summary, false, catalog => Line(catalog, summary, count, meshesTurnedOff, true));
     }
 
     /// <summary>Ends the progress and shows why the census stopped; the census logged the reason whole.</summary>
@@ -254,36 +272,42 @@ internal sealed class AssetConsoleChecks
         return string.Join(" ", sentences);
     }
 
-    /// <summary>Shows a line once and announces it through the polite live region.</summary>
-    /// <param name="render">The line in the current display language; it renders again when the language changes.</param>
-    private void ShowLine(Func<IStringCatalog, string> render)
+    /// <summary>
+    ///     Sets the census part of the page's status line once: the counts in short in the line (a command that found no
+    ///     console file says so), the whole sentences in its tooltip. The page announces the line's change.
+    /// </summary>
+    /// <param name="summary">The counts over the rows the line reports.</param>
+    /// <param name="noneFound">Whether the command found no console file among its rows.</param>
+    /// <param name="whole">The whole sentences in the current display language; they render again when it changes.</param>
+    private void ShowLine(AssetConsoleCensusSummary summary, bool noneFound, Func<IStringCatalog, string> whole)
     {
-        RuntimeLocalization.Bind(ConsoleCensusText, TextBlock.TextProperty, render);
-        Announce();
+        _short = noneFound
+            ? catalog => catalog.GetString("AssetStatus_NoConsoleFiles")
+            : catalog => AssetResultsStatus.Census(catalog, summary);
+        _whole = whole;
+        StatusChanged();
     }
 
-    /// <summary>Shows a failure with its local paths named inside the opened source, and announces it.</summary>
+    /// <summary>Shows a failure, its local paths named inside the opened source, in the status line's tooltip.</summary>
     /// <param name="failure">What stopped the census or the command.</param>
     /// <param name="sourcePath">The opened source's full path, or null.</param>
     private void ShowFailure(Exception failure, string? sourcePath)
     {
-        RuntimeLocalization.SetText(ConsoleCensusText, FailedKey, SourcePathDisplay.Shorten(failure.Message, sourcePath));
-        Announce();
+        var shown = SourcePathDisplay.Shorten(failure.Message, sourcePath);
+        _short = catalog => catalog.GetString("AssetStatus_CensusFailed");
+        _whole = catalog => catalog.Format(FailedKey, shown);
+        StatusChanged();
     }
 
-    /// <summary>Shows the census line and raises its live region event; a TextBlock's text change raises none by itself.</summary>
-    private void Announce()
-    {
-        ConsoleCensusText.Visibility = Visibility.Visible;
-        var peer = FrameworkElementAutomationPeer.FromElement(ConsoleCensusText) ??
-                   FrameworkElementAutomationPeer.CreatePeerForElement(ConsoleCensusText);
-        peer.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
-    }
-
-    /// <summary>Empties and hides the progress text.</summary>
+    /// <summary>Clears the census's progress from the window's status line, when this census put it there.</summary>
     private void HideProgress()
     {
-        RuntimeLocalization.SetRaw(ConsoleCensusProgress, TextBlock.TextProperty, string.Empty);
-        ConsoleCensusProgress.Visibility = Visibility.Collapsed;
+        if (!_progressShown)
+        {
+            return;
+        }
+
+        _progressShown = false;
+        ShowProgress(null);
     }
 }

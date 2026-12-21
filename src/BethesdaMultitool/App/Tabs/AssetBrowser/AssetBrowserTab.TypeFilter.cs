@@ -1,5 +1,6 @@
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Localization;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Slfx77.Multitool.Core.Browsing;
 using Slfx77.Multitool.WinUI.Localization;
@@ -175,24 +176,19 @@ public sealed partial class AssetBrowserTab
         return true;
     }
 
-    /// <summary>Shows the source label with its file count, and the filtered count while the filter is active.</summary>
+    /// <summary>
+    ///     Shows the source label. The tree card counts nothing: the page's one status line under the results says the
+    ///     count (design-claude's shape of December 21), and the card's line says only that no source is open.
+    /// </summary>
     private void UpdateTreeStatus()
     {
-        if (_session is not { } session || CurrentAssetSelection is not { } selection)
+        if (_session is not { } session || CurrentAssetSelection is null)
         {
-            return;
-        }
-        // An exclusion retained for a kind this source does not contain hides nothing, so the plain count shows.
-        RuntimeLocalization.SetRaw(AssetTreeSourceText, TextBlock.TextProperty, session.SourceLabel);
-        if (_treeVisibility is { } visibility && visibility.VisibleFileCount != visibility.TotalFileCount)
-        {
-            RuntimeLocalization.SetText(AssetTreeStatusText, "AssetTree_FilteredCountLine",
-                visibility.VisibleFileCount, visibility.TotalFileCount);
             return;
         }
 
-        RuntimeLocalization.SetText(AssetTreeStatusText,
-            selection.FileCount == 1 ? "AssetTree_OneFileLine" : "AssetTree_FileCountLine", selection.FileCount);
+        RuntimeLocalization.SetRaw(AssetTreeSourceText, TextBlock.TextProperty, session.SourceLabel);
+        AssetTreeStatusText.Visibility = Visibility.Collapsed;
     }
 
     /// <summary>

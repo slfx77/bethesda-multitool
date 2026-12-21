@@ -5808,9 +5808,6 @@ Creature type: {3}</value></data>
   <data name="AssetExtract_ArchiveSettings.Header" xml:space="preserve"><value>Archive Settings</value></data>
   <data name="AssetExtract_RecursiveArchives.Content" xml:space="preserve"><value>Recursively extract archives</value></data>
   <data name="AssetExtract_RecursiveArchives.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Extract members into a folder named for each archive. Conversion settings apply to files inside nested archives.</value></data>
-  <data name="AssetTree_OneFileLine" xml:space="preserve"><value>1 file</value></data>
-  <data name="AssetTree_FileCountLine" xml:space="preserve"><value>{0:N0} files</value></data>
-  <data name="AssetTree_FilteredCountLine" xml:space="preserve"><value>{0:N0} of {1:N0} files match the type filter</value></data>
   <data name="AssetTree_NoSource.Text" xml:space="preserve"><value>No source opened.</value></data>
   <data name="Assets_Tree.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Asset tree</value></data>
   <data name="Assets_MapViewerPrompt.Text" xml:space="preserve"><value>Select a map file in Assets to view it.</value></data>
@@ -5819,7 +5816,15 @@ Creature type: {3}</value></data>
   <data name="Assets_PreviewRail.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Preview</value></data>
   <data name="Assets_ExtractionRail.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Extraction settings</value></data>
   <data name="Assets_ExtractionRail.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Extraction settings</value></data>
-  <data name="AssetGallery_ItemCounts" xml:space="preserve"><value>{0:N0} of {1:N0} items shown · {2:N0} files excluded by the type filter</value></data>
+  <data name="AssetStatus_Items" xml:space="preserve"><value>{0:N0} items</value></data>
+  <data name="AssetStatus_OneItem" xml:space="preserve"><value>1 item</value></data>
+  <data name="AssetStatus_ShownOfItems" xml:space="preserve"><value>{0:N0} of {1:N0} items</value></data>
+  <data name="AssetStatus_Checked" xml:space="preserve"><value>{0:N0} checked, {1}</value></data>
+  <data name="AssetStatus_ConsoleModels" xml:space="preserve"><value>{0:N0} console models</value></data>
+  <data name="AssetStatus_DdxTextures" xml:space="preserve"><value>{0:N0} DDX textures</value></data>
+  <data name="AssetStatus_NotRead" xml:space="preserve"><value>{0:N0} not read</value></data>
+  <data name="AssetStatus_NoConsoleFiles" xml:space="preserve"><value>No console files shown</value></data>
+  <data name="AssetStatus_CensusFailed" xml:space="preserve"><value>Model and texture headers not read</value></data>
   <data name="Records_OpenAsset" xml:space="preserve"><value>Open in Assets</value></data>
   <data name="Records_PlayAsset" xml:space="preserve"><value>Play audio</value></data>
   <data name="Records_AssetUnavailable" xml:space="preserve"><value>This file could not be found in the current source or load order.</value></data>

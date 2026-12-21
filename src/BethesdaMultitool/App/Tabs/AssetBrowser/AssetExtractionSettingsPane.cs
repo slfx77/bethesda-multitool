@@ -27,6 +27,7 @@ namespace BethesdaMultitool;
 internal sealed class AssetExtractionSettingsPane
 {
     private readonly HashSet<AssetNode> _checkedAssets = [];
+    private long _checkedBytes;
     private readonly int[] _categoryCounts = new int[Enum.GetValues<ExtractionCategory>().Length];
     private bool _extractionOpen;
     private bool _changingRange;
@@ -111,7 +112,14 @@ internal sealed class AssetExtractionSettingsPane
     internal void ClearCheckedAssets()
     {
         _checkedAssets.Clear();
+        _checkedBytes = 0;
     }
+
+    /// <summary>How many files are checked for extraction (the page's status line says it).</summary>
+    internal int CheckedCount => _checkedAssets.Count;
+
+    /// <summary>The checked files' sizes added up, as the source reports them.</summary>
+    internal long CheckedBytes => _checkedBytes;
 
     // The pane's named controls this page reads and writes, each under its name in AssetBrowserTab.xaml and required
     // at creation.
@@ -164,8 +172,16 @@ internal sealed class AssetExtractionSettingsPane
         {
             if (!change.Node.IsExtractable) continue;
             var category = (int)AssetExtractionOptions.Category(change.Node);
-            if (change.IsChecked == true && _checkedAssets.Add(change.Node)) _categoryCounts[category]++;
-            else if (change.IsChecked != true && _checkedAssets.Remove(change.Node)) _categoryCounts[category]--;
+            if (change.IsChecked == true && _checkedAssets.Add(change.Node))
+            {
+                _categoryCounts[category]++;
+                _checkedBytes += Math.Max(0, change.Node.Size);
+            }
+            else if (change.IsChecked != true && _checkedAssets.Remove(change.Node))
+            {
+                _categoryCounts[category]--;
+                _checkedBytes -= Math.Max(0, change.Node.Size);
+            }
         }
         UpdateExtractionSelection();
     }

@@ -32,7 +32,7 @@ public sealed class AssetFailurePathSourceContractTests
         "RuntimeLocalization.SetText(ImagePaletteSourceText,", "DocumentText.Raw(", "errors.Add(",
         "\"AssetGallery_ModelRenderFailed\"", "StatusTextBlock.Text =", "NifViewerFileCount.Text =",
         "SetNifViewerFallbackStatusAsync(", "NifViewerAnimationLoadStatusText.Text =", "file.Status =",
-        "RuntimeLocalization.SetText(ConsoleCensusText,", "\"AssetExtract_RowFailed\"", "new ExtractionRow(",
+        "_whole =", "\"AssetExtract_RowFailed\"", "new ExtractionRow(",
         "ShowTexts(", "SetPapyrusStatus(", "SetModelStatus(", "\"AssetPreview_SaveViewFailed\"",
         "\"AssetModel_SpritesFailed\""
     ];

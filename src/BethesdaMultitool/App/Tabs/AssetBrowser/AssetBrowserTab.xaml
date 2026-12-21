@@ -406,25 +406,14 @@
                     </DataTemplate>
                   </browsing:ThumbnailGallery.ListItemTemplate>
                 </browsing:ThumbnailGallery>
-                <!--  The count and, after it, Include subfolders: a folder lists its subfolders' files after its own
-                      (on by default, remembered with the view mode; AssetGalleryProjection.Recursive). The box shows
-                      only for a scope with a subfolder (AssetGalleryRecursion.AppliesTo, UpdateRecursiveBox). In a
-                      narrow gallery the box moves under the count, which keeps the count on as few lines as fit.  -->
-                <ctk:WrapPanel Grid.Row="2" Margin="0,4,0,0" Orientation="Horizontal" HorizontalSpacing="12"
-                               VerticalSpacing="4">
-                  <TextBlock
-                    x:Name="AssetGalleryStatusText"
-                    AutomationProperties.AutomationId="Assets.Images.Status"
-                    AutomationProperties.LiveSetting="Polite"
-                    VerticalAlignment="Center"
-                    TextWrapping="Wrap"
-                    Style="{StaticResource TabSubtitleStyle}"
-                    Text="" />
-                  <CheckBox x:Name="GalleryRecursiveCheck" IsChecked="True" MinWidth="0"
-                            VerticalAlignment="Center" Visibility="Collapsed" Click="GalleryRecursive_Click"
-                            live:RuntimeLocalization.Uid="AssetGallery_Recursive"
-                            AutomationProperties.AutomationId="Assets.Images.Recursive" />
-                </ctk:WrapPanel>
+                <!--  Include subfolders: a folder lists its subfolders' files after its own (on by default, remembered
+                      with the view mode; AssetGalleryProjection.Recursive). The box shows only for a scope with a
+                      subfolder (AssetGalleryRecursion.AppliesTo, UpdateRecursiveBox). The count is on the command row's
+                      status line.  -->
+                <CheckBox x:Name="GalleryRecursiveCheck" Grid.Row="2" Margin="0,4,0,0" IsChecked="True" MinWidth="0"
+                          VerticalAlignment="Center" Visibility="Collapsed" Click="GalleryRecursive_Click"
+                          live:RuntimeLocalization.Uid="AssetGallery_Recursive"
+                          AutomationProperties.AutomationId="Assets.Images.Recursive" />
               </Grid>
             </Border>
 
@@ -1049,24 +1038,35 @@
               </StackPanel>
             </Border>
 
-            <StackPanel Grid.Row="2" Grid.ColumnSpan="5" Margin="0,8,0,0" Spacing="6">
-              <ctk:WrapPanel x:Name="AssetExportCommands" Orientation="Horizontal" HorizontalSpacing="8" VerticalSpacing="8">
+            <!--  The page's one status line at the left end of the command row (design-claude's shape of December 21,
+                  after the AB3 board's footer): the list's count, what is checked, the console census in short
+                  (AssetResultsStatus), on one line trimmed to the room the commands leave; its tooltip says it whole.
+                  A polite live region: UpdateGalleryStatus raises one LiveRegionChanged per change of its text. Work in
+                  progress (the census reading headers) goes to the window's status line, never here.  -->
+            <Grid Grid.Row="2" Grid.ColumnSpan="5" Margin="0,8,0,0" ColumnSpacing="12">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <TextBlock
+                x:Name="AssetGalleryStatusText"
+                AutomationProperties.AutomationId="Assets.Images.Status"
+                AutomationProperties.LiveSetting="Polite"
+                VerticalAlignment="Center"
+                TextWrapping="NoWrap"
+                TextTrimming="CharacterEllipsis"
+                Style="{StaticResource TabSubtitleStyle}"
+                Text="" />
+              <ctk:WrapPanel x:Name="AssetExportCommands" Grid.Column="1" Orientation="Horizontal" HorizontalSpacing="8"
+                             VerticalSpacing="8">
                 <Button live:RuntimeLocalization.Uid="AssetExport_SelectAll" Click="SelectAllAssets_Click" AutomationProperties.AutomationId="Assets.SelectAll" />
                 <Button live:RuntimeLocalization.Uid="AssetExport_SelectNone" Click="ClearAssetSelection_Click" AutomationProperties.AutomationId="Assets.SelectNone" />
                 <!--  Shown only while the source's columns include Format, until its census finds nothing in console form
                       (AssetConsoleChecks).  -->
                 <Button x:Name="SelectConsoleButton" Visibility="Collapsed" live:RuntimeLocalization.Uid="AssetExport_SelectConsole" Click="SelectConsoleFiles_Click" AutomationProperties.AutomationId="Assets.SelectConsole" />
                 <Button x:Name="ExtractSelectedButton" IsEnabled="False" Style="{StaticResource AccentButtonStyle}" live:RuntimeLocalization.Uid="AssetExport_Original" Click="ExtractSelected_Click" AutomationProperties.AutomationId="Assets.Extract" />
-                <!--  The census counts change every 100 files, so this text is no live region: Narrator would read it
-                      over and over. The status line below is set once, when the census or the command ends.  -->
-                <TextBlock x:Name="ConsoleCensusProgress" Visibility="Collapsed" VerticalAlignment="Center"
-                           TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                           AutomationProperties.AutomationId="Assets.Console.Progress" />
-                <TextBlock x:Name="ConsoleCensusText" Visibility="Collapsed" VerticalAlignment="Center"
-                           TextWrapping="Wrap" IsTextSelectionEnabled="True" AutomationProperties.LiveSetting="Polite"
-                           AutomationProperties.AutomationId="Assets.Console.Status" />
               </ctk:WrapPanel>
-            </StackPanel>
+            </Grid>
           </Grid>
   </Grid>
 </UserControl>

@@ -349,6 +349,7 @@ public sealed partial class AssetBrowserTab
             UpdateMapSurfaces();
             _selection = new AssetTreeSelection(snapshot, deferPreparation: true);
             _selection.SelectionChanged += _extraction.ExtractionChecksChanged;
+            _selection.SelectionChanged += SelectionChecksCounted;
             CreateGalleryLoader(_session, snapshot);
             AssetColumns.Visibility = _mapsShown ? Visibility.Collapsed : Visibility.Visible;
             // Only visible Assets asks for the tree. Data/Maps retains its mounted source without enumeration,

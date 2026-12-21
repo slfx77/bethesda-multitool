@@ -38,33 +38,33 @@ public sealed class AssetConsoleSelectionSourceContractTests
     }
 
     /// <summary>
-    ///     The progress text is no live region (it changes every 100 files, and Narrator would read it over and over);
-    ///     the status line is a polite one, set when the census or the command ends. Near miss: LiveSetting on the
-    ///     progress text.
+    ///     The census's reading progress goes to the window's status line (work in progress, which changes every 100
+    ///     files), and its result becomes a part of the page's one status line, which the page announces: the command
+    ///     row holds no census text of its own (design-claude's shape of December 21). Near misses: the progress put in
+    ///     the page's status line, where Narrator would read it over and over; a census line beside the commands again.
     /// </summary>
     [Fact]
-    public void TheProgressIsQuietAndTheStatusIsPolite()
+    public void TheProgressGoesToTheWindowAndTheResultToTheStatusLine()
     {
-        var commands = Commands();
-        var progress = Named(commands, "ConsoleCensusProgress");
-        var status = Named(commands, "ConsoleCensusText");
-
-        Assert.Equal("TextBlock", progress.Name.LocalName);
-        Assert.Null(Attribute(progress, "AutomationProperties.LiveSetting"));
-        Assert.Equal("Assets.Console.Progress", Attribute(progress, "AutomationProperties.AutomationId"));
-        Assert.Equal("TextBlock", status.Name.LocalName);
-        Assert.Equal("Polite", Attribute(status, "AutomationProperties.LiveSetting"));
-        Assert.Equal("Assets.Console.Status", Attribute(status, "AutomationProperties.AutomationId"));
+        Assert.DoesNotContain(Commands().Elements(), element => element.Name.LocalName == "TextBlock");
 
         var checks = SourceContract.ReadAppSource("AssetConsoleChecks.cs");
-        Assert.Equal(1, SourceContract.CountOccurrences(checks, "RuntimeLocalization.SetText(ConsoleCensusProgress,"));
         var progressed = SourceContract.Extract(checks, "private void FormatsProgressed(", "\n    }\n");
-        Assert.Contains("RuntimeLocalization.SetText(ConsoleCensusProgress, \"AssetConsole_Reading\",", progressed,
-            StringComparison.Ordinal);
-        Assert.DoesNotContain("ConsoleCensusText", progressed, StringComparison.Ordinal);
-        var announce = SourceContract.Extract(checks, "private void Announce()", "\n    }\n");
-        Assert.Contains("peer.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);", announce,
-            StringComparison.Ordinal);
+        SourceContract.AssertOrder(progressed, "_progressShown = true;", "ShowProgress(progress);");
+        Assert.DoesNotContain("StatusChanged", progressed, StringComparison.Ordinal);
+        var hide = SourceContract.Extract(checks, "private void HideProgress()", "\n    }\n");
+        SourceContract.AssertOrder(hide, "if (!_progressShown)", "_progressShown = false;", "ShowProgress(null);");
+        var line = SourceContract.Extract(checks, "private void ShowLine(", "\n    }\n");
+        SourceContract.AssertOrder(line, "AssetResultsStatus.Census(catalog, summary)", "_whole = whole;",
+            "StatusChanged();");
+
+        var export = SourceContract.ReadAppSource("AssetBrowserTab.Export.cs");
+        Assert.Contains("ShowProgress = ShowConsoleProgress,", export, StringComparison.Ordinal);
+        Assert.Contains("StatusChanged = UpdateGalleryStatus", export, StringComparison.Ordinal);
+        var window = SourceContract.Extract(export, "private void ShowConsoleProgress(", "\n    }\n");
+        SourceContract.AssertOrder(window,
+            "window.SetStatusResource(\"AssetConsole_Reading\", reading.Completed, reading.Total);",
+            "window.SetStatus(string.Empty);");
     }
 
     /// <summary>

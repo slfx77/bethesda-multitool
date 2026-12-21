@@ -116,7 +116,7 @@ public sealed class AssetGalleryLazySourceContractTests
         Assert.Contains("\"[AssetBrowser] Gallery tiles made ({0}): {1:N0} of {2:N0} listed; {3:N0} enumerated.\"",
             gallery, StringComparison.Ordinal);
         var status = SourceContract.Extract(gallery, "private void UpdateGalleryStatus()", "\n    }\n");
-        SourceContract.AssertOrder(status, "_galleryLanguage.Format(\"AssetGallery_ItemCounts\", _gallery.Count, projection.Items.Count,",
+        SourceContract.AssertOrder(status, "AssetResultsStatus.Count(language, _gallery.Count, projection.Items.Count)",
             "peer.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);");
         SourceContract.AssertContainsIgnoringWhitespace(
             "\"[AssetBrowser] Gallery order made ({0}): {1:N0} row(s); {2:F1} ms to start, \""
