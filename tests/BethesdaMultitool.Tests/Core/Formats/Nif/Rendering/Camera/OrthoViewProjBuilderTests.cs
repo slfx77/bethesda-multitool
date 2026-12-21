@@ -368,6 +368,44 @@ public sealed class OrthoViewProjBuilderTests
         Assert.Equal(above, below);
     }
 
+    /// <summary>
+    ///     The 3D export hands its water the tile's depth with <see cref="OrthoViewProjBuilder.DepthRange" /> and the
+    ///     forward cross(up, right) of the camera basis: every tile's depth must read back as distance from the eye
+    ///     along that forward, top-down, isometric and trimetric, or the water column under each pixel is wrong.
+    /// </summary>
+    [Theory]
+    [InlineData(0f, 90f)]
+    [InlineData(45f, 35.26439f)]
+    [InlineData(135f, 30f)]
+    [InlineData(300f, 60f)]
+    public void TileDepthReadsBackAsDistanceAlongTheBasisForward(float azimuth, float elevation)
+    {
+        Assert.Equal((1f, 2f * OrthoViewProjBuilder.EyeDistance), OrthoViewProjBuilder.DepthRange);
+        var focus = new Vector3(-8192f, -30720f, 7000f);
+        var (right, up) = OrthoViewProjBuilder.CameraBasis(azimuth, elevation);
+        var forward = Vector3.Normalize(Vector3.Cross(up, right));
+        var eye = OrthoViewProjBuilder.EyePosition(focus, azimuth, elevation);
+        // The forward points from the eye toward the focus.
+        Assert.Equal(1.0, Vector3.Dot(forward, Vector3.Normalize(focus - eye)), 1e-4);
+        var range = OrthoViewProjBuilder.DepthRange;
+        var points = new[]
+        {
+            focus, focus + new Vector3(3000f, -1500f, -900f), focus + new Vector3(-2500f, 2600f, 1800f)
+        };
+        for (var tile = 0; tile < 4; tile++)
+        {
+            var viewProj = OrthoViewProjBuilder.BuildViewProjTile(focus, azimuth, elevation, 4096f, 1f,
+                tile % 2, tile / 2, 2, 2);
+            foreach (var point in points)
+            {
+                var clip = Vector4.Transform(new Vector4(point, 1f), viewProj);
+                var distance = TopDownViewProjBuilder.ViewDistanceFromDepth(clip.Z / clip.W, range.ZNear, range.ZFar);
+
+                Assert.Equal(Vector3.Dot(point - eye, forward), distance, 2.0);
+            }
+        }
+    }
+
     [Fact]
     public void CoverRadius_ReliefReach_IsCappedAt16Cells()
     {

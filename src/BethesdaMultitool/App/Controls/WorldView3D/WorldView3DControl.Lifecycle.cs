@@ -302,6 +302,8 @@ public sealed partial class WorldView3DControl
         // The 2D map's top-down overlay depth slot, early for the same reason (its own slot: an overlay list
         // can still be in flight while a capture rewrites the capture slot).
         _topDownWaterDepth.Reserve(_cbvSrvUavHeap12);
+        // And the 3D export's, for the same reason.
+        _export3DWaterDepth.Reserve(_cbvSrvUavHeap12);
         var srvDesc = new Vortice.Direct3D12.ShaderResourceViewDescription
         {
             Format = Vortice.DXGI.Format.R32_Float,

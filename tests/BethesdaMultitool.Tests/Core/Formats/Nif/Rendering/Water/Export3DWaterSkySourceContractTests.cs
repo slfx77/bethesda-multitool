@@ -29,6 +29,49 @@ public sealed class Export3DWaterSkySourceContractTests
             frame, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    ///     Owner report of December 21: the export's water looked drawn fully opaque, its surface pattern far stronger
+    ///     than in the 3D view. With no scene depth each water shader takes its no-depth branch and writes alpha 1; the
+    ///     export now hands its water its own orthographic depth slot, as the 2D map's overlay does, for the games and
+    ///     ground the overlay draws its water over, and returns the depth and the water's lane afterwards.
+    /// </summary>
+    [Fact]
+    public void TheExportHandsItsWaterItsOwnOrthographicDepth()
+    {
+        var export = SourceContract.ReadAppSource("WorldView3DControl.Export3D.cs");
+
+        Assert.Contains("private readonly TopDownWaterDepth _export3DWaterDepth = new();", export, StringComparison.Ordinal);
+        Assert.Contains("opts.ShowWater && opts.ShowTerrain && _water is not null &&", export, StringComparison.Ordinal);
+        Assert.Contains("ZenithWater.IsRead(_data?.Game ?? Core.Games.BethesdaGame.Unknown);", export,
+            StringComparison.Ordinal);
+        SourceContract.AssertOrder(export,
+            "_export3DWaterDepth.TryPrepare(_gpu12!, target, out waterDepthIndex)",
+            "recorder.BeginFrame();",
+            "if (opts.ShowTerrain) _terrain!.Render(viewProj, cylinder);",
+            "_references.RenderBlendedDeferredBelowWater(_water, exportInputs.CameraPosition.Z);",
+            "_export3DWaterDepth.TryBeginWaterPass(cmd, target)",
+            "_water.SetOrthographicSceneDepth(waterDepthIndex, OrthoViewProjBuilder.DepthRange.ZNear,",
+            "OrthoViewProjBuilder.DepthRange.ZFar, _export3DWaterDepth.SampleCount,",
+            "Vector3.Normalize(Vector3.Cross(leafUp, leafRight)));",
+            "_water.SetWaterReflection(null, 0, 0);",
+            "_water.RenderAtTime(viewProj, cylinder, default, 0f, isPerspectiveProjection: false);",
+            "_export3DWaterDepth.EndWaterPass(cmd, target);",
+            "_water.SetSceneDepth(NoDepthSrv, exportInputs.CameraNearPlane, _camera.FarPlane);",
+            "_references.RenderBlendedDeferredAtOrAboveWater(_water, exportInputs.CameraPosition.Z);",
+            "_export3DWaterDepth.Restore(cmd, target);",
+            "target.RecordReadback(recorder);",
+            "_export3DWaterDepth.Restore(recorder.CommandList, target);",
+            "recorder.EndFrame();");
+        // Never the overlay's or the capture's slot: their lists can be in flight while an export rewrites its own.
+        Assert.DoesNotContain("_topDownWaterDepth", export, StringComparison.Ordinal);
+        Assert.DoesNotContain("_captureDepthSrv", export, StringComparison.Ordinal);
+
+        var lifecycle = SourceContract.ReadAppSource("WorldView3DControl.Lifecycle.cs");
+        Assert.Contains("_export3DWaterDepth.Reserve(_cbvSrvUavHeap12);", lifecycle, StringComparison.Ordinal);
+        var device = SourceContract.ReadAppSource("WorldView3DControl.Device.cs");
+        Assert.Contains("_export3DWaterDepth.Forget();", device, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void TheExportClearsTheLiveWindowsReflectionBeforeItsWater()
     {

@@ -177,7 +177,7 @@ internal static class OrthoViewProjBuilder
         var view = Matrix4x4.CreateLookAt(eye, focus, WorldUp(azimuthDeg, elevationDeg));
         var halfH = MathF.Max(orthoHalfHeight, 1f);
         var halfW = halfH * MathF.Max(aspect, 1e-4f);
-        var proj = Matrix4x4.CreateOrthographic(halfW * 2f, halfH * 2f, 1f, 2f * EyeDistance);
+        var proj = Matrix4x4.CreateOrthographic(halfW * 2f, halfH * 2f, DepthRange.ZNear, DepthRange.ZFar);
         return view * proj * CameraState.ReverseZ;
     }
 
@@ -211,9 +211,16 @@ internal static class OrthoViewProjBuilder
         var bottom = -halfH + 2f * halfH * rjFromBottom / r;
         var top = -halfH + 2f * halfH * (rjFromBottom + 1) / r;
 
-        var proj = Matrix4x4.CreateOrthographicOffCenter(left, right, bottom, top, 1f, 2f * EyeDistance);
+        var proj = Matrix4x4.CreateOrthographicOffCenter(left, right, bottom, top, DepthRange.ZNear, DepthRange.ZFar);
         return view * proj * CameraState.ReverseZ;
     }
+
+    /// <summary>
+    ///     The near and far planes <see cref="BuildViewProj" /> and <see cref="BuildViewProjTile" /> project with. The 3D
+    ///     export hands them to its water with the tile's depth, so the water reads the depth back as distance along the
+    ///     view (TopDownViewProjBuilder.ViewDistanceFromDepth is its CPU twin).
+    /// </summary>
+    public static (float ZNear, float ZFar) DepthRange => (1f, 2f * EyeDistance);
 
     /// <summary>
     ///     World-space eye position for the given focus + azimuth/elevation — the same point

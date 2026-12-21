@@ -7,6 +7,7 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Profiling;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Rasterization;
 using BethesdaMultitool.Core.WorldData;
+using BethesdaMultitool.Core.WorldData.Water;
 
 namespace BethesdaMultitool;
 
@@ -47,6 +48,14 @@ public sealed partial class WorldView3DControl
     private GpuOffscreenSceneTarget12? _export3DTarget;
     private int _export3DTargetH;
     private int _export3DTargetW;
+
+    // The export's own water depth slot (owner report of December 21: export water looked drawn fully opaque, its
+    // surface pattern far stronger than in the 3D view). With no scene depth each game's water shader takes its
+    // no-depth branch and writes alpha 1, so the ripple-lit body covered the whole pixel; the 2D map's overlay hands
+    // its water its own orthographic depth and shows the water column. Its own slot, as the overlay's: an export list
+    // can still be in flight when the overlay rewrites the overlay's slot. Reserved early (Lifecycle.cs), forgotten
+    // with the heap (Device.cs).
+    private readonly TopDownWaterDepth _export3DWaterDepth = new();
 
     /// <summary>True when the D3D12 backend + scene renderers are ready for an offscreen export.</summary>
     internal bool CanRenderProjectionExport => CanRenderTopDownCore;
@@ -145,6 +154,20 @@ public sealed partial class WorldView3DControl
             _showFog = opts.EnableFog;
             _showSky = false; // sky dome is camera-centered (misplaced in ortho); export draws the clear
 
+            // The water column under each pixel, as the 2D map's overlay draws it: the depth of the ground this tile
+            // draws. Only for the games whose water the overlay draws that way, and only over drawn ground; the
+            // others keep the depthless draw.
+            var waterDepthIndex = NoDepthSrv;
+            var exportWaterDepth = opts.ShowWater && opts.ShowTerrain && _water is not null &&
+                                   ZenithWater.IsRead(_data?.Game ?? Core.Games.BethesdaGame.Unknown);
+            if (exportWaterDepth)
+            {
+                _export3DWaterDepth.Reserve(_cbvSrvUavHeap12!); // early with the 3D surface (Lifecycle.cs); else here
+            }
+
+            var waterDepthReady = exportWaterDepth &&
+                                  _export3DWaterDepth.TryPrepare(_gpu12!, target, out waterDepthIndex);
+
             var recorder = _commandRecorder12!;
             recorder.BeginFrame();
             try
@@ -233,6 +256,14 @@ public sealed partial class WorldView3DControl
                         exportWaterPartitioned = true;
                     }
 
+                    // The tile's depth after every opaque writer, read as the orthographic depth it is, along the view.
+                    if (waterDepthReady && _export3DWaterDepth.TryBeginWaterPass(cmd, target))
+                    {
+                        _water.SetOrthographicSceneDepth(waterDepthIndex, OrthoViewProjBuilder.DepthRange.ZNear,
+                            OrthoViewProjBuilder.DepthRange.ZFar, _export3DWaterDepth.SampleCount,
+                            Vector3.Normalize(Vector3.Cross(leafUp, leafRight)));
+                    }
+
                     // Clear the live window's planar sky-reflection binding, as the 2D overlay and SceneCapture do: it
                     // is a screen-space lookup sized to the live frame, so left bound the tile sampled the window's
                     // mirrored sky stretched across the export. The gradient fallback under a parallel view is the
@@ -242,6 +273,9 @@ public sealed partial class WorldView3DControl
                     // already does for references: exports are one-shot snapshots, so a live clock made the
                     // water phase depend on wall-clock at export time (byte-unstable re-exports).
                     _water.RenderAtTime(viewProj, cylinder, default, 0f, isPerspectiveProjection: false);
+                    _export3DWaterDepth.EndWaterPass(cmd, target);
+                    // Back to the perspective lane and no depth, as the live frame expects to find it.
+                    _water.SetSceneDepth(NoDepthSrv, exportInputs.CameraNearPlane, _camera.FarPlane);
                 }
 
                 if (opts.ShowReferences)
@@ -302,6 +336,7 @@ public sealed partial class WorldView3DControl
                         });
                 }
 
+                _export3DWaterDepth.Restore(cmd, target);
                 if (captureReadback)
                 {
                     // A tile saved with draws the ring could not hold lacks those objects: say so in the log, as the
@@ -321,7 +356,16 @@ public sealed partial class WorldView3DControl
             }
             finally
             {
-                recorder.EndFrame();
+                try
+                {
+                    // A pass that failed after the depth hand-over still submits a self-consistent list, as the
+                    // overlay's failure path does; after a completed pass this records nothing.
+                    _export3DWaterDepth.Restore(recorder.CommandList, target);
+                }
+                finally
+                {
+                    recorder.EndFrame();
+                }
             }
 
             fenceValue = recorder.LastSubmittedFenceValue;
