@@ -10,7 +10,18 @@ internal sealed record ShadowkeySavePlayer(ShadowkeySavePlayerHeader Header, Sha
 internal sealed record ShadowkeySaveLevelHeader(int Width, int Height, IReadOnlyList<KeyValuePair<string, string>> Variables);
 internal sealed record ShadowkeySaveLevel(ShadowkeySaveLevelHeader Header, IReadOnlyList<ShadowkeySavedObject> Objects);
 internal sealed record ShadowkeySavedObject(int TemplateId, ShadowkeyEntityDef Template, ShadowkeySavedBody Body);
-internal sealed record ShadowkeySavedBody(string Name, string Model, ushort ModelId, int X, int Y,
+
+/// <summary>What the reader keeps of one saved object's records.</summary>
+/// <param name="Script">
+///     The Entity +0xE2 string: the script file the load reopens as the object's Simkin tree, under a directory from the
+///     world (Read: the Entity reader 0x10066cc4 joins the two at 0x10066e54; Emulated: the reload opened those
+///     files). It is not a model.
+/// </param>
+/// <param name="Contents">
+///     The container entries in STORED order. The game spawns each and prepends it (Read: Container_read 0x10028be8),
+///     so in play they come back reversed: the last stored entry is the first.
+/// </param>
+internal sealed record ShadowkeySavedBody(string Name, string Script, int X, int Y,
     IReadOnlyList<KeyValuePair<string, string>> Variables, IReadOnlyList<ShadowkeySavedObject> Inventory,
     IReadOnlyList<ShadowkeySavedContainerEntry> Contents);
 internal sealed record ShadowkeySavedContainerEntry(short TemplateId, int StoredValue, ushort? ExtraValue);
@@ -193,16 +204,15 @@ internal static class ShadowkeySaveState
     private static ShadowkeySavedBody ReadEntity(ref StateReader reader, IReadOnlyList<ShadowkeySavedObject> inventory,
         IReadOnlyList<ShadowkeySavedContainerEntry> contents)
     {
-        var modelId = reader.ReadUInt16();
-        reader.Skip(10);
-        var model = reader.ReadNarrow();
+        reader.Skip(12); // +0xC4, +0x86, +0x8C, +0x8E and +0x90 (meanings not traced).
+        var script = reader.ReadNarrow();
         reader.Skip(3);
         var x = reader.ReadInt32();
         var y = reader.ReadInt32();
         reader.Skip(8);
         var name = reader.ReadNarrow();
         reader.Skip(47); // Flags, animation state and timers before the script variables.
-        return new(name, model, modelId, x, y, ReadVariables(ref reader), inventory, contents);
+        return new(name, script, x, y, ReadVariables(ref reader), inventory, contents);
     }
 
     private static List<KeyValuePair<string, string>> ReadVariables(ref StateReader reader)

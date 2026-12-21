@@ -38,14 +38,39 @@ public sealed class ShadowkeySaveTests
 
         var details = Assert.IsType<ClassicSaveDetails>(ClassicSaveDetails.TryRead(path));
         Assert.Contains(details.Fields, field => field is { Section: "Quest state", Name: "saved_Guild", Value: "42" });
-        Assert.Contains(details.Fields, field => field is { Section: "Inventory", Name: "Item 1" } &&
-                                                field.Value.Contains("Saved sword (weapon, template 301", StringComparison.Ordinal));
+        Assert.Contains(details.Fields, field => field is
+        {
+            Section: "Inventory", Name: "Item 1", Value: @"Saved sword (weapon, template 301, script weapons\sword.s)"
+        });
         Assert.Contains(details.Fields, field => field is { Section: "Quick slots", Name: "Equipped slot, bar 1" } &&
                                                 field.Value.StartsWith("Slot 1: Saved sword", StringComparison.Ordinal));
         Assert.Contains(details.Fields, field => field is { Section: "azra.dat", Name: "Map size", Value: "8 × 8" });
         Assert.Contains(details.Fields, field => field is { Section: "azra.dat", Name: "Object 1" } &&
                                                 field.Value.StartsWith("Guard (", StringComparison.Ordinal));
         Assert.Contains(details.Fields, field => field is { Section: "azra.dat", Name: "saved_Seen", Value: "13" });
+    }
+
+    /// <summary>
+    ///     A load spawns each stored container entry and prepends it (Read: Container_read 0x10028be8; Emulated), so
+    ///     the save details list the entries as a load restores them, last stored first. Stored order fails this test.
+    /// </summary>
+    [Fact]
+    public void ContainerEntriesAreListedInTheOrderTheGameRestoresThem()
+    {
+        using var temp = new CliExeRunner.TempDirectory();
+        var path = WriteSave(temp.Path, [(302, 7, null), (303, 9, 0x4321)]);
+        File.WriteAllText(Path.Combine(temp.Path, "entities.txt"), "301 0 4 sword.s\n89 1 2 guard.s\n");
+
+        var details = Assert.IsType<ClassicSaveDetails>(ClassicSaveDetails.TryRead(path));
+        var entries = details.Fields.Where(static field => field.Section == "Inventory" &&
+                                                           field.Name.StartsWith("Container entry", StringComparison.Ordinal))
+            .Select(static field => (field.Name, field.Value)).ToList();
+        (string Name, string Value)[] expected =
+        [
+            ("Container entry 1", "Template 303, stored value 9, extra value 17185"),
+            ("Container entry 2", "Template 302, stored value 7")
+        ];
+        Assert.Equal(expected, entries);
     }
 
     [Fact]
@@ -78,14 +103,14 @@ public sealed class ShadowkeySaveTests
         Assert.Null(ClassicSaveDetails.TryRead(path));
 
         var templates = ShadowkeyTextTables.ParseEntities("301 0 4 sword.s\n", "entities.txt");
-        var data = Player();
+        var data = Player([]);
         Assert.Throws<InvalidDataException>(() => ShadowkeySaveState.ReadPlayer(data[..^1], templates));
         Assert.Throws<InvalidDataException>(() => ShadowkeySaveState.ReadPlayer([.. data, 0], templates));
     }
 
-    private static string WriteSave(string root)
+    private static string WriteSave(string root, (short Template, int Value, ushort? Extra)[]? containerEntries = null)
     {
-        (string Name, byte[] Data)[] members = [("character.dat", Player()), ("azra.dat", Level())];
+        (string Name, byte[] Data)[] members = [("character.dat", Player(containerEntries ?? [])), ("azra.dat", Level())];
         var path = Path.Combine(root, "game01.sav");
         using var writer = new BinaryWriter(File.Create(path));
         var directoryEnd = 8 + members.Sum(member => 2 + member.Name.Length + 1 + 8);
@@ -105,7 +130,7 @@ public sealed class ShadowkeySaveTests
         return path;
     }
 
-    private static byte[] Player() => Encode(writer =>
+    private static byte[] Player((short Template, int Value, ushort? Extra)[] containerEntries) => Encode(writer =>
     {
         Text(writer, "Ann", Encoding.Unicode);
         Pad(writer, 1028 + 70);
@@ -114,11 +139,22 @@ public sealed class ShadowkeySaveTests
         writer.Write(1);
         writer.Write(301);
         Pad(writer, 22 + 30);
-        Entity(writer, "Saved sword");
+        Entity(writer, "Saved sword", @"weapons\sword.s");
         Pad(writer, 3);
-        writer.Write(0);
+        writer.Write(containerEntries.Length);
+        foreach (var (template, value, extra) in containerEntries)
+        {
+            writer.Write(template);
+            writer.Write(value);
+            writer.Write((byte)(extra is null ? 0 : 1));
+            if (extra is { } stored)
+            {
+                writer.Write(stored);
+            }
+        }
+
         Pad(writer, 30);
-        Entity(writer, "Player");
+        Entity(writer, "Player", "player.s");
         writer.Write((short)0);
         for (var i = 1; i < 10; i++) writer.Write((short)-1);
         writer.Write((short)0);
@@ -145,14 +181,14 @@ public sealed class ShadowkeySaveTests
         Pad(writer, 3);
         writer.Write(0);
         Pad(writer, 30);
-        Entity(writer, "Guard");
+        Entity(writer, "Guard", @"monsters\guard.s");
         Pad(writer, 2);
     });
 
-    private static void Entity(BinaryWriter writer, string name)
+    private static void Entity(BinaryWriter writer, string name, string script)
     {
         Pad(writer, 12);
-        Text(writer, "body", Encoding.Latin1);
+        Text(writer, script, Encoding.Latin1);
         Pad(writer, 3);
         writer.Write(24);
         writer.Write(57);

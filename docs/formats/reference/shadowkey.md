@@ -750,6 +750,8 @@ for zones. Reports show the player name and current zone, inventory and quick sl
 script variables, and each saved zone's dimensions and objects. The template table provides object record layouts,
 which have no size or type field in the save itself. An unavailable template leaves the readable character or zone
 header visible with an explanation. Numeric stats whose meanings are unverified are reported in stored order.
+Each object names its script file (the Entity +0xE2 string, labelled "script", never "model"), and container entries
+are listed in the order the game restores them: the last stored entry first.
 
 Qualification covers synthetic saves and state serialized by the game writers under emulation. A save from a played
 N-Gage session still needs verification.

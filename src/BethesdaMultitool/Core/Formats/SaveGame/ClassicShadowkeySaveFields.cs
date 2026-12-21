@@ -163,9 +163,10 @@ internal static class ClassicShadowkeySaveFields
             AddInventory(fields, $"{section} · {name}", item.Body.Inventory, item.Body.Contents);
         }
 
+        // Listed as a load restores them: the load prepends each stored entry, so the last stored comes first.
         for (var i = 0; i < contents.Count; i++)
         {
-            var item = contents[i];
+            var item = contents[contents.Count - 1 - i];
             var extra = item.ExtraValue is { } value ? $", extra value {Number(value)}" : "";
             fields.Add(new(section, $"Container entry {Number(i + 1)}",
                 $"Template {Number(item.TemplateId)}, stored value {Number(item.StoredValue)}{extra}"));
@@ -183,8 +184,8 @@ internal static class ClassicShadowkeySaveFields
         var name = string.IsNullOrWhiteSpace(saved.Body.Name) ? saved.Template.Name : saved.Body.Name;
         var kind = ShadowkeyWorldLegend.KindName(saved.Template.Kind);
         var label = kind is null ? $"kind {Number(saved.Template.Kind)}" : kind;
-        var model = string.IsNullOrEmpty(saved.Body.Model) ? Number(saved.Body.ModelId) : saved.Body.Model;
-        return $"{name} ({label}, template {Number(saved.TemplateId)}, model {model})";
+        var script = string.IsNullOrEmpty(saved.Body.Script) ? "" : $", script {saved.Body.Script}";
+        return $"{name} ({label}, template {Number(saved.TemplateId)}{script})";
     }
 
     private static string Position(ShadowkeySavedBody body) => $"{Number(body.X)}, {Number(body.Y)}";
