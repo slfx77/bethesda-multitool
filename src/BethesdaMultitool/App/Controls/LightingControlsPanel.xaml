@@ -9,8 +9,8 @@
   <!-- Shared lighting controls used by both the 3D viewer and the 2D world map. Hosts embed this
        control inside their settings panel's "Lighting" expander (the expander header supplies the
        section title). Split into lighting toggles + time of day and a "Weather" section (weather
-       type + wind); rows can be hidden per host (the 2D map drives only the hillshade light
-       direction). -->
+       type + wind); rows can be hidden per host (the 2D map lights its ground, shaded relief,
+       water and rendered models by the switch, the hour and the weather). -->
   <StackPanel Spacing="10" MinWidth="280">
     <ToggleSwitch x:Name="LightingToggle" IsOn="True" live:RuntimeLocalization.Uid="LightingControlsPanel_LightingToggle"
                   Toggled="LightingToggle_Changed" />

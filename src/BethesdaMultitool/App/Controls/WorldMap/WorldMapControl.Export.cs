@@ -202,7 +202,7 @@ public sealed partial class WorldMapControl
                             var waterHeight = _currentDefaultWaterHeight;
                             var pal = palette;
                             var wpal = waterLook;
-                            var shading = TerrainShadingFor(exportGroundLight);
+                            var shading = TerrainShadingFor(exportGroundLight, req.ShadedRelief);
                             var tilePrepWallMs = tileTrace?.ElapsedMilliseconds(tilePrepStarted);
                             double? terrainWorkerWallMs = null;
                             var terrainAwaitStarted = tileTrace?.StartTiming() ?? 0;

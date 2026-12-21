@@ -62,7 +62,7 @@ public sealed partial class WorldMapControl
     private ComboBox DanglingRefsComboBox => SettingsPanel.DanglingRefsComboBox;
     private TextBlock DanglingRefsLabel => SettingsPanel.DanglingRefsLabel;
     private CheckBox ShadeVertexColorsCheckBox => SettingsPanel.ShadeVertexColorsCheckBox;
-    private CheckBox ShadeHillshadeCheckBox => SettingsPanel.ShadeHillshadeCheckBox;
+    private CheckBox ShadedReliefCheckBox => SettingsPanel.ShadedReliefCheckBox;
     private Expander ShadingMenu => SettingsPanel.ShadingExpander;
 
     // ========================================================================
@@ -150,7 +150,7 @@ public sealed partial class WorldMapControl
         Wire(p.MasterTerrainCheckBox, MasterTerrainCheckBox_Changed);
         Wire(p.RenderedObjectsCheckBox, RenderedObjectsCheckBox_Changed);
         Wire(p.ShadeVertexColorsCheckBox, ShadeVertexColorsCheckBox_Changed);
-        Wire(p.ShadeHillshadeCheckBox, ShadeHillshadeCheckBox_Changed);
+        Wire(p.ShadedReliefCheckBox, ShadedReliefCheckBox_Changed);
 
         p.DanglingRefsComboBox.SelectionChanged += DanglingRefsComboBox_SelectionChanged;
 
@@ -265,10 +265,10 @@ public sealed partial class WorldMapControl
         RebuildForShadingChange();
     }
 
-    private void ShadeHillshadeCheckBox_Changed(object sender, RoutedEventArgs e)
+    private void ShadedReliefCheckBox_Changed(object sender, RoutedEventArgs e)
     {
         if (_initializing) return;
-        _shadeHillshade = ShadeHillshadeCheckBox.IsChecked == true;
+        _shadedRelief = ShadedReliefCheckBox.IsChecked == true;
         RebuildForShadingChange();
     }
 
@@ -296,18 +296,19 @@ public sealed partial class WorldMapControl
     }
 
     /// <summary>
-    ///     Current terrain-texture shading: the VCLR switch, the hill-shade diagnostic (its fixed north-west light, null
-    ///     the renderer's default) and the map's light at the chosen hour (<see cref="CurrentGroundLight" />).
+    ///     Current terrain-texture shading: the VCLR switch and the map's light at the chosen hour
+    ///     (<see cref="CurrentGroundLight" />), on steeper slopes while Shaded relief is on.
     /// </summary>
-    private TerrainShadingOptions CurrentTerrainShading() => TerrainShadingFor(CurrentGroundLight());
+    private TerrainShadingOptions CurrentTerrainShading() => TerrainShadingFor(CurrentGroundLight(), _shadedRelief);
 
-    /// <summary>The terrain-texture shading under <paramref name="light" /> (the map's, or the export panel's).</summary>
-    private TerrainShadingOptions TerrainShadingFor(MapGroundLight? light) => new(
+    /// <summary>
+    ///     The terrain-texture shading under <paramref name="light" /> and a Shaded relief choice (the map's, or the
+    ///     export panel's). Where no game light resolves, the relief takes the flat shade's fixed sun: unlit ground
+    ///     would show none.
+    /// </summary>
+    private TerrainShadingOptions TerrainShadingFor(MapGroundLight? light, bool relief) => new(
         _shadeVertexColors,
-        _shadeHillshade,
-        null,
-        CurrentHillshadeZScale(),
-        light);
+        relief ? (light ?? MapGroundLight.FlatDiagnostic).WithRelief() : light);
 
     /// <summary>
     ///     Overlay request counters, convergence flags, coverage, and deterministic metrics from the

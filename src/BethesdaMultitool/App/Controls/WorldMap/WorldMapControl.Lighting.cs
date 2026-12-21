@@ -15,8 +15,8 @@ namespace BethesdaMultitool;
 ///     sun and ambient from the worldspace's weather at that hour (<see cref="MapDaylightResolver" />), for the Terrain
 ///     textures ground, the water on every layer (<see cref="MapWaterLook" />) and the Rendered models overlay.
 ///     Switching Lighting off draws the labelled diagnostic flat shade (<see cref="MapGroundLight.FlatDiagnostic" />,
-///     the 3D shaders' lighting-off branch) and the water unlit. The Slope layer and the
-///     hill-shade diagnostic keep their fixed north-west light: they are analysis views and do not follow the hour.
+///     the 3D shaders' lighting-off branch) and the water unlit. Shaded relief is this same light on steeper slopes
+///     (<see cref="MapGroundLight.WithRelief" />). The Slope layer keeps a fixed light: it is an analysis view.
 ///     The Weather list (owner request of December 18) picks the weather all three are lit by: the climate default
 ///     (the worldspace's own, resolved per worldspace) until the user picks one (<see cref="CurrentMapWeather" />).
 /// </summary>

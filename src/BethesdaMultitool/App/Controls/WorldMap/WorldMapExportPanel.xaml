@@ -88,6 +88,8 @@
             <CheckBox x:Name="GridCheckBox" x:FieldModifier="internal" IsChecked="True" live:RuntimeLocalization.Uid="WorldMapExportPanel_GridCheckBox" />
             <CheckBox x:Name="RenderedMeshesCheckBox" x:FieldModifier="internal" IsChecked="False"
                       live:RuntimeLocalization.Uid="WorldMapExportPanel_RenderedMeshesCheckBox" />
+            <CheckBox x:Name="ShadedReliefCheckBox" x:FieldModifier="internal" IsChecked="False" IsEnabled="False"
+                      live:RuntimeLocalization.Uid="WorldMapExportPanel_ShadedReliefCheckBox" />
           </StackPanel>
         </Expander>
 

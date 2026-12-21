@@ -25,6 +25,7 @@ internal sealed record MapExportRequest(
     bool Tiled,
     bool IncludeRenderedMeshes,
     bool IncludeMarkerLabels,
+    bool ShadedRelief,
     bool LightingEnabled,
     float LightingHour,
     WeatherRecord? LightingWeather);
@@ -103,7 +104,7 @@ public sealed partial class WorldMapControl
             : WorldMapLayerRenderer.HeightmapPixelsPerCell * 4;
 
     /// <summary>
-    ///     Subscribes the export panel's controls, mirroring <see cref="WireSettingsPanel" />. The five
+    ///     Subscribes the export panel's controls, mirroring <see cref="WireSettingsPanel" />. The
     ///     include checkboxes stay an export-only copy read at export time; they reach the live map only
     ///     while the Live preview runs (<see cref="RefreshExportPreview" />).
     /// </summary>
@@ -154,6 +155,8 @@ public sealed partial class WorldMapControl
 
     private void ExportLayer_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        // Relief shades the textured ground only; the box keeps its tick for when that layer is picked again.
+        ExportPanel.ShadedReliefCheckBox.IsEnabled = SelectedExportLayer == WorldMapLayer.TerrainTextures;
         UpdateExportOutputSize();
         RefreshExportPreview();
     }
@@ -258,6 +261,7 @@ public sealed partial class WorldMapControl
             ExportPanel.NavMeshCheckBox.IsChecked = _showNavMesh;
             ExportPanel.WaterCheckBox.IsChecked = _showWater;
             ExportPanel.GridCheckBox.IsChecked = _showCellGrid;
+            ExportPanel.ShadedReliefCheckBox.IsChecked = _shadedRelief;
             ExportPanel.Lighting.LightingEnabled = _gameLightingEnabled;
             ExportPanel.Lighting.GameHour = _gameHour;
             ExportPanel.Lighting.SelectWeather(_gameWeather);
@@ -521,6 +525,7 @@ public sealed partial class WorldMapControl
             Tiled: ExportPanel.TiledCheckBox.IsChecked == true,
             IncludeRenderedMeshes: ExportPanel.RenderedMeshesCheckBox.IsChecked == true,
             IncludeMarkerLabels: ExportPanel.MarkerLabelsCheckBox.IsChecked == true,
+            ShadedRelief: ExportPanel.ShadedReliefCheckBox.IsChecked == true,
             LightingEnabled: ExportPanel.Lighting.LightingEnabled,
             LightingHour: (float)ExportPanel.Lighting.GameHour,
             LightingWeather: ExportPanel.Lighting.CurrentWeatherSelection.Weather);

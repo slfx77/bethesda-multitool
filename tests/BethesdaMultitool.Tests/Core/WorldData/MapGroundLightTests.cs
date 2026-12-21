@@ -85,6 +85,42 @@ public sealed class MapGroundLightTests
         AssertClose(new Vector3(0.4f), light.ShadeAt(new Vector3(-1f, -1f, 0f)));
     }
 
+    /// <summary>
+    ///     Shaded relief (owner request of December 21) is the same light on slopes <c>ReliefSteepness</c> times steeper.
+    ///     A slope of 1 in 8 is shaded as the plain light shades 5.12 in 8, level ground keeps its shade, and moving the
+    ///     sun from east to west swaps the bright side. Near misses: a relief that darkens level ground, one with a fixed
+    ///     light, one that ignores the sun's colour.
+    /// </summary>
+    [Fact]
+    public void ReliefIsTheSameLightOnSteeperSlopes()
+    {
+        var game = BethesdaGame.FalloutNewVegas;
+        var sun = new Vector3(0.9f, 0.8f, 0.7f);
+        var ambient = new Vector3(0.3f, 0.25f, 0.2f);
+        var toEast = Vector3.Normalize(new Vector3(1f, 0f, 1f));
+        var morning = MapGroundLight.FromAtmosphere(Atmosphere(toEast, sun, ambient), game, 8f);
+        var evening = MapGroundLight.FromAtmosphere(
+            Atmosphere(toEast with { X = -toEast.X }, sun, ambient), game, 18f);
+        var eastSlope = new Vector3(1f, 0f, 8f);
+        var westSlope = new Vector3(-1f, 0f, 8f);
+
+        AssertClose(morning.ShadeAt(new Vector3(MapGroundLight.ReliefSteepness, 0f, 8f)),
+            morning.WithRelief().ShadeAt(eastSlope));
+        AssertClose(morning.ShadeAt(Vector3.UnitZ), morning.WithRelief().ShadeAt(Vector3.UnitZ));
+        Assert.Equal(8f, morning.WithRelief().Hour);
+
+        float Contrast(MapGroundLight light) => light.ShadeAt(eastSlope).X - light.ShadeAt(westSlope).X;
+        Assert.True(Contrast(morning.WithRelief()) > 3f * Contrast(morning));
+        Assert.True(Contrast(evening.WithRelief()) < -3f * Contrast(morning));
+        // No sun (a night's ambient alone): nothing to cast a relief, so the ground is not shaded by an invented light.
+        var dark = MapGroundLight.FromAtmosphere(Atmosphere(toEast, Vector3.Zero, ambient), game, 0f);
+        AssertClose(dark.ShadeAt(eastSlope), dark.WithRelief().ShadeAt(eastSlope));
+        // Lighting off keeps the flat diagnostic's fixed sun, on the steeper slope.
+        AssertClose(MapGroundLight.FlatDiagnostic.ShadeAt(new Vector3(MapGroundLight.ReliefSteepness, 0f, 8f)),
+            MapGroundLight.FlatDiagnostic.WithRelief().ShadeAt(eastSlope));
+        Assert.True(MapGroundLight.FlatDiagnostic.WithRelief().IsDiagnosticFlatShade);
+    }
+
     [Fact]
     public void StarfieldIsDrawnUnlitWithItsReason()
     {

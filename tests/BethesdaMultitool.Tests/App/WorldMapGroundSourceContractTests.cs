@@ -59,7 +59,7 @@ public sealed class WorldMapGroundSourceContractTests
     public void TheMapIsLitLikeTheGameAtNoonByDefault()
     {
         // Owner decision of December 2: on by default at noon, each game's own weather (no weather: null, PAL-01); the
-        // flat shade only as the labelled diagnostic; the hill-shade diagnostic replaces the light while on.
+        // flat shade only as the labelled diagnostic; Shaded relief is the same light, never a second one.
         Assert.Equal(12f, MapDaylightResolver.DefaultHour);
         var lighting = SourceContract.ReadAppSource("WorldMapControl.Lighting.cs");
         Assert.Contains("private float _gameHour = MapDaylightResolver.DefaultHour;", lighting, StringComparison.Ordinal);
@@ -76,12 +76,47 @@ public sealed class WorldMapGroundSourceContractTests
 
         var construct = SourceContract.ReadAppSource("WorldMapControl.xaml.cs");
         Assert.Contains("LightingPanel.LightingEnabled = _gameLightingEnabled;", construct, StringComparison.Ordinal);
-        Assert.Contains("CurrentGroundLight());", SourceContract.ReadAppSource("WorldMapControl.ViewControls.cs"),
-            StringComparison.Ordinal);
+        Assert.Contains("TerrainShadingFor(CurrentGroundLight(), _shadedRelief);",
+            SourceContract.ReadAppSource("WorldMapControl.ViewControls.cs"), StringComparison.Ordinal);
         Assert.Contains("enableLighting: _gameLightingEnabled, gameHour: _gameHour,",
             SourceContract.ReadAppSource("WorldMapControl.TopDown.cs"), StringComparison.Ordinal);
-        Assert.Contains("var light = shading.HillShade ? null : shading.Light;",
+        Assert.Contains("var light = shading.Light;",
             SourceContract.ReadAppSource("WorldMapTextureBlitter.cs"), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    ///     Owner request of December 21: shaded relief over the textured map in the view and in the PNG export, following
+    ///     the lighting controls. Both take their own light (the map's, the export panel's) through one method, which
+    ///     steepens that light's slopes; the export and its Live preview have a box of their own.
+    /// </summary>
+    [Fact]
+    public void ShadedReliefIsTheMapsOwnLightInTheViewAndInTheExport()
+    {
+        var view = SourceContract.ReadAppSource("WorldMapControl.ViewControls.cs");
+        Assert.Contains("relief ? (light ?? MapGroundLight.FlatDiagnostic).WithRelief() : light);", view,
+            StringComparison.Ordinal);
+        Assert.Contains("Wire(p.ShadedReliefCheckBox, ShadedReliefCheckBox_Changed);", view, StringComparison.Ordinal);
+        Assert.Contains("private bool _shadedRelief;", SourceContract.ReadAppSource("WorldMapControl.xaml.cs"),
+            StringComparison.Ordinal);
+        Assert.Contains("var shading = TerrainShadingFor(exportGroundLight, req.ShadedRelief);",
+            SourceContract.ReadAppSource("WorldMapControl.Export.cs"), StringComparison.Ordinal);
+
+        var panel = SourceContract.ReadAppSource("WorldMapControl.ExportPanel.cs");
+        Assert.Contains("ShadedRelief: ExportPanel.ShadedReliefCheckBox.IsChecked == true,", panel,
+            StringComparison.Ordinal);
+        Assert.Contains("ExportPanel.ShadedReliefCheckBox.IsChecked = _shadedRelief;", panel, StringComparison.Ordinal);
+        var preview = SourceContract.ReadAppSource("WorldMapExportPreview.cs");
+        Assert.Contains("panel.RenderedMeshesCheckBox, panel.ShadedReliefCheckBox", preview, StringComparison.Ordinal);
+        Assert.Contains("settings.ShadedReliefCheckBox.IsChecked = layers.ShadedRelief;", preview,
+            StringComparison.Ordinal);
+
+        // Every lighting control re-bakes the ground, so the relief follows it live.
+        var lighting = SourceContract.ReadAppSource("WorldMapControl.Lighting.cs");
+        foreach (var handler in new[] { "LightingToggled", "TimeChanged", "WeatherChanged" })
+        {
+            var body = SourceContract.Extract(lighting, "private void LightingPanel_" + handler + "(", "\n    }");
+            Assert.Contains("RebuildForLightingChange();", body, StringComparison.Ordinal);
+        }
     }
 
     [Fact]

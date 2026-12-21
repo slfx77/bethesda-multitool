@@ -98,9 +98,9 @@
 
     <!-- ============================== Shading ============================== -->
     <!-- Terrain-texture shading (shown only for the TerrainTextures layer — owner toggles this expander's
-         Visibility): the vertex colours the game draws (on; off is a diagnostic) and the hill-shade diagnostic,
-         a fixed north-west relief that replaces the game's light while it is on. -->
-    <Expander x:Name="ShadingExpander" x:FieldModifier="internal" Visibility="Collapsed"
+         Visibility): the vertex colours the game draws (on; off is a diagnostic) and Shaded relief, the map's own
+         light on steeper slopes, so it follows the Lighting rows above (owner request of December 21). -->
+    <Expander x:Name="ShadingExpander" x:FieldModifier="internal" Visibility="Collapsed" IsExpanded="True"
               HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
       <Expander.Header>
         <TextBlock live:RuntimeLocalization.Uid="WorldMapSettingsPanel_Shading" FontWeight="SemiBold"
@@ -108,7 +108,7 @@
       </Expander.Header>
       <StackPanel Spacing="8">
         <CheckBox x:Name="ShadeVertexColorsCheckBox" x:FieldModifier="internal" live:RuntimeLocalization.Uid="WorldMapSettingsPanel_ShadeVertexColorsCheckBox" />
-        <CheckBox x:Name="ShadeHillshadeCheckBox" x:FieldModifier="internal" live:RuntimeLocalization.Uid="WorldMapSettingsPanel_ShadeHillshadeCheckBox" />
+        <CheckBox x:Name="ShadedReliefCheckBox" x:FieldModifier="internal" live:RuntimeLocalization.Uid="WorldMapSettingsPanel_ShadedReliefCheckBox" />
       </StackPanel>
     </Expander>
 

@@ -886,23 +886,6 @@ internal static class WorldMapLayerRenderer
     }
 
     /// <summary>
-    ///     Seamless 33×33 hillshade GRAY grid (one byte per vertex) for a cell, used by the textured
-    ///     hill-shade modulation (item 6). Wraps <see cref="RenderCellHillshadeBordered" /> and keeps
-    ///     only its (R==G==B) gray channel.
-    /// </summary>
-    internal static byte[] ComputeCellHillshadeGray(
-        CellRecord cell, DecodedTerrainCell terrain,
-        IReadOnlyDictionary<(int gx, int gy), CellRecord>? cellByGrid,
-        WorldRenderCache? cache, Vector3? lightDir,
-        float zScale = WorldMapHillshadeRenderer.DefaultZScale)
-    {
-        var rgba = RenderCellHillshadeBordered(cell, terrain, cellByGrid, cache, lightDir, zScale);
-        var gray = new byte[HmGridSize * HmGridSize];
-        for (var i = 0; i < gray.Length; i++) gray[i] = rgba[i * 4];
-        return gray;
-    }
-
-    /// <summary>
     ///     Decoded terrain for a neighbour cell, or null when there is no such cell (worldspace
     ///     edge) or it has no terrain. Used to feed the hillshade border ring.
     /// </summary>
@@ -986,10 +969,9 @@ internal static class WorldMapLayerRenderer
         if (!cell.GridX.HasValue || !cell.GridY.HasValue) return null;
 
         // Single-cell detail render: the shared overview path produces this cell's own blended diffuse, then applies
-        // VCLR/hillshade shading. No cross-cell neighbour blend (a null grid index), except Morrowind's texture
-        // squares, which take their north, west and north-west neighbours as the engine always does
-        // (WorldMapMorrowindSquareBlitter.NeighbourIndex is null for every other game); the shading stays unbordered,
-        // as the Slope layer's.
+        // the vertex colours and the map's light. No cross-cell neighbour blend (a null grid index), except Morrowind's
+        // texture squares, which take their north, west and north-west neighbours as the engine always does
+        // (WorldMapMorrowindSquareBlitter.NeighbourIndex is null for every other game).
         palette.Preload([cell]);
         return WorldMapTextureBlitter.RenderTerrainTextureCellOverview(
             cell, palette, defaultWaterHeight, showWater, cache,

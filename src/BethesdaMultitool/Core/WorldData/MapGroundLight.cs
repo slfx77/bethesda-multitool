@@ -18,21 +18,33 @@ namespace BethesdaMultitool.Core.WorldData;
 ///         <see cref="FlatDiagnostic" /> is the same shader's lighting-off branch, <c>0.4 + 0.6 * saturate(N . (0.5,
 ///         0.5, 1))</c>: a fixed sun no game uses, offered only as a labelled diagnostic.
 ///     </para>
+///     <para>
+///         <see cref="WithRelief" /> is the map's Shaded relief (owner request of December 21): the same light on ground
+///         whose slopes are <see cref="ReliefSteepness" /> times steeper, so hills stand out over the textures and follow
+///         every lighting control. A view aid, off by default; not any game's look.
+///     </para>
 /// </summary>
 internal sealed class MapGroundLight
 {
+    /// <summary>
+    ///     How many times steeper <see cref="WithRelief" /> makes the ground's slopes: the strength of the hill-shade it
+    ///     replaces, which took 0.02 per unit of height over two 128-unit vertex steps (0.02 * 256).
+    /// </summary>
+    internal const float ReliefSteepness = 5.12f;
+
     private static readonly Vector3 DiagnosticSunDirection = Vector3.Normalize(new Vector3(0.5f, 0.5f, 1f));
 
     private readonly Vector3 _ambient;
     private readonly AtmosphereState.ResolvedAmbientCube? _ambientCube;
     private readonly SkyrimDirectionalAmbientTransform? _ambientRows;
     private readonly float _ambientScale;
+    private readonly float _slopeScale;
     private readonly Vector3 _sunColor;
     private readonly Vector3 _sunToLight;
 
     private MapGroundLight(BethesdaGame game, float hour, Vector3 sunToLight, Vector3 sunColor, Vector3 ambient,
         float ambientScale, AtmosphereState.ResolvedAmbientCube? ambientCube,
-        SkyrimDirectionalAmbientTransform? ambientRows, bool isDiagnosticFlatShade)
+        SkyrimDirectionalAmbientTransform? ambientRows, bool isDiagnosticFlatShade, float slopeScale = 1f)
     {
         Game = game;
         Hour = hour;
@@ -43,6 +55,7 @@ internal sealed class MapGroundLight
         _ambientCube = ambientCube;
         _ambientRows = ambientRows;
         IsDiagnosticFlatShade = isDiagnosticFlatShade;
+        _slopeScale = slopeScale;
     }
 
     /// <summary>
@@ -81,6 +94,16 @@ internal sealed class MapGroundLight
     }
 
     /// <summary>
+    ///     The same light (sun, ambient, hour, weather, or the flat diagnostic) on slopes <see cref="ReliefSteepness" />
+    ///     times steeper: level ground keeps its shade, slopes toward the sun brighten and slopes away darken more.
+    /// </summary>
+    internal MapGroundLight WithRelief()
+    {
+        return new MapGroundLight(Game, Hour, _sunToLight, _sunColor, _ambient, _ambientScale, _ambientCube,
+            _ambientRows, IsDiagnosticFlatShade, ReliefSteepness);
+    }
+
+    /// <summary>
     ///     The light factor (per channel, 0 and up, not clamped above) for a ground normal, +Z up; the caller multiplies
     ///     the albedo and vertex colour by it, as the shader does before its fog and display stages. A zero or
     ///     non-finite normal is taken as +Z.
@@ -91,6 +114,12 @@ internal sealed class MapGroundLight
         var n = float.IsFinite(lengthSquared) && lengthSquared > 1e-12f
             ? normal / MathF.Sqrt(lengthSquared)
             : Vector3.UnitZ;
+        if (!_slopeScale.Equals(1f))
+        {
+            // The normal of z = f(x, y) is (-dz/dx, -dz/dy, 1): scaling X and Y scales the slope.
+            n = Vector3.Normalize(new Vector3(n.X * _slopeScale, n.Y * _slopeScale, n.Z));
+        }
+
         if (IsDiagnosticFlatShade)
         {
             return new Vector3(0.4f + 0.6f * Saturate(Vector3.Dot(n, DiagnosticSunDirection)));

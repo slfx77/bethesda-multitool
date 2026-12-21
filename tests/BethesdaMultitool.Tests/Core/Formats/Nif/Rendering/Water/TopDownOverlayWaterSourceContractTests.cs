@@ -207,7 +207,8 @@ public sealed class TopDownOverlayWaterSourceContractTests
         Assert.Contains("enableLighting: req.LightingEnabled, gameHour: req.LightingHour,", export,
             StringComparison.Ordinal);
         Assert.Contains("mapWeather: MapWeatherFor(req.LightingWeather));", export, StringComparison.Ordinal);
-        Assert.Contains("var shading = TerrainShadingFor(exportGroundLight);", export, StringComparison.Ordinal);
+        Assert.Contains("var shading = TerrainShadingFor(exportGroundLight, req.ShadedRelief);", export,
+            StringComparison.Ordinal);
         Assert.DoesNotContain("CurrentWaterLook()", export, StringComparison.Ordinal);
     }
 

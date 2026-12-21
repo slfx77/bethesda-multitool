@@ -306,9 +306,9 @@ public sealed partial class WorldMapControl : UserControl, IDisposable
     // --- Click detection ---
     private Vector2 _pointerDownScreen;
     private bool _pointerWasDragged;
-    private bool _shadeHillshade; // the hill-shade diagnostic, default OFF
+    private bool _shadedRelief; // the map's light on steeper slopes (MapGroundLight.WithRelief), default OFF
 
-    // --- Terrain-textures shading (independent VCLR + hillshade modulation of the textured layer) ---
+    // --- Terrain-textures shading (the vertex colours; Shaded relief is above) ---
     private bool _shadeVertexColors = true; // default ON (engine-accurate tint, preserves prior look)
     private bool _showCellGrid = true;
 
@@ -471,10 +471,10 @@ public sealed partial class WorldMapControl : UserControl, IDisposable
         // panel's toggle and hour to match while _initializing is still true, so its handlers early-return.
         LightingPanel.LightingEnabled = _gameLightingEnabled;
         LightingPanel.GameHour = _gameHour;
-        // Terrain-textures shading checkboxes: VCLR on, hillshade off (handlers early-return while
+        // Terrain-textures shading checkboxes: VCLR on, shaded relief off (handlers early-return while
         // _initializing, so this just syncs the visual state to the backing fields).
         ShadeVertexColorsCheckBox.IsChecked = _shadeVertexColors;
-        ShadeHillshadeCheckBox.IsChecked = _shadeHillshade;
+        ShadedReliefCheckBox.IsChecked = _shadedRelief;
         _initializing = false; // XAML load done — filter toggle handlers may now run for real.
         // The cell browser is the shared CellListControl; in 2D selecting a cell inspects it.
         CellList.CellActivated += CellList_CellActivated;
@@ -902,7 +902,7 @@ public sealed partial class WorldMapControl : UserControl, IDisposable
     ///         <paramref name="dropWorldWater" /> exists because the world-water layer is keyed on the
     ///         WORLDSPACE and is built colour-complete regardless of the water toggle, so only a
     ///         worldspace switch invalidates it. Rebuilds triggered by TERRAIN SHADING (the vertex-colour
-    ///         and hillshade checkboxes, which are visible only on the Terrain Textures layer) must pass
+    ///         and shaded relief checkboxes, which are visible only on the Terrain Textures layer) must pass
     ///         <c>false</c>: dropping it there re-kicked a second full-worldspace heightmap pass on a
     ///         background core, concurrently with the terrain aggregate's own — for a change that has
     ///         nothing to do with water.

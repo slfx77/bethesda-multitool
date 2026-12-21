@@ -23,14 +23,6 @@ namespace BethesdaMultitool;
 /// </summary>
 internal static class WorldMapTextureBlitter
 {
-    private const int HmGridSize = 33;
-
-    /// <summary>
-    ///     The hill-shade DIAGNOSTIC (the Shading panel's "Hill-shade (diagnostic)", off by default): the darkest factor
-    ///     its fixed north-west relief may apply. Not any game's light; it replaces the map's light while it is on.
-    /// </summary>
-    private const float HillshadeMultiplyFloor = 0.5f;
-
     /// <summary>
     ///     Why the layer is refused when no landscape texture can be loaded (no texture archives next to the plugin): the
     ///     regions view is not shown under this layer's name.
@@ -140,8 +132,7 @@ internal static class WorldMapTextureBlitter
         }
 
         var rgba = new byte[pixelsPerCell * pixelsPerCell * 4];
-        // The hill-shade diagnostic replaces the game's light: it is a fixed north-west relief, not any game's sun.
-        var light = shading.HillShade ? null : shading.Light;
+        var light = shading.Light;
         var report = UnresolvedReporter(palette);
         var originX = cell.GridX.Value * surface.CellWorldSize;
         var originY = cell.GridY.Value * surface.CellWorldSize;
@@ -164,11 +155,6 @@ internal static class WorldMapTextureBlitter
             }
             DrawnGroundSampling.Fill(rgba, pixelsPerCell, surface, heights, originX, originY, shading.VertexColors,
                 light, ref albedo, report);
-        }
-
-        if (shading.HillShade)
-        {
-            ApplyHillshadeDiagnostic(rgba, pixelsPerCell, shading, cell, cache, cellByGrid);
         }
 
         WorldMapWaterRenderer.ApplyCellWater(rgba, cell, defaultWaterHeight, showWater, pixelsPerCell, cache, water);
@@ -293,57 +279,6 @@ internal static class WorldMapTextureBlitter
         }
 
         return table;
-    }
-
-    /// <summary>
-    ///     The hill-shade DIAGNOSTIC: multiplies the tile by a Lambertian relief of the 33 analysis grid under the fixed
-    ///     north-west light, eased toward <see cref="HillshadeMultiplyFloor" />, sampled bilinearly. An analysis aid
-    ///     (the Slope layer's shading), not the game's light; the tile was drawn unlit for it.
-    /// </summary>
-    private static void ApplyHillshadeDiagnostic(
-        byte[] rgba, int pixelsPerCell, TerrainShadingOptions shading,
-        CellRecord cell, WorldRenderCache? cache,
-        IReadOnlyDictionary<(int gx, int gy), CellRecord>? cellByGrid)
-    {
-        var terrain = cache?.GetTerrain(cell) ?? DecodedTerrainCell.Decode(cell);
-        if (!terrain.HasTerrain || pixelsPerCell < 2)
-        {
-            return;
-        }
-
-        var shadeGray = WorldMapLayerRenderer.ComputeCellHillshadeGray(
-            cell, terrain, cellByGrid, cache, shading.LightDir, shading.ZScale);
-
-        var pixelToVertex = (float)(HmGridSize - 1) / (pixelsPerCell - 1);
-        for (var py = 0; py < pixelsPerCell; py++)
-        {
-            var vyFloat = py * pixelToVertex;
-            var vy0 = Math.Min((int)vyFloat, HmGridSize - 2);
-            var fy = vyFloat - vy0;
-            for (var px = 0; px < pixelsPerCell; px++)
-            {
-                var vxFloat = px * pixelToVertex;
-                var vx0 = Math.Min((int)vxFloat, HmGridSize - 2);
-                var fx = vxFloat - vx0;
-                var m = HillshadeMultiplyFloor
-                        + (1f - HillshadeMultiplyFloor) * BilinearGray(shadeGray, vx0, vy0, fx, fy);
-                var dst = (py * pixelsPerCell + px) * 4;
-                rgba[dst] = (byte)(rgba[dst] * m);
-                rgba[dst + 1] = (byte)(rgba[dst + 1] * m);
-                rgba[dst + 2] = (byte)(rgba[dst + 2] * m);
-            }
-        }
-    }
-
-    /// <summary>Bilinearly samples the image-order gray grid at (vx0+fx, vy0+fy), returning 0..1.</summary>
-    private static float BilinearGray(byte[] gray, int vx0, int vy0, float fx, float fy)
-    {
-        var g00 = gray[vy0 * HmGridSize + vx0];
-        var g10 = gray[vy0 * HmGridSize + vx0 + 1];
-        var g01 = gray[(vy0 + 1) * HmGridSize + vx0];
-        var g11 = gray[(vy0 + 1) * HmGridSize + vx0 + 1];
-        return (g00 * (1f - fx) * (1f - fy) + g10 * fx * (1f - fy)
-                                            + g01 * (1f - fx) * fy + g11 * fx * fy) / 255f;
     }
 
     private static IReadOnlyList<LandTextureLayer>? NeighborLayers(

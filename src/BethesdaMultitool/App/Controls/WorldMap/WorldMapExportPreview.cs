@@ -4,7 +4,7 @@ using Microsoft.UI.Xaml.Controls;
 namespace BethesdaMultitool;
 
 /// <summary>
-///     The map data layer, the six include toggles and the light (the switch, the hour and the Weather choice, null the
+///     The map data layer, the seven include toggles and the light (the switch, the hour and the Weather choice, null the
 ///     climate default), as the export panel or the live map sets them.
 /// </summary>
 internal readonly record struct WorldMapExportLayers(
@@ -15,6 +15,7 @@ internal readonly record struct WorldMapExportLayers(
     bool Grid,
     bool RenderedMeshes,
     bool MarkerLabels,
+    bool ShadedRelief,
     bool Lighting,
     double Hour,
     WeatherRecord? Weather);
@@ -31,11 +32,11 @@ internal static class WorldMapExportPreview
 {
     /// <summary>The export panel's Include boxes, in panel order.</summary>
     /// <param name="panel">The 2D export panel.</param>
-    /// <returns>The six boxes.</returns>
+    /// <returns>The seven boxes.</returns>
     public static CheckBox[] IncludeBoxes(WorldMapExportPanel panel) =>
     [
         panel.MarkersCheckBox, panel.MarkerLabelsCheckBox, panel.NavMeshCheckBox, panel.WaterCheckBox,
-        panel.GridCheckBox, panel.RenderedMeshesCheckBox
+        panel.GridCheckBox, panel.RenderedMeshesCheckBox, panel.ShadedReliefCheckBox
     ];
 
     /// <summary>What the export would draw now.</summary>
@@ -50,6 +51,7 @@ internal static class WorldMapExportPreview
         panel.GridCheckBox.IsChecked == true,
         panel.RenderedMeshesCheckBox.IsChecked == true,
         panel.MarkerLabelsCheckBox.IsChecked == true,
+        panel.ShadedReliefCheckBox.IsChecked == true,
         panel.Lighting.LightingEnabled,
         panel.Lighting.GameHour,
         panel.Lighting.CurrentWeatherSelection.Weather);
@@ -66,6 +68,7 @@ internal static class WorldMapExportPreview
         settings.CellGridCheckBox.IsChecked == true,
         settings.RenderedObjectsCheckBox.IsChecked == true,
         settings.MarkerLabelsCheckBox.IsChecked == true,
+        settings.ShadedReliefCheckBox.IsChecked == true,
         settings.Lighting.LightingEnabled,
         settings.Lighting.GameHour,
         settings.Lighting.CurrentWeatherSelection.Weather);
@@ -82,6 +85,7 @@ internal static class WorldMapExportPreview
         // The rendered-models overlay needs the 3D provider; its box is disabled (and unchecked) until it is up.
         settings.RenderedObjectsCheckBox.IsChecked = layers.RenderedMeshes && settings.RenderedObjectsCheckBox.IsEnabled;
         settings.MarkerLabelsCheckBox.IsChecked = layers.MarkerLabels;
+        settings.ShadedReliefCheckBox.IsChecked = layers.ShadedRelief;
         // The light through the map's own Lighting rows: only a value that differs raises its handler.
         settings.Lighting.LightingEnabled = layers.Lighting;
         settings.Lighting.GameHour = layers.Hour;
