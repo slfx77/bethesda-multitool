@@ -78,6 +78,9 @@ public sealed partial class AssetBrowserTab
         GalleryLocation.Initialize(localization);
         GalleryLocation.UpRequested += (_, _) => GoUpOneLevel();
         GalleryLocation.SelectFolderContentsRequested += (_, _) => SelectGalleryFolderContents();
+        // Use the same responsive file cards as the other Explore galleries. Details keeps the
+        // Bethesda column schema and both views share the same lazy source and check state.
+        AssetGalleryView.UseExploreTiles();
         AssetGalleryView.ItemsView.ItemsSource = _gallery;
         // Shared's fit reads the source only for a header with a SortProperty (none here); the opt-out keeps it from
         // enumerating the lazy source if one is ever added.

@@ -72,6 +72,7 @@ public sealed class AssetGalleryLazySourceContractTests
             "private void InitializeGallery(LocalizationController localization)", "\n    }\n");
 
         SourceContract.AssertOrder(initialize,
+            "AssetGalleryView.UseExploreTiles();",
             "AssetGalleryView.ItemsView.ItemsSource = _gallery;",
             "AssetGalleryView.MeasuresUnrealizedRows = false;",
             "_galleryTable = new AssetGalleryTable(");

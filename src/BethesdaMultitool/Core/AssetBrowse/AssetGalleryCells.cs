@@ -58,9 +58,8 @@ internal static class AssetGalleryCells
 
     /// <summary>
     ///     The one line under a gallery tile's name: the kind and the size as <see cref="Size" /> abbreviates it
-    ///     ("Video; 336.9 MB"). The tile is 112 DIP wide and draws this line once, so the decoded size, the frame count,
-    ///     the duration and the exact byte count are left to the tooltip, the list row and the Details columns; with
-    ///     them the line was cut after about twenty characters.
+    ///     (for example, "Video; 336.9 MB"). The card width changes with the zoom and available columns.
+    ///     The tooltip, list row and Details columns keep decoded dimensions, frame count, duration and exact bytes.
     /// </summary>
     /// <param name="kindLabel">The current-language name of the file's kind.</param>
     /// <param name="bytes">The size the source reports.</param>
