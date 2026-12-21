@@ -25,17 +25,24 @@ namespace BethesdaMultitool;
 ///     </para>
 ///     <para>
 ///         Until the user drags the preview splitter, the preview column follows the workspace proportions of the three
-///         columns (<see cref="AssetPaneLayout.DefaultPreviewWidth" />); a width the pane applied itself is never stored
-///         as a choice (<see cref="AssetPaneLayout.IsUserWidth" />), and a dragged width is kept from then on
-///         (<see cref="AssetPaneLayout.PreviewWidthChosen" />).
+///         columns (<see cref="AssetPaneLayout.DefaultPreviewWidth" />). Only a width set while the splitter is dragged
+///         or moved with the keyboard is stored as a choice (<see cref="AssetPaneLayout.PreviewWidthChosen" />); the
+///         column shows it narrowed to the window so the results keep three tiles
+///         (<see cref="AssetPaneLayout.ShownPreviewWidth" />), and a narrow window or the width clamp never rewrites it.
 ///     </para>
 /// </summary>
 public sealed partial class AssetBrowserTab
 {
     private static readonly TimeSpan LayoutSaveDelay = TimeSpan.FromMilliseconds(500);
 
-    /// <summary>The preview width this pane last applied itself (the XAML width until the first default).</summary>
-    private double _appliedPreviewWidth = AssetPaneLayout.InitialPreviewWidth;
+    /// <summary>Whether the user is moving the preview splitter (a drag, or its arrow keys).</summary>
+    private bool _previewSplitterMoving;
+
+    /// <summary>The preview splitter's handlers, kept so retirement removes the same delegates it added.</summary>
+    private ManipulationStartedEventHandler? _splitterStarted;
+    private ManipulationCompletedEventHandler? _splitterCompleted;
+    private KeyEventHandler? _splitterKeyDown;
+    private KeyEventHandler? _splitterKeyUp;
 
     private PanelWidthClamp? _paneClamp;
     private WorkflowSettingsStore? _layoutStore;
@@ -79,6 +86,15 @@ public sealed partial class AssetBrowserTab
         PreviewPanel.CollapsedChanged += PreviewPanel_CollapsedChanged;
         TreePanel.SizeChanged += Pane_SizeChanged;
         PreviewPanel.SizeChanged += Pane_SizeChanged;
+        // The splitter handles its own manipulation and arrow keys, so listen to handled events too.
+        _splitterStarted = PreviewSplitterManipulationStarted;
+        _splitterCompleted = PreviewSplitterManipulationCompleted;
+        _splitterKeyDown = PreviewSplitterKeyDown;
+        _splitterKeyUp = PreviewSplitterKeyUp;
+        PreviewSplitter.AddHandler(ManipulationStartedEvent, _splitterStarted, true);
+        PreviewSplitter.AddHandler(ManipulationCompletedEvent, _splitterCompleted, true);
+        PreviewSplitter.AddHandler(KeyDownEvent, _splitterKeyDown, true);
+        PreviewSplitter.AddHandler(KeyUpEvent, _splitterKeyUp, true);
         AssetColumns.SizeChanged += AssetColumns_SizeChanged;
         AssetGalleryView.ViewModeChanged += AssetGalleryView_ModeChanged;
         _paneClamp = new PanelWidthClamp(AssetColumns, TreeColumn, GalleryColumn, PreviewColumn);
@@ -118,12 +134,12 @@ public sealed partial class AssetBrowserTab
         if (!_disposed)
         {
             UpdateTreePlacement();
-            ApplyDefaultPreviewWidth();
+            ApplyPreviewWidth();
         }
     }
 
     /// <summary>
-    ///     Applies persisted widths to expanded columns (a preview width only when the user chose it, else the responsive
+    ///     Applies persisted widths to expanded columns (a chosen preview width as the window shows it, else the responsive
     ///     proportions of the columns), then the collapsed flags through the Shared panels.
     /// </summary>
     /// <param name="layout">The parsed, already clamped layout.</param>
@@ -134,19 +150,7 @@ public sealed partial class AssetBrowserTab
         {
             _paneLayout = layout;
             if (!TreePanel.IsCollapsed) TreeColumn.Width = new GridLength(layout.TreeWidth);
-            if (!PreviewPanel.IsCollapsed)
-            {
-                if (layout.PreviewWidthChosen)
-                {
-                    PreviewColumn.Width = new GridLength(layout.PreviewWidth);
-                    _appliedPreviewWidth = layout.PreviewWidth;
-                }
-                else
-                {
-                    ApplyDefaultPreviewWidth();
-                }
-            }
-
+            ApplyPreviewWidth();
             TreePanel.SetCollapsed(layout.TreeCollapsed);
             PreviewPanel.SetCollapsed(layout.PreviewCollapsed);
         }
@@ -154,28 +158,30 @@ public sealed partial class AssetBrowserTab
     }
 
     /// <summary>
-    ///     Gives an expanded preview column the default width for the current columns (responsive proportions, within the gallery's
-    ///     and the preview's minima) while the user has not chosen one; a column not laid out yet waits for its size.
+    ///     Gives an expanded preview column its width for the current columns: the chosen width narrowed so the results keep
+    ///     three tiles, or while none is chosen the responsive proportions (both within the preview's minimum); a column
+    ///     not laid out yet waits for its size.
     /// </summary>
-    private void ApplyDefaultPreviewWidth()
+    private void ApplyPreviewWidth()
     {
         var columns = AssetColumns.ActualWidth;
-        if (_paneLayout.PreviewWidthChosen || PreviewPanel.IsCollapsed || !double.IsFinite(columns) || columns <= 0)
+        if (PreviewPanel.IsCollapsed || !double.IsFinite(columns) || columns <= 0)
         {
             return;
         }
 
         var tree = TreeColumn.Width.IsAbsolute ? TreeColumn.Width.Value : TreeColumn.ActualWidth;
-        var width = AssetPaneLayout.DefaultPreviewWidth(columns, tree,
-            AssetGalleryView.ViewMode == BrowserViewMode.List);
-        _appliedPreviewWidth = width;
+        var details = AssetGalleryView.ViewMode == BrowserViewMode.List;
+        var width = _paneLayout.PreviewWidthChosen
+            ? AssetPaneLayout.ShownPreviewWidth(_paneLayout.PreviewWidth, columns, tree, details)
+            : AssetPaneLayout.DefaultPreviewWidth(columns, tree, details);
         if (!PreviewColumn.Width.IsAbsolute || AssetPaneLayout.IsUserWidth(PreviewColumn.Width.Value, width))
         {
             PreviewColumn.Width = new GridLength(width);
         }
     }
 
-    /// <summary>Lets an undragged preview column follow the window once the persisted layout is restored.</summary>
+    /// <summary>Lets the preview column follow the window once the persisted layout is restored.</summary>
     /// <param name="sender">The three-column grid.</param>
     /// <param name="args">The new size.</param>
     private void AssetColumns_SizeChanged(object sender, SizeChangedEventArgs args)
@@ -186,15 +192,15 @@ public sealed partial class AssetBrowserTab
         }
 
         UpdateTreePlacement();
-        ApplyDefaultPreviewWidth();
+        ApplyPreviewWidth();
     }
 
-    /// <summary>Rebalances the default preview when the retained gallery changes between thumbnails and Details.</summary>
+    /// <summary>Rebalances the preview when the retained gallery changes between thumbnails and Details.</summary>
     private void AssetGalleryView_ModeChanged(object? sender, EventArgs args)
     {
         if (_disposed || !_paneLayoutRestored) return;
         UpdateTreePlacement();
-        ApplyDefaultPreviewWidth();
+        ApplyPreviewWidth();
     }
 
     /// <summary>Records the tree panel's collapsed flag; hiding the file list changes no presentation.</summary>
@@ -225,7 +231,7 @@ public sealed partial class AssetBrowserTab
         if (_disposed || !_paneLayoutRestored) return;
 
         UpdateTreePlacement();
-        ApplyDefaultPreviewWidth();
+        ApplyPreviewWidth();
         if (openTree && _treeIsOverlay && !_paneLayout.TreeCollapsed && !_compactFileTree.IsOpen)
         {
             ShowCompactFileTree();
@@ -252,11 +258,11 @@ public sealed partial class AssetBrowserTab
         }
         _extraction.UpdateExtractionPanels();
         _paneLayout = _paneLayout.WithPreviewCollapsed(PreviewPanel.IsCollapsed);
-        // Expanding restores the width the column had; an undragged column takes the current default instead.
+        // Expanding shows the chosen width as the window allows, or the current default when none is chosen.
         if (_paneLayoutRestored)
         {
             UpdateTreePlacement();
-            if (!_previewCollapsed) ApplyDefaultPreviewWidth();
+            if (!_previewCollapsed) ApplyPreviewWidth();
         }
 
         if (!_applyingPaneLayout) QueuePaneLayoutSave();
@@ -266,31 +272,26 @@ public sealed partial class AssetBrowserTab
     /// <param name="sender">The tree or preview panel.</param>
     /// <param name="args">The new size; a collapsed panel's strip width is never recorded.</param>
     /// <remarks>
-    ///     A width the narrow-window clamp forced is not recorded either: the clamp only acts once the
-    ///     gallery column sits at its minimum, so a gallery wider than that means the user dragged. Nor is
-    ///     the default preview width this pane applied itself: until a drag moves the preview column more
-    ///     than half a DIP from it, the column keeps following the window.
+    ///     A tree width the narrow-window clamp forced is not recorded: the clamp only acts once the gallery column sits
+    ///     at its minimum, so a gallery wider than that means the user dragged. A preview width is recorded only while the
+    ///     user moves the preview splitter; every other change (the window, the clamp, the width this pane applied) is
+    ///     the shown width, never the choice.
     /// </remarks>
     private void Pane_SizeChanged(object sender, SizeChangedEventArgs args)
     {
         if (_disposed || _applyingPaneLayout || !_paneLayoutRestored) return;
         var width = args.NewSize.Width;
         if (!double.IsFinite(width) || width <= 0) return;
-        if (GalleryColumn.ActualWidth <= AssetPaneLayout.GalleryMinWidth + 0.5) return;
         AssetPaneLayout next;
         if (ReferenceEquals(sender, TreePanel))
         {
+            if (GalleryColumn.ActualWidth <= AssetPaneLayout.GalleryMinWidth + 0.5) return;
             if (TreePanel.IsCollapsed || _treeIsOverlay) return;
             next = _paneLayout.WithTreeWidth(width);
         }
         else
         {
-            if (PreviewPanel.IsCollapsed)
-            {
-                return;
-            }
-
-            if (!_paneLayout.PreviewWidthChosen && !AssetPaneLayout.IsUserWidth(width, _appliedPreviewWidth))
+            if (PreviewPanel.IsCollapsed || !_previewSplitterMoving)
             {
                 return;
             }
@@ -304,6 +305,27 @@ public sealed partial class AssetBrowserTab
         {
             timer.Stop();
             timer.Start();
+        }
+    }
+
+    private void PreviewSplitterManipulationStarted(object sender, ManipulationStartedRoutedEventArgs args) =>
+        _previewSplitterMoving = true;
+
+    private void PreviewSplitterManipulationCompleted(object sender, ManipulationCompletedRoutedEventArgs args) =>
+        _previewSplitterMoving = false;
+
+    private void PreviewSplitterKeyDown(object sender, KeyRoutedEventArgs args)
+    {
+        if (args.Key is Windows.System.VirtualKey.Left or Windows.System.VirtualKey.Right) _previewSplitterMoving = true;
+    }
+
+    /// <summary>Ends a keyboard move after the layout pass that the last key press started has reported its size.</summary>
+    private void PreviewSplitterKeyUp(object sender, KeyRoutedEventArgs args)
+    {
+        if (!_previewSplitterMoving) return;
+        if (!DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => _previewSplitterMoving = false))
+        {
+            _previewSplitterMoving = false;
         }
     }
 
@@ -482,6 +504,10 @@ public sealed partial class AssetBrowserTab
         PreviewPanel.CollapsedChanged -= PreviewPanel_CollapsedChanged;
         TreePanel.SizeChanged -= Pane_SizeChanged;
         PreviewPanel.SizeChanged -= Pane_SizeChanged;
+        if (_splitterStarted is not null) PreviewSplitter.RemoveHandler(ManipulationStartedEvent, _splitterStarted);
+        if (_splitterCompleted is not null) PreviewSplitter.RemoveHandler(ManipulationCompletedEvent, _splitterCompleted);
+        if (_splitterKeyDown is not null) PreviewSplitter.RemoveHandler(KeyDownEvent, _splitterKeyDown);
+        if (_splitterKeyUp is not null) PreviewSplitter.RemoveHandler(KeyUpEvent, _splitterKeyUp);
         AssetColumns.SizeChanged -= AssetColumns_SizeChanged;
         AssetGalleryView.ViewModeChanged -= AssetGalleryView_ModeChanged;
         _compactFileTree.Closed -= OnCompactFileTreeClosed;

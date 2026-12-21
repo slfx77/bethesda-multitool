@@ -15,8 +15,10 @@
             Background="Transparent" BorderBrush="Transparent" BorderThickness="0">
       <FontIcon Glyph="" FontFamily="{ThemeResource SymbolThemeFontFamily}" FontSize="14"/>
     </Button>
+  <!--  No UseAssetsNavigationThresholds: the rail opens at the same widths on every page, whatever the Files tree
+        does (the owner keeps the two independent).  -->
   <shell:ApplicationShell x:Name="ApplicationFrame" Title="Bethesda Multitool"
-                          UseAssetsNavigationThresholds="True" KeyboardAcceleratorPlacementMode="Hidden">
+                          KeyboardAcceleratorPlacementMode="Hidden">
     <shell:ApplicationShell.Resources>
       <!-- Construction fallback; code keeps this native drag reservation equal to the overlaid help shortcut so title content never runs under it. -->
       <x:Double x:Key="TitleBarMinDragRegionWidth">48</x:Double>

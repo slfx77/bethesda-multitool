@@ -16,6 +16,8 @@ namespace BethesdaMultitool.Core.Ui;
 ///         The preview column follows the window at <see cref="DefaultPreviewWidth" /> until the user drags it
 ///         (<see cref="PreviewWidthChosen" />); only a dragged width is restored. A file written before the flag existed
 ///         stored the fixed first-launch width whether or not anyone dragged, so its exact <c>420</c> reads as not chosen.
+///         A dragged width stays stored as dragged; the column shows it narrowed to the window
+///         (<see cref="ShownPreviewWidth" />), so a narrow window never rewrites the choice.
 ///     </para>
 /// </summary>
 /// <param name="TreeWidth">The asset tree column's expanded width in DIPs.</param>
@@ -32,6 +34,13 @@ internal sealed record AssetPaneLayout(double TreeWidth, double PreviewWidth, bo
 
     /// <summary>Details needs room for Name, Type, Size and the existing header/card insets.</summary>
     internal const double DetailsGalleryWidth = 390;
+
+    /// <summary>
+    ///     The gallery width that keeps three result tiles beside a chosen preview, in DIPs: three of Shared's Explore file
+    ///     tiles at the default size step (146 each), its list padding and scroll reserve (20), the gallery card's padding
+    ///     (16), and 6 more so layout rounding never drops a column.
+    /// </summary>
+    internal const double ThreeTileGalleryWidth = 480;
 
     /// <summary>The thumbnail layout and collapsed-preview docking threshold, in DIPs.</summary>
     internal const double StandardTreeDockWidth = 1000;
@@ -137,6 +146,37 @@ internal sealed record AssetPaneLayout(double TreeWidth, double PreviewWidth, bo
     /// <exception cref="ArgumentOutOfRangeException">A width is NaN or infinite.</exception>
     internal static double DefaultPreviewWidth(double columnsWidth, double treeWidth, bool details = false)
     {
+        var preferred = columnsWidth < StandardTreeDockWidth
+            ? Math.Floor(columnsWidth * 0.35)
+            : Math.Min(470, Math.Floor(columnsWidth * 0.28));
+        return FitPreviewWidth(preferred, columnsWidth, treeWidth, details ? DetailsGalleryWidth : GalleryMinWidth);
+    }
+
+    /// <summary>
+    ///     The width the preview column shows for a width the user dragged: the choice, narrowed so the gallery keeps three
+    ///     result tiles (in Details, its primary columns), never below the preview's minimum. The choice itself stays
+    ///     stored, so a wider window shows it again.
+    /// </summary>
+    /// <param name="chosenWidth">The stored dragged width.</param>
+    /// <param name="columnsWidth">The width of the three-column grid.</param>
+    /// <param name="treeWidth">The tree column's width (its strip when collapsed, 0 when it is off the grid).</param>
+    /// <param name="details">Whether the gallery shows Details rather than thumbnails.</param>
+    /// <returns>The width to show, in DIPs.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">A width is not a finite number.</exception>
+    internal static double ShownPreviewWidth(double chosenWidth, double columnsWidth, double treeWidth, bool details = false)
+    {
+        if (!double.IsFinite(chosenWidth))
+        {
+            throw new ArgumentOutOfRangeException(nameof(chosenWidth), chosenWidth,
+                "The chosen width must be a finite number of DIPs.");
+        }
+
+        return FitPreviewWidth(chosenWidth, columnsWidth, treeWidth,
+            details ? DetailsGalleryWidth : ThreeTileGalleryWidth);
+    }
+
+    private static double FitPreviewWidth(double preferred, double columnsWidth, double treeWidth, double galleryWidth)
+    {
         if (!double.IsFinite(columnsWidth))
         {
             throw new ArgumentOutOfRangeException(nameof(columnsWidth), columnsWidth,
@@ -149,11 +189,7 @@ internal sealed record AssetPaneLayout(double TreeWidth, double PreviewWidth, bo
                 "The tree column's width must be a finite number of DIPs.");
         }
 
-        var preferred = columnsWidth < StandardTreeDockWidth
-            ? Math.Floor(columnsWidth * 0.35)
-            : Math.Min(470, Math.Floor(columnsWidth * 0.28));
         var dividerWidth = treeWidth > 0 ? 2 * ColumnGap : ColumnGap;
-        var galleryWidth = details ? DetailsGalleryWidth : GalleryMinWidth;
         var galleryLimit = columnsWidth - treeWidth - dividerWidth - PreviewRailWidth - galleryWidth;
         return Math.Max(PreviewMinWidth, Math.Min(preferred, galleryLimit));
     }

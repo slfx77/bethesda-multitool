@@ -36,7 +36,7 @@ namespace BethesdaMultitool;
 ///         once when the census or the command ends, never during it: the census's counts (over the whole source, or
 ///         over the command's rows), then what the command checked. A failure's text names local paths inside the opened
 ///         source (<see cref="SourcePathDisplay.Shorten(string, string?)" />). SelectConsoleButton is shown only while the
-///         attached source's columns include Format.
+///         attached source's columns include Format, and hidden once its census finds nothing in console form.
 ///     </para>
 ///     <para>
 ///         A collaborator of <see cref="AssetBrowserTab" />, which creates it with its named controls after the census
@@ -159,7 +159,8 @@ internal sealed class AssetConsoleChecks
 
     /// <summary>
     ///     Ends the progress and, when no command waits for this census (the command reports its own line), checks the
-    ///     source's default set when there is one, and shows the whole source's counts.
+    ///     source's default set when there is one, and shows the whole source's counts. A source with nothing in console
+    ///     form (a PC source) shows no counts and loses the console command.
     /// </summary>
     private void FormatsPublished(object? sender, AssetConsoleFormatCensus census)
     {
@@ -173,6 +174,12 @@ internal sealed class AssetConsoleChecks
         if (_currentSelection() is { } selection && _formats.TakeDefaultChecks(selection) is { Count: > 0 } defaults)
         {
             CheckByDefault(selection, defaults, census, summary);
+            return;
+        }
+
+        if (summary.NothingInConsoleForm)
+        {
+            SelectConsoleButton.Visibility = Visibility.Collapsed;
             return;
         }
 

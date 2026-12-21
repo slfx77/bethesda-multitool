@@ -20,6 +20,12 @@ internal sealed record AssetConsoleCensusSummary(
     int Ddx3Pzo,
     int NotRead)
 {
+    /// <summary>
+    ///     Whether the rows hold nothing in console form: no big-endian model, no DDX texture and no file left unread
+    ///     (a PC source). The census line and the console command are then not shown.
+    /// </summary>
+    internal bool NothingInConsoleForm => ConsoleModels == 0 && DdxTextures == 0 && NotRead == 0;
+
     /// <summary>Counts the given rows against a census; rows that are no NIF or DDX are skipped.</summary>
     /// <param name="census">The source's snapshot.</param>
     /// <param name="shown">The rows to count, each once.</param>

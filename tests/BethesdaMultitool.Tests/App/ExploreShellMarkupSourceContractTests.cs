@@ -43,7 +43,7 @@ public sealed class ExploreShellMarkupSourceContractTests
             "DispatcherQueue.TryEnqueue(UpdateTreeAfterUserToggle)");
 
         var deferred = SourceContract.Extract(source, "private void UpdateTreeAfterUserToggle()", "\n    }\n");
-        SourceContract.AssertOrder(deferred, "UpdateTreePlacement();", "ApplyDefaultPreviewWidth();",
+        SourceContract.AssertOrder(deferred, "UpdateTreePlacement();", "ApplyPreviewWidth();",
             "openTree && _treeIsOverlay && !_paneLayout.TreeCollapsed", "ShowCompactFileTree();");
     }
 

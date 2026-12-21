@@ -1053,7 +1053,8 @@
               <ctk:WrapPanel x:Name="AssetExportCommands" Orientation="Horizontal" HorizontalSpacing="8" VerticalSpacing="8">
                 <Button live:RuntimeLocalization.Uid="AssetExport_SelectAll" Click="SelectAllAssets_Click" AutomationProperties.AutomationId="Assets.SelectAll" />
                 <Button live:RuntimeLocalization.Uid="AssetExport_SelectNone" Click="ClearAssetSelection_Click" AutomationProperties.AutomationId="Assets.SelectNone" />
-                <!--  Shown only while the source's columns include Format (AssetConsoleChecks).  -->
+                <!--  Shown only while the source's columns include Format, until its census finds nothing in console form
+                      (AssetConsoleChecks).  -->
                 <Button x:Name="SelectConsoleButton" Visibility="Collapsed" live:RuntimeLocalization.Uid="AssetExport_SelectConsole" Click="SelectConsoleFiles_Click" AutomationProperties.AutomationId="Assets.SelectConsole" />
                 <Button x:Name="ExtractSelectedButton" IsEnabled="False" Style="{StaticResource AccentButtonStyle}" live:RuntimeLocalization.Uid="AssetExport_Original" Click="ExtractSelected_Click" AutomationProperties.AutomationId="Assets.Extract" />
                 <!--  The census counts change every 100 files, so this text is no live region: Narrator would read it

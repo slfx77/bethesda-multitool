@@ -97,6 +97,28 @@ public sealed class AssetPaneLayoutTests
     }
 
     /// <summary>
+    ///     A dragged preview width is shown narrowed so the gallery keeps three result tiles (Details: its primary
+    ///     columns), never below the preview's minimum, and shown whole when the window has room. ⛔ Control: 1210 wide
+    ///     beside a 220 tree, the old gallery minimum would leave 710 for a saved 749; the three-tile rule shows 470.
+    /// </summary>
+    /// <param name="chosen">The stored dragged width.</param>
+    /// <param name="columns">The three-column grid's width.</param>
+    /// <param name="details">Whether the gallery shows Details.</param>
+    /// <param name="expected">The width shown.</param>
+    [Theory]
+    [InlineData(749, 1210, false, 470)]
+    [InlineData(400, 1210, false, 400)]
+    [InlineData(749, 1600, false, 749)]
+    [InlineData(749, 900, false, 320)]
+    [InlineData(749, 1210, true, 560)]
+    public void ShownPreviewWidth_KeepsThreeResultTilesBesideAChosenWidth(double chosen, double columns, bool details,
+        double expected)
+    {
+        Assert.Equal(expected, AssetPaneLayout.ShownPreviewWidth(chosen, columns, 220, details));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AssetPaneLayout.ShownPreviewWidth(double.NaN, columns, 220));
+    }
+
+    /// <summary>
     ///     A width more than half a DIP from the one the pane applied is the user's; layout rounding is not. ⛔ Control: the
     ///     same comparison either side of the threshold.
     /// </summary>

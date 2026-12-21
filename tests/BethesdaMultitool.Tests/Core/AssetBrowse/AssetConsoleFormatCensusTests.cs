@@ -80,6 +80,20 @@ public sealed class AssetConsoleFormatCensusTests : IDisposable
     }
 
     /// <summary>
+    ///     A PC source (models read little-endian, no DDX, nothing unread) has nothing in console form, so Assets shows no
+    ///     census line and no console command. ⛔ Controls: one console model, one DDX texture or one unread file each
+    ///     keeps the line.
+    /// </summary>
+    [Fact]
+    public void NothingInConsoleForm_OnlyForReadPcModels()
+    {
+        Assert.True(new AssetConsoleCensusSummary(20542, 0, 0, 0, 0, 0, 0).NothingInConsoleForm);
+        Assert.False(new AssetConsoleCensusSummary(20542, 1, 0, 0, 0, 0, 0).NothingInConsoleForm);
+        Assert.False(new AssetConsoleCensusSummary(20542, 0, 1, 0, 0, 1, 0).NothingInConsoleForm);
+        Assert.False(new AssetConsoleCensusSummary(20542, 0, 0, 0, 0, 0, 1).NothingInConsoleForm);
+    }
+
+    /// <summary>
     ///     A filesystem whose prefix read answers null (no ranged reader, as a BA2) leaves every candidate out: blank
     ///     cells, counted as not read, never as not recognized.
     /// </summary>
