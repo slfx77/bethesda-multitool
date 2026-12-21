@@ -7,34 +7,58 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Slfx77.Multitool.WinUI.Workspaces;
 
 namespace BethesdaMultitool;
 
 /// <summary>
-///     The view switches Explore &gt; Maps shows in the side panel's Settings for a Stormhold or Dawnstar map in 3D
-///     (<see cref="ClassicWorldMapPane" />): the "Game's frame" switch: the 3D picture framed in the game's 176 x 156
-///     view shape with black bars, or filling the view; the "Fog" switch: the fade to black with distance, or the
-///     pictures unshaded; and the "Game lens" switch: the 3D view drawn through the game's own depth scale, which
-///     reopens the install (the scale is fixed when a scene loads). All three are hidden while Original Art covers the
-///     3D view (<see cref="SetCovered" />), which the host's view selector offers since design d20's P5 (2026-12-09;
-///     before, a "View" radio choice here chose between Original Art and 3D).
+///     The Settings Explore &gt; Maps shows in the side panel for a Stormhold or Dawnstar map in 3D
+///     (<see cref="ClassicWorldMapPane" />), laid out as Shared's design BML1 lays it out: a "Camera and display" group
+///     with the "Game's frame" check (the 3D picture framed in the game's 176 x 156 view shape with black bars, or
+///     filling the view), the "Game lens" check (the 3D view drawn through the game's own depth scale, which reopens
+///     the install: the scale is fixed when a scene loads) and the "Fog" check (the fade to black with distance, or the
+///     pictures unshaded); a "Game screen" group holding the pane's game screen panel; and, while Original Art covers
+///     the 3D view (<see cref="SetCovered" />), an "Original Art" group naming the walk's keys in their place.
 /// </summary>
 /// <remarks>
-///     Built in code with no XAML, as <see cref="ClassicGameScreenPanel" /> is: three toggle switches whose accessible
-///     names and help texts are set in code, read again when the display language changes. Toggling calls the pane;
-///     <see cref="SetFramed" />, <see cref="SetFogged" /> and <see cref="SetLens" /> show a state without calling it.
-///     Use on the UI thread.
+///     Built in code with no XAML, as <see cref="ClassicGameScreenPanel" /> is: three check boxes whose accessible
+///     names and help texts are set in code, read again when the display language changes (Shared's
+///     <see cref="PanelSection" /> takes its heading once, so the groups are composed again then). Checking calls the
+///     pane; <see cref="SetFramed" />, <see cref="SetFogged" /> and <see cref="SetLens" /> show a state without calling
+///     it. The game screen group leaves the tree while Original Art shows, so the panel stops reading the 3D eye. Use on
+///     the UI thread.
 /// </remarks>
 internal sealed partial class ClassicTravelsViewChoice : UserControl, IDisposable
 {
-    private readonly ToggleSwitch _frame;
+    private readonly CheckBox _frame;
     private readonly Action<bool> _framedChosen;
-    private readonly ToggleSwitch _fog;
+    private readonly CheckBox _fog;
 
     /// <summary>What the Fog switch reports to; null until the pane sets it (<see cref="SetFogChosen" />).</summary>
     private Action<bool>? _fogChosen;
 
-    private readonly ToggleSwitch _lens;
+    private readonly CheckBox _lens;
+
+    /// <summary>The groups in their order; one at a time while Original Art shows.</summary>
+    private readonly StackPanel _groups = new();
+
+    /// <summary>The "Camera and display" group; composed again when the display language changes.</summary>
+    private PanelSection? _camera;
+
+    /// <summary>The "Game screen" group, or null before the pane hands its panel (<see cref="SetGameScreen" />).</summary>
+    private PanelSection? _screen;
+
+    /// <summary>The pane's game screen panel, or null.</summary>
+    private UIElement? _gameScreen;
+
+    /// <summary>The "Original Art" group naming the walk's keys.</summary>
+    private PanelSection? _keys;
+
+    /// <summary>Whether Original Art covers the 3D view.</summary>
+    private bool _covered;
+
+    /// <summary>The "Camera and display" heading the groups were composed with, so a load composes only after a change.</summary>
+    private string? _composedIn;
 
     /// <summary>What the Game lens switch reports to; null until the pane sets it (<see cref="SetLensChosen" />).</summary>
     private Action<bool>? _lensChosen;
@@ -46,47 +70,68 @@ internal sealed partial class ClassicTravelsViewChoice : UserControl, IDisposabl
     /// <summary>True while the choice is set in code, so that no choice is reported.</summary>
     private bool _updating;
 
-    /// <summary>Builds the Game's frame switch, the Fog switch (on) and the Game lens switch (off), all shown.</summary>
-    /// <param name="framed">Whether the Game's frame switch is on at first.</param>
-    /// <param name="framedChosen">Called on the UI thread with the switch's new state when the user toggles it.</param>
+    /// <summary>Builds the Game's frame check, the Game lens check (off) and the Fog check (on), in that order.</summary>
+    /// <param name="framed">Whether the Game's frame check is on at first.</param>
+    /// <param name="framedChosen">Called on the UI thread with the check's new state when the user changes it.</param>
     internal ClassicTravelsViewChoice(bool framed, Action<bool> framedChosen)
     {
         ArgumentNullException.ThrowIfNull(framedChosen);
         _framedChosen = framedChosen;
-        _frame = new ToggleSwitch { IsOn = framed };
+        _frame = PanelRow.Check(Strings.Get("ClassicMapFrame_Toggle"), framed);
         AutomationProperties.SetAutomationId(_frame, "Explore.Maps.View.Frame");
-        _fog = new ToggleSwitch { IsOn = true };
+        _fog = PanelRow.Check(Strings.Get("ClassicMapFog_Toggle"), true);
         AutomationProperties.SetAutomationId(_fog, "Explore.Maps.View.Fog");
-        _lens = new ToggleSwitch { IsOn = false };
+        _lens = PanelRow.Check(Strings.Get("ClassicMapLens_Toggle"), false);
         AutomationProperties.SetAutomationId(_lens, "Explore.Maps.View.Lens");
-        _frame.Toggled += FrameToggled;
-        _fog.Toggled += FogToggled;
-        _lens.Toggled += LensToggled;
-        var body = new StackPanel
-        {
-            Spacing = 8,
-            Margin = new Thickness(0, 12, 0, 0)
-        };
-        body.Children.Add(_frame);
-        body.Children.Add(_fog);
-        body.Children.Add(_lens);
-        Content = body;
+        _frame.Checked += FrameToggled;
+        _frame.Unchecked += FrameToggled;
+        _fog.Checked += FogToggled;
+        _fog.Unchecked += FogToggled;
+        _lens.Checked += LensToggled;
+        _lens.Unchecked += LensToggled;
+        Content = _groups;
         Loaded += ChoiceLoaded;
         Unloaded += ChoiceUnloaded;
         RefreshTexts();
+        Compose();
     }
 
     /// <summary>
-    ///     Hides the three switches while Original Art covers the 3D view (the host's cover flag), whose cover lies over
-    ///     the whole view area, the game's frame bars included, and shows them otherwise; it reports nothing.
+    ///     Shows the "Original Art" group alone while Original Art covers the 3D view (the host's cover flag), whose
+    ///     cover lies over the whole view area, the game's frame bars included, and the "Camera and display" and "Game
+    ///     screen" groups otherwise; it reports nothing.
     /// </summary>
     /// <param name="covered">Whether Original Art shows.</param>
     internal void SetCovered(bool covered)
     {
-        var shown = covered ? Visibility.Collapsed : Visibility.Visible;
-        _frame.Visibility = shown;
-        _fog.Visibility = shown;
-        _lens.Visibility = shown;
+        // The pane reports every settled cover, often unchanged: regrouping then would unload the game screen panel
+        // (its timer and language hook stop, its picture is drawn again) and could move focus. Compose already
+        // grouped for the current state.
+        if (_covered == covered)
+        {
+            return;
+        }
+
+        _covered = covered;
+        ShowGroups();
+    }
+
+    /// <summary>
+    ///     Places the pane's game screen panel in the "Game screen" group under the checks; the group leaves the tree
+    ///     while Original Art shows.
+    /// </summary>
+    /// <param name="panel">The panel; one for every entry.</param>
+    internal void SetGameScreen(UIElement panel)
+    {
+        ArgumentNullException.ThrowIfNull(panel);
+        if (ReferenceEquals(_gameScreen, panel))
+        {
+            return;
+        }
+
+        Detach(_gameScreen);
+        _gameScreen = panel;
+        Compose();
     }
 
     /// <summary>Shows the Game's frame switch's state without reporting it.</summary>
@@ -96,7 +141,7 @@ internal sealed partial class ClassicTravelsViewChoice : UserControl, IDisposabl
         _updating = true;
         try
         {
-            _frame.IsOn = framed;
+            _frame.IsChecked = framed;
         }
         finally
         {
@@ -119,7 +164,7 @@ internal sealed partial class ClassicTravelsViewChoice : UserControl, IDisposabl
         _updating = true;
         try
         {
-            _fog.IsOn = fogged;
+            _fog.IsChecked = fogged;
         }
         finally
         {
@@ -136,17 +181,17 @@ internal sealed partial class ClassicTravelsViewChoice : UserControl, IDisposabl
     }
 
     /// <summary>
-    ///     Shows the Game lens switch's state without reporting it; while it is on, the Fog and Game's frame switches
+    ///     Shows the Game lens check's state without reporting it; while it is on, the Fog and Game's frame checks
     ///     cannot be changed (the pane has turned both on: the game's depth scale draws through the fog in the game's
     ///     view shape).
     /// </summary>
-    /// <param name="lens">Whether the switch is on.</param>
+    /// <param name="lens">Whether the check is on.</param>
     internal void SetLens(bool lens)
     {
         _updating = true;
         try
         {
-            _lens.IsOn = lens;
+            _lens.IsChecked = lens;
             _fog.IsEnabled = !lens;
             _frame.IsEnabled = !lens;
         }
@@ -180,10 +225,10 @@ internal sealed partial class ClassicTravelsViewChoice : UserControl, IDisposabl
         return rule is null ? null : new LensFocusRequest(_lens, root, rule);
     }
 
-    /// <summary>Returns keyboard focus to the switch unless the user acted elsewhere during the reopen.</summary>
+    /// <summary>Returns keyboard focus to the check unless the user acted elsewhere during the reopen.</summary>
     internal sealed class LensFocusRequest : IDisposable
     {
-        private readonly ToggleSwitch _target;
+        private readonly Control _target;
         private readonly UIElement _root;
         private readonly KeyEventHandler _keyDown;
         private readonly PointerEventHandler _pointerPressed;
@@ -191,7 +236,7 @@ internal sealed partial class ClassicTravelsViewChoice : UserControl, IDisposabl
         private bool _interrupted;
         private bool _disposed;
 
-        internal LensFocusRequest(ToggleSwitch target, UIElement root, FocusReturnRule rule)
+        internal LensFocusRequest(Control target, UIElement root, FocusReturnRule rule)
         {
             _target = target;
             _root = root;
@@ -273,9 +318,12 @@ internal sealed partial class ClassicTravelsViewChoice : UserControl, IDisposabl
         }
 
         _disposed = true;
-        _frame.Toggled -= FrameToggled;
-        _fog.Toggled -= FogToggled;
-        _lens.Toggled -= LensToggled;
+        _frame.Checked -= FrameToggled;
+        _frame.Unchecked -= FrameToggled;
+        _fog.Checked -= FogToggled;
+        _fog.Unchecked -= FogToggled;
+        _lens.Checked -= LensToggled;
+        _lens.Unchecked -= LensToggled;
         if (_listening)
         {
             _listening = false;
@@ -298,6 +346,10 @@ internal sealed partial class ClassicTravelsViewChoice : UserControl, IDisposabl
 
         // The language may have changed while the choice was not shown.
         RefreshTexts();
+        if (!string.Equals(_composedIn, Strings.Get("ClassicMapView_CameraGroup"), StringComparison.Ordinal))
+        {
+            Compose();
+        }
     }
 
     private void ChoiceUnloaded(object sender, RoutedEventArgs args)
@@ -311,8 +363,8 @@ internal sealed partial class ClassicTravelsViewChoice : UserControl, IDisposabl
         Strings.Display.Changed -= DisplayLanguageChanged;
     }
 
-    /// <summary>Reports the user's toggle of the Game's frame switch to the pane.</summary>
-    /// <param name="sender">The switch.</param>
+    /// <summary>Reports the user's change of the Game's frame check to the pane.</summary>
+    /// <param name="sender">The check.</param>
     /// <param name="args">Unused.</param>
     private void FrameToggled(object sender, RoutedEventArgs args)
     {
@@ -321,11 +373,11 @@ internal sealed partial class ClassicTravelsViewChoice : UserControl, IDisposabl
             return;
         }
 
-        _framedChosen(_frame.IsOn);
+        _framedChosen(_frame.IsChecked == true);
     }
 
-    /// <summary>Reports the user's toggle of the Fog switch to the pane.</summary>
-    /// <param name="sender">The switch.</param>
+    /// <summary>Reports the user's change of the Fog check to the pane.</summary>
+    /// <param name="sender">The check.</param>
     /// <param name="args">Unused.</param>
     private void FogToggled(object sender, RoutedEventArgs args)
     {
@@ -334,11 +386,11 @@ internal sealed partial class ClassicTravelsViewChoice : UserControl, IDisposabl
             return;
         }
 
-        _fogChosen?.Invoke(_fog.IsOn);
+        _fogChosen?.Invoke(_fog.IsChecked == true);
     }
 
-    /// <summary>Reports the user's toggle of the Game lens switch to the pane.</summary>
-    /// <param name="sender">The switch.</param>
+    /// <summary>Reports the user's change of the Game lens check to the pane.</summary>
+    /// <param name="sender">The check.</param>
     /// <param name="args">Unused.</param>
     private void LensToggled(object sender, RoutedEventArgs args)
     {
@@ -347,10 +399,10 @@ internal sealed partial class ClassicTravelsViewChoice : UserControl, IDisposabl
             return;
         }
 
-        _lensChosen?.Invoke(_lens.IsOn);
+        _lensChosen?.Invoke(_lens.IsChecked == true);
     }
 
-    /// <summary>Fills the switches' headers and accessible texts in the display language.</summary>
+    /// <summary>Fills the checks' names and accessible texts in the display language.</summary>
     private void RefreshTexts()
     {
         if (_disposed)
@@ -359,21 +411,92 @@ internal sealed partial class ClassicTravelsViewChoice : UserControl, IDisposabl
         }
 
         var frame = Strings.Get("ClassicMapFrame_Toggle");
-        _frame.Header = frame;
+        SetCheckText(_frame, frame);
         AutomationProperties.SetName(_frame, frame);
         AutomationProperties.SetHelpText(_frame, Strings.Get("ClassicMapFrame_Help"));
         var fog = Strings.Get("ClassicMapFog_Toggle");
-        _fog.Header = fog;
+        SetCheckText(_fog, fog);
         AutomationProperties.SetName(_fog, fog);
         var fogHelp = Strings.Get("ClassicMapFog_Help");
         AutomationProperties.SetHelpText(_fog, fogHelp);
         ToolTipService.SetToolTip(_fog, fogHelp);
         var lens = Strings.Get("ClassicMapLens_Toggle");
-        _lens.Header = lens;
+        SetCheckText(_lens, lens);
         AutomationProperties.SetName(_lens, lens);
         var lensHelp = Strings.Get("ClassicMapLens_Help");
         AutomationProperties.SetHelpText(_lens, lensHelp);
         ToolTipService.SetToolTip(_lens, lensHelp);
+    }
+
+    /// <summary>Sets the visible name of a check made by <see cref="PanelRow.Check" /> (a wrapping text block).</summary>
+    private static void SetCheckText(CheckBox check, string text)
+    {
+        if (check.Content is TextBlock name)
+        {
+            name.Text = text;
+        }
+        else
+        {
+            check.Content = text;
+        }
+    }
+
+    /// <summary>
+    ///     Builds the three groups again in the display language, moving the checks and the game screen panel into
+    ///     the new ones (a <see cref="PanelSection" />'s heading is fixed when it is made), then shows the right ones.
+    /// </summary>
+    private void Compose()
+    {
+        Detach(_frame);
+        Detach(_lens);
+        Detach(_fog);
+        Detach(_gameScreen);
+        _groups.Children.Clear();
+        _composedIn = Strings.Get("ClassicMapView_CameraGroup");
+        _camera = new PanelSection(_composedIn, _frame, _lens, _fog);
+        _screen = _gameScreen is { } screen
+            ? new PanelSection(Strings.Get("ClassicMapGameScreen_Header"), screen)
+            : null;
+        _keys = new PanelSection(Strings.Get("ClassicMapFaithful_Faithful"), PanelRow.Facts(
+            (Strings.Get("ClassicMapFaithful_KeyStep"), Strings.Get("ClassicMapFaithful_KeyStepKeys")),
+            (Strings.Get("ClassicMapFaithful_KeyTurn"), Strings.Get("ClassicMapFaithful_KeyTurnKeys")),
+            (Strings.Get("ClassicMapFaithful_KeySidestep"), Strings.Get("ClassicMapFaithful_KeySidestepKeys"))));
+        ShowGroups();
+    }
+
+    /// <summary>
+    ///     Puts the "Original Art" group alone in the tree while Original Art shows, else the "Camera and display" group
+    ///     and the "Game screen" group under it; a group out of the tree is unloaded, so the game screen panel stops
+    ///     reading the 3D eye under the cover.
+    /// </summary>
+    private void ShowGroups()
+    {
+        if (_camera is null || _keys is null)
+        {
+            return;
+        }
+
+        _groups.Children.Clear();
+        if (_covered)
+        {
+            _groups.Children.Add(_keys);
+            return;
+        }
+
+        _groups.Children.Add(_camera);
+        if (_screen is { } screen)
+        {
+            _groups.Children.Add(screen);
+        }
+    }
+
+    /// <summary>Takes a control out of the group it was placed in, so that a new group can hold it.</summary>
+    private static void Detach(UIElement? element)
+    {
+        if (element is FrameworkElement { Parent: Panel parent })
+        {
+            parent.Children.Remove(element);
+        }
     }
 
     /// <summary>Reads the texts again in the new display language (raised on the UI thread).</summary>
@@ -382,5 +505,6 @@ internal sealed partial class ClassicTravelsViewChoice : UserControl, IDisposabl
     private void DisplayLanguageChanged(object? sender, EventArgs args)
     {
         RefreshTexts();
+        Compose();
     }
 }

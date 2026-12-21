@@ -120,6 +120,20 @@ internal sealed partial class ClassicGameScreenPanel : UserControl, IDisposable
     }
 
     /// <summary>
+    ///     Hides the panel's own heading and top margin when a group with the same heading holds it (Shared's
+    ///     <see cref="Slfx77.Multitool.WinUI.Workspaces.PanelSection" />, <see cref="ClassicTravelsViewChoice" />); the
+    ///     heading's text still names the picture before any place.
+    /// </summary>
+    internal void UseGroupHeading()
+    {
+        _header.Visibility = Visibility.Collapsed;
+        if (Content is FrameworkElement body)
+        {
+            body.Margin = new Thickness(0);
+        }
+    }
+
+    /// <summary>
     ///     Shows an entry: a map entry keeps the follower of the same install and source generation (its last place
     ///     and picture too) or starts a new one; any other entry clears the panel.
     /// </summary>

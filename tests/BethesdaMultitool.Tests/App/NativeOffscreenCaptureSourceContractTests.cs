@@ -264,13 +264,13 @@ public sealed class NativeOffscreenCaptureSourceContractTests
     ///     the start camera, the thumbnail request takes the same default, the appearance carries the aspect, and the
     ///     receipt records it beside the framed <c>aspectRatio</c>, as a number or null; the command hands --fill-view to
     ///     the request; the pane creates its presenter with the switch's state, and its Settings and the switch read the
-    ///     presenter's choice back; the choice hides the switch while Original Art covers the 3D view
+    ///     presenter's choice back; the choice takes the check's group out of the tree while Original Art covers the 3D view
     ///     (<c>SetCovered</c>), fills its texts from its two keys, has its automation id and is unhooked. Controls that
     ///     must fail: the capture's appearance without the framing; the camera at the output's aspect
     ///     (<c>width / (float)height</c>), or the framed aspect computed and not handed to the start camera; the fill
     ///     option parsed and never handed to the request; a pane presenter created with the constant instead of the
-    ///     switch's state, or left at Shared's default (unframed); the switch never hidden under Original Art, or its
-    ///     visibility inverted; a wrong resource key; the Settings without the read-back.
+    ///     switch's state, or left at Shared's default (unframed); the check never hidden under Original Art, or the
+    ///     covered branch inverted; a wrong resource key; the Settings without the read-back.
     /// </summary>
     [Fact]
     public void ClassicCapture_FramesAsTheViewDoes()
@@ -319,14 +319,21 @@ public sealed class NativeOffscreenCaptureSourceContractTests
         var choice = CodeLines(SourceContract.ReadAppSource("ClassicTravelsViewChoice.cs"));
         SourceContract.AssertContainsIgnoringWhitespace(
             "AutomationProperties.SetAutomationId(_frame, \"Explore.Maps.View.Frame\");", choice);
-        SourceContract.AssertContainsIgnoringWhitespace("_frame.Toggled += FrameToggled;", choice);
-        SourceContract.AssertContainsIgnoringWhitespace("_frame.Toggled -= FrameToggled;", choice);
+        SourceContract.AssertOrderIgnoringWhitespace(choice, "_frame.Checked += FrameToggled;",
+            "_frame.Unchecked += FrameToggled;");
+        SourceContract.AssertOrderIgnoringWhitespace(choice, "_frame.Checked -= FrameToggled;",
+            "_frame.Unchecked -= FrameToggled;");
+        SourceContract.AssertContainsIgnoringWhitespace(
+            "_camera = new PanelSection(_composedIn, _frame, _lens, _fog);", choice);
         SourceContract.AssertOrderIgnoringWhitespace(
             SourceContract.Extract(choice, "internal void SetCovered(bool covered)", "\n    }\n"),
-            "var shown = covered ? Visibility.Collapsed : Visibility.Visible;", "_frame.Visibility = shown;");
+            "if (_covered == covered)", "return;", "_covered = covered;", "ShowGroups();");
+        SourceContract.AssertOrderIgnoringWhitespace(
+            SourceContract.Extract(choice, "private void ShowGroups()", "\n    }\n"),
+            "if (_covered)", "_groups.Children.Add(_keys);", "return;", "_groups.Children.Add(_camera);");
         SourceContract.AssertOrderIgnoringWhitespace(
             SourceContract.Extract(choice, "private void RefreshTexts()", "\n    }\n"),
-            "var frame = Strings.Get(\"ClassicMapFrame_Toggle\");", "_frame.Header = frame;",
+            "var frame = Strings.Get(\"ClassicMapFrame_Toggle\");", "SetCheckText(_frame, frame);",
             "AutomationProperties.SetName(_frame, frame);",
             "AutomationProperties.SetHelpText(_frame, Strings.Get(\"ClassicMapFrame_Help\"));");
     }

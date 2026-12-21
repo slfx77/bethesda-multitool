@@ -2819,19 +2819,27 @@ Creature type: {3}</value></data>
   <data name="ClassicMapFaithful_About" xml:space="preserve"><value>The view area of the game's screen as its written rules draw it, without the game's status panel, maps, overlays or messages. Steps, turns, the crossings between maps and the special cell's warp follow the game's written step rules; at an edge the game cannot cross, this app refuses the step. Not simulated: stamina, fights, chests and bags, the crystal, talk, the way back, map names, the roaming monster and Stormhold's boss healing.</value></data>
   <data name="ClassicMapFaithful_ViewName" xml:space="preserve"><value>Original Art</value></data>
   <data name="ClassicMapFaithful_PictureHelp" xml:space="preserve"><value>The game's view area for the walk's map, cell and facing, as its written rules draw it, enlarged by a whole factor</value></data>
+  <data name="ClassicMapFaithful_KeyStep" xml:space="preserve"><value>Step</value></data>
+  <data name="ClassicMapFaithful_KeyStepKeys" xml:space="preserve"><value>W / S</value></data>
+  <data name="ClassicMapFaithful_KeyTurn" xml:space="preserve"><value>Turn</value></data>
+  <data name="ClassicMapFaithful_KeyTurnKeys" xml:space="preserve"><value>A / D</value></data>
+  <data name="ClassicMapFaithful_KeySidestep" xml:space="preserve"><value>Sidestep</value></data>
+  <data name="ClassicMapFaithful_KeySidestepKeys" xml:space="preserve"><value>Shift + A / D</value></data>
   <data name="ClassicMapFrame_Toggle" xml:space="preserve"><value>Game's frame</value></data>
   <data name="ClassicMapFrame_Help" xml:space="preserve"><value>Shows the 3D picture in the game's 176 x 156 view shape, with black bars beside it or above and below. The picture inside is derived, not the game's.</value></data>
   <data name="ClassicMapFog_Toggle" xml:space="preserve"><value>Fog</value></data>
   <data name="ClassicMapFog_Help" xml:space="preserve"><value>A fade to black with distance, fitted to how the game darkens its far walls; off shows the pictures unshaded.</value></data>
   <data name="ClassicMapLens_Toggle" xml:space="preserve"><value>Game lens</value></data>
   <data name="ClassicMapLens_Help" xml:space="preserve"><value>Draws the 3D view through the game's own depth scale, so that at a spot the game puts you it looks like the game's screen; off shows a true perspective for roaming. Switching it reopens the install and keeps your place: on, at the nearest spot the game puts you. While it is on, Fog and the Game's frame stay on.</value></data>
+  <data name="ClassicMapView_CameraGroup" xml:space="preserve"><value>Camera and display</value></data>
   <!-- ===== Explore > Maps, Stormhold and Dawnstar Export panel (ClassicTravelsExportPanel) ===== -->
-  <data name="ClassicMapExport_Heading" xml:space="preserve"><value>Export</value></data>
+  <data name="ClassicMapExport_Images" xml:space="preserve"><value>Images</value></data>
+  <data name="ClassicMapExport_Model" xml:space="preserve"><value>Model</value></data>
   <data name="ClassicMapExport_Help" xml:space="preserve"><value>Writes the same files as the command line's scene convert, classic map export and classic screen export. The 3D model is derived from the generated cells and the game's own pictures; it is not data the game holds.</value></data>
-  <data name="ClassicMapExport_Glb" xml:space="preserve"><value>Export the 3D model (GLB)…</value></data>
-  <data name="ClassicMapExport_Blender" xml:space="preserve"><value>Export the 3D model for Blender…</value></data>
-  <data name="ClassicMapExport_FloorPlan" xml:space="preserve"><value>Save the floor plan (PNG)…</value></data>
-  <data name="ClassicMapExport_Screen" xml:space="preserve"><value>Save the game screen (PNG)…</value></data>
+  <data name="ClassicMapExport_Glb" xml:space="preserve"><value>Export GLB</value></data>
+  <data name="ClassicMapExport_Blender" xml:space="preserve"><value>Export Blender</value></data>
+  <data name="ClassicMapExport_FloorPlan" xml:space="preserve"><value>Save floor plan</value></data>
+  <data name="ClassicMapExport_Screen" xml:space="preserve"><value>Save game screen</value></data>
   <data name="ClassicMapExport_GlbFileType" xml:space="preserve"><value>GLB model</value></data>
   <data name="ClassicMapExport_BlenderFileType" xml:space="preserve"><value>Blender package</value></data>
   <data name="ClassicMapExport_Working" xml:space="preserve"><value>Exporting…</value></data>

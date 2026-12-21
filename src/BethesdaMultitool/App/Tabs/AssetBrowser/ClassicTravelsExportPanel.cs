@@ -1,11 +1,11 @@
 using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Worlds.Travels;
 using BethesdaMultitool.Localization;
-using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
+using Slfx77.Multitool.WinUI.Workspaces;
 using Slfx77.Multitool.WinUI.Worlds;
 using Windows.Storage.Pickers;
 using WinRT.Interop;
@@ -19,19 +19,33 @@ namespace BethesdaMultitool;
 ///     command line's own route (<see cref="TravelsExportActions" />), so the app and the CLI write the same files.
 /// </summary>
 /// <remarks>
-///     Built in code with no XAML, as <see cref="ClassicGameScreenPanel" /> is: a heading with its level, a help line,
-///     four buttons whose accessible names are their texts, and a status line that is a polite live region, all set in
-///     code and read again when the display language changes. A model is saved through a file dialog, the pictures
-///     into a folder the user picks. One export runs at a time, off the UI thread; the buttons are disabled while it
-///     runs, and closing the entry cancels it. The layout entry offers the floor plan only. Use on the UI thread.
+///     Built in code with no XAML, as <see cref="ClassicGameScreenPanel" /> is, and laid out as Shared's design BML1
+///     lays it out: an "Images" group with the floor plan (the main command) and the game screen, a "Model" group with
+///     GLB and Blender whose heading's hover text is the help line, and a status line that is a polite live region.
+///     The buttons' accessible names are their texts; all texts are set in code and read again when the display
+///     language changes (Shared's <see cref="PanelSection" /> takes its heading once, so the groups are composed again
+///     then). A model is saved through a file dialog, the pictures into a folder the user picks. One export runs at a
+///     time, off the UI thread; the buttons are disabled while it runs, and closing the entry cancels it. The layout
+///     entry offers the floor plan only. Use on the UI thread.
 /// </remarks>
 internal sealed partial class ClassicTravelsExportPanel : UserControl, IDisposable
 {
     private readonly Button _blender;
     private readonly Button _floorPlan;
     private readonly Button _glb;
-    private readonly TextBlock _header;
-    private readonly TextBlock _help;
+
+    /// <summary>The groups in order, then the status line.</summary>
+    private readonly StackPanel _body = new();
+
+    /// <summary>The "Images" group; composed again when the display language changes.</summary>
+    private PanelSection? _images;
+
+    /// <summary>The "Model" group, shown for a map only.</summary>
+    private PanelSection? _model;
+
+    /// <summary>The "Images" heading the groups were composed with, so a load composes only after a change.</summary>
+    private string? _composedIn;
+
     private readonly Func<TravelsScreenPlace?> _place;
     private readonly Button _screen;
     private readonly TextBlock _status;
@@ -56,36 +70,31 @@ internal sealed partial class ClassicTravelsExportPanel : UserControl, IDisposab
     /// <summary>The view the panel belongs to.</summary>
     private WorldViewerMode _mode;
 
-    /// <summary>Builds the heading, the help line, the four buttons and the status line; nothing runs until a click.</summary>
+    /// <summary>Builds the two groups, the four buttons and the status line; nothing runs until a click.</summary>
     /// <param name="place">The place the game screen panel shows (map, cell and facing), or null when it shows none.</param>
     internal ClassicTravelsExportPanel(Func<TravelsScreenPlace?> place)
     {
         ArgumentNullException.ThrowIfNull(place);
         _place = place;
-        _header = new TextBlock { FontWeight = FontWeights.SemiBold };
-        AutomationProperties.SetHeadingLevel(_header, AutomationHeadingLevel.Level3);
-        AutomationProperties.SetAutomationId(_header, "Explore.Maps.Export.Heading");
-        _help = new TextBlock { TextWrapping = TextWrapping.Wrap };
-        AutomationProperties.SetAutomationId(_help, "Explore.Maps.Export.Help");
         _glb = NewButton("Explore.Maps.Export.Glb", GlbClicked);
         _blender = NewButton("Explore.Maps.Export.Blender", BlenderClicked);
         _floorPlan = NewButton("Explore.Maps.Export.FloorPlan", FloorPlanClicked);
+        // The design's main command of the Images group.
+        _floorPlan.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
         _screen = NewButton("Explore.Maps.Export.Screen", ScreenClicked);
-        _status = new TextBlock { TextWrapping = TextWrapping.Wrap };
+        // In line with the groups' contents (Shared's section inset).
+        _status = new TextBlock
+        {
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(WorkspaceMetrics.Inset, 0, WorkspaceMetrics.Inset, 0)
+        };
         AutomationProperties.SetAutomationId(_status, "Explore.Maps.Export.Status");
         AutomationProperties.SetLiveSetting(_status, AutomationLiveSetting.Polite);
-        var body = new StackPanel { Spacing = 8, Margin = new Thickness(0, 12, 0, 0) };
-        body.Children.Add(_header);
-        body.Children.Add(_help);
-        body.Children.Add(_glb);
-        body.Children.Add(_blender);
-        body.Children.Add(_floorPlan);
-        body.Children.Add(_screen);
-        body.Children.Add(_status);
-        Content = body;
+        Content = _body;
         Loaded += PanelLoaded;
         Unloaded += PanelUnloaded;
         RefreshTexts();
+        Compose();
         UpdateButtons();
     }
 
@@ -130,7 +139,7 @@ internal sealed partial class ClassicTravelsExportPanel : UserControl, IDisposab
 
     private static Button NewButton(string automationId, RoutedEventHandler clicked)
     {
-        var button = new Button { HorizontalAlignment = HorizontalAlignment.Stretch };
+        var button = new Button();
         AutomationProperties.SetAutomationId(button, automationId);
         button.Click += clicked;
         return button;
@@ -263,10 +272,15 @@ internal sealed partial class ClassicTravelsExportPanel : UserControl, IDisposab
         _cancellation = new CancellationTokenSource();
     }
 
-    /// <summary>Shows the model and game screen buttons for a map, the screen in 3D only, all disabled while busy.</summary>
+    /// <summary>Shows the Model group and the game screen button for a map, the screen in 3D only, all disabled while busy.</summary>
     private void UpdateButtons()
     {
         var map = TravelsExportActions.OffersModel(_entryId);
+        if (_model is { } model)
+        {
+            model.Visibility = map ? Visibility.Visible : Visibility.Collapsed;
+        }
+
         _glb.Visibility = map ? Visibility.Visible : Visibility.Collapsed;
         _blender.Visibility = map ? Visibility.Visible : Visibility.Collapsed;
         _screen.Visibility = map && _mode == WorldViewerMode.Scene3D ? Visibility.Visible : Visibility.Collapsed;
@@ -291,6 +305,11 @@ internal sealed partial class ClassicTravelsExportPanel : UserControl, IDisposab
         }
 
         RefreshTexts();
+        if (!string.Equals(_composedIn, Strings.Get("ClassicMapExport_Images"), StringComparison.Ordinal))
+        {
+            Compose();
+            UpdateButtons();
+        }
     }
 
     private void PanelUnloaded(object sender, RoutedEventArgs args)
@@ -304,7 +323,7 @@ internal sealed partial class ClassicTravelsExportPanel : UserControl, IDisposab
         Strings.Display.Changed -= DisplayLanguageChanged;
     }
 
-    /// <summary>Fills the heading, the help line and the buttons in the display language.</summary>
+    /// <summary>Fills the buttons in the display language.</summary>
     private void RefreshTexts()
     {
         if (_disposed)
@@ -312,8 +331,6 @@ internal sealed partial class ClassicTravelsExportPanel : UserControl, IDisposab
             return;
         }
 
-        _header.Text = Strings.Get("ClassicMapExport_Heading");
-        _help.Text = Strings.Get("ClassicMapExport_Help");
         Label(_glb, "ClassicMapExport_Glb");
         Label(_blender, "ClassicMapExport_Blender");
         Label(_floorPlan, "ClassicMapExport_FloorPlan");
@@ -327,9 +344,38 @@ internal sealed partial class ClassicTravelsExportPanel : UserControl, IDisposab
         AutomationProperties.SetName(button, text);
     }
 
+    /// <summary>
+    ///     Builds the two groups again in the display language, moving the buttons into the new ones (a
+    ///     <see cref="PanelSection" />'s heading is fixed when it is made), with the status line under them.
+    /// </summary>
+    private void Compose()
+    {
+        foreach (var button in (Button[])[_floorPlan, _screen, _glb, _blender])
+        {
+            if (button.Parent is Panel parent)
+            {
+                parent.Children.Remove(button);
+            }
+        }
+
+        _body.Children.Clear();
+        _composedIn = Strings.Get("ClassicMapExport_Images");
+        _images = new PanelSection(_composedIn, _floorPlan, _screen);
+        _model = new PanelSection(Strings.Get("ClassicMapExport_Model"), _glb, _blender)
+        {
+            // What the model is and is not, kept as the heading's hover text.
+            Hint = Strings.Get("ClassicMapExport_Help")
+        };
+        _body.Children.Add(_images);
+        _body.Children.Add(_model);
+        _body.Children.Add(_status);
+    }
+
     /// <summary>Reads the texts again in the new display language (raised on the UI thread).</summary>
     private void DisplayLanguageChanged(object? sender, EventArgs args)
     {
         RefreshTexts();
+        Compose();
+        UpdateButtons();
     }
 }

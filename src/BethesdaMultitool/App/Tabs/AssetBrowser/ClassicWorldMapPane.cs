@@ -1087,8 +1087,10 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
     }
 
     /// <summary>
-    ///     The Settings content for a Stormhold or Dawnstar map in 3D: the Game's frame, Fog and Game lens switches and
-    ///     the game screen panel under them, all hidden while Original Art shows; one instance for every entry.
+    ///     The Settings content for a Stormhold or Dawnstar map in 3D (Shared's design BML1): the "Camera and display"
+    ///     group with the Game's frame, Game lens and Fog checks and the "Game screen" group under it, or, while Original
+    ///     Art shows, the "Original Art" group naming the walk's keys (<see cref="ClassicTravelsViewChoice" />); one
+    ///     instance for every entry.
     /// </summary>
     /// <returns>The content.</returns>
     private StackPanel TravelsSettings()
@@ -1098,7 +1100,7 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
             _viewChoice = new ClassicTravelsViewChoice(_framed, FrameChosen);
             _viewChoice.SetFogChosen(FogChosen);
             _viewChoice.SetLensChosen(LensChosen);
-            _travelsSettings = new StackPanel { Spacing = 12 };
+            _travelsSettings = new StackPanel();
             _travelsSettings.Children.Add(_viewChoice);
         }
 
@@ -1118,28 +1120,22 @@ internal sealed class ClassicWorldMapPane : IAsyncDisposable, IWorldViewerPanelP
     }
 
     /// <summary>
-    ///     Shows the switches and the game screen panel under them while the 3D view shows, and takes them away while
-    ///     Original Art covers it (the host's cover flag); the host asks for the Settings content once per entry and view,
-    ///     so the pane also calls this on every settled cover change.
+    ///     Shows the checks and the game screen panel's group under them while the 3D view shows, and the walk's keys in
+    ///     their place while Original Art covers it (the host's cover flag): the game screen group leaves the tree then,
+    ///     so the panel stops reading the 3D eye. The host asks for the Settings content once per entry and view, so the
+    ///     pane also calls this on every settled cover change.
     /// </summary>
     private void UpdateTravelsSettings()
     {
         var covered = OriginalArtShown;
-        _viewChoice?.SetCovered(covered);
-        if (_travelsSettings is not { } settings || _gameScreen is not { } panel)
+        if (_gameScreen is { } panel)
         {
-            return;
+            // The group's heading names the panel: its own heading would say it twice.
+            panel.UseGroupHeading();
+            _viewChoice?.SetGameScreen(panel);
         }
 
-        var shown = settings.Children.Contains(panel);
-        if (covered && shown)
-        {
-            settings.Children.Remove(panel);
-        }
-        else if (!covered && !shown)
-        {
-            settings.Children.Add(panel);
-        }
+        _viewChoice?.SetCovered(covered);
     }
 
     /// <summary>

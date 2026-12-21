@@ -6,10 +6,10 @@ namespace BethesdaMultitool.Tests.App;
 /// <summary>
 ///     Pins the Game lens switch of Explore &gt; Maps for a Stormhold or Dawnstar scene (2026-11-20, the owner's goal:
 ///     "standing at an exact spot the game puts you, it will look close to a scaled shot of the original"): a code-built
-///     toggle switch under the Fog switch, off by default, with its automation id, its accessible name and help text from
-///     two resource keys and its tooltip, shown exactly when the Fog switch is; and the pane's side: the source opened
-///     with the game's depth scale while the switch is on, and a toggle reopening the install with the shown entry
-///     requested again in 3D.
+///     check box in the "Camera and display" group with the Game's frame and Fog checks, off by default, with its
+///     automation id, its accessible name and help text from two resource keys and its tooltip, shown exactly when the
+///     Fog check is; and the pane's side: the source opened with the game's depth scale while the check is on, and a
+///     change reopening the install with the shown entry requested again in 3D.
 /// </summary>
 /// <remarks>
 ///     A source contract because the control and the pane are WinUI-bound (<c>App/**</c> is excluded from the portable
@@ -21,11 +21,13 @@ namespace BethesdaMultitool.Tests.App;
 public sealed class TravelsLensSwitchSourceContractTests
 {
     /// <summary>
-    ///     The choice builds the switch off, hooks and unhooks it, adds it after the Fog switch, hides it with the Fog
-    ///     switch while Original Art covers the 3D view (<c>SetCovered</c>, which the pane calls on every settled cover
-    ///     change), fills its texts from <c>ClassicMapLens_Toggle</c> and <c>ClassicMapLens_Help</c> and reports a user's
-    ///     toggle alone. Controls that must fail: the switch never hidden under Original Art (a lens reopen there would
-    ///     drop the cover); a wrong resource key; a toggle reported while the state is set in code.
+    ///     The choice builds the Game lens check off, hooks and unhooks it, places it in the "Camera and display" group,
+    ///     takes that group out of the tree while Original Art covers the 3D view (<c>SetCovered</c>, which the pane calls
+    ///     on every settled cover change), fills its texts from <c>ClassicMapLens_Toggle</c> and
+    ///     <c>ClassicMapLens_Help</c> and reports a user's change alone. Controls that must fail: the check never hidden
+    ///     under Original Art (a lens reopen there would drop the cover); an unchanged cover report regrouping the panel
+    ///     (it would unload the game screen and could move focus); a wrong resource key; a change reported while the
+    ///     state is set in code.
     /// </summary>
     [Fact]
     public void LensSwitch_IsBuiltLabeledAndWired()
@@ -33,15 +35,20 @@ public sealed class TravelsLensSwitchSourceContractTests
         var choice = CodeLines(SourceContract.ReadAppSource("ClassicTravelsViewChoice.cs"));
         SourceContract.AssertContainsIgnoringWhitespace(
             "AutomationProperties.SetAutomationId(_lens, \"Explore.Maps.View.Lens\");", choice);
-        SourceContract.AssertContainsIgnoringWhitespace("_lens.Toggled -= LensToggled;", choice);
+        SourceContract.AssertOrderIgnoringWhitespace(choice, "_lens.Checked -= LensToggled;",
+            "_lens.Unchecked -= LensToggled;");
         SourceContract.AssertOrderIgnoringWhitespace(
             SourceContract.Extract(choice, "internal ClassicTravelsViewChoice(", "\n    }\n"),
-            "_lens = new ToggleSwitch { IsOn = false };", "_lens.Toggled += LensToggled;",
-            "body.Children.Add(_fog);", "body.Children.Add(_lens);");
+            "_lens = PanelRow.Check(Strings.Get(\"ClassicMapLens_Toggle\"), false);", "_lens.Checked += LensToggled;",
+            "_lens.Unchecked += LensToggled;");
+        SourceContract.AssertContainsIgnoringWhitespace(
+            "_camera = new PanelSection(_composedIn, _frame, _lens, _fog);", choice);
         SourceContract.AssertOrderIgnoringWhitespace(
             SourceContract.Extract(choice, "internal void SetCovered(bool covered)", "\n    }\n"),
-            "var shown = covered ? Visibility.Collapsed : Visibility.Visible;", "_fog.Visibility = shown;",
-            "_lens.Visibility = shown;");
+            "if (_covered == covered)", "return;", "_covered = covered;", "ShowGroups();");
+        SourceContract.AssertOrderIgnoringWhitespace(
+            SourceContract.Extract(choice, "private void ShowGroups()", "\n    }\n"),
+            "if (_covered)", "_groups.Children.Add(_keys);", "return;", "_groups.Children.Add(_camera);");
         var pane = CodeLines(SourceContract.ReadAppSource("ClassicWorldMapPane.cs"));
         SourceContract.AssertOrderIgnoringWhitespace(
             SourceContract.Extract(pane, "private void UpdateTravelsSettings()", "\n    }\n"),
@@ -52,15 +59,15 @@ public sealed class TravelsLensSwitchSourceContractTests
             "UpdateTravelsSettings();");
         SourceContract.AssertOrderIgnoringWhitespace(
             SourceContract.Extract(choice, "private void RefreshTexts()", "\n    }\n"),
-            "var lens = Strings.Get(\"ClassicMapLens_Toggle\");", "_lens.Header = lens;",
+            "var lens = Strings.Get(\"ClassicMapLens_Toggle\");", "SetCheckText(_lens, lens);",
             "AutomationProperties.SetName(_lens, lens);", "var lensHelp = Strings.Get(\"ClassicMapLens_Help\");",
             "AutomationProperties.SetHelpText(_lens, lensHelp);", "ToolTipService.SetToolTip(_lens, lensHelp);");
         SourceContract.AssertOrderIgnoringWhitespace(
             SourceContract.Extract(choice, "private void LensToggled(", "\n    }\n"),
-            "if (_updating || _disposed)", "return;", "_lensChosen?.Invoke(_lens.IsOn);");
+            "if (_updating || _disposed)", "return;", "_lensChosen?.Invoke(_lens.IsChecked == true);");
         SourceContract.AssertOrderIgnoringWhitespace(
             SourceContract.Extract(choice, "internal void SetLens(bool lens)", "\n    }\n"),
-            "_updating = true;", "_lens.IsOn = lens;", "_updating = false;");
+            "_updating = true;", "_lens.IsChecked = lens;", "_updating = false;");
     }
 
     /// <summary>
@@ -172,7 +179,7 @@ public sealed class TravelsLensSwitchSourceContractTests
         var choice = CodeLines(SourceContract.ReadAppSource("ClassicTravelsViewChoice.cs"));
         SourceContract.AssertOrderIgnoringWhitespace(
             SourceContract.Extract(choice, "internal void SetLens(bool lens)", "\n    }\n"),
-            "_lens.IsOn = lens;", "_fog.IsEnabled = !lens;", "_frame.IsEnabled = !lens;");
+            "_lens.IsChecked = lens;", "_fog.IsEnabled = !lens;", "_frame.IsEnabled = !lens;");
         var pane = CodeLines(SourceContract.ReadAppSource("ClassicWorldMapPane.cs"));
         SourceContract.AssertOrderIgnoringWhitespace(
             SourceContract.Extract(pane, "private void LensChosen(bool lens)", "\n    }\n"),

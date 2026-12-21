@@ -26,10 +26,11 @@ public sealed class TravelsFogSwitchSourceContractTests
     private const string HiddenCall = "presenter.SetLayerSetVisibleAsync(TravelsSceneFog.HiddenSet(fogged), false)";
 
     /// <summary>
-    ///     The choice builds the switch on, hooks and unhooks it, hides it with the Game's frame switch while Original Art
-    ///     covers the 3D view (<c>SetCovered</c>), fills its texts from <c>ClassicMapFog_Toggle</c> and
-    ///     <c>ClassicMapFog_Help</c> and reports a user's toggle alone. Controls that must fail: the switch never hidden
-    ///     under Original Art (its visibility line missing); a wrong resource key; a toggle reported while the state is set
+    ///     The choice builds the Fog check on, hooks and unhooks it, places it in the "Camera and display" group with the
+    ///     Game's frame and Game lens checks, takes that group out of the tree while Original Art covers the 3D view
+    ///     (<c>SetCovered</c>, <c>ShowGroups</c>), fills its texts from <c>ClassicMapFog_Toggle</c> and
+    ///     <c>ClassicMapFog_Help</c> and reports a user's change alone. Controls that must fail: the check never hidden
+    ///     under Original Art (the covered branch missing); a wrong resource key; a change reported while the state is set
     ///     in code.
     /// </summary>
     [Fact]
@@ -38,27 +39,31 @@ public sealed class TravelsFogSwitchSourceContractTests
         var choice = CodeLines(SourceContract.ReadAppSource("ClassicTravelsViewChoice.cs"));
         SourceContract.AssertContainsIgnoringWhitespace(
             "AutomationProperties.SetAutomationId(_fog, \"Explore.Maps.View.Fog\");", choice);
-        SourceContract.AssertContainsIgnoringWhitespace("_fog.Toggled += FogToggled;", choice);
-        SourceContract.AssertContainsIgnoringWhitespace("_fog.Toggled -= FogToggled;", choice);
+        SourceContract.AssertContainsIgnoringWhitespace("_fog.Unchecked -= FogToggled;", choice);
         SourceContract.AssertOrderIgnoringWhitespace(
             SourceContract.Extract(choice, "internal ClassicTravelsViewChoice(", "\n    }\n"),
-            "_fog = new ToggleSwitch { IsOn = true };", "_fog.Toggled += FogToggled;",
-            "body.Children.Add(_frame);", "body.Children.Add(_fog);");
+            "_fog = PanelRow.Check(Strings.Get(\"ClassicMapFog_Toggle\"), true);", "_fog.Checked += FogToggled;",
+            "_fog.Unchecked += FogToggled;");
+        SourceContract.AssertOrderIgnoringWhitespace(choice, "_fog.Checked -= FogToggled;", "_fog.Unchecked -= FogToggled;");
+        SourceContract.AssertContainsIgnoringWhitespace(
+            "_camera = new PanelSection(_composedIn, _frame, _lens, _fog);", choice);
         SourceContract.AssertOrderIgnoringWhitespace(
             SourceContract.Extract(choice, "internal void SetCovered(bool covered)", "\n    }\n"),
-            "var shown = covered ? Visibility.Collapsed : Visibility.Visible;", "_frame.Visibility = shown;",
-            "_fog.Visibility = shown;");
+            "if (_covered == covered)", "return;", "_covered = covered;", "ShowGroups();");
+        SourceContract.AssertOrderIgnoringWhitespace(
+            SourceContract.Extract(choice, "private void ShowGroups()", "\n    }\n"),
+            "if (_covered)", "_groups.Children.Add(_keys);", "return;", "_groups.Children.Add(_camera);");
         SourceContract.AssertOrderIgnoringWhitespace(
             SourceContract.Extract(choice, "private void RefreshTexts()", "\n    }\n"),
-            "var fog = Strings.Get(\"ClassicMapFog_Toggle\");", "_fog.Header = fog;",
+            "var fog = Strings.Get(\"ClassicMapFog_Toggle\");", "SetCheckText(_fog, fog);",
             "AutomationProperties.SetName(_fog, fog);", "var fogHelp = Strings.Get(\"ClassicMapFog_Help\");",
             "AutomationProperties.SetHelpText(_fog, fogHelp);", "ToolTipService.SetToolTip(_fog, fogHelp);");
         SourceContract.AssertOrderIgnoringWhitespace(
             SourceContract.Extract(choice, "private void FogToggled(", "\n    }\n"),
-            "if (_updating || _disposed)", "return;", "_fogChosen?.Invoke(_fog.IsOn);");
+            "if (_updating || _disposed)", "return;", "_fogChosen?.Invoke(_fog.IsChecked == true);");
         SourceContract.AssertOrderIgnoringWhitespace(
             SourceContract.Extract(choice, "internal void SetFogged(bool fogged)", "\n    }\n"),
-            "_updating = true;", "_fog.IsOn = fogged;", "_updating = false;");
+            "_updating = true;", "_fog.IsChecked = fogged;", "_updating = false;");
     }
 
     /// <summary>
