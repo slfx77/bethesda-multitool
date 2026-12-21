@@ -316,6 +316,9 @@ public sealed partial class SingleFileTab
 
     /// <summary>The pane columns last applied (DialoguePaneLayout); null before the first layout.</summary>
     private DialoguePaneColumns? _dialogueAppliedColumns;
+    private bool _dialogueLinesLayout;
+    private double DialogueConversationMinimum => _dialogueLinesLayout
+        ? DialoguePaneLayout.LinesConversationMinimum : DialoguePaneLayout.ConversationMinimum;
 
     /// <summary>
     ///     The picker's and the speech column's wanted and shown widths while the speech panel is beside the
@@ -2825,6 +2828,7 @@ public sealed partial class SingleFileTab
             RuntimeLocalization.SetText(DialogueEmptyText, "Empty_SelectDialogueTopic");
             AnnounceLiveChange(DialogueEmptyText);
         }
+        ApplyDialoguePaneLayout();
     }
 
     private void DialogueReadMode_SelectionChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
@@ -2855,8 +2859,9 @@ public sealed partial class SingleFileTab
         var answer = _dialogueAnswer;
         try
         {
-            _dialogueLines ??= new DialogueLinesView(window.Localization);
+            _dialogueLines ??= new DialogueLinesView(window.Localization, UpdateDialogueSpeechHost);
             if (!ReferenceEquals(DialogueLinesHost.Content, _dialogueLines.View)) DialogueLinesHost.Content = _dialogueLines.View;
+            UpdateDialogueSpeechHost();
             var title = TopicTitle(topic);
             var sourceName = Path.GetFileName(_session.FilePath);
             var sourceKind = _dialogueChain[0].Info.Classic is not null ? ConversationSourceKind.Install
@@ -2867,6 +2872,11 @@ public sealed partial class SingleFileTab
                 {
                     PreviewDialogueSelection(node.Info);
                     var details = RowDetailsContent(row, node, shared, answer, showSelectedLine: true);
+                    if (node.Info.Classic is null && node.Info.Responses.Count > 1 &&
+                        BuildDialoguePlayButton(node.Info) is { } parts)
+                    {
+                        details.Children.Insert(0, parts);
+                    }
                     if (row.SpeakerFormId is > 0 and var speaker && IsFormIdNavigable(speaker))
                     {
                         var link = CreateFormIdLink(DialogueStrings.Format("Dialogue_Lines_SpeakerRecord", row.Speaker),
@@ -2927,16 +2937,15 @@ public sealed partial class SingleFileTab
     private void DialogueTabHost_SizeChanged(object sender, SizeChangedEventArgs e) => ApplyDialoguePaneLayout();
 
     /// <summary>
-    ///     The picker | conversation | speech columns (P3-MINIMAL C.2, C.3; Core's DialoguePaneLayout): the speech
-    ///     panel only for a game the tab plays voice for with the Explore source attached
-    ///     (DialoguePaneLayout.HasSpeech, the gate of the Play button too). The picker and the speech pane narrow
-    ///     first to preserve the conversation's 520 DIPs. Speech moves below when the minimums and dividers no longer
+    ///     Fits the picker, conversation and speech or Lines inspector to the available width. Play uses the
+    ///     existing voice-source gate. Lines can show record details even when there is no voice. The picker and
+    ///     inspector narrow first to keep the conversation's minimum. Speech moves below when the minimums and dividers no longer
     ///     fit, and the conversation can then wrap within the available width. The columns are applied when the mode
     ///     changes (beside, below, absent). Within the
     ///     beside mode a width change refits only the picker's and the speech column's widths
     ///     (FitDialogueBesideColumns), and within the other modes nothing changes, so the widths a person drags are
     ///     kept. While beside, the main column's least width is the picker's width now, its splitter and the
-    ///     conversation's 520, set again on every change of the picker's width (HoldDialogueConversationMinimum), so
+    ///     conversation's minimum, set again on every change of the picker's width (HoldDialogueConversationMinimum), so
     ///     the speech splitter cannot squeeze the conversation. The speech host moves between its column and the row
     ///     under the conversation in one Grid: the D3D12 viewer is never re-parented. Beside the conversation the pane
     ///     bounds the audio surface's height; under it the surface keeps its own 440 DIP
@@ -2954,30 +2963,33 @@ public sealed partial class SingleFileTab
                 (_, _) => HoldDialogueConversationMinimum());
         }
 
-        var hasSpeech = DialogueViewerContent.Visibility == Visibility.Visible && DialogueHasSpeech;
+        _dialogueLinesLayout = DialogueLinesHost.Visibility == Visibility.Visible;
+        var hasSpeech = DialogueViewerContent.Visibility == Visibility.Visible &&
+                        (DialogueHasSpeech || _dialogueLinesLayout);
         var width = DialogueTabHost.ActualWidth;
-        var mode = DialoguePaneLayout.Mode(width, hasSpeech);
+        var mode = DialoguePaneLayout.Mode(width, hasSpeech, DialogueConversationMinimum);
         if (_dialogueAppliedColumns?.Mode == mode)
         {
             if (mode == DialogueSpeechMode.Beside)
             {
+                DialogueConversationColumn.MinWidth = DialogueConversationMinimum;
                 FitDialogueBesideColumns(width);
             }
-
+            UpdateDialogueSpeechHost();
             return;
         }
 
-        var columns = DialoguePaneLayout.For(mode, width);
+        var columns = DialoguePaneLayout.For(mode, width, DialogueConversationMinimum);
         _dialogueAppliedColumns = columns;
         if (columns.SpeechBeside)
         {
-            _dialogueBesideWidths = DialogueBesideWidths.Start(width);
+            _dialogueBesideWidths = DialogueBesideWidths.Start(width, DialogueConversationMinimum);
         }
 
         DialoguePickerColumn.Width = new GridLength(columns.Picker);
         DialogueMainColumn.MinWidth = columns.MainMinimum;
         var beside = columns.SpeechBeside;
-        DialogueConversationColumn.MinWidth = beside ? DialoguePaneLayout.ConversationMinimum : 0;
+        DialogueConversationColumn.MinWidth = beside ? DialogueConversationMinimum : 0;
         DialogueSpeechSplitterColumn.Width = new GridLength(beside ? DialoguePaneLayout.SplitterWidth : 0);
         DialogueSpeechColumn.MinWidth = beside ? DialoguePaneLayout.SpeechMinimum : 0;
         DialogueSpeechColumn.MaxWidth = beside ? DialoguePaneLayout.SpeechMaximum : double.PositiveInfinity;
@@ -2993,14 +3005,14 @@ public sealed partial class SingleFileTab
     /// <summary>
     ///     A width change within the beside mode: the picker and the speech column take the widths DialogueBesideWidths
     ///     gives at the tab's width from the widths they have now (a width a person dragged is kept while the
-    ///     conversation keeps its 520; a column the layout narrowed grows back as the tab widens). A column is set only
+    ///     conversation keeps its minimum; a column the layout narrowed grows back as the tab widens). A column is set only
     ///     when its width changes by more than DialoguePaneLayout.WidthTolerance (WinUI reads a width back as a 32-bit
     ///     float), and the main column's least width follows the picker.
     /// </summary>
     private void FitDialogueBesideColumns(double width)
     {
         var widths = _dialogueBesideWidths.At(width, DialoguePickerColumn.Width.Value,
-            DialogueSpeechColumn.Width.Value);
+            DialogueSpeechColumn.Width.Value, DialogueConversationMinimum);
         _dialogueBesideWidths = widths;
         if (!DialoguePaneLayout.SameWidth(DialoguePickerColumn.Width.Value, widths.Picker))
         {
@@ -3017,8 +3029,8 @@ public sealed partial class SingleFileTab
 
     /// <summary>
     ///     While beside, the main column's least width is DialoguePaneLayout.MainMinimum of the picker's width now
-    ///     (the picker, its splitter and the conversation's 520), so the speech splitter stops where the conversation
-    ///     keeps its 520, whether the layout fitted the picker or a person dragged it. Set only when it changes; under
+    ///     (the picker, its splitter and the conversation's minimum), so the speech splitter stops where the conversation
+    ///     keeps its minimum, whether the layout fitted the picker or a person dragged it. Set only when it changes; under
     ///     the conversation or absent the mode's own minimum (none) stays.
     /// </summary>
     private void HoldDialogueConversationMinimum()
@@ -3028,7 +3040,7 @@ public sealed partial class SingleFileTab
             return;
         }
 
-        var minimum = DialoguePaneLayout.MainMinimum(DialoguePickerColumn.Width.Value);
+        var minimum = DialoguePaneLayout.MainMinimum(DialoguePickerColumn.Width.Value, DialogueConversationMinimum);
         if (!DialoguePaneLayout.SameWidth(DialogueMainColumn.MinWidth, minimum))
         {
             DialogueMainColumn.MinWidth = minimum;
@@ -3036,19 +3048,33 @@ public sealed partial class SingleFileTab
     }
 
     /// <summary>
-    ///     The speech host: beside the conversation it is always shown, with its empty state's sentence until a
-    ///     response is played (Dialogue_Speech_Empty); under the conversation it is shown only with the player, as the
-    ///     strip was before; absent for a game without voice.
+    ///     Shows the original speech surface and moves the retained Lines details beside the table when the panes fit.
+    ///     Under the conversation, speech keeps its compact surface and the table keeps its own details.
     /// </summary>
     private void UpdateDialogueSpeechHost()
     {
         var columns = _dialogueAppliedColumns;
         var playing = DialogueAudioPanel.Visibility == Visibility.Visible;
         var beside = columns is { SpeechBeside: true };
+        var linesBeside = beside && _dialogueLinesLayout;
         DialogueSpeechHost.Visibility = beside || (columns is { SpeechShown: true } && playing)
             ? Visibility.Visible
             : Visibility.Collapsed;
-        DialogueSpeechEmptyText.Visibility = beside && !playing ? Visibility.Visible : Visibility.Collapsed;
+        if (linesBeside != (DialogueLineDetailsHeading.Visibility == Visibility.Visible))
+        {
+            RuntimeLocalization.SetText(DialogueSpeechEmptyText,
+                linesBeside ? "Dialogue_Lines_Empty" : "Dialogue_Speech_Empty.Text");
+        }
+        DialogueLineDetailsHeading.Visibility = linesBeside ? Visibility.Visible : Visibility.Collapsed;
+        DialogueLineDetailsHost.Visibility = linesBeside ? Visibility.Visible : Visibility.Collapsed;
+        DialogueSpeechPlaybackRow.Height = linesBeside && !playing
+            ? GridLength.Auto : new GridLength(1, GridUnitType.Star);
+        DialogueLineDetailsRow.Height = linesBeside && !playing
+            ? new GridLength(1, GridUnitType.Star) : GridLength.Auto;
+        _dialogueLines?.SetDetailsHost(linesBeside ? DialogueLineDetailsHost : null, playing);
+        DialogueSpeechEmptyText.Visibility = beside && !playing &&
+                                             (!linesBeside || _dialogueLines?.HasDetails != true)
+            ? Visibility.Visible : Visibility.Collapsed;
     }
 
     #endregion

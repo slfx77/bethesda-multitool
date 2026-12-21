@@ -1669,6 +1669,8 @@
   <data name="Dialogue_ReadPlay.Text" xml:space="preserve"><value>Play</value></data>
   <data name="Dialogue_ReadLines.Text" xml:space="preserve"><value>Lines</value></data>
   <data name="Dialogue_Lines_Filter" xml:space="preserve"><value>Filter lines</value></data>
+  <data name="Dialogue_Lines_ResponseDetails.Text" xml:space="preserve"><value>Response details</value></data>
+  <data name="Dialogue_Lines_Empty" xml:space="preserve"><value>Select a response to inspect.</value></data>
   <data name="Dialogue_Lines_SpeakerRecord" xml:space="preserve"><value>Open {0} in Records</value></data>
   <data name="Dialogue_StepBack.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Step back</value></data>
   <data name="Dialogue_StepBack.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Step back (Backspace)</value></data>

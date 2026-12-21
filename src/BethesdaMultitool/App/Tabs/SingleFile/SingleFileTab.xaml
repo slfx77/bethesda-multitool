@@ -954,14 +954,26 @@
                       Visibility="Collapsed"
                       AutomationProperties.AutomationId="Dialogue.SpeechPanel">
                 <Grid>
+                  <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition x:Name="DialogueSpeechPlaybackRow" Height="*" />
+                    <RowDefinition x:Name="DialogueLineDetailsRow" Height="Auto" />
+                  </Grid.RowDefinitions>
+                  <TextBlock x:Name="DialogueLineDetailsHeading"
+                             live:RuntimeLocalization.Uid="Dialogue_Lines_ResponseDetails"
+                             Style="{StaticResource ExploreSectionHeadingStyle}"
+                             AutomationProperties.HeadingLevel="Level2"
+                             Margin="0,0,0,8" Visibility="Collapsed" />
                   <TextBlock x:Name="DialogueSpeechEmptyText"
+                             Grid.Row="1"
                              live:RuntimeLocalization.Uid="Dialogue_Speech_Empty"
                              Style="{StaticResource BodyTextBlockStyle}"
                              Foreground="{ThemeResource TextFillColorSecondaryBrush}"
                              TextWrapping="Wrap"
                              Visibility="Collapsed"
                              AutomationProperties.AutomationId="Dialogue.SpeechEmpty" />
-                  <local:DialogueAudioControl x:Name="DialogueAudioPanel" />
+                  <local:DialogueAudioControl x:Name="DialogueAudioPanel" Grid.Row="1" />
+                  <Grid x:Name="DialogueLineDetailsHost" Grid.Row="2" Visibility="Collapsed" />
                 </Grid>
               </Border>
             </Grid>

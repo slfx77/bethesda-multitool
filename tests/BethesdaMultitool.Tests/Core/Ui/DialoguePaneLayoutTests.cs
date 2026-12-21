@@ -73,6 +73,26 @@ public sealed class DialoguePaneLayoutTests
             DialoguePaneLayout.For(DialogueSpeechMode.Absent, 1840));
     }
 
+    [Fact]
+    public void Lines_keeps_the_inspector_beside_at_snapped_width_and_compacts_below_its_minimum()
+    {
+        const double minimum = DialoguePaneLayout.LinesConversationMinimum;
+        Assert.Equal(380, minimum);
+        Assert.Equal(DialogueSpeechMode.Beside, DialoguePaneLayout.Mode(1040, true, minimum));
+        Assert.Equal(DialogueSpeechMode.Beside, DialoguePaneLayout.Mode(962, true, minimum));
+        Assert.Equal(DialogueSpeechMode.Below, DialoguePaneLayout.Mode(961, true, minimum));
+        Assert.Equal(DialogueSpeechMode.Below, DialoguePaneLayout.Mode(853, true, minimum));
+        Assert.Equal(DialogueSpeechMode.Below, DialoguePaneLayout.Mode(1040, true));
+        Assert.Equal(new DialoguePaneColumns(DialogueSpeechMode.Beside, 319, 339, 700),
+            DialoguePaneLayout.For(DialogueSpeechMode.Beside, 1040, minimum));
+        Assert.Equal(new DialoguePaneColumns(DialogueSpeechMode.Beside, 280, 300, 661),
+            DialoguePaneLayout.For(DialogueSpeechMode.Beside, 962, minimum));
+        var dragged = DialogueBesideWidths.Start(1840, minimum).At(1840, 340, 480, minimum);
+        var narrow = dragged.At(1040, dragged.Picker, dragged.Speech, minimum);
+        Assert.Equal(480, narrow.WantedSpeech);
+        Assert.Equal(dragged, narrow.At(1840, narrow.Picker, narrow.Speech, minimum));
+    }
+
     /// <summary>At widths that fit the default picker and minimum conversation, each mode preserves its pane minimums.</summary>
     [Fact]
     public void The_minimums_hold_at_every_width()

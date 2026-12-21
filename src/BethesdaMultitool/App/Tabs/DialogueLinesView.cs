@@ -22,29 +22,46 @@ internal sealed class DialogueLinesView : IDisposable
     {
         MaxHeight = 240, Visibility = Visibility.Collapsed, VerticalScrollBarVisibility = ScrollBarVisibility.Auto
     };
+    private readonly Grid _view;
+    private Action? _detailsChanged;
+    private Panel? _detailsHost;
     private ItemTableBinding<ConversationLinesRow>? _binding;
 
-    internal DialogueLinesView(LocalizationController localization)
+    internal DialogueLinesView(LocalizationController localization, Action detailsChanged)
     {
+        _detailsChanged = detailsChanged;
         AutomationProperties.SetAutomationId(_search, "Dialogue.Lines.Search");
         localization.Bind(_search, TextBox.PlaceholderTextProperty, "Dialogue_Lines_Filter");
         localization.Bind(_search, AutomationProperties.NameProperty, "Dialogue_Lines_Filter");
         _search.TextChanged += OnSearchChanged;
         AutomationProperties.SetAutomationId(_table, "Dialogue.Lines.Table");
         AutomationProperties.SetAutomationId(_details, "Dialogue.Lines.Details");
-        var view = new Grid { RowSpacing = 8, Padding = new Thickness(16, 0, 12, 0) };
-        view.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        view.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        view.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        view.Children.Add(_search);
+        _view = new Grid { RowSpacing = 8, Padding = new Thickness(16, 0, 12, 0) };
+        _view.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        _view.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        _view.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        _view.Children.Add(_search);
         Grid.SetRow(_table, 1);
-        view.Children.Add(_table);
+        _view.Children.Add(_table);
         Grid.SetRow(_details, 2);
-        view.Children.Add(_details);
-        View = view;
+        _view.Children.Add(_details);
     }
 
-    internal FrameworkElement View { get; }
+    internal FrameworkElement View => _view;
+    internal bool HasDetails => _details.Visibility == Visibility.Visible;
+
+    /// <summary>Moves the same selected response details between the inspector and the compact table footer.</summary>
+    internal void SetDetailsHost(Panel? host, bool audioVisible)
+    {
+        if (!ReferenceEquals(_detailsHost, host))
+        {
+            (_detailsHost ?? _view).Children.Remove(_details);
+            _detailsHost = host;
+            Grid.SetRow(_details, host is null ? 2 : 0);
+            (host ?? _view).Children.Add(_details);
+        }
+        _details.MaxHeight = host is null || audioVisible ? 240 : double.PositiveInfinity;
+    }
 
     internal async Task ShowAsync(string title, ConversationSource source, IReadOnlyList<ResponseRow> rows,
         IReadOnlyList<InfoDialogueNode> chain, bool hasStoryOrder, LocalizationController localization, IStringCatalog strings,
@@ -89,7 +106,7 @@ internal sealed class DialogueLinesView : IDisposable
         var indexDocument = ConversationIndex.Create(document);
         var tableRows = new ConversationLinesRows(indexDocument, [key], null, strings);
         var columns = ConversationLinesColumns.Create(
-                showSpeaker: rows.Select(row => row.Speaker).Distinct().Skip(1).Any(),
+                showSpeaker: rows.Any(row => !string.IsNullOrWhiteSpace(row.Speaker)),
                 showStoryOrder: hasStoryOrder)
             .Select(column => column.Id == ConversationLinesColumns.LineId
                 ? column with { MinWidth = 160 }
@@ -110,6 +127,7 @@ internal sealed class DialogueLinesView : IDisposable
         binding.Projection.SetSearch(_search.Text);
         binding.SelectionChanged += (_, selection) =>
         {
+            if (!ReferenceEquals(_binding, binding)) return;
             if (selection?.Line is { } line && originals.TryGetValue(line.Key, out var item))
             {
                 _details.Content = details(item.Row, item.Node);
@@ -121,6 +139,7 @@ internal sealed class DialogueLinesView : IDisposable
                 _details.Content = null;
                 _details.Visibility = Visibility.Collapsed;
             }
+            _detailsChanged?.Invoke();
         };
         await binding.ExpandAllAsync();
     }
@@ -133,11 +152,13 @@ internal sealed class DialogueLinesView : IDisposable
         _table.Unbind();
         _details.Content = null;
         _details.Visibility = Visibility.Collapsed;
+        _detailsChanged?.Invoke();
     }
 
     public void Dispose()
     {
         _search.TextChanged -= OnSearchChanged;
+        _detailsChanged = null;
         Clear();
         _table.Dispose();
     }

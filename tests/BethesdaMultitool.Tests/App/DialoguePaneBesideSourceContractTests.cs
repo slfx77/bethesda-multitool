@@ -81,15 +81,15 @@ public sealed class DialoguePaneBesideSourceContractTests
             "DialoguePickerColumn.RegisterPropertyChangedCallback(ColumnDefinition.WidthProperty,",
             "(_, _) => HoldDialogueConversationMinimum());",
             "var width = DialogueTabHost.ActualWidth;",
-            "var mode = DialoguePaneLayout.Mode(width, hasSpeech);",
+            "var mode = DialoguePaneLayout.Mode(width, hasSpeech, DialogueConversationMinimum);",
             "if (_dialogueAppliedColumns?.Mode == mode)",
             "if (mode == DialogueSpeechMode.Beside)",
             "FitDialogueBesideColumns(width);",
             "return;",
-            "var columns = DialoguePaneLayout.For(mode, width);",
+            "var columns = DialoguePaneLayout.For(mode, width, DialogueConversationMinimum);",
             "_dialogueAppliedColumns = columns;",
             "if (columns.SpeechBeside)",
-            "_dialogueBesideWidths = DialogueBesideWidths.Start(width);",
+            "_dialogueBesideWidths = DialogueBesideWidths.Start(width, DialogueConversationMinimum);",
             "DialoguePickerColumn.Width = new GridLength(columns.Picker);",
             "DialogueMainColumn.MinWidth = columns.MainMinimum;",
             "DialogueSpeechColumn.MinWidth = beside ? DialoguePaneLayout.SpeechMinimum : 0;",
@@ -99,7 +99,7 @@ public sealed class DialoguePaneBesideSourceContractTests
             "private void HoldDialogueConversationMinimum()");
         SourceContract.AssertOrderIgnoringWhitespace(fit,
             "var widths = _dialogueBesideWidths.At(width, DialoguePickerColumn.Width.Value," +
-            " DialogueSpeechColumn.Width.Value);",
+            " DialogueSpeechColumn.Width.Value, DialogueConversationMinimum);",
             "_dialogueBesideWidths = widths;",
             "if (!DialoguePaneLayout.SameWidth(DialoguePickerColumn.Width.Value, widths.Picker))",
             "DialoguePickerColumn.Width = new GridLength(widths.Picker);",
@@ -115,7 +115,7 @@ public sealed class DialoguePaneBesideSourceContractTests
         SourceContract.AssertOrderIgnoringWhitespace(hold,
             "if (_dialogueAppliedColumns?.SpeechBeside != true)",
             "return;",
-            "var minimum = DialoguePaneLayout.MainMinimum(DialoguePickerColumn.Width.Value);",
+            "var minimum = DialoguePaneLayout.MainMinimum(DialoguePickerColumn.Width.Value, DialogueConversationMinimum);",
             "if (!DialoguePaneLayout.SameWidth(DialogueMainColumn.MinWidth, minimum))",
             "DialogueMainColumn.MinWidth = minimum;");
         Assert.DoesNotContain("PickerMinimum", hold, StringComparison.Ordinal);
@@ -169,7 +169,21 @@ public sealed class DialoguePaneBesideSourceContractTests
             FormattableString.Invariant($"<ColumnDefinition Width=\"{DialoguePaneLayout.SplitterWidth}\" />"),
             "<ColumnDefinition x:Name=\"DialogueConversationColumn\" Width=\"*\" />");
         SourceContract.AssertContainsIgnoringWhitespace(
-            "DialogueConversationColumn.MinWidth = beside ? DialoguePaneLayout.ConversationMinimum : 0;",
+            "DialogueConversationColumn.MinWidth = beside ? DialogueConversationMinimum : 0;",
             SourceContract.ReadAppSource("SingleFileTab.DialogueViewer.cs"));
+    }
+
+    [Fact]
+    public void Lines_uses_the_retained_inspector_with_a_compact_footer_fallback()
+    {
+        var viewer = SourceContract.ReadAppSource("SingleFileTab.DialogueViewer.cs");
+        SourceContract.AssertContainsIgnoringWhitespace("(DialogueHasSpeech || _dialogueLinesLayout)", viewer);
+        SourceContract.AssertContainsIgnoringWhitespace(
+            "_dialogueLines?.SetDetailsHost(linesBeside ? DialogueLineDetailsHost : null, playing);", viewer);
+        var xaml = SourceContract.ReadAppSource("SingleFileTab.xaml");
+        SourceContract.AssertContainsIgnoringWhitespace(
+            "<local:DialogueAudioControl x:Name=\"DialogueAudioPanel\" Grid.Row=\"1\" />", xaml);
+        SourceContract.AssertContainsIgnoringWhitespace(
+            "<Grid x:Name=\"DialogueLineDetailsHost\" Grid.Row=\"2\" Visibility=\"Collapsed\" />", xaml);
     }
 }

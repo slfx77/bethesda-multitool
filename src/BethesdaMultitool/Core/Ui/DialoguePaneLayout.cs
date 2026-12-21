@@ -42,8 +42,9 @@ internal readonly record struct DialogueBesideWidths(double WantedPicker, double
     double Speech)
 {
     /// <summary>The widths on entering the beside mode at <paramref name="contentWidth" />: the layout's.</summary>
-    internal static DialogueBesideWidths Start(double contentWidth) =>
-        Wanting(DialoguePaneLayout.PickerWidth, DialoguePaneLayout.SpeechWidth, contentWidth);
+    internal static DialogueBesideWidths Start(double contentWidth,
+        double conversationMinimum = DialoguePaneLayout.ConversationMinimum) =>
+        Wanting(DialoguePaneLayout.PickerWidth, DialoguePaneLayout.SpeechWidth, contentWidth, conversationMinimum);
 
     /// <summary>
     ///     The widths at <paramref name="contentWidth" /> within the beside mode. A column whose width now
@@ -51,21 +52,23 @@ internal readonly record struct DialogueBesideWidths(double WantedPicker, double
     ///     widths showed (<see cref="DialoguePaneLayout.SameWidth" />) was dragged by a person, and its width is the
     ///     wanted one from then on.
     /// </summary>
-    internal DialogueBesideWidths At(double contentWidth, double picker, double speech) =>
+    internal DialogueBesideWidths At(double contentWidth, double picker, double speech,
+        double conversationMinimum = DialoguePaneLayout.ConversationMinimum) =>
         Wanting(DialoguePaneLayout.SameWidth(picker, Picker) ? WantedPicker : picker,
-            DialoguePaneLayout.SameWidth(speech, Speech) ? WantedSpeech : speech, contentWidth);
+            DialoguePaneLayout.SameWidth(speech, Speech) ? WantedSpeech : speech, contentWidth, conversationMinimum);
 
-    private static DialogueBesideWidths Wanting(double picker, double speech, double contentWidth)
+    private static DialogueBesideWidths Wanting(double picker, double speech, double contentWidth,
+        double conversationMinimum)
     {
-        var (shownPicker, shownSpeech) = DialoguePaneLayout.Fit(picker, speech, contentWidth);
+        var (shownPicker, shownSpeech) = DialoguePaneLayout.Fit(picker, speech, contentWidth, conversationMinimum);
         return new DialogueBesideWidths(picker, speech, shownPicker, shownSpeech);
     }
 }
 
 /// <summary>
 ///     The Dialogue tab uses a 340-DIP picker and an optional 360-DIP speech pane. One-DIP dividers separate adjacent
-///     panes. In the side-by-side layout, <see cref="Fit" /> narrows the picker and speech pane to keep a 520-DIP
-///     conversation. Speech moves below the conversation when the three pane minimums and both dividers no longer
+///     panes. In the side-by-side layout, <see cref="Fit" /> narrows the picker and inspector to keep a 520-DIP
+///     Play conversation or a 380-DIP Lines table. The inspector moves below when the pane minimums and both dividers no longer
 ///     fit, and the conversation can wrap within the narrower view. <see cref="DialogueBesideWidths" /> retains drag
 ///     widths as the window resizes within the side-by-side mode.
 /// </summary>
@@ -88,6 +91,8 @@ internal static class DialoguePaneLayout
 
     internal const double SplitterWidth = 1;
     internal const double ConversationMinimum = 520;
+    // The sortable Lines table can scroll horizontally while keeping a useful inspector alongside it.
+    internal const double LinesConversationMinimum = 380;
     internal const double SpeechWidth = 360;
 
     /// <summary>
@@ -158,15 +163,17 @@ internal static class DialoguePaneLayout
             or BethesdaGame.FalloutNewVegas or BethesdaGame.Skyrim or BethesdaGame.Battlespire
             or BethesdaGame.FalloutTactics or BethesdaGame.Redguard;
 
-    /// <summary>The speech mode at <paramref name="contentWidth" />, based on whether all panes fit.</summary>
-    internal static DialogueSpeechMode Mode(double contentWidth, bool hasSpeech)
+    /// <summary>The layout for the speech or Lines inspector at <paramref name="contentWidth" />.</summary>
+    internal static DialogueSpeechMode Mode(double contentWidth, bool hasSpeech,
+        double conversationMinimum = ConversationMinimum)
     {
         if (!hasSpeech)
         {
             return DialogueSpeechMode.Absent;
         }
 
-        return contentWidth >= SpeechBesideMinimum ? DialogueSpeechMode.Beside : DialogueSpeechMode.Below;
+        var minimum = PickerMinimum + SplitterWidth + conversationMinimum + SplitterWidth + SpeechMinimum;
+        return contentWidth >= minimum ? DialogueSpeechMode.Beside : DialogueSpeechMode.Below;
     }
 
     /// <summary>
@@ -175,25 +182,28 @@ internal static class DialoguePaneLayout
     ///     minimum for that picker (<see cref="MainMinimum" />); under the conversation or absent, the picker 340, no
     ///     speech column and no minimum.
     /// </summary>
-    internal static DialoguePaneColumns For(DialogueSpeechMode mode, double contentWidth)
+    internal static DialoguePaneColumns For(DialogueSpeechMode mode, double contentWidth,
+        double conversationMinimum = ConversationMinimum)
     {
         if (mode != DialogueSpeechMode.Beside)
         {
             return new DialoguePaneColumns(mode, PickerWidth, 0, 0);
         }
 
-        var widths = DialogueBesideWidths.Start(contentWidth);
-        return new DialoguePaneColumns(mode, widths.Picker, widths.Speech, MainMinimum(widths.Picker));
+        var widths = DialogueBesideWidths.Start(contentWidth, conversationMinimum);
+        return new DialoguePaneColumns(mode, widths.Picker, widths.Speech, MainMinimum(widths.Picker, conversationMinimum));
     }
 
     /// <summary>
     ///     The least width of the column that holds the picker and the conversation while the speech panel is beside
-    ///     them: the picker's current width, its divider and the conversation's 520. This keeps the conversation
+    ///     them: the picker's current width, its divider and the active conversation minimum. This keeps the conversation
     ///     at its minimum even when the user drags the speech divider.
     /// </summary>
     /// <param name="picker">The picker's width now.</param>
+    /// <param name="conversationMinimum">The active Play or Lines minimum.</param>
     /// <returns>The main column's MinWidth.</returns>
-    internal static double MainMinimum(double picker) => picker + SplitterWidth + ConversationMinimum;
+    internal static double MainMinimum(double picker, double conversationMinimum = ConversationMinimum) =>
+        picker + SplitterWidth + conversationMinimum;
 
     /// <summary>
     ///     Whether a column's width read back (<paramref name="shown" />) is still the width set
@@ -202,7 +212,7 @@ internal static class DialoguePaneLayout
     internal static bool SameWidth(double shown, double set) => Math.Abs(shown - set) <= WidthTolerance;
 
     /// <summary>
-    ///     The picker's and the speech column's widths beside a conversation of at least 520 in
+    ///     The picker's and the speech column's widths beside a conversation of at least the active minimum in
     ///     <paramref name="contentWidth" />: the wanted widths while they fit, else both narrowed by the excess, each
     ///     in proportion to its room above its least width (so the defaults 340 and 360, with 60 each, give up the
     ///     same), never under the least widths.
@@ -210,10 +220,12 @@ internal static class DialoguePaneLayout
     /// <param name="picker">The picker's wanted width.</param>
     /// <param name="speech">The speech column's wanted width.</param>
     /// <param name="contentWidth">The tab's content width.</param>
+    /// <param name="conversationMinimum">The active Play or Lines minimum.</param>
     /// <returns>The widths to show.</returns>
-    internal static (double Picker, double Speech) Fit(double picker, double speech, double contentWidth)
+    internal static (double Picker, double Speech) Fit(double picker, double speech, double contentWidth,
+        double conversationMinimum = ConversationMinimum)
     {
-        var excess = picker + SplitterWidth + ConversationMinimum + SplitterWidth + speech - contentWidth;
+        var excess = picker + SplitterWidth + conversationMinimum + SplitterWidth + speech - contentWidth;
         var pickerRoom = Math.Max(0, picker - PickerMinimum);
         var speechRoom = Math.Max(0, speech - SpeechMinimum);
         var room = pickerRoom + speechRoom;
