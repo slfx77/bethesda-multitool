@@ -13,7 +13,10 @@ internal sealed record PlacementBrowserSource(string FilePath, AnalysisFileType 
 
 internal sealed class PlacementBrowserEntry
 {
-    private readonly Lazy<PlacementOccurrence?> _detail;
+    private readonly PlacementBrowserSource _source;
+    private readonly PluginLoadOrder? _order;
+    private readonly FormIdResolver? _resolver;
+    private Lazy<PlacementOccurrence?>? _detail;
 
     internal PlacementBrowserEntry(PlacementBrowserSource source, DetectedMainRecord header, string? editorId,
         uint formId, string selectionStatus, PluginLoadOrder? order, FormIdResolver? resolver)
@@ -26,20 +29,9 @@ internal sealed class PlacementBrowserEntry
         EditorId = editorId;
         Flags = header.Flags;
         SelectionStatus = selectionStatus;
-        _detail = new(() =>
-        {
-            var row = source.Read(FileLocalFormId, Offset).SingleOrDefault(r => r.RecordType == RecordType);
-            if (row == null || order == null) { return row; }
-            uint? Map(uint? id) => id.HasValue ? order.Map(SourcePath, id.Value).LoadOrderFormId : null;
-            var baseId = Map(row.BaseFormId);
-            return row with
-            {
-                FormId = FormId, BaseFormId = baseId, ParentCellFormId = Map(row.ParentCellFormId),
-                WorldspaceFormId = Map(row.WorldspaceFormId), EnableParentFormId = Map(row.EnableParentFormId),
-                BaseEditorId = baseId.HasValue ? resolver?.GetEditorId(baseId.Value) : null,
-                BaseName = baseId.HasValue ? resolver?.GetBestNameWithRefChain(baseId.Value) : null
-            };
-        });
+        _source = source;
+        _order = order;
+        _resolver = resolver;
     }
 
     public string SourcePath { get; }
@@ -50,7 +42,34 @@ internal sealed class PlacementBrowserEntry
     public string? EditorId { get; }
     public uint Flags { get; }
     public string SelectionStatus { get; }
-    internal PlacementOccurrence? Read() => _detail.Value;
+    internal PlacementOccurrence? Read()
+    {
+        // Most placement rows are never selected. Allocate the exception-caching Lazy only when a
+        // detail is requested, publishing one holder before its payload reader can run.
+        var detail = Volatile.Read(ref _detail);
+        if (detail == null)
+        {
+            var created = new Lazy<PlacementOccurrence?>(ReadDetail);
+            detail = Interlocked.CompareExchange(ref _detail, created, null) ?? created;
+        }
+        return detail.Value;
+    }
+
+    private PlacementOccurrence? ReadDetail()
+    {
+        var row = _source.Read(FileLocalFormId, Offset).SingleOrDefault(r => r.RecordType == RecordType);
+        var order = _order;
+        if (row == null || order == null) { return row; }
+        uint? Map(uint? id) => id.HasValue ? order.Map(SourcePath, id.Value).LoadOrderFormId : null;
+        var baseId = Map(row.BaseFormId);
+        return row with
+        {
+            FormId = FormId, BaseFormId = baseId, ParentCellFormId = Map(row.ParentCellFormId),
+            WorldspaceFormId = Map(row.WorldspaceFormId), EnableParentFormId = Map(row.EnableParentFormId),
+            BaseEditorId = baseId.HasValue ? _resolver?.GetEditorId(baseId.Value) : null,
+            BaseName = baseId.HasValue ? _resolver?.GetBestNameWithRefChain(baseId.Value) : null
+        };
+    }
 }
 
 internal static class PlacementBrowserCatalog
