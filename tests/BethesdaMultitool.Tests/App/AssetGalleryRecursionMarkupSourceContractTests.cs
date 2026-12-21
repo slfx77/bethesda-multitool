@@ -75,6 +75,8 @@ public sealed class AssetGalleryRecursionMarkupSourceContractTests
         Assert.Equal("2", Attribute(box, "Grid.Row"));
         Assert.Equal("AssetGalleryHost", (string?)host.Attribute(Xaml + "Name"));
         Assert.Equal("Grid", row.Name.LocalName);
+        // The row spans the side strip's column like the location bar, so the two right ends line up (design-claude, 7e20).
+        Assert.Equal("6", Attribute(row, "Grid.ColumnSpan"));
         Assert.Same(row, commands.Parent);
         Assert.Equal(new[] { status, commands }, row.Elements().Where(element =>
             !element.Name.LocalName.Contains('.', StringComparison.Ordinal)).ToArray());

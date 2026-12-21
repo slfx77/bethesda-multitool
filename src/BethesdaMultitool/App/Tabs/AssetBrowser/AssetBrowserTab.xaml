@@ -1041,9 +1041,10 @@
             <!--  The page's one status line at the left end of the command row (design-claude's shape of December 21,
                   after the AB3 board's footer): the list's count, what is checked, the console census in short
                   (AssetResultsStatus), on one line trimmed to the room the commands leave; its tooltip says it whole.
+                  The row spans the side strip's column too, so its right end lines up with the location bar's.
                   A polite live region: UpdateGalleryStatus raises one LiveRegionChanged per change of its text. Work in
                   progress (the census reading headers) goes to the window's status line, never here.  -->
-            <Grid Grid.Row="2" Grid.ColumnSpan="5" Margin="0,8,0,0" ColumnSpacing="12">
+            <Grid Grid.Row="2" Grid.ColumnSpan="6" Margin="0,8,0,0" ColumnSpacing="12">
               <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
