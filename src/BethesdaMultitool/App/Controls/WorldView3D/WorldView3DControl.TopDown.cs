@@ -369,9 +369,10 @@ public sealed partial class WorldView3DControl
                     // dimensions, which persist on the renderer), so left bound the overlay sampled the
                     // live window's mirrored sky stretched across the map. No mirrored target of our own:
                     // a planar mirror under a parallel top-down view reflects the zenith at every pixel.
-                    // The gradient fallback lerp(skyHorizon, skyTop, saturate(R.z)), with the view straight
-                    // down at every pixel (the orthographic lane), is the sky's zenith at the map's hour
-                    // perturbed by the ripple normal (owner decision of December 2). No restore is needed:
+                    // The gradient fallback, with the view straight down at every pixel (the orthographic
+                    // lane), is the sky's zenith at the map's hour perturbed by the ripple normal (owner
+                    // decision of December 2), as little as a ripple shifts the live view's mirrored sky
+                    // (water_common.hlsli, SampleSkyReflection). No restore is needed:
                     // the live frame re-supplies the binding every frame.
                     _water.SetWaterReflection(null, 0, 0);
                     // Pin the water clock: the 2D map is a STATIC view of the world (user ruling

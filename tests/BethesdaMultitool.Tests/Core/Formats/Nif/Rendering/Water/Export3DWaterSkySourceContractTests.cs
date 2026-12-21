@@ -72,6 +72,30 @@ public sealed class Export3DWaterSkySourceContractTests
         Assert.Contains("_export3DWaterDepth.Forget();", device, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    ///     Owner report of December 21: the surface pattern of the export's water was far stronger than in the 3D view.
+    ///     With no mirrored target a parallel view reflects the sky along the flat surface's mirror direction, moved by a
+    ///     ripple only as far as it moves the live view's lookup (the 0.04 of a screen WaterRenderer12 uploads), not along
+    ///     the ripple's own reflection, which swung toward the horizon colour on every wave.
+    /// </summary>
+    [Fact]
+    public void AParallelViewsRipplesMoveTheReflectedSkyOnlyAsFarAsTheLiveViews()
+    {
+        var common = SourceContract.ReadShaderSource("water_common.hlsli");
+
+        SourceContract.AssertOrder(common,
+            "bool WaterViewIsOrthographic()",
+            "static const float kMirrorUvToRaySlope = 1.1547;",
+            "float3 SampleSkyReflection(float2 screenPos, float3 N, float3 R)",
+            "if (WaterViewIsOrthographic())",
+            "skyRay = reflect(WaterOrthographicForward(), float3(0.0, 0.0, 1.0));",
+            "skyRay.xy += N.xy * asfloat(uWaterReflection.w) * kMirrorUvToRaySlope;",
+            "float3 gradient = lerp(uSkyHorizon.rgb, uSkyTopSkyEnabled.rgb, saturate(skyRay.z));",
+            "uv += N.xy * asfloat(uWaterReflection.w);");
+        // 2 tan(30 degrees), the live view's 60 degree vertical field of view.
+        Assert.Equal(1.1547, 2 * Math.Tan(Math.PI / 6), 1e-4);
+    }
+
     [Fact]
     public void TheExportClearsTheLiveWindowsReflectionBeforeItsWater()
     {

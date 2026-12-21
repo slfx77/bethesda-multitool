@@ -137,6 +137,23 @@ SamplerState gWaterClampSampler : register(s2);
 // linear min/mag, no mip filtering, and wrap addressing. The generated NormalMap has one level.
 SamplerState gOblivionWaterSampler : register(s8);
 
+// The view the host drew with. uReflectionParams.yzw is zero for every perspective view; the 2D map's
+// top-down overlay (WorldView3DControl.TopDown.cs) and the 3D export (WorldView3DControl.Export3D.cs) set
+// it to their orthographic view forward when they bind their own scene depth, through WaterRenderer12.SetOrthographicSceneDepth.
+bool WaterViewIsOrthographic()
+{
+    return any(uReflectionParams.yzw != 0u);
+}
+
+float3 WaterOrthographicForward()
+{
+    return asfloat(uReflectionParams.yzw);
+}
+
+// A ripple's shift of the mirrored target's UV as a shift of the reflected ray: the target covers the live
+// view's 60 degrees, 2 tan(30 degrees) of ray slope per unit of UV.
+static const float kMirrorUvToRaySlope = 1.1547;
+
 // Planar sky reflection, replacing the 2-row gradient stand-in when a target is bound.
 //
 // Retail WATER000 samples a planar ReflectionMap RT (sky + scene) and scales it by c5.w
@@ -151,7 +168,19 @@ SamplerState gOblivionWaterSampler : register(s8);
 float3 SampleSkyReflection(float2 screenPos, float3 N, float3 R)
 {
     // 2-row stand-in, retained as the fallback (no target bound, or the sky is disabled).
-    float3 gradient = lerp(uSkyHorizon.rgb, uSkyTopSkyEnabled.rgb, saturate(R.z));
+    float3 skyRay = R;
+    if (WaterViewIsOrthographic())
+    {
+        // A parallel view never has a target (every pixel sees the same mirrored point), so look up what one
+        // would show: the sky along the flat surface's mirror direction, moved by the ripple only as far as it
+        // moves the target's UV below. Along the ripple normal's own reflection each wave swung toward the
+        // horizon colour, a pattern the live view's water does not have (owner report of December 21).
+        skyRay = reflect(WaterOrthographicForward(), float3(0.0, 0.0, 1.0));
+        skyRay.xy += N.xy * asfloat(uWaterReflection.w) * kMirrorUvToRaySlope;
+        skyRay = normalize(skyRay);
+    }
+
+    float3 gradient = lerp(uSkyHorizon.rgb, uSkyTopSkyEnabled.rgb, saturate(skyRay.z));
     if (uWaterReflection.x == 0xFFFFFFFFu || uWaterReflection.y == 0u || uWaterReflection.z == 0u)
     {
         return gradient;
@@ -211,19 +240,6 @@ float3 SampleNoiseLayer(uint idx, float2 worldXy, float freq, float4 layer, floa
     float2 dir = float2(sin(rad), cos(rad));
     float2 uv = worldXy * freq + dir * (layer.z * t);
     return (gWaterTextures[NonUniformResourceIndex(idx)].Sample(gWaterSampler, uv).xyz * 2.0 - 1.0) * layer.w;
-}
-
-// The view the host drew with. uReflectionParams.yzw is zero for every perspective view; the 2D map's
-// top-down overlay (WorldView3DControl.TopDown.cs) sets it to its orthographic view forward when it
-// binds its own scene depth, through WaterRenderer12.SetOrthographicSceneDepth.
-bool WaterViewIsOrthographic()
-{
-    return any(uReflectionParams.yzw != 0u);
-}
-
-float3 WaterOrthographicForward()
-{
-    return asfloat(uReflectionParams.yzw);
 }
 
 // Surface -> camera. A perspective view looks from uCamPosTime.xyz. An orthographic view has no point
