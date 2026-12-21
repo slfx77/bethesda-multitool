@@ -52,6 +52,20 @@ public sealed partial class AssetBrowserTab
     private bool _treePlacementQueued;
     private bool _openTreeAfterPlacement;
 
+    /// <summary>Gives the retained Shared filter toolbar the full gallery width when tree and sort would clip its view selector.</summary>
+    private void GalleryToolbar_SizeChanged(object sender, SizeChangedEventArgs args)
+    {
+        if (_disposed || args.NewSize.Width <= 0) return;
+        var stacked = AssetPaneLayout.StackGalleryToolbar(args.NewSize.Width);
+        var toolbarRow = stacked ? 1 : 0;
+        if (Grid.GetRow(AssetGalleryFilter) == toolbarRow) return;
+
+        Grid.SetRow(AssetGalleryFilter, toolbarRow);
+        Grid.SetColumn(AssetGalleryFilter, stacked ? 0 : 1);
+        Grid.SetColumnSpan(AssetGalleryFilter, stacked ? 3 : 1);
+        GalleryToolbarHost.RowSpacing = stacked ? 4 : 0;
+    }
+
     /// <summary>Connects both side panels, the clamp and the save timer, then restores the persisted layout.</summary>
     /// <param name="localization">The window's localization owner, which names the panels and their commands.</param>
     private void InitializePaneLayout(LocalizationController localization)

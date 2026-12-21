@@ -84,6 +84,17 @@ public sealed class AssetPaneLayoutTests
         Assert.Equal(expected, AssetPaneLayout.DefaultPreviewWidth(columns, tree, details: true));
     }
 
+    [Theory]
+    [InlineData(224, true)] // Dragged gallery minimum, after the 8 DIP insets.
+    [InlineData(269, true)] // Native 1280-wide capture: the thumbnail selector clipped here.
+    [InlineData(309, true)]
+    [InlineData(310, false)]
+    [InlineData(374, false)] // Default Details gallery.
+    public void GalleryToolbar_StacksExternalCommandsBeforeTheViewSelectorClips(double innerWidth, bool expected)
+    {
+        Assert.Equal(expected, AssetPaneLayout.StackGalleryToolbar(innerWidth));
+    }
+
     /// <summary>A collapsed tree's strip leaves the gallery more room, so the half rule wins where a full tree would not.</summary>
     [Fact]
     public void DefaultPreviewWidth_UsesTheTreeWidthItIsGiven()

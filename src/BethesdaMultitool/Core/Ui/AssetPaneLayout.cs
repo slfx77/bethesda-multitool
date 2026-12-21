@@ -33,6 +33,12 @@ internal sealed record AssetPaneLayout(double TreeWidth, double PreviewWidth, bo
     /// <summary>Details needs room for Name, Type, Size and the existing header/card insets.</summary>
     internal const double DetailsGalleryWidth = 390;
 
+    // The external tree and sort buttons consume about 104 DIPs with their gaps. Shared's icon-mode
+    // view selector needs 182 DIPs, so leave a margin before squeezing all three onto the same row.
+    internal const double GalleryToolbarSingleRowMinimum = 310;
+
+    internal static bool StackGalleryToolbar(double innerWidth) => innerWidth < GalleryToolbarSingleRowMinimum;
+
     /// <summary>The thumbnail layout and collapsed-preview docking threshold, in DIPs.</summary>
     internal const double StandardTreeDockWidth = 952;
 

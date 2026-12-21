@@ -181,19 +181,24 @@
                   <RowDefinition Height="*" />
                   <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
-                <Grid ColumnSpacing="8">
+                <Grid x:Name="GalleryToolbarHost" ColumnSpacing="8" RowSpacing="4"
+                      SizeChanged="GalleryToolbar_SizeChanged">
                   <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                   </Grid.ColumnDefinitions>
+                  <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                  </Grid.RowDefinitions>
                   <ToggleButton x:Name="FileTreeToggle" VerticalAlignment="Bottom" Height="32"
                                 IsChecked="True" MinWidth="0" Padding="8,0" Click="FileTreeToggle_Click"
                                 live:RuntimeLocalization.Uid="AssetGallery_ToggleTree"
                                 AutomationProperties.AutomationId="Assets.Tree.Toggle">
                     <FontIcon Glyph="&#xE8B7;" FontSize="16" />
                   </ToggleButton>
-                  <browsing:BrowserFilterToolbar x:Name="AssetGalleryFilter" Grid.Column="1"
+                  <browsing:BrowserFilterToolbar x:Name="AssetGalleryFilter" Grid.Row="1" Grid.ColumnSpan="3"
                       AutomationProperties.AutomationId="Assets.Images.Filter">
                     <browsing:BrowserFilterToolbar.Filters>
                       <StackPanel Spacing="8" MinWidth="208" MaxWidth="400">

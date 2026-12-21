@@ -26,6 +26,13 @@ public sealed class AssetGalleryRecursionMarkupSourceContractTests
             Attribute(element, "AutomationProperties.AutomationId") == "Assets.Gallery.Sort");
         Assert.Equal("Bottom", Attribute(sort, "VerticalAlignment"));
         Assert.Equal("32", Attribute(sort, "Height"));
+        var toolbarHost = Named(document, "GalleryToolbarHost");
+        var filters = Named(document, "AssetGalleryFilter");
+        Assert.Same(toolbarHost, sort.Parent);
+        Assert.Same(toolbarHost, filters.Parent);
+        Assert.Equal("1", Attribute(filters, "Grid.Row"));
+        Assert.Equal("3", Attribute(filters, "Grid.ColumnSpan"));
+        Assert.Equal("GalleryToolbar_SizeChanged", Attribute(toolbarHost, "SizeChanged"));
 
         var gallery = Named(document, "AssetGalleryView");
         var location = Named(document, "GalleryLocation");
