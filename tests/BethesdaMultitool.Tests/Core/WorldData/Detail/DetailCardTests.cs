@@ -618,35 +618,25 @@ public sealed class DetailCardTests
             DetailCard.LodDistance(faithful, new DetailWorld(BethesdaGame.Fallout4, 4096f, float.NaN)));
     }
 
-    /// <summary>
-    ///     The line under the Draw distance slider for each game's own value, with the preset's rows (owner, review
-    ///     page, December 8: whole cells). A game's file value written in game units that is not a whole number of
-    ///     cells shows the nearest whole cell and the game's units: Fallout 3 and New Vegas fBlockLoadDistance 125,000
-    ///     (30.52 cells, about 31), Skyrim fBlockMaximumDistance 250,000 and 75,000 (61.04 and 18.31), Fallout 4 and
-    ///     Fallout 76 250,000 and 100,000 (61.04 and 24.41). A value that is whole cells shows no units: Oblivion's 25
-    ///     cells (uGridDistantCount), and our 16 cells where the game has no value (Morrowind, Starfield). The LOD
-    ///     distance row's Game is our 16 cells in every game, and Quality's Never has no number. Near misses: 30.52
-    ///     shown (the owner's question), 30 (rounded down), the units of the Low file under Best (Skyrim 75,000 under
-    ///     Faithful), units for Oblivion's whole 25 cells, and a number for Never.
-    /// </summary>
+    /// <summary>Game-unit presets retain their exact units and unrounded cell equivalents; cell-based settings retain cells.</summary>
     [Fact]
-    public void Amount_ShowsAGamesUnitsBesideTheNearestWholeCell()
+    public void Amount_ShowsAGamesUnitsBesideTheirCellEquivalent()
     {
         (BethesdaGame Game, DetailPreset Preset, float DrawCells, float? DrawUnits)[] cases =
         [
             (BethesdaGame.Morrowind, DetailPreset.Faithful, 16f, null),
             (BethesdaGame.Oblivion, DetailPreset.Faithful, 25f, null),
             (BethesdaGame.Oblivion, DetailPreset.Performance, 25f, null),
-            (BethesdaGame.Fallout3, DetailPreset.Faithful, 31f, 125_000f),
-            (BethesdaGame.FalloutNewVegas, DetailPreset.Faithful, 31f, 125_000f),
-            (BethesdaGame.FalloutNewVegas, DetailPreset.Performance, 31f, 125_000f),
-            (BethesdaGame.FalloutNewVegas, DetailPreset.Quality, 31f, 125_000f),
-            (BethesdaGame.Skyrim, DetailPreset.Faithful, 61f, 250_000f),
-            (BethesdaGame.Skyrim, DetailPreset.Performance, 18f, 75_000f),
-            (BethesdaGame.Fallout4, DetailPreset.Faithful, 61f, 250_000f),
-            (BethesdaGame.Fallout4, DetailPreset.Performance, 24f, 100_000f),
-            (BethesdaGame.Fallout76, DetailPreset.Faithful, 61f, 250_000f),
-            (BethesdaGame.Fallout76, DetailPreset.Performance, 24f, 100_000f),
+            (BethesdaGame.Fallout3, DetailPreset.Faithful, 125_000f / 4096f, 125_000f),
+            (BethesdaGame.FalloutNewVegas, DetailPreset.Faithful, 125_000f / 4096f, 125_000f),
+            (BethesdaGame.FalloutNewVegas, DetailPreset.Performance, 125_000f / 4096f, 125_000f),
+            (BethesdaGame.FalloutNewVegas, DetailPreset.Quality, 125_000f / 4096f, 125_000f),
+            (BethesdaGame.Skyrim, DetailPreset.Faithful, 250_000f / 4096f, 250_000f),
+            (BethesdaGame.Skyrim, DetailPreset.Performance, 75_000f / 4096f, 75_000f),
+            (BethesdaGame.Fallout4, DetailPreset.Faithful, 250_000f / 4096f, 250_000f),
+            (BethesdaGame.Fallout4, DetailPreset.Performance, 100_000f / 4096f, 100_000f),
+            (BethesdaGame.Fallout76, DetailPreset.Faithful, 250_000f / 4096f, 250_000f),
+            (BethesdaGame.Fallout76, DetailPreset.Performance, 100_000f / 4096f, 100_000f),
             (BethesdaGame.Starfield, DetailPreset.Faithful, 16f, null)
         ];
         foreach (var (game, preset, drawCells, drawUnits) in cases)
@@ -654,7 +644,7 @@ public sealed class DetailCardTests
             var world = WorldOf(game);
             var settings = ViewerDetailPresets.Settings(preset);
 
-            Assert.Equal(new DetailRowAmount(drawCells, drawUnits, ApproximateCells: drawUnits.HasValue),
+            Assert.Equal(new DetailRowAmount(drawCells, drawUnits),
                 DetailCard.Amount(DetailCard.DrawDistance(settings, world), world));
             var lodAmount = DetailCard.Amount(DetailCard.LodDistance(settings, world), world);
             if (preset == DetailPreset.Quality)
@@ -673,14 +663,7 @@ public sealed class DetailCardTests
             DetailCard.Amount(DetailCard.DrawDistance(faithful, exactWorld), exactWorld));
     }
 
-    /// <summary>
-    ///     A Custom number is the user's, never the game's: whole cells show whole, and a number with decimals shows as
-    ///     it is, in a world or with none. The card and Page Up and Page Down now save whole cells, so decimals come
-    ///     only from a settings file saved before (the old Page Up's 31.25 and 39.06, the old card's Custom 30.52), and
-    ///     the view draws them as saved. A row with no number (a game word with no world open, Never) shows none. Near
-    ///     misses: a Custom 30.52 in New Vegas given the game's 125,000 units, an older number rounded on the line (the
-    ///     view draws 31.25 cells, not 31), and a number for Never.
-    /// </summary>
+    /// <summary>Custom values retain their stored cells and are converted to units when the game measures draw distance in units.</summary>
     [Fact]
     public void Amount_ShowsACustomNumberAsItIs()
     {
@@ -690,18 +673,27 @@ public sealed class DetailCardTests
             DrawDistance = DetailValue.Of(40f),
             LodDistance = DetailValue.Of(31.25f)
         };
-        Assert.Equal(new DetailRowAmount(40f, null),
+        Assert.Equal(new DetailRowAmount(40f, 40f * 4096f),
             DetailCard.Amount(DetailCard.DrawDistance(custom, Fallout4World), Fallout4World));
         Assert.Equal(new DetailRowAmount(31.25f, null),
             DetailCard.Amount(DetailCard.LodDistance(custom, Fallout4World), Fallout4World));
         Assert.Equal(new DetailRowAmount(31.25f, null), DetailCard.Amount(DetailCard.LodDistance(custom, null), null));
+
+        var twoCells = new ViewerDetailSettings { DrawDistance = DetailValue.Of(2f) };
+        Assert.Equal(new DetailRowAmount(2f, 8192f),
+            DetailCard.Amount(DetailCard.DrawDistance(twoCells, newVegas), newVegas));
+        var oblivion = WorldOf(BethesdaGame.Oblivion);
+        Assert.Equal(new DetailRowAmount(2f, null),
+            DetailCard.Amount(DetailCard.DrawDistance(twoCells, oblivion), oblivion));
+        Assert.Equal(new DetailRowAmount(2f, null),
+            DetailCard.Amount(DetailCard.DrawDistance(twoCells, null), null));
 
         var lod3906 = new ViewerDetailSettings { LodDistance = DetailValue.Of(39.06f) };
         Assert.Equal(new DetailRowAmount(39.06f, null),
             DetailCard.Amount(DetailCard.LodDistance(lod3906, Fallout4World), Fallout4World));
 
         var draw3052 = new ViewerDetailSettings { DrawDistance = DetailValue.Of(30.52f) };
-        Assert.Equal(new DetailRowAmount(30.52f, null),
+        Assert.Equal(new DetailRowAmount(30.52f, 30.52f * 4096f),
             DetailCard.Amount(DetailCard.DrawDistance(draw3052, newVegas), newVegas));
 
         var faithful = new ViewerDetailSettings();

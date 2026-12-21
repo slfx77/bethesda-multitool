@@ -20,6 +20,8 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
 {
     private readonly TextBlock _identityText = new() { TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap };
+    private readonly TextBlock _selectionStatus = new() { TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
+    private readonly InfoBar _missingRecording = new() { Severity = InfoBarSeverity.Warning, IsClosable = false };
     private readonly DialogueAudioPluginList _plugins = new();
     private readonly ComboBox _matches = new() { MinWidth = 0, MaxWidth = 800, HorizontalAlignment = HorizontalAlignment.Stretch };
     private readonly Button _resolve = new();
@@ -42,6 +44,9 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
     private int _audioFailureGeneration = -1;
     private int _generation;
     private bool _disposed;
+    private bool _applyingSearchSelection;
+    private DialogueAudioCandidate? _userChoice;
+    private DialogueAudioSearchResult? _searchResult;
 
     /// <summary>Creates explicit identity, candidate selection, and playback transport controls.</summary>
     public DialogueAudioControl()
@@ -59,7 +64,10 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
         AutomationProperties.SetAutomationId(_identityText, "DialogueAudio.Identity");
         AutomationProperties.SetAutomationId(_resolve, "DialogueAudio.Find");
         RuntimeLocalization.Set(_matches, AutomationProperties.NameProperty, "DialogueAudio_Matches");
+        AutomationProperties.SetAutomationId(_selectionStatus, "DialogueAudio.SelectionStatus");
+        AutomationProperties.SetAutomationId(_missingRecording, "DialogueAudio.MissingRecording");
         _resolve.Click += Resolve_Click;
+        _plugins.ChecksChanged += Plugins_Changed;
         _matches.SelectionChanged += Match_Changed;
         _expander = new Expander
         {
@@ -99,6 +107,11 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
         _identity = null;
         _owner = null;
         _voiceTypes = [];
+        _userChoice = null;
+        _searchResult = null;
+        _selectionStatus.Visibility = Visibility.Collapsed;
+        _missingRecording.IsOpen = false;
+        RuntimeLocalization.Set(_matches, ComboBox.PlaceholderTextProperty, "DialogueAudio_ChooseRecording", 0);
         ClearSpeechContext();
         _matches.Items.Clear();
         _sourceDetails.IsExpanded = false;
@@ -236,7 +249,7 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
         _expander.IsExpanded = true;
         _identity = new DialogueAudioIdentity(string.Empty, originalInfo, response);
         RuntimeLocalization.Set(_identityText, TextBlock.TextProperty, "DialogueAudio_Identity", $"{originalInfo:X8}", response);
-        // Find audio waits for the owner and the voice types, so a click cannot search before they are known.
+        // Automatic and explicit searches wait until the response owner and voice types are known.
         _resolve.IsEnabled = false;
         RuntimeLocalization.Set(_status, TextBlock.TextProperty, "DialogueAudio_Loading");
         try
@@ -417,6 +430,11 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
     /// <summary>Searches the checked plugins' voice folders for the selected response's voice types.</summary>
     private async void Resolve_Click(object sender, RoutedEventArgs args) => await ResolveAsync();
 
+    private async void Plugins_Changed()
+    {
+        if (_resolve.IsEnabled) await ResolveAsync();
+    }
+
     /// <summary>
     ///     Reuses one metadata index for a source and lists the response's voice files in the checked plugins'
     ///     folders (DialogueAudioSearch.Find): the owner's folder's files in the voice types its speaker establishes
@@ -429,7 +447,11 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
         if (_identity is null || _disposed) return;
         _ = ClearAudioAsync();
         _matches.Items.Clear();
-        // Every explicit lookup retires the prior candidate, including invalid input.
+        _searchResult = null;
+        _selectionStatus.Visibility = Visibility.Collapsed;
+        _missingRecording.IsOpen = false;
+        RuntimeLocalization.Set(_matches, ComboBox.PlaceholderTextProperty, "DialogueAudio_ChooseRecording", 0);
+        // Every lookup retires the prior playback, including an excluded or invalid selection.
         var generation = ++_generation;
         RetireSpeech();
         if (_snapshot is null)
@@ -463,6 +485,9 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
             }
             var result = DialogueAudioSearch.Find(index, identity.OriginalInfoFormId, identity.ResponseNumber,
                 plugins, voiceTypes, owner);
+            _searchResult = result;
+            RuntimeLocalization.Set(_matches, ComboBox.PlaceholderTextProperty,
+                "DialogueAudio_ChooseRecording", result.Candidates.Count);
             foreach (var candidate in result.Candidates)
             {
                 _matches.Items.Add(new ComboBoxItem
@@ -471,14 +496,38 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
                     Tag = candidate
                 });
             }
-            RuntimeLocalization.Set(_status, TextBlock.TextProperty, result.StatusKey, result.Candidates.Count,
-                owner ?? string.Empty, string.Join(", ", voiceTypes));
-            if (result.Selected >= 0) _matches.SelectedIndex = result.Selected;
+            RuntimeLocalization.SetRaw(_status, TextBlock.TextProperty, string.Empty);
+            var selected = result.SelectionFor(_userChoice);
+            if (selected >= 0)
+            {
+                _applyingSearchSelection = true;
+                try { _matches.SelectedIndex = selected; }
+                finally { _applyingSearchSelection = false; }
+            }
             else
             {
-                // No single voice file: no speaker picture until one is picked from the list.
                 ReleaseSpeechPicture();
                 ShowSourceDetails();
+                if (result.Candidates.Count == 0)
+                {
+                    RuntimeLocalization.Set(_missingRecording, InfoBar.TitleProperty, "DialogueAudio_NoRecording");
+                    var sources = index.SourcesForPlugins(plugins);
+                    RuntimeLocalization.Set(_missingRecording, InfoBar.MessageProperty,
+                        sources.Count > 0 ? "DialogueAudio_CheckedVoiceSources" : "DialogueAudio_CheckedPluginsOnly",
+                        string.Join(", ", plugins), string.Join(Environment.NewLine, sources));
+                    _missingRecording.IsOpen = true;
+                }
+                else
+                {
+                    var voiceCount = result.Candidates.Select(candidate => candidate.VoiceType)
+                        .Distinct(StringComparer.OrdinalIgnoreCase).Count();
+                    var statusKey = _userChoice is not null ? "DialogueAudio_PreviousChoiceExcluded"
+                        : !result.OtherPluginsOnly && !result.VoiceFallback && voiceCount > 1
+                            ? "DialogueAudio_MultipleVoiceTypes" : result.StatusKey;
+                    RuntimeLocalization.Set(_selectionStatus, TextBlock.TextProperty, statusKey,
+                        result.Candidates.Count, owner ?? string.Empty, string.Join(", ", voiceTypes), voiceCount);
+                    _selectionStatus.Visibility = Visibility.Visible;
+                }
             }
         }
         catch (OperationCanceledException)
@@ -535,7 +584,7 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
         }
     }
 
-    /// <summary>Prepares only the explicitly selected supported candidate without starting native playback.</summary>
+    /// <summary>Prepares the selected recording without starting native playback.</summary>
     private void Match_Changed(object sender, SelectionChangedEventArgs args)
     {
         if (_disposed) return;
@@ -549,6 +598,23 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
             _ = ClearAudioAsync();
             return;
         }
+        if (!_applyingSearchSelection) _userChoice = candidate;
+        var chosenByUser = _userChoice is not null;
+        var searchResult = _searchResult;
+        var owner = _owner ?? string.Empty;
+        var voiceTypes = string.Join(", ", _voiceTypes);
+        RuntimeLocalization.Bind(_selectionStatus, TextBlock.TextProperty, catalog =>
+        {
+            var reason = chosenByUser ? catalog.GetString("DialogueAudio_ChosenByUser")
+                : catalog.Format("DialogueAudio_ChosenAutomatically", candidate.VoiceType);
+            if (searchResult is { OtherPluginsOnly: true } or { VoiceFallback: true })
+            {
+                return reason + Environment.NewLine + catalog.Format(searchResult.StatusKey,
+                    searchResult.Candidates.Count, owner, voiceTypes);
+            }
+            return reason;
+        });
+        _selectionStatus.Visibility = Visibility.Visible;
         if (Path.GetExtension(candidate.Audio.Path).Equals(".xma", StringComparison.OrdinalIgnoreCase))
         {
             _ = ClearAudioAsync();
@@ -734,6 +800,7 @@ public sealed partial class DialogueAudioControl : UserControl, IDisposable, IAs
         // Tracked, so the drain below waits for its borrowers to leave and for the service's disposal.
         _actorSource.Retire(TrackSourceWorkAsync);
         _matches.SelectionChanged -= Match_Changed;
+        _plugins.ChecksChanged -= Plugins_Changed;
         _nativeSession.Failed -= Player_Failed;
         _nativeSession.PlayerReplaced -= SpeechPlayerReplaced;
         _preview.NativeStopRequested -= SpeechStopped;

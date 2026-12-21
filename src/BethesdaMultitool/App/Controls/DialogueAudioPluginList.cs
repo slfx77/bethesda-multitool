@@ -52,6 +52,9 @@ internal sealed class DialogueAudioPluginList
     /// <summary>The checked plugins, in the list's order.</summary>
     internal IReadOnlyList<string> Checked => _checks.Checked;
 
+    /// <summary>Raised only when the user changes a plugin checkbox.</summary>
+    internal event Action? ChecksChanged;
+
     /// <summary>Offers these plugins. The same list keeps the user's checks; another list starts all checked.</summary>
     internal void Set(IReadOnlyList<string> plugins)
     {
@@ -82,7 +85,7 @@ internal sealed class DialogueAudioPluginList
         ShowSummary();
     }
 
-    /// <summary>Records one box's check; the next Find audio searches the new set.</summary>
+    /// <summary>Records one checkbox and refreshes the current response against the new selection.</summary>
     private void Plugin_Changed(object sender, RoutedEventArgs args)
     {
         if (sender is not CheckBox { Tag: string plugin } box)
@@ -92,6 +95,7 @@ internal sealed class DialogueAudioPluginList
 
         _checks = _checks.With(plugin, box.IsChecked == true);
         ShowSummary();
+        ChecksChanged?.Invoke();
     }
 
     /// <summary>

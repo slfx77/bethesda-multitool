@@ -118,7 +118,7 @@ public sealed class PerformanceSettingsSourceContractTests
             ["Performance_HelpGameValue"] =
                 "{0}. This is the game's value; its use is not read yet. The app draws full models to it.",
             ["Performance_HelpNever"] = "Never: full models to the draw distance.",
-            ["Performance_ViewStops"] = "The view stops at {0} units (about {1} cells)."
+            ["Performance_ViewStops"] = "The view stops at {0} units ({1} cells)."
         };
 
     /// <summary>T45: the View rows' automation identifiers (design PERF-P3B 5.4).</summary>
@@ -801,8 +801,8 @@ public sealed class PerformanceSettingsSourceContractTests
             "DetailCard.DrawDistance(settings, world)",
             "DetailCard.LodDistance(settings, world)",
             "DetailCard.ViewLimitKey(drawDistance, lodDistance)",
-            "world.MaxDrawnUnits.ToString(\"0\", CultureInfo.CurrentCulture),",
-            "FormatCells((float)maximum)");
+            "world.MaxDrawnUnits.ToString(\"N0\", CultureInfo.CurrentCulture),",
+            "FormatCells(MathF.Round(world.MaxDrawnUnits / world.CellSize, 1, MidpointRounding.AwayFromZero))");
         var row = SourceContract.Extract(code, "private static void ShowRow(", "private static string FormatCells(");
         SourceContract.AssertOrderIgnoringWhitespace(row,
             "DetailCard.Choices(row.Row)",
@@ -841,8 +841,10 @@ public sealed class PerformanceSettingsSourceContractTests
         SourceContract.AssertOrderIgnoringWhitespace(handlers,
             "if (_showing || _retired || _store is not { } store || sender is not ComboBox list)",
             "DetailCard.ValueOf(choice, shown)",
-            "if (_showing || _retired || _store is not { } store)",
-            "DetailCard.ValueOf(DetailChoice.Custom, args.NewValue)");
+            "if (_showing || _retired || sender is not Slider slider)",
+            "DetailCard.ValueOf(DetailChoice.Custom, args.NewValue)",
+            "ShowAmount(slider, amount, word, AmountText(new DetailRowAmount(value.Number, units)), null);",
+            "if (_store is not { } store) return;");
         Assert.DoesNotContain("SaveAsync", handlers, StringComparison.Ordinal);
         Assert.Equal(2, SourceContract.CountOccurrences(code, "SelectPresetAsync("));
         // The card shows the saved requests: the view's memory policy never reaches it (addendum of November 15, B).

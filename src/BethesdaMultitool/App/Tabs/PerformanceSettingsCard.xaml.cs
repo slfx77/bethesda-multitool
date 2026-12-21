@@ -7,6 +7,7 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Documents;
 using BethesdaMultitool.Core.WorldData;
 
 namespace BethesdaMultitool;
@@ -139,13 +140,14 @@ public sealed partial class PerformanceSettingsCard : UserControl
         var maximum = DetailCard.SliderMaximum(world);
         DrawDistanceCells.Maximum = LodDistanceCells.Maximum = maximum;
         ShowRow(drawDistance, world, DrawDistanceChoice, DrawDistanceCells, DrawDistanceMinimum, DrawDistanceMaximum,
-            DrawDistanceAmount);
+            DrawDistanceValue, DrawDistanceWord);
         ShowRow(lodDistance, world, LodDistanceChoice, LodDistanceCells, LodDistanceMinimum, LodDistanceMaximum,
-            LodDistanceAmount);
+            LodDistanceValue, LodDistanceWord);
         if (world is not null && DetailCard.ViewLimitKey(drawDistance, lodDistance) is { } limitKey)
         {
             RuntimeLocalization.SetText(ViewLimitLine, limitKey,
-                world.MaxDrawnUnits.ToString("0", CultureInfo.CurrentCulture), FormatCells((float)maximum));
+                world.MaxDrawnUnits.ToString("N0", CultureInfo.CurrentCulture),
+                FormatCells(MathF.Round(world.MaxDrawnUnits / world.CellSize, 1, MidpointRounding.AwayFromZero)));
             ViewLimitLine.Visibility = Visibility.Visible;
         }
         else
@@ -159,8 +161,8 @@ public sealed partial class PerformanceSettingsCard : UserControl
     ///     order), its slider's position and two ends, the line under it and the help text. The line holds the row's
     ///     resolved cells where the word Changed stood (owner, review page, December 7); the preset line above still
     ///     counts the changed rows, and the row's other words (Our choice, Not drawn) follow the cells or stand alone.
-    ///     The cells are whole (owner, review page, December 8): a game's value written in game units shows as the
-    ///     nearest whole cell with those units (<see cref="DetailCard.Amount" />); the slider keeps the exact value.
+    ///     The slider changes in whole-cell steps. A distance stored in game units shows units first and the
+    ///     equivalent cell count (<see cref="DetailCard.Amount" />); game presets keep their exact values.
     ///     The help text says the same number as the line.
     /// </summary>
     /// <param name="row">The row.</param>
@@ -169,48 +171,51 @@ public sealed partial class PerformanceSettingsCard : UserControl
     /// <param name="cells">The row's slider.</param>
     /// <param name="minimum">The slider's left end.</param>
     /// <param name="maximum">The slider's right end.</param>
-    /// <param name="amount">The line under the slider.</param>
+    /// <param name="amount">The value on the line under the slider.</param>
+    /// <param name="word">The optional secondary status on the same line.</param>
     private static void ShowRow(DetailCardRow row, DetailWorld? world, ComboBox choice, Slider cells,
-        TextBlock minimum, TextBlock maximum, TextBlock amount)
+        TextBlock minimum, TextBlock maximum, Run amount, Run word)
     {
         choice.SelectedIndex = DetailCard.Choices(row.Row).ToList().IndexOf(row.Choice);
         cells.Value = Math.Clamp(row.Cells ?? GameDetailValues.OursFullDetailCells, cells.Minimum, cells.Maximum);
-        ShowEnds(cells, minimum, maximum);
+        ShowEnds(cells, minimum, maximum, DetailCard.UsesGameUnits(row.Row, world) ? world!.CellSize : null);
         var wordKey = row.Word == DetailRowWord.Changed ? null : DetailCard.WordKey(row.Word);
         var number = DetailCard.Amount(row, world) is { } shown ? AmountText(shown) : null;
-        ShowAmount(amount, number, wordKey);
+        ShowAmount(cells, amount, word, number, wordKey);
 
         ShowHelp(choice, row, number);
         ShowHelp(cells, row, number);
     }
 
-    /// <summary>A slider's two ends as plain numbers, the minimum at its left and the maximum at its right.</summary>
+    /// <summary>A slider's two ends, in the setting's own units.</summary>
     /// <param name="slider">The slider.</param>
     /// <param name="minimum">The left end's text.</param>
     /// <param name="maximum">The right end's text.</param>
-    private static void ShowEnds(Slider slider, TextBlock minimum, TextBlock maximum)
+    /// <param name="cellSize">The game's cell size for a unit-based row, or null for cell and count rows.</param>
+    private static void ShowEnds(Slider slider, TextBlock minimum, TextBlock maximum, float? cellSize = null)
     {
-        minimum.Text = FormatCells((float)slider.Minimum);
-        maximum.Text = FormatCells((float)slider.Maximum);
+        if (cellSize is { } size)
+        {
+            RuntimeLocalization.SetText(minimum, "Performance_Units", (slider.Minimum * size).ToString("N0", CultureInfo.CurrentCulture));
+            RuntimeLocalization.SetText(maximum, "Performance_Units", (slider.Maximum * size).ToString("N0", CultureInfo.CurrentCulture));
+            return;
+        }
+
+        RuntimeLocalization.SetRaw(minimum, TextBlock.TextProperty, FormatCells((float)slider.Minimum));
+        RuntimeLocalization.SetRaw(maximum, TextBlock.TextProperty, FormatCells((float)slider.Maximum));
     }
 
-    /// <summary>
-    ///     The line under a slider: its value, its value and a word, the word alone, or nothing. It is bound to the
-    ///     catalog, so a display language switch redraws it with the labels around it.
-    /// </summary>
-    /// <param name="amount">The line.</param>
-    /// <param name="value">The value's text in a catalog, or null.</param>
-    /// <param name="wordKey">The resource key of the row's word, or null.</param>
-    private static void ShowAmount(TextBlock amount,
+    /// <summary>Shows a distance and optional secondary status, using the active display language.</summary>
+    private static void ShowAmount(Slider slider, Run amount, Run word,
         Func<Slfx77.Multitool.Core.Localization.IStringCatalog, string>? value, string? wordKey)
     {
-        RuntimeLocalization.Bind(amount, TextBlock.TextProperty, catalog => (value, wordKey) switch
-        {
-            ({ } shown, { } word) => catalog.Format("Performance_ValueWithWord", shown(catalog), catalog.GetString(word)),
-            ({ } shown, null) => shown(catalog),
-            (null, { } word) => catalog.GetString(word),
-            _ => string.Empty
-        });
+        // Runs have no visual parent for the localization controller's lookup.
+        RuntimeLocalization.InheritContext(amount, slider);
+        RuntimeLocalization.InheritContext(word, slider);
+        RuntimeLocalization.Bind(amount, Run.TextProperty, catalog => value?.Invoke(catalog) ?? string.Empty);
+        RuntimeLocalization.Bind(word, Run.TextProperty, catalog => wordKey is null ? string.Empty
+            : value is null ? catalog.GetString(wordKey)
+            : catalog.Format("Performance_WordAfterValue", catalog.GetString(wordKey)));
     }
 
     /// <summary>"1 cell" or "16 cells", the number in <see cref="FormatCells" />'s form.</summary>
@@ -235,9 +240,8 @@ public sealed partial class PerformanceSettingsCard : UserControl
             return CellsText(amount.Cells);
         }
 
-        var key = amount.ApproximateCells ? "Performance_ValueAboutCells" : "Performance_ValueWholeCells";
-        var cells = CellsText(amount.Cells);
-        return catalog => catalog.Format(key, units.ToString("0", catalog.Culture), cells(catalog));
+        var cells = CellsText(MathF.Round(amount.Cells, 1, MidpointRounding.AwayFromZero));
+        return catalog => catalog.Format("Performance_ValueWholeCells", units.ToString("N0", catalog.Culture), cells(catalog));
     }
 
     /// <summary>"All lights", "1 light" or "N lights" for the Maximum placed lights row (0 is all).</summary>
@@ -255,7 +259,7 @@ public sealed partial class PerformanceSettingsCard : UserControl
 
     /// <summary>
     ///     Sets a row control's help text for Narrator (<see cref="DetailCard.HelpKey" />, formatted with the number
-    ///     the line under the slider shows, so Narrator says "125000 units (about 31 cells)" as the line
+    ///     the line under the slider shows, so Narrator says "125,000 units (30.5 cells)" as the line
     ///     does), or clears it when the row has none (addendum of November 15, S4-2).
     /// </summary>
     /// <param name="control">The row's list or slider.</param>
@@ -332,8 +336,9 @@ public sealed partial class PerformanceSettingsCard : UserControl
         if (PlacedLightDistanceAmount is null || PlacedLightLimitAmount is null) return;
         ShowEnds(PlacedLightDistance, PlacedLightDistanceMinimum, PlacedLightDistanceMaximum);
         ShowEnds(PlacedLightLimit, PlacedLightLimitMinimum, PlacedLightLimitMaximum);
-        ShowAmount(PlacedLightDistanceAmount, CellsText((float)Math.Round(PlacedLightDistance.Value, 2)), null);
-        ShowAmount(PlacedLightLimitAmount, LightsText((int)PlacedLightLimit.Value), null);
+        RuntimeLocalization.Bind(PlacedLightDistanceAmount, TextBlock.TextProperty,
+            CellsText((float)Math.Round(PlacedLightDistance.Value, 2)));
+        RuntimeLocalization.Bind(PlacedLightLimitAmount, TextBlock.TextProperty, LightsText((int)PlacedLightLimit.Value));
     }
 
     /// <summary>
@@ -546,22 +551,22 @@ public sealed partial class PerformanceSettingsCard : UserControl
     /// <param name="args">The new value.</param>
     private void DistanceCells_ValueChanged(object sender, RangeBaseValueChangedEventArgs args)
     {
-        // The line under the slider follows the thumb while it moves; the saved row shows again after the save.
-        var amount = ReferenceEquals(sender, DrawDistanceCells) ? DrawDistanceAmount : LodDistanceAmount;
-        if (amount is not null && !_showing) ShowAmount(amount, CellsText((float)args.NewValue), null);
-        if (_showing || _retired || _store is not { } store)
-        {
-            return;
-        }
+        if (_showing || _retired || sender is not Slider slider) return;
+        var drawDistance = ReferenceEquals(slider, DrawDistanceCells);
+        if (!drawDistance && !ReferenceEquals(sender, LodDistanceCells)) return;
 
-        var drawDistance = ReferenceEquals(sender, DrawDistanceCells);
-        if (!drawDistance && !ReferenceEquals(sender, LodDistanceCells))
-        {
-            return;
-        }
-
-        var current = drawDistance ? store.Current.DrawDistance : store.Current.LodDistance;
         var value = DetailCard.ValueOf(DetailChoice.Custom, args.NewValue);
+        // Follow the thumb in the same units as the saved distance, including while a save is pending.
+        var amount = drawDistance ? DrawDistanceValue : LodDistanceValue;
+        var word = drawDistance ? DrawDistanceWord : LodDistanceWord;
+        if (amount is not null && word is not null)
+        {
+            var row = drawDistance ? ViewerDetailPresets.DrawDistanceRow : ViewerDetailPresets.LodDistanceRow;
+            var units = DetailCard.UsesGameUnits(row, _world) ? value.Number * _world!.CellSize : (float?)null;
+            ShowAmount(slider, amount, word, AmountText(new DetailRowAmount(value.Number, units)), null);
+        }
+        if (_store is not { } store) return;
+        var current = drawDistance ? store.Current.DrawDistance : store.Current.LodDistance;
         if (value == current) return;
 
         SaveRow(store, drawDistance, value);

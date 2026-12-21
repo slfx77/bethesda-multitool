@@ -16,6 +16,18 @@ namespace BethesdaMultitool.Core.Media.Audio.Dialogue;
 internal sealed record DialogueAudioSearchResult(IReadOnlyList<DialogueAudioCandidate> Candidates, int Selected,
     bool VoiceFallback, bool OtherPluginsOnly)
 {
+    /// <summary>Retains the user's exact source when it remains in a refreshed result.</summary>
+    internal int SelectionFor(DialogueAudioCandidate? userChoice)
+    {
+        if (userChoice is null) return Selected;
+        for (var i = 0; i < Candidates.Count; i++)
+        {
+            if (Candidates[i].Audio == userChoice.Audio) return i;
+        }
+        // An excluded manual choice is not replaced by a different automatic choice.
+        return -1;
+    }
+
     /// <summary>
     ///     The status line's resource key: no file; other plugins' files only; every voice listed because the
     ///     speaker's has none; one file chosen; or several to pick from. Resolved needs a chosen file. Its arguments

@@ -18,14 +18,15 @@ public sealed class PerformanceWholeCellsSourceContractTests
 {
     /// <summary>
     ///     The line under a View row's slider comes from DetailCard.Amount with the row's world, and a game's value in
-    ///     game units puts them first, with the nearest cell count in parentheses. Cell-based distances use the
+    ///     game units puts them first, followed by the cell equivalent to one decimal. Cell-based distances use the
     ///     regular singular or plural cell caption.
     /// </summary>
     [Fact]
-    public void TheLineUnderEachViewSliderShowsWholeCellsAndTheGamesUnits()
+    public void TheLineUnderEachViewSliderShowsTheGamesUnitsAndCellEquivalent()
     {
-        Assert.True(EnglishResources.All.TryGetValue("Performance_ValueAboutCells", out var about));
-        Assert.Equal("{0} units (about {1})", about);
+        Assert.True(EnglishResources.All.TryGetValue("Performance_Units", out var units));
+        Assert.Equal("{0} units", units);
+        Assert.Equal(" · {0}", EnglishResources.All["Performance_WordAfterValue"]);
         Assert.True(EnglishResources.All.TryGetValue("Performance_ValueWholeCells", out var whole));
         Assert.Equal("{0} units ({1})", whole);
 
@@ -40,17 +41,18 @@ public sealed class PerformanceWholeCellsSourceContractTests
             "private static void ShowRow(DetailCardRow row, DetailWorld? world,",
             "var wordKey = row.Word == DetailRowWord.Changed ? null : DetailCard.WordKey(row.Word);",
             "var number = DetailCard.Amount(row, world) is { } shown ? AmountText(shown) : null;",
-            "ShowAmount(amount, number, wordKey);");
+            "ShowAmount(cells, amount, word, number, wordKey);");
         Assert.DoesNotContain("CellsText(shown)", row, StringComparison.Ordinal);
 
         var text = SourceContract.Extract(code, "AmountText(DetailRowAmount amount)", "private static Func<");
         SourceContract.AssertOrderIgnoringWhitespace(text,
             "if (amount.GameUnits is not { } units)",
             "return CellsText(amount.Cells);",
-            "var key = amount.ApproximateCells ? \"Performance_ValueAboutCells\" : \"Performance_ValueWholeCells\";",
-            "var cells = CellsText(amount.Cells);",
-            "catalog.Format(key, units.ToString(\"0\", catalog.Culture), cells(catalog));");
-        Assert.Equal(1, SourceContract.CountOccurrences(code, "\"Performance_ValueAboutCells\""));
+            "var cells = CellsText(MathF.Round(amount.Cells, 1, MidpointRounding.AwayFromZero));",
+            "catalog.Format(\"Performance_ValueWholeCells\", units.ToString(\"N0\", catalog.Culture), cells(catalog));");
+        Assert.Contains("DetailCard.UsesGameUnits(row.Row, world) ? world!.CellSize : null", row, StringComparison.Ordinal);
+        Assert.Contains("(slider.Minimum * size).ToString(\"N0\", CultureInfo.CurrentCulture)", code, StringComparison.Ordinal);
+        Assert.Contains("(slider.Maximum * size).ToString(\"N0\", CultureInfo.CurrentCulture)", code, StringComparison.Ordinal);
         Assert.Equal(1, SourceContract.CountOccurrences(code, "DetailCard.Amount("));
     }
 
@@ -100,18 +102,14 @@ public sealed class PerformanceWholeCellsSourceContractTests
     }
 
     /// <summary>
-    ///     Both View sliders end at DetailCard.SliderMaximum, the view's limit in whole cells (195, not 195.31), and
-    ///     the limit line says the same whole number with the view's exact units: "The view stops at 800000 units
-    ///     (about 195 cells)." A Custom picked from the list still saves through DetailCard.ValueOf, which makes it
-    ///     whole. Near misses: the old clamp of the raw division left in place (a right end of 195.31), the limit
-    ///     line's 195.31 beside the slider's 195, and a Custom rounded in the card instead of in Core (the slider's own
-    ///     handler would keep decimals).
+    ///     Both View sliders end at DetailCard.SliderMaximum, the last whole cell step (195). The limit caption
+    ///     gives the exact 800,000 units and their 195.3-cell equivalent. Custom still saves through DetailCard.ValueOf.
     /// </summary>
     [Fact]
     public void TheViewSlidersAndTheLimitLineEndAtWholeCellsAndCustomSavesThroughValueOf()
     {
         Assert.True(EnglishResources.All.TryGetValue("Performance_ViewStops", out var stops));
-        Assert.Equal("The view stops at {0} units (about {1} cells).", stops);
+        Assert.Equal("The view stops at {0} units ({1} cells).", stops);
 
         var code = SourceContract.ReadAppSource("PerformanceSettingsCard.xaml.cs");
         var rows = SourceContract.Extract(code, "private void ShowRows(", "private static void ShowRow(");
@@ -121,8 +119,9 @@ public sealed class PerformanceWholeCellsSourceContractTests
             "ShowRow(drawDistance,",
             "DetailCard.ViewLimitKey(drawDistance, lodDistance)",
             "RuntimeLocalization.SetText(ViewLimitLine, limitKey,",
-            "world.MaxDrawnUnits.ToString(\"0\", CultureInfo.CurrentCulture), FormatCells((float)maximum));");
-        Assert.DoesNotContain("world.MaxDrawnUnits / world.CellSize", code, StringComparison.Ordinal);
+            "world.MaxDrawnUnits.ToString(\"N0\", CultureInfo.CurrentCulture),",
+            "FormatCells(MathF.Round(world.MaxDrawnUnits / world.CellSize, 1, MidpointRounding.AwayFromZero)));" );
+        Assert.Equal(1, SourceContract.CountOccurrences(code, "world.MaxDrawnUnits / world.CellSize"));
         Assert.DoesNotContain("RenderDistanceScale", code, StringComparison.Ordinal);
 
         var handlers = SourceContract.Extract(code, "private void DistanceChoice_SelectionChanged(",
@@ -140,10 +139,14 @@ public sealed class PerformanceWholeCellsSourceContractTests
     {
         var markup = SourceContract.ReadAppSource("PerformanceSettingsCard.xaml");
         Assert.Contains(
-            "<TextBlock x:Name=\"DrawDistanceAmount\" Grid.Row=\"2\" Grid.ColumnSpan=\"2\" TextWrapping=\"Wrap\" />",
+            "<TextBlock x:Name=\"DrawDistanceAmount\" Grid.Row=\"2\" Grid.ColumnSpan=\"2\" TextWrapping=\"Wrap\">",
             markup, StringComparison.Ordinal);
         Assert.Contains(
-            "<TextBlock x:Name=\"LodDistanceAmount\" Grid.Row=\"2\" Grid.ColumnSpan=\"2\" TextWrapping=\"Wrap\" />",
+            "<TextBlock x:Name=\"LodDistanceAmount\" Grid.Row=\"2\" Grid.ColumnSpan=\"2\" TextWrapping=\"Wrap\">",
             markup, StringComparison.Ordinal);
+        Assert.Contains("x:Name=\"DrawDistanceWord\" Foreground=\"{ThemeResource TextFillColorSecondaryBrush}\"", markup, StringComparison.Ordinal);
+        Assert.Contains("x:Name=\"LodDistanceWord\" Foreground=\"{ThemeResource TextFillColorSecondaryBrush}\"", markup, StringComparison.Ordinal);
+        var code = SourceContract.ReadAppSource("PerformanceSettingsCard.xaml.cs");
+        Assert.Contains("ShowAmount(slider, amount, word, AmountText(new DetailRowAmount(value.Number, units)), null);", code, StringComparison.Ordinal);
     }
 }

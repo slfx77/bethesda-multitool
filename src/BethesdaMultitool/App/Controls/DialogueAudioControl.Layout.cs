@@ -32,6 +32,7 @@ public sealed partial class DialogueAudioControl
     };
     private readonly TextBlock _classicVoiceStatus = new() { TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
     private readonly TextBlock _classicPictureStatus = new() { TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
+    private readonly Grid _recordingRow = new() { ColumnSpacing = 8 };
     private Core.Ui.DialogueVoiceSource _voiceSource;
 
     /// <summary>Arranges the existing controls without changing their owners, clocks or source selection.</summary>
@@ -63,14 +64,20 @@ public sealed partial class DialogueAudioControl
         body.Children.Add(_preview);
         body.Children.Add(_speakers);
 
-        // Source details: the Plugins list and Find audio, then the voice files found (owner, 2026-12-08: the voice
+        // Source details: the Plugins list followed by the recording selector and refresh action (owner, 2026-12-08: the voice
         // types are the speaker's, the plugins are checked in a list of the load order, and the head-motion INI and
         // Inspect LIP tools are gone).
         var details = new StackPanel { Spacing = 8 };
         details.Children.Add(_identityText);
         details.Children.Add(_plugins.View);
-        details.Children.Add(_resolve);
-        details.Children.Add(_matches);
+        _recordingRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        _recordingRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        _recordingRow.Children.Add(_matches);
+        Grid.SetColumn(_resolve, 1);
+        _recordingRow.Children.Add(_resolve);
+        details.Children.Add(_recordingRow);
+        details.Children.Add(_selectionStatus);
+        details.Children.Add(_missingRecording);
         details.Children.Add(_status);
         details.Children.Add(_speechStatus);
         _sourceDetails.Content = details;
@@ -125,6 +132,7 @@ public sealed partial class DialogueAudioControl
 
         var pluginLookup = ShownWhen(fields.PluginLookup);
         _plugins.View.Visibility = pluginLookup;
+        _recordingRow.Visibility = pluginLookup;
         _resolve.Visibility = pluginLookup;
         _matches.Visibility = pluginLookup;
         _speakers.Visibility = ShownWhen(fields.SpeakerChoice);

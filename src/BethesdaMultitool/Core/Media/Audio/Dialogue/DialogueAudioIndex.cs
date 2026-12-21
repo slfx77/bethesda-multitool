@@ -13,6 +13,7 @@ public sealed class DialogueAudioIndex
 
     private readonly Dictionary<string, List<DialogueAudioCandidate>> _entries;
     private readonly Dictionary<string, List<DialogueAudioCandidate>> _media;
+    private readonly Dictionary<string, string[]> _sourcesByPlugin;
 
     /// <summary>Retains a completed immutable catalog index without owning the source filesystem.</summary>
     private DialogueAudioIndex(Dictionary<string, List<DialogueAudioCandidate>> entries,
@@ -20,8 +21,11 @@ public sealed class DialogueAudioIndex
     {
         _entries = entries;
         _media = media;
-        Plugins = entries.Values.Concat(media.Values).SelectMany(values => values).Select(candidate => candidate.Plugin)
-            .Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToArray();
+        _sourcesByPlugin = entries.Values.Concat(media.Values).SelectMany(values => values)
+            .GroupBy(candidate => candidate.Plugin, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(group => group.Key, group => group.Select(candidate => candidate.Audio.Source)
+                .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray(), StringComparer.OrdinalIgnoreCase);
+        Plugins = _sourcesByPlugin.Keys.Order(StringComparer.OrdinalIgnoreCase).ToArray();
     }
 
     /// <summary>
@@ -29,6 +33,11 @@ public sealed class DialogueAudioIndex
     ///     box's Plugins list when neither a load order nor the line's header names a plugin (a capture).
     /// </summary>
     public IReadOnlyList<string> Plugins { get; }
+
+    /// <summary>Catalogued voice source labels for the selected plugin folders.</summary>
+    internal IReadOnlyList<string> SourcesForPlugins(IEnumerable<string> plugins) => plugins
+        .SelectMany(plugin => _sourcesByPlugin.GetValueOrDefault(plugin) ?? [])
+        .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
 
     /// <summary>The voice files whose names hold an INFO and a response, by path, then source.</summary>
     public IEnumerable<DialogueAudioCandidate> Entries => Ordered(_entries);

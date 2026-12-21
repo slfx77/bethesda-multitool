@@ -24,9 +24,10 @@ public sealed class DialogueAudioSourceDetailsSourceContractTests
             "internal void SetHostBoundsHeight(");
         SourceContract.AssertOrderIgnoringWhitespace(create, "var details = new StackPanel",
             "details.Children.Add(_identityText);", "details.Children.Add(_plugins.View);",
-            "details.Children.Add(_resolve);", "details.Children.Add(_matches);", "details.Children.Add(_status);",
-            "details.Children.Add(_speechStatus);", "_sourceDetails.Content = details;");
-        Assert.Equal(6, SourceContract.CountOccurrences(create, "details.Children.Add("));
+            "_recordingRow.Children.Add(_matches);", "Grid.SetColumn(_resolve, 1);", "_recordingRow.Children.Add(_resolve);",
+            "details.Children.Add(_recordingRow);", "details.Children.Add(_selectionStatus);", "details.Children.Add(_missingRecording);",
+            "details.Children.Add(_status);", "details.Children.Add(_speechStatus);", "_sourceDetails.Content = details;");
+        Assert.Equal(7, SourceContract.CountOccurrences(create, "details.Children.Add("));
 
         var control = SourceContract.ReadAppSource("DialogueAudioControl.cs");
         SourceContract.AssertContainsIgnoringWhitespace(
@@ -120,9 +121,9 @@ public sealed class DialogueAudioSourceDetailsSourceContractTests
             "_indexPlugins = index.Plugins;", "if (_plugins.Count == 0) _plugins.Set(index.Plugins);", "var plugins = _plugins.Checked;",
             "\"DialogueAudio_NoPluginChecked\"", "DialogueAudioSearch.Find(index, identity.OriginalInfoFormId,",
             "plugins, voiceTypes, owner);",
-            "RuntimeLocalization.Set(_status, TextBlock.TextProperty, result.StatusKey, result.Candidates.Count,",
-            "owner ?? string.Empty, string.Join(\", \", voiceTypes));",
-            "if (result.Selected >= 0) _matches.SelectedIndex = result.Selected;");
+            "var selected = result.SelectionFor(_userChoice);", "if (selected >= 0)",
+            "_applyingSearchSelection = true;", "_matches.SelectedIndex = selected;",
+            "index.SourcesForPlugins(plugins)", "_missingRecording.IsOpen = true;");
         Assert.DoesNotContain("index.Resolve(", resolve, StringComparison.Ordinal);
     }
 
@@ -158,7 +159,13 @@ public sealed class DialogueAudioSourceDetailsSourceContractTests
         SourceContract.AssertOrderIgnoringWhitespace(list, "var checks = _checks.For(plugins);",
             "if (ReferenceEquals(checks, _checks))", "return;", "new CheckBox { Content = plugin, Tag = plugin, IsChecked = checks.IsChecked(plugin) };",
             "box.Checked += Plugin_Changed;", "box.Unchecked += Plugin_Changed;");
-        SourceContract.AssertContainsIgnoringWhitespace("_checks = _checks.With(plugin, box.IsChecked == true);", list);
+        SourceContract.AssertOrderIgnoringWhitespace(list, "_checks = _checks.With(plugin, box.IsChecked == true);",
+            "ShowSummary();", "ChecksChanged?.Invoke();");
+        var control = SourceContract.ReadAppSource("DialogueAudioControl.cs");
+        Assert.Contains("_plugins.ChecksChanged += Plugins_Changed;", control, StringComparison.Ordinal);
+        Assert.Contains("_plugins.ChecksChanged -= Plugins_Changed;", control, StringComparison.Ordinal);
+        SourceContract.AssertContainsIgnoringWhitespace("if (_resolve.IsEnabled) await ResolveAsync();", control);
+        SourceContract.AssertContainsIgnoringWhitespace("if (!_applyingSearchSelection) _userChoice = candidate;", control);
         var summary = SourceContract.Extract(list, "private void ShowSummary()", "\n    }");
         SourceContract.AssertOrderIgnoringWhitespace(summary,
             "RuntimeLocalization.Set(_summary, TextBlock.TextProperty, \"DialogueAudio_PluginsSummary\", checkedCount, total);",

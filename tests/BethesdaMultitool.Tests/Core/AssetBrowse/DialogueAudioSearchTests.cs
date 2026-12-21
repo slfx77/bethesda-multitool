@@ -57,6 +57,22 @@ public sealed class DialogueAudioSearchTests
         Assert.Equal("imperial/m/altvoice", Assert.Single(altOnly.Candidates).VoiceType);
     }
 
+    [Fact]
+    public void RefreshRetainsOnlyTheExactManualRecording()
+    {
+        var index = Index();
+        var ambiguous = DialogueAudioSearch.Find(index, 0x1234, 1, ["FalloutNV.esm"], [], "FalloutNV.esm");
+        var selected = ambiguous.Candidates[1];
+        Assert.Equal(-1, ambiguous.SelectionFor(null));
+        Assert.Equal(1, ambiguous.SelectionFor(selected));
+        var excluded = DialogueAudioSearch.Find(index, 0x1234, 1, ["FalloutNV.esm"], ["FemaleAdult01"], "FalloutNV.esm");
+        Assert.Equal(0, excluded.SelectionFor(null));
+        Assert.Equal(-1, excluded.SelectionFor(selected));
+        Assert.Equal(1, ambiguous.SelectionFor(selected));
+        Assert.Contains(selected.Audio.Source, index.SourcesForPlugins(["falloutnv.esm"]));
+        Assert.Empty(index.SourcesForPlugins(["Missing.esp"]));
+    }
+
     /// <summary>With no voice type established, every voice folder's file of the response is found.</summary>
     [Fact]
     public void NoVoiceTypeKeepsEveryVoice()

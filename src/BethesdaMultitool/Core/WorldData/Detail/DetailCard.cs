@@ -87,19 +87,10 @@ internal sealed record DetailCardRow
     public required bool PastViewLimit { get; init; }
 }
 
-/// <summary>
-///     The value shown below a View slider. A distance authored in game units gives the original number followed by
-///     the nearest whole cell count, such as "125000 units (about 31 cells)".
-/// </summary>
-/// <param name="Cells">
-///     The cells to show: whole for a whole number and for a game's value (rounded half away from zero); a Custom
-///     number with decimals as it is.
-/// </param>
-/// <param name="GameUnits">
-///     The game's authored distance when its file stores it in game units.
-/// </param>
-/// <param name="ApproximateCells">Whether converting the game's units to whole cells required rounding.</param>
-internal sealed record DetailRowAmount(float Cells, float? GameUnits, bool ApproximateCells = false);
+/// <summary>The value shown below a distance slider, using units for a game whose setting stores units.</summary>
+/// <param name="Cells">The resolved distance in cells.</param>
+/// <param name="GameUnits">The distance in game units when the game's setting uses units.</param>
+internal sealed record DetailRowAmount(float Cells, float? GameUnits);
 
 /// <summary>
 ///     The Performance card's choices, words and lines (design PERF-P3B 4.7, 4.8), from Core types only, so the card's
@@ -526,19 +517,14 @@ internal static class DetailCard
         return drawDistance.PastViewLimit || lodDistance.PastViewLimit ? ViewStopsKey : null;
     }
 
-    /// <summary>
-    ///     The number on the line under a View row's slider (owner, review page, December 8: whole cells), or null when
-    ///     the row has none (<see cref="DetailCardRow.Cells" /> null). A number that shows as whole cells is shown
-    ///     whole. An authored unit distance (Game best or Game low in a world with
-    ///     <see cref="GameDetailValues.DrawDistance" />: Fallout 3 and New Vegas fBlockLoadDistance 125,000 units,
-    ///     30.52 cells; Skyrim, Fallout 4 and Fallout 76 fBlockMaximumDistance 75,000 to 250,000 units) is shown as the
-    ///     nearest whole cell with the game's units, which the view draws exactly. Any other number is shown as it is:
-    ///     a Custom value with decimals can only be one saved before the card and Page Up and Page Down saved whole
-    ///     cells (owner, review page, December 8), and the view draws it as saved.
-    /// </summary>
-    /// <param name="row">The row (<see cref="DrawDistance" /> or <see cref="LodDistance" />).</param>
-    /// <param name="world">The open world the row was made for, or null.</param>
-    /// <returns>The number to show, or null.</returns>
+    /// <summary>Whether this slider corresponds to an authored setting measured in game units.</summary>
+    internal static bool UsesGameUnits(string row, DetailWorld? world)
+    {
+        return row == ViewerDetailPresets.DrawDistanceRow && world is not null &&
+               GameDetailValues.DrawDistance(world.Game, DetailValueKind.GameBest) is { IsCellCount: false };
+    }
+
+    /// <summary>The resolved distance in the setting's own units, with its equivalent cell count.</summary>
     internal static DetailRowAmount? Amount(DetailCardRow row, DetailWorld? world)
     {
         ArgumentNullException.ThrowIfNull(row);
@@ -547,19 +533,21 @@ internal static class DetailCard
             return null;
         }
 
-        var whole = MathF.Round(cells, MidpointRounding.AwayFromZero);
-        var level = row.Choice switch
+        if (world is not null && UsesGameUnits(row.Row, world))
         {
-            DetailChoice.GameBest => DetailValueKind.GameBest,
-            DetailChoice.GameLow => DetailValueKind.GameLow,
-            _ => DetailValueKind.Unset
-        };
-        if (row.Row == ViewerDetailPresets.DrawDistanceRow && world is not null && level != DetailValueKind.Unset &&
-            GameDetailValues.DrawDistance(world.Game, level) is { IsCellCount: false } gameValue)
-        {
-            return new DetailRowAmount(whole, gameValue.Units, !cells.Equals(whole));
+            var level = row.Choice switch
+            {
+                DetailChoice.GameBest => DetailValueKind.GameBest,
+                DetailChoice.GameLow => DetailValueKind.GameLow,
+                _ => DetailValueKind.Unset
+            };
+            var units = level == DetailValueKind.Unset
+                ? cells * world.CellSize
+                : GameDetailValues.DrawDistance(world.Game, level)!.Units;
+            return new DetailRowAmount(cells, units);
         }
 
+        var whole = MathF.Round(cells, MidpointRounding.AwayFromZero);
         var display = MathF.Round(cells, 2, MidpointRounding.AwayFromZero).Equals(whole) ? whole : cells;
         return new DetailRowAmount(display, null);
     }
