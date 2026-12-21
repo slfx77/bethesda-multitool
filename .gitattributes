@@ -4,3 +4,10 @@
 /LICENSES/nuget/sixlabors.imagesharp/3.1.12/LICENSE -text
 
 /LICENSES/nuget/microsoft.web.webview2/1.0.3967.48/*.txt -text
+/LICENSES/nuget/microsoft.windows.ai.machinelearning/**/license.txt -text
+/LICENSES/nuget/microsoft.windows.ai.machinelearning/**/ThirdPartyNotices.txt -text
+/LICENSES/nuget/microsoft.windowsappsdk/** -text
+/LICENSES/nuget/communitytoolkit.*/** -text
+/LICENSES/nuget/spectre.console*/** -text
+/LICENSES/nuget/system.commandline/** -text
+/LICENSES/nuget/system.numerics.tensors/** -text
