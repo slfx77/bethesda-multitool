@@ -32,7 +32,7 @@
         <CheckBox
           Grid.Column="2"
           VerticalAlignment="Center"
-          Content="Xbox 360 format"
+          live:RuntimeLocalization.Uid="DmpToEsmConverterTab_SecondaryXbox360Format"
           MinWidth="0"
           IsChecked="{Binding IsXbox360Format, Mode=TwoWay}" />
         <Button
@@ -43,7 +43,7 @@
           Padding="6,4"
           Background="Transparent"
           Tag="{Binding}"
-          AutomationProperties.Name="Remove folder" />
+          live:RuntimeLocalization.Uid="DmpToEsmConverterTab_RemoveSecondaryFolder" />
       </Grid>
     </DataTemplate>
     <DataTemplate x:Key="DialogueCsvRowTemplate" x:DataType="local:DialogueCsvEntry">
@@ -73,7 +73,7 @@
           Padding="6,4"
           Background="Transparent"
           Tag="{Binding}"
-          AutomationProperties.Name="Remove dialogue CSV" />
+          live:RuntimeLocalization.Uid="DmpToEsmConverterTab_RemoveDialogueCsv" />
       </Grid>
     </DataTemplate>
   </UserControl.Resources>

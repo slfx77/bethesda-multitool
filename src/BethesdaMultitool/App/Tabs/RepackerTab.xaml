@@ -215,7 +215,7 @@
                           BorderThickness="0"
                           MinWidth="0"
                           MinHeight="0"
-                          AutomationProperties.Name="Expand category">
+                          live:RuntimeLocalization.Uid="RepackerTab_ExpandCategory">
                           <FontIcon
                             Glyph="{x:Bind ExpanderGlyph, Mode=OneWay}"
                             FontSize="10"

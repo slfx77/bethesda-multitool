@@ -67,7 +67,7 @@
                          Minimum="32" Maximum="131072" SmallChange="64" LargeChange="512"
                          SpinButtonPlacementMode="Inline"
                          live:RuntimeLocalization.Uid="WorldMapExportPanel_LongEdgeNumberBox" />
-              <TextBlock Grid.Column="2" Text="px" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="2" live:RuntimeLocalization.Uid="WorldMapExportPanel_PixelUnit" VerticalAlignment="Center" />
             </Grid>
           </StackPanel>
         </Expander>

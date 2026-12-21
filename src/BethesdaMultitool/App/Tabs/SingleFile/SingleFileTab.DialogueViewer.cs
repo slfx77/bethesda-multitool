@@ -3085,8 +3085,8 @@ public sealed partial class SingleFileTab
     /// <summary>
     ///     The browse mode's first word for the shown game (ClassicDialogueTopic.BrowseWord: "Script" for Fallout and
     ///     Fallout 2, "Talker" for Battlespire and Redguard, "Mission" for Fallout Tactics, "Conversation" for Van
-    ///     Buren, "Table" for Arena, "Quest" for every other), set while no tree is shown (the box's SelectionChanged
-    ///     then builds nothing); the box selects its item again so its closed face shows the new word.
+    ///     Buren, "Table" for Arena, "Quest" for every other). The retained caption also follows the display
+    ///     language without rebuilding the selected dialogue tree.
     /// </summary>
     private void SetDialogueBrowseWord(BethesdaGame game)
     {
@@ -3095,16 +3095,7 @@ public sealed partial class SingleFileTab
             return;
         }
 
-        var word = ClassicDialogueTopic.BrowseWord(game, DialogueStrings);
-        if (string.Equals(first.Content as string, word, StringComparison.Ordinal))
-        {
-            return;
-        }
-
-        first.Content = word;
-        var selected = DialogueBrowseMode.SelectedIndex;
-        DialogueBrowseMode.SelectedIndex = -1;
-        DialogueBrowseMode.SelectedIndex = selected < 0 ? 0 : selected;
+        MainWindow.Instance!.Localization.BindChoice(first, strings => ClassicDialogueTopic.BrowseWord(game, strings));
     }
 
     private void DialogueShowEditorIdCheckBox_Changed(object sender, RoutedEventArgs e)

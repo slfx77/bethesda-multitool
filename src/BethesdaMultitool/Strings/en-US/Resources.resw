@@ -6549,4 +6549,11 @@ Creature type: {3}</value></data>
   <data name="Input_RepackerSourcePath.AutomationProperties.Name" xml:space="preserve"><value>Folder containing Fallout.exe</value></data>
   <data name="Input_MinidumpPath.AutomationProperties.Name" xml:space="preserve"><value>File path</value></data>
   <data name="WorldView3DSettingsPanel_FullDetailValue" xml:space="preserve"><value>Full detail {0:0.#} c</value></data>
+  <data name="DmpToEsmConverterTab_SecondaryXbox360Format.Content" xml:space="preserve"><value>Xbox 360 format</value></data>
+  <data name="DmpToEsmConverterTab_RemoveSecondaryFolder.AutomationProperties.Name" xml:space="preserve"><value>Remove folder</value></data>
+  <data name="DmpToEsmConverterTab_RemoveDialogueCsv.AutomationProperties.Name" xml:space="preserve"><value>Remove dialogue CSV</value></data>
+  <data name="RepackerTab_ExpandCategory.AutomationProperties.Name" xml:space="preserve"><value>Expand category</value></data>
+  <data name="TreeView_SelectItem.AutomationProperties.Name" xml:space="preserve"><value>Select item</value></data>
+  <data name="WorldMapExportPanel_PixelUnit.Text" xml:space="preserve"><value>px</value></data>
+  <data name="Dialogue_Browse_Npc" xml:space="preserve"><value>NPC</value></data>
 </root>

@@ -12,6 +12,7 @@ using BethesdaMultitool.Core.Formats;
 using BethesdaMultitool.Core.Formats.Esm;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Character;
+using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Orchestration;
 using BethesdaMultitool.Core.Semantic;
 using BethesdaMultitool.Core.Ui;
@@ -285,6 +286,8 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
     public SingleFileTab()
     {
         InitializeComponent();
+        SetDialogueBrowseWord(BethesdaGame.Unknown);
+        MainWindow.Instance!.Localization.BindChoice(DialogueBrowseNpcChoice, "Dialogue_Browse_Npc");
         SummaryOverview.ShowsCommands = false;
         SummaryOverview.Initialize(MainWindow.Instance!.Localization);
         InitializeActorBrowser();

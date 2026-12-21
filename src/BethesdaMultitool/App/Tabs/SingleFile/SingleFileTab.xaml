@@ -627,8 +627,8 @@
                                   MinWidth="120" SelectedIndex="0"
                                   live:RuntimeLocalization.Uid="SingleFileTab_DialogueBrowseMode"
                                   SelectionChanged="DialogueBrowseMode_SelectionChanged">
-                          <ComboBoxItem Content="Quest" />
-                          <ComboBoxItem Content="NPC" />
+                          <ComboBoxItem />
+                          <ComboBoxItem x:Name="DialogueBrowseNpcChoice" />
                         </ComboBox>
                       </StackPanel>
                       <CheckBox x:Name="DialogueShowEditorIdCheckBox"
