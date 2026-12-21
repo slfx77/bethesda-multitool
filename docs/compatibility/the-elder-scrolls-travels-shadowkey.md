@@ -6,17 +6,17 @@ Verified as of 2026-12-15. [All games](README.md) · [Back to the README](../../
 
 | Release | Records | Dialogue | Audio | Video | Mesh | World | NPC construction | Saves |
 | ------- | ------- | -------- | ----- | ----- | ---- | ----- | ---------------- | ----- |
-| N-Gage  | ◐       | ◐        | ◐     | n/a   | ◐    | ◐     | ◐                | ◐     |
+| N-Gage  | ⭕      | ⭕       | ⭕    | n/a   | ⭕   | ⭕    | ⭕               | ⭕    |
 
 - **N-Gage:** N-Gage 2004-10-27 (open `system\apps\6r51`).
-  - Records (◐): 16,562 records: scripts, strings, menus, entities, products, sounds
-  - Dialogue (◐): Menu scripts as conversations; no speakers (tests)
-  - Audio (◐): Effects and Ogg music in Assets; audio decode writes WAV
+  - Records (⭕): 16,562 records: scripts, strings, menus, entities, products, sounds
+  - Dialogue (⭕): Menu scripts as conversations; no speakers (tests)
+  - Audio (⭕): Effects and Ogg music in Assets; audio decode writes WAV
   - Video (n/a): Ships no movie files
-  - Mesh (◐): Packed models preview with timed clips and still frames
-  - World (◐): 21 zones; Azra seen in the 2D map and interactive 3D viewer
-  - NPC construction (◐): Creature and merchant models preview through the pack catalog
-  - Saves (◐): Read-only character and zone reader verified with game-writer fixtures
+  - Mesh (⭕): Packed models preview with timed clips and still frames
+  - World (⭕): 21 zones; Azra seen in the 2D map and interactive 3D viewer
+  - NPC construction (⭕): Creature and merchant models preview through the pack catalog
+  - Saves (⭕): Read-only character and zone reader verified with game-writer fixtures
 
 ## Notes
 
@@ -30,6 +30,6 @@ Verified as of 2026-12-15. [All games](README.md) · [Back to the README](../../
 - Note: Bethesda `90e2f7ffd` on Shared `87b2c796` reproduced all 21 original floor plans and four Azra and Crypt 1 GLBs on Windows and Ubuntu. All 6,940 geometry buffer views and the decoded pixels for all 1,537 image entries matched. The largest GLB metadata block was 1,789,429 bytes. The two game-writer save fixtures also matched their earlier transcripts. The live N-Gage comparison and a played retail save still need qualification.
 - Note: The actual frozen Bethesda `593bae02` Windows and Linux delivery CLIs on Shared `1a117866` replayed all 21 original Shadowkey floor plans and four Azra and Crypt 1 scenes in 52 commands. All decoded pixels and all 6,940 geometry buffer views and 1,537 image entries matched across operating systems and against the earlier export. The original device scene comparison and native workflow remain open.
 
-Symbols: **✓** (Yes) works in the app; **◐** (Partial) works, with the gaps listed under the table; **✗** (No) not available; **CLI** the command line has it and the GUI does not yet; **?** (Unknown) not enough evidence yet to rate it, usually because it has not been tried on that build; **n/a** (N/A) the build has no such content; **⊘** (Unsupported) a release that is out of scope: no support is planned.
+Symbols: **✅** (Yes) works in the app; **⭕** (Partial) works, with the gaps listed under the table; **❌** (No) not available; **CLI** the command line has it and the GUI does not yet; **?** (Unknown) not enough evidence yet to rate it, usually because it has not been tried on that build; **n/a** (N/A) the build has no such content; **⊘** (Unsupported) a release that is out of scope: no support is planned.
 
 Columns: **Records**: record views, formatting and scripts; **Dialogue**: conversation trees, stepping and speakers; **Audio**: sound effects, voices and music; **Video**: movies; **Mesh**: model previews, thumbnails and animation; **World**: 2D and 3D maps; **NPC construction**: everything that decides how an NPC or creature looks: race, FaceGen, head parts, hair, body, equipment and tints; sprites in the classic games; **Saves**: saved games.

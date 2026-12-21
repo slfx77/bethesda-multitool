@@ -36,7 +36,7 @@ Of 352 cells over 44 rows: 54 Yes, 245 Partial, 2 CLI only, 10 No, 35 N/A, 6 Unk
 - [Fallout 76](fallout-76.md) (1 platform, 4 out of scope)
 - [Starfield](starfield.md) (1 platform, 2 out of scope)
 
-Symbols: **✓** (Yes) works in the app; **◐** (Partial) works, with the gaps listed under the table; **✗** (No) not available; **CLI** the command line has it and the GUI does not yet; **?** (Unknown) not enough evidence yet to rate it, usually because it has not been tried on that build; **n/a** (N/A) the build has no such content; **⊘** (Unsupported) a release that is out of scope: no support is planned.
+Symbols: **✅** (Yes) works in the app; **⭕** (Partial) works, with the gaps listed under the table; **❌** (No) not available; **CLI** the command line has it and the GUI does not yet; **?** (Unknown) not enough evidence yet to rate it, usually because it has not been tried on that build; **n/a** (N/A) the build has no such content; **⊘** (Unsupported) a release that is out of scope: no support is planned.
 
 Columns: **Records**: record views, formatting and scripts; **Dialogue**: conversation trees, stepping and speakers; **Audio**: sound effects, voices and music; **Video**: movies; **Mesh**: model previews, thumbnails and animation; **World**: 2D and 3D maps; **NPC construction**: everything that decides how an NPC or creature looks: race, FaceGen, head parts, hair, body, equipment and tints; sprites in the classic games; **Saves**: saved games.
 

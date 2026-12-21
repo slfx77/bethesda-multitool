@@ -6,66 +6,66 @@ Verified as of 2026-12-15. [All games](README.md) · [Back to the README](../../
 
 | Release                  | Records | Dialogue | Audio | Video | Mesh | World | NPC construction | Saves |
 | ------------------------ | ------- | -------- | ----- | ----- | ---- | ----- | ---------------- | ----- |
-| PC                       | ✓       | ◐        | ◐     | ◐     | ✓    | ✓     | ◐                | ?     |
-| PC (install discs)       | ◐       | ◐        | ◐     | ◐     | ◐    | ◐     | ◐                | ?     |
-| Xbox 360                 | ◐       | ◐        | ◐     | ◐     | ◐    | ✓     | ◐                | ✗     |
-| J2ME (Travels)           | ◐       | ◐        | n/a   | n/a   | n/a  | ✓     | ◐                | ◐     |
-| J2ME (Travels, China)    | ◐       | ◐        | ◐     | n/a   | n/a  | ✓     | ◐                | ◐     |
-| PSP (Travels prototypes) | ◐       | ◐        | ◐     | ◐     | ◐    | ✓     | ✗                | CLI   |
+| PC                       | ✅      | ⭕       | ⭕    | ⭕    | ✅   | ✅    | ⭕               | ?     |
+| PC (install discs)       | ⭕      | ⭕       | ⭕    | ⭕    | ⭕   | ⭕    | ⭕               | ?     |
+| Xbox 360                 | ⭕      | ⭕       | ⭕    | ⭕    | ⭕   | ✅    | ⭕               | ❌    |
+| J2ME (Travels)           | ⭕      | ⭕       | n/a   | n/a   | n/a  | ✅    | ⭕               | ⭕    |
+| J2ME (Travels, China)    | ⭕      | ⭕       | ⭕    | n/a   | n/a  | ✅    | ⭕               | ⭕    |
+| PSP (Travels prototypes) | ⭕      | ⭕       | ⭕    | ⭕    | ⭕   | ✅    | ❌               | CLI   |
 
 - **PC:** Steam Game of the Year Edition with Knights of the Nine and Shivering Isles (2022-6-18 update).
-  - Records (✓): 13 Oblivion views; other kinds as field lists
-  - Dialogue (◐): Choices step; INFO result scripts read (code)
-  - Audio (◐): Voice lines played; effects and music reach the player (tests)
-  - Video (◐): 9 Bink movies decode, 4 with sound (tests)
-  - Mesh (✓): Previews, thumbnails, moving flame, KF animation
-  - World (✓): Full world; no NPCs, fire particles, LOD trees
-  - NPC construction (◐): FaceGen, gear, thumbnails; wrist seam, colors unverified
+  - Records (✅): 13 Oblivion views; other kinds as field lists
+  - Dialogue (⭕): Choices step; INFO result scripts read (code)
+  - Audio (⭕): Voice lines played; effects and music reach the player (tests)
+  - Video (⭕): 9 Bink movies decode, 4 with sound (tests)
+  - Mesh (✅): Previews, thumbnails, moving flame, KF animation
+  - World (✅): Full world; no NPCs, fire particles, LOD trees
+  - NPC construction (⭕): FaceGen, gear, thumbnails; wrist seam, colors unverified
   - Saves (?): Explore and CLI route tested with fixtures; no original save
 - **PC (install discs):** PC DVD 2006-5-4; Game of the Year Edition 2007-8-21; Shivering Isles 2007-3-5; Knights of the Nine 2006-9-26.
-  - Records (◐): Records seen on 2006 DVD. Four cabinet sets tested in place
-  - Dialogue (◐): Dialogue seen on 2006 DVD. Four cabinet sets tested in place
-  - Audio (◐): Disc sounds reach the player (tests); unheard
-  - Video (◐): 18 cabinet Bink movies decode, with sound (tests)
-  - Mesh (◐): Models previewed from four cabinet sets (tests)
-  - World (◐): Land read in place from four cabinet sets (tests)
-  - NPC construction (◐): Baurus or Haskill assembled in place from four cabinet sets (tests)
+  - Records (⭕): Records seen on 2006 DVD. Four cabinet sets tested in place
+  - Dialogue (⭕): Dialogue seen on 2006 DVD. Four cabinet sets tested in place
+  - Audio (⭕): Disc sounds reach the player (tests); unheard
+  - Video (⭕): 18 cabinet Bink movies decode, with sound (tests)
+  - Mesh (⭕): Models previewed from four cabinet sets (tests)
+  - World (⭕): Land read in place from four cabinet sets (tests)
+  - NPC construction (⭕): Baurus or Haskill assembled in place from four cabinet sets (tests)
   - Saves (?): Explore and CLI route tested with fixtures; no original save
 - **Xbox 360:** Xbox 360 2006-2-13.
-  - Records (◐): As Steam; exterior cells in their worlds (code)
-  - Dialogue (◐): Split responses and scripts merged (tests); not yet seen
-  - Audio (◐): XMA effects and music play in Assets (tests); not looked at
-  - Video (◐): 10 Bink movies decode, 5 with sound (tests)
-  - Mesh (◐): Static models seen textured; skinned ones read (tests), not yet seen
-  - World (✓): Worlds, terrain, land textures and static models drawn
-  - NPC construction (◐): Textured static Baurus GLB seen; skinned bodies read since (tests)
-  - Saves (✗): No Oblivion save reader (Fallout saves only)
+  - Records (⭕): As Steam; exterior cells in their worlds (code)
+  - Dialogue (⭕): Split responses and scripts merged (tests); not yet seen
+  - Audio (⭕): XMA effects and music play in Assets (tests); not looked at
+  - Video (⭕): 10 Bink movies decode, 5 with sound (tests)
+  - Mesh (⭕): Static models seen textured; skinned ones read (tests), not yet seen
+  - World (✅): Worlds, terrain, land textures and static models drawn
+  - NPC construction (⭕): Textured static Baurus GLB seen; skinned bodies read since (tests)
+  - Saves (❌): No Oblivion save reader (Fallout saves only)
 - **J2ME (Travels):** 2006-7-14 (the JAR or its unpacked folder).
-  - Records (◐): 1,261 records; scripts listed, every definition block named
-  - Dialogue (◐): One record per conversation; speakers named
+  - Records (⭕): 1,261 records; scripts listed, every definition block named
+  - Dialogue (⭕): One record per conversation; speakers named
   - Audio (n/a): Ships no sounds and no audio code
   - Video (n/a): Ships no movie files
   - Mesh (n/a): 2D game; no 3D models
-  - World (✓): 16 of 17 levels drawn (2D game)
-  - NPC construction (◐): Templates drawn through their atlases; start actors on maps
-  - Saves (◐): Original played save opens in Explore Records
+  - World (✅): 16 of 17 levels drawn (2D game)
+  - NPC construction (⭕): Templates drawn through their atlases; start actors on maps
+  - Saves (⭕): Original played save opens in Explore Records
 - **J2ME (Travels, China):** 2007-9-10; 2007-9-20 (the JAR or its unpacked folder).
-  - Records (◐): 1,307 (Sep 10) and 1,261 (Sep 20) records; every definition block named
-  - Dialogue (◐): One record per conversation; speakers named
-  - Audio (◐): WAV effects play; MIDI prepares an Assets preview
+  - Records (⭕): 1,307 (Sep 10) and 1,261 (Sep 20) records; every definition block named
+  - Dialogue (⭕): One record per conversation; speakers named
+  - Audio (⭕): WAV effects play; MIDI prepares an Assets preview
   - Video (n/a): Ships no movie files
   - Mesh (n/a): 2D game; no 3D models
-  - World (✓): All 18 levels (Sep 10); 16 of 17 (Sep 20)
-  - NPC construction (◐): Templates drawn through their atlases; start actors on maps
-  - Saves (◐): Original September 10 save opens in Records
+  - World (✅): All 18 levels (Sep 10); 16 of 17 (Sep 20)
+  - NPC construction (⭕): Templates drawn through their atlases; start actors on maps
+  - Saves (⭕): Original September 10 save opens in Records
 - **PSP (Travels prototypes):** 2007-1-31, 2007-2-1, 2007-1-11, 2006-11-21, 2006-6-9, 2007-4-27 (folder or UMD image).
-  - Records (◐): Pack records and quests with actor, zone, template and model links
-  - Dialogue (◐): Post-alpha viewer follows stored choices
-  - Audio (◐): Music plays; effects and movie sound via audio decode
-  - Video (◐): Four April 2007 Bink movies decode, 3 with sound (tests)
-  - Mesh (◐): 56 to 510 models a build preview, textured (tests); zones export
-  - World (✓): Every zone in 2D and 3D with pickable objects and linked spawner markers
-  - NPC construction (✗): Template meshes preview; runtime NPC assembly unavailable
+  - Records (⭕): Pack records and quests with actor, zone, template and model links
+  - Dialogue (⭕): Post-alpha viewer follows stored choices
+  - Audio (⭕): Music plays; effects and movie sound via audio decode
+  - Video (⭕): Four April 2007 Bink movies decode, 3 with sound (tests)
+  - Mesh (⭕): 56 to 510 models a build preview, textured (tests); zones export
+  - World (✅): Every zone in 2D and 3D with pickable objects and linked spawner markers
+  - NPC construction (❌): Template meshes preview; runtime NPC assembly unavailable
   - Saves (CLI): Memory Stick save metadata and plaintext profiles in CLI
 
 **Out of scope** (no support is planned):
@@ -97,6 +97,6 @@ Verified as of 2026-12-15. [All games](README.md) · [Back to the README](../../
 - Note: Bethesda `90e2f7ffd` on Shared `87b2c796` passed all 86 original Oblivion Mobile J2ME maps and 20 June PSP texture cases on Windows and Ubuntu. All 321 map PNG pairs matched in decoded pixels and differed only in compressed image data. All 648 PSP texture PNG pairs matched byte for byte across systems and matched the original pixels through the loose-file and GR.ARC routes. Bethesda `649919049` on the same Shared pin also verified the 86 passability rasters and all 1,460 original JTM half-cell marker inspections through the Windows package’s map document source. The interactive replay on that package remains open.
 - Note: The actual frozen Bethesda `593bae02` Windows and Linux delivery CLIs on Shared `1a117866` reproduced both original Rhalta zones from the January and February PSP prototypes. All 18 commands passed. All 9,312 geometry buffer views, 372 decoded GLB image entries and four top-map pairs matched the prior export and across operating systems. Live native animation, camera framing and the Records-to-Maps interaction remain open.
 
-Symbols: **✓** (Yes) works in the app; **◐** (Partial) works, with the gaps listed under the table; **✗** (No) not available; **CLI** the command line has it and the GUI does not yet; **?** (Unknown) not enough evidence yet to rate it, usually because it has not been tried on that build; **n/a** (N/A) the build has no such content; **⊘** (Unsupported) a release that is out of scope: no support is planned.
+Symbols: **✅** (Yes) works in the app; **⭕** (Partial) works, with the gaps listed under the table; **❌** (No) not available; **CLI** the command line has it and the GUI does not yet; **?** (Unknown) not enough evidence yet to rate it, usually because it has not been tried on that build; **n/a** (N/A) the build has no such content; **⊘** (Unsupported) a release that is out of scope: no support is planned.
 
 Columns: **Records**: record views, formatting and scripts; **Dialogue**: conversation trees, stepping and speakers; **Audio**: sound effects, voices and music; **Video**: movies; **Mesh**: model previews, thumbnails and animation; **World**: 2D and 3D maps; **NPC construction**: everything that decides how an NPC or creature looks: race, FaceGen, head parts, hair, body, equipment and tints; sprites in the classic games; **Saves**: saved games.

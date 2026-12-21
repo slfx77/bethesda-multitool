@@ -6,17 +6,17 @@ Verified as of 2026-12-15. [All games](README.md) · [Back to the README](../../
 
 | Release | Records | Dialogue | Audio | Video | Mesh | World | NPC construction | Saves |
 | ------- | ------- | -------- | ----- | ----- | ---- | ----- | ---------------- | ----- |
-| PC      | ◐       | ◐        | ◐     | ◐     | ◐    | ◐     | ◐                | ◐     |
+| PC      | ⭕      | ⭕       | ⭕    | ⭕    | ⭕   | ⭕    | ⭕               | ⭕    |
 
 - **PC:** Steam (2026-8-31 update).
-  - Records (◐): Special Edition seen in the app; not yet accepted
-  - Dialogue (◐): Stored line order seen; lip sync in tests
-  - Audio (◐): Voices, effects and music play in Assets (tests); not yet heard
-  - Video (◐): 1080p logo Bink decodes, with sound (tests)
-  - Mesh (◐): Model Tools; Assets preview tested; no hkx in Assets
-  - World (◐): Tamriel seen in 2D and 3D after the armor model-path fix
-  - NPC construction (◐): People and creatures from their records; not yet seen in the app
-  - Saves (◐): Explore: header, character, plugins; CLI also face, items, values, perks, quests
+  - Records (⭕): Special Edition seen in the app; not yet accepted
+  - Dialogue (⭕): Stored line order seen; lip sync in tests
+  - Audio (⭕): Voices, effects and music play in Assets (tests); not yet heard
+  - Video (⭕): 1080p logo Bink decodes, with sound (tests)
+  - Mesh (⭕): Model Tools; Assets preview tested; no hkx in Assets
+  - World (⭕): Tamriel seen in 2D and 3D after the armor model-path fix
+  - NPC construction (⭕): People and creatures from their records; not yet seen in the app
+  - Saves (⭕): Explore: header, character, plugins; CLI also face, items, values, perks, quests
 
 **Out of scope** (no support is planned):
 
@@ -33,6 +33,6 @@ Verified as of 2026-12-15. [All games](README.md) · [Back to the README](../../
 - Note: Records use the same reader as the original release; one Special Edition quest, DA15Return, was seen in the app on November 20, read as on the original. Papyrus scripts can be read in the Archive Browser (View Papyrus on a .pex file) and, since November 29, from the Records panel, whose script and fragment rows open the decompiled script (seen in the app on Skyrim on November 30).
 - Note: PC quest-log check: Bethesda `268f3509` on Shared `3a54ec79` and Bethesda `c47d6014` on Shared `010a88c0` both showed the original English log text for all three entries of **Unbound** through the CLI. The native `268f3509` Records replay found FormID `0003372B` and showed all three original entries at stages 150, 180 and 900. Bethesda `633947000` on Shared `23cf1564` showed the full Skyrim Special Edition title and PC badge on the original installation. The original PC edition showed the base Skyrim title with its own PC badge. The redesigned Records page found **Unbound** by FormID and exposed the original English text at all three stages. Native evidence.
 
-Symbols: **✓** (Yes) works in the app; **◐** (Partial) works, with the gaps listed under the table; **✗** (No) not available; **CLI** the command line has it and the GUI does not yet; **?** (Unknown) not enough evidence yet to rate it, usually because it has not been tried on that build; **n/a** (N/A) the build has no such content; **⊘** (Unsupported) a release that is out of scope: no support is planned.
+Symbols: **✅** (Yes) works in the app; **⭕** (Partial) works, with the gaps listed under the table; **❌** (No) not available; **CLI** the command line has it and the GUI does not yet; **?** (Unknown) not enough evidence yet to rate it, usually because it has not been tried on that build; **n/a** (N/A) the build has no such content; **⊘** (Unsupported) a release that is out of scope: no support is planned.
 
 Columns: **Records**: record views, formatting and scripts; **Dialogue**: conversation trees, stepping and speakers; **Audio**: sound effects, voices and music; **Video**: movies; **Mesh**: model previews, thumbnails and animation; **World**: 2D and 3D maps; **NPC construction**: everything that decides how an NPC or creature looks: race, FaceGen, head parts, hair, body, equipment and tints; sprites in the classic games; **Saves**: saved games.

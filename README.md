@@ -21,40 +21,40 @@ Its deepest support is for Fallout: New Vegas on Xbox 360: converting retail and
 
 <!-- compat-matrix:begin (generated from the matrix data; edit the data and re-render, not this table) -->
 
-Verified as of 2026-12-15. **✓** works · **◐** partly works (the game's page lists what is missing) · **✗** not available · **CLI** command line only · **?** not rated yet · **n/a** the game has no such content.
+Verified as of 2026-12-15. **✅** works · **⭕** partly works (the game's page lists what is missing) · **❌** not available · **CLI** command line only · **?** not rated yet · **n/a** the game has no such content.
 
 | Game                                                                                                                  | Platform | Records | Dialogue | Audio | Video | Mesh | World | NPC construction | Saves |
 | --------------------------------------------------------------------------------------------------------------------- | -------- | ------- | -------- | ----- | ----- | ---- | ----- | ---------------- | ----- |
-| [The Elder Scrolls: Arena](docs/compatibility/the-elder-scrolls-arena.md)                                             | PC       | ◐       | ◐        | ◐     | ◐     | n/a  | ✓     | ◐                | ◐     |
-| [The Elder Scrolls II: Daggerfall](docs/compatibility/the-elder-scrolls-ii-daggerfall.md)                             | PC       | ✓       | ◐        | ◐     | ◐     | ✓    | ◐     | ◐                | ◐     |
-| [An Elder Scrolls Legend: Battlespire](docs/compatibility/an-elder-scrolls-legend-battlespire.md)                     | PC       | ✓       | ✓        | ◐     | ◐     | ✓    | ✓     | ◐                | ◐     |
-| [The Elder Scrolls Adventures: Redguard](docs/compatibility/the-elder-scrolls-adventures-redguard.md)                 | PC       | ◐       | ◐        | ◐     | ◐     | ◐    | ✓     | ◐                | ◐     |
-| [The Elder Scrolls III: Morrowind](docs/compatibility/the-elder-scrolls-iii-morrowind.md)                             | PC       | ✓       | ✓        | ◐     | ◐     | ✓    | ◐     | ◐                | ◐     |
-|                                                                                                                       | Xbox     | ✓       | ✓        | ◐     | ◐     | ◐    | ◐     | ◐                | ?     |
-| [The Elder Scrolls IV: Oblivion](docs/compatibility/the-elder-scrolls-iv-oblivion.md)                                 | PC       | ✓       | ◐        | ◐     | ◐     | ✓    | ✓     | ◐                | ?     |
-|                                                                                                                       | Xbox 360 | ◐       | ◐        | ◐     | ◐     | ◐    | ✓     | ◐                | ✗     |
-|                                                                                                                       | J2ME     | ◐       | ◐        | ◐     | n/a   | n/a  | ✓     | ◐                | ◐     |
-|                                                                                                                       | PSP      | ◐       | ◐        | ◐     | ◐     | ◐    | ✓     | ✗                | CLI   |
-| [The Elder Scrolls IV: Oblivion Remastered](docs/compatibility/the-elder-scrolls-iv-oblivion-remastered.md)           | PC       | ✓       | ✓        | ◐     | ◐     | ✓    | ✓     | ✓                | ◐     |
-| [The Elder Scrolls V: Skyrim (Legendary Edition)](docs/compatibility/the-elder-scrolls-v-skyrim-legendary-edition.md) | PC       | ✓       | ◐        | ◐     | ◐     | ◐    | ◐     | ◐                | ◐     |
-|                                                                                                                       | Xbox 360 | ✓       | ◐        | ◐     | ◐     | ◐    | ◐     | ◐                | ✗     |
-| [The Elder Scrolls V: Skyrim Special Edition](docs/compatibility/the-elder-scrolls-v-skyrim-special-edition.md)       | PC       | ◐       | ◐        | ◐     | ◐     | ◐    | ◐     | ◐                | ◐     |
-| [The Elder Scrolls Travels: Stormhold](docs/compatibility/the-elder-scrolls-travels-stormhold.md)                     | J2ME     | ◐       | ◐        | n/a   | n/a   | ◐    | ◐     | ◐                | ◐     |
-| [The Elder Scrolls Travels: Dawnstar](docs/compatibility/the-elder-scrolls-travels-dawnstar.md)                       | J2ME     | ◐       | ◐        | n/a   | n/a   | ◐    | ◐     | ◐                | ◐     |
-| [The Elder Scrolls Travels: Shadowkey](docs/compatibility/the-elder-scrolls-travels-shadowkey.md)                     | N-Gage   | ◐       | ◐        | ◐     | n/a   | ◐    | ◐     | ◐                | ◐     |
-| [Fallout and Fallout 2](docs/compatibility/fallout-and-fallout-2.md)                                                  | PC       | ◐       | ◐        | ◐     | ◐     | n/a  | ✓     | ◐                | ◐     |
-| [Fallout Tactics: Brotherhood of Steel](docs/compatibility/fallout-tactics-brotherhood-of-steel.md)                   | PC       | ✓       | ◐        | ◐     | ◐     | n/a  | ✓     | ◐                | ◐     |
-| [Fallout: Brotherhood of Steel](docs/compatibility/fallout-brotherhood-of-steel.md)                                   | PS2      | ◐       | ◐        | ◐     | ◐     | ◐    | ◐     | ◐                | ✗     |
-|                                                                                                                       | Xbox     | ◐       | ◐        | ◐     | ◐     | ◐    | ◐     | ◐                | ✗     |
-| [Van Buren](docs/compatibility/van-buren.md)                                                                          | PC       | ◐       | ◐        | ◐     | ◐     | ◐    | ◐     | ◐                | ◐     |
-| [Fallout 3](docs/compatibility/fallout-3.md)                                                                          | PC       | ✓       | ✓        | ◐     | ◐     | ✓    | ◐     | ◐                | ?     |
-|                                                                                                                       | Xbox 360 | ✓       | ✓        | ◐     | ◐     | ✓    | ◐     | ◐                | ?     |
-| [Fallout: New Vegas](docs/compatibility/fallout-new-vegas.md)                                                         | PC       | ✓       | ◐        | ◐     | ◐     | ✓    | ✓     | ◐                | ◐     |
-|                                                                                                                       | Xbox 360 | ✓       | ✓        | ◐     | ◐     | ✓    | ✓     | ◐                | ◐     |
-|                                                                                                                       | PS3      | ✓       | ✓        | ◐     | ◐     | ◐    | ◐     | ◐                | ?     |
-| [Fallout 4](docs/compatibility/fallout-4.md)                                                                          | PC       | ✓       | ◐        | ◐     | ◐     | ◐    | ◐     | ◐                | ◐     |
-| [Fallout 76](docs/compatibility/fallout-76.md)                                                                        | PC       | ◐       | ◐        | ◐     | ◐     | ◐    | ◐     | ◐                | n/a   |
-| [Starfield](docs/compatibility/starfield.md)                                                                          | PC       | ◐       | ◐        | ◐     | ◐     | ◐    | ◐     | ✗                | CLI   |
+| [The Elder Scrolls: Arena](docs/compatibility/the-elder-scrolls-arena.md)                                             | PC       | ⭕      | ⭕       | ⭕    | ⭕    | n/a  | ✅    | ⭕               | ⭕    |
+| [The Elder Scrolls II: Daggerfall](docs/compatibility/the-elder-scrolls-ii-daggerfall.md)                             | PC       | ✅      | ⭕       | ⭕    | ⭕    | ✅   | ⭕    | ⭕               | ⭕    |
+| [An Elder Scrolls Legend: Battlespire](docs/compatibility/an-elder-scrolls-legend-battlespire.md)                     | PC       | ✅      | ✅       | ⭕    | ⭕    | ✅   | ✅    | ⭕               | ⭕    |
+| [The Elder Scrolls Adventures: Redguard](docs/compatibility/the-elder-scrolls-adventures-redguard.md)                 | PC       | ⭕      | ⭕       | ⭕    | ⭕    | ⭕   | ✅    | ⭕               | ⭕    |
+| [The Elder Scrolls III: Morrowind](docs/compatibility/the-elder-scrolls-iii-morrowind.md)                             | PC       | ✅      | ✅       | ⭕    | ⭕    | ✅   | ⭕    | ⭕               | ⭕    |
+|                                                                                                                       | Xbox     | ✅      | ✅       | ⭕    | ⭕    | ⭕   | ⭕    | ⭕               | ?     |
+| [The Elder Scrolls IV: Oblivion](docs/compatibility/the-elder-scrolls-iv-oblivion.md)                                 | PC       | ✅      | ⭕       | ⭕    | ⭕    | ✅   | ✅    | ⭕               | ?     |
+|                                                                                                                       | Xbox 360 | ⭕      | ⭕       | ⭕    | ⭕    | ⭕   | ✅    | ⭕               | ❌    |
+|                                                                                                                       | J2ME     | ⭕      | ⭕       | ⭕    | n/a   | n/a  | ✅    | ⭕               | ⭕    |
+|                                                                                                                       | PSP      | ⭕      | ⭕       | ⭕    | ⭕    | ⭕   | ✅    | ❌               | CLI   |
+| [The Elder Scrolls IV: Oblivion Remastered](docs/compatibility/the-elder-scrolls-iv-oblivion-remastered.md)           | PC       | ✅      | ✅       | ⭕    | ⭕    | ✅   | ✅    | ✅               | ⭕    |
+| [The Elder Scrolls V: Skyrim (Legendary Edition)](docs/compatibility/the-elder-scrolls-v-skyrim-legendary-edition.md) | PC       | ✅      | ⭕       | ⭕    | ⭕    | ⭕   | ⭕    | ⭕               | ⭕    |
+|                                                                                                                       | Xbox 360 | ✅      | ⭕       | ⭕    | ⭕    | ⭕   | ⭕    | ⭕               | ❌    |
+| [The Elder Scrolls V: Skyrim Special Edition](docs/compatibility/the-elder-scrolls-v-skyrim-special-edition.md)       | PC       | ⭕      | ⭕       | ⭕    | ⭕    | ⭕   | ⭕    | ⭕               | ⭕    |
+| [The Elder Scrolls Travels: Stormhold](docs/compatibility/the-elder-scrolls-travels-stormhold.md)                     | J2ME     | ⭕      | ⭕       | n/a   | n/a   | ⭕   | ⭕    | ⭕               | ⭕    |
+| [The Elder Scrolls Travels: Dawnstar](docs/compatibility/the-elder-scrolls-travels-dawnstar.md)                       | J2ME     | ⭕      | ⭕       | n/a   | n/a   | ⭕   | ⭕    | ⭕               | ⭕    |
+| [The Elder Scrolls Travels: Shadowkey](docs/compatibility/the-elder-scrolls-travels-shadowkey.md)                     | N-Gage   | ⭕      | ⭕       | ⭕    | n/a   | ⭕   | ⭕    | ⭕               | ⭕    |
+| [Fallout and Fallout 2](docs/compatibility/fallout-and-fallout-2.md)                                                  | PC       | ⭕      | ⭕       | ⭕    | ⭕    | n/a  | ✅    | ⭕               | ⭕    |
+| [Fallout Tactics: Brotherhood of Steel](docs/compatibility/fallout-tactics-brotherhood-of-steel.md)                   | PC       | ✅      | ⭕       | ⭕    | ⭕    | n/a  | ✅    | ⭕               | ⭕    |
+| [Fallout: Brotherhood of Steel](docs/compatibility/fallout-brotherhood-of-steel.md)                                   | PS2      | ⭕      | ⭕       | ⭕    | ⭕    | ⭕   | ⭕    | ⭕               | ❌    |
+|                                                                                                                       | Xbox     | ⭕      | ⭕       | ⭕    | ⭕    | ⭕   | ⭕    | ⭕               | ❌    |
+| [Van Buren](docs/compatibility/van-buren.md)                                                                          | PC       | ⭕      | ⭕       | ⭕    | ⭕    | ⭕   | ⭕    | ⭕               | ⭕    |
+| [Fallout 3](docs/compatibility/fallout-3.md)                                                                          | PC       | ✅      | ✅       | ⭕    | ⭕    | ✅   | ⭕    | ⭕               | ?     |
+|                                                                                                                       | Xbox 360 | ✅      | ✅       | ⭕    | ⭕    | ✅   | ⭕    | ⭕               | ?     |
+| [Fallout: New Vegas](docs/compatibility/fallout-new-vegas.md)                                                         | PC       | ✅      | ⭕       | ⭕    | ⭕    | ✅   | ✅    | ⭕               | ⭕    |
+|                                                                                                                       | Xbox 360 | ✅      | ✅       | ⭕    | ⭕    | ✅   | ✅    | ⭕               | ⭕    |
+|                                                                                                                       | PS3      | ✅      | ✅       | ⭕    | ⭕    | ⭕   | ⭕    | ⭕               | ?     |
+| [Fallout 4](docs/compatibility/fallout-4.md)                                                                          | PC       | ✅      | ⭕       | ⭕    | ⭕    | ⭕   | ⭕    | ⭕               | ⭕    |
+| [Fallout 76](docs/compatibility/fallout-76.md)                                                                        | PC       | ⭕      | ⭕       | ⭕    | ⭕    | ⭕   | ⭕    | ⭕               | n/a   |
+| [Starfield](docs/compatibility/starfield.md)                                                                          | PC       | ⭕      | ⭕       | ⭕    | ⭕    | ⭕   | ⭕    | ❌               | CLI   |
 
 A row covers every version of the game on that platform (demos, prototypes, disc and regional releases) and shows the best result among them. Each game links to its page, which rates every version on its own row and says what each cell covers and what is missing. 23 further releases (mostly current console editions) are out of scope and listed on their game's page. The summary, how to open each game and the biggest gaps are in [game support in detail](docs/compatibility/README.md).
 
