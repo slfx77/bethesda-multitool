@@ -10,7 +10,7 @@ The biggest gaps are ranked below the tables. In brief: Explore > Assets preview
 
 Most console releases of the plugin games that the app covers are only partly tested in the app: beside New Vegas on Xbox 360, Fallout 3 on Xbox 360 has its Records, Dialogue and Mesh cells accepted, New Vegas on PS3 its Records and Dialogue, the two Morrowind Xbox releases their Records and Dialogue, Skyrim on Xbox 360 its Records and Oblivion on Xbox 360 its World cell. The Morrowind install CDs, Tribunal and Bloodmoon CDs, Oblivion's 2006 DVD, both Oblivion GOTY discs, and the standalone Shivering Isles disc open from their cabinets. Records and Dialogue were seen on base-game discs. In-place map and actor checks used the portable app. The standalone Knights of the Nine disc uses self-extracting installers that the app does not open.
 
-Of 352 cells over 44 rows: 54 Yes, 245 Partial, 0 CLI only, 12 No, 35 N/A, 6 Unknown. A further 23 releases are marked Unsupported. Where a cell's text in the list under its table starts with "Untested", it gives the expected result for a feature not yet tried on that build in the app, not a tested result; the cell's symbol is a rating when the build's data or a tested sibling release is enough evidence for one, and **?** (Unknown) otherwise.
+Of 352 cells over 44 rows: 54 Yes, 245 Partial, 2 CLI only, 10 No, 35 N/A, 6 Unknown. A further 23 releases are marked Unsupported. Where a cell's text in the list under its table starts with "Untested", it gives the expected result for a feature not yet tried on that build in the app, not a tested result; the cell's symbol is a rating when the build's data or a tested sibling release is enough evidence for one, and **?** (Unknown) otherwise.
 
 ## Games
 

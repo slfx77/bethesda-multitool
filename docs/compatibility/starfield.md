@@ -6,7 +6,7 @@ Verified as of 2026-12-15. [All games](README.md) · [Back to the README](../../
 
 | Release | Records | Dialogue | Audio | Video | Mesh | World | NPC construction | Saves |
 | ------- | ------- | -------- | ----- | ----- | ---- | ----- | ---------------- | ----- |
-| PC      | ◐       | ◐        | ◐     | ◐     | ◐    | ◐     | ✗                | ✗     |
+| PC      | ◐       | ◐        | ◐     | ◐     | ◐    | ◐     | ✗                | CLI   |
 
 - **PC:** Steam install.
   - Records (◐): Starfield layouts decode 121 types; others names only
@@ -16,7 +16,7 @@ Verified as of 2026-12-15. [All games](README.md) · [Back to the README](../../
   - Mesh (◐): Standalone .mesh previews and thumbnails, no .af
   - World (◐): Terrain and meshes; atmosphere, materials unfinished
   - NPC construction (✗): Lists NPCs; no 3D actor assembly
-  - Saves (✗): Starfield .sfs saves unread; no reader
+  - Saves (CLI): Original .sfs header and plugin lists in CLI
 
 **Out of scope** (no support is planned):
 

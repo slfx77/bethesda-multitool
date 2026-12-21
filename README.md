@@ -34,7 +34,7 @@ Verified as of 2026-12-15. **✓** works · **◐** partly works (the game's pag
 | [The Elder Scrolls IV: Oblivion](docs/compatibility/the-elder-scrolls-iv-oblivion.md)                                 | PC       | ✓       | ◐        | ◐     | ◐     | ✓    | ✓     | ◐                | ?     |
 |                                                                                                                       | Xbox 360 | ◐       | ◐        | ◐     | ◐     | ◐    | ✓     | ◐                | ✗     |
 |                                                                                                                       | J2ME     | ◐       | ◐        | ◐     | n/a   | n/a  | ✓     | ◐                | ◐     |
-|                                                                                                                       | PSP      | ◐       | ◐        | ◐     | ◐     | ◐    | ✓     | ✗                | ✗     |
+|                                                                                                                       | PSP      | ◐       | ◐        | ◐     | ◐     | ◐    | ✓     | ✗                | CLI   |
 | [The Elder Scrolls IV: Oblivion Remastered](docs/compatibility/the-elder-scrolls-iv-oblivion-remastered.md)           | PC       | ✓       | ✓        | ◐     | ◐     | ✓    | ✓     | ✓                | ◐     |
 | [The Elder Scrolls V: Skyrim (Legendary Edition)](docs/compatibility/the-elder-scrolls-v-skyrim-legendary-edition.md) | PC       | ✓       | ◐        | ◐     | ◐     | ◐    | ◐     | ◐                | ◐     |
 |                                                                                                                       | Xbox 360 | ✓       | ◐        | ◐     | ◐     | ◐    | ◐     | ◐                | ✗     |
@@ -54,7 +54,7 @@ Verified as of 2026-12-15. **✓** works · **◐** partly works (the game's pag
 |                                                                                                                       | PS3      | ✓       | ✓        | ◐     | ◐     | ◐    | ◐     | ◐                | ?     |
 | [Fallout 4](docs/compatibility/fallout-4.md)                                                                          | PC       | ✓       | ◐        | ◐     | ◐     | ◐    | ◐     | ◐                | ◐     |
 | [Fallout 76](docs/compatibility/fallout-76.md)                                                                        | PC       | ◐       | ◐        | ◐     | ◐     | ◐    | ◐     | ◐                | n/a   |
-| [Starfield](docs/compatibility/starfield.md)                                                                          | PC       | ◐       | ◐        | ◐     | ◐     | ◐    | ◐     | ✗                | ✗     |
+| [Starfield](docs/compatibility/starfield.md)                                                                          | PC       | ◐       | ◐        | ◐     | ◐     | ◐    | ◐     | ✗                | CLI   |
 
 A row covers every version of the game on that platform (demos, prototypes, disc and regional releases) and shows the best result among them. Each game links to its page, which rates every version on its own row and says what each cell covers and what is missing. 23 further releases (mostly current console editions) are out of scope and listed on their game's page. The summary, how to open each game and the biggest gaps are in [game support in detail](docs/compatibility/README.md).
 

@@ -11,7 +11,7 @@ Verified as of 2026-12-15. [All games](README.md) · [Back to the README](../../
 | Xbox 360                 | ◐       | ◐        | ◐     | ◐     | ◐    | ✓     | ◐                | ✗     |
 | J2ME (Travels)           | ◐       | ◐        | n/a   | n/a   | n/a  | ✓     | ◐                | ◐     |
 | J2ME (Travels, China)    | ◐       | ◐        | ◐     | n/a   | n/a  | ✓     | ◐                | ◐     |
-| PSP (Travels prototypes) | ◐       | ◐        | ◐     | ◐     | ◐    | ✓     | ✗                | ✗     |
+| PSP (Travels prototypes) | ◐       | ◐        | ◐     | ◐     | ◐    | ✓     | ✗                | CLI   |
 
 - **PC:** Steam Game of the Year Edition with Knights of the Nine and Shivering Isles (2022-6-18 update).
   - Records (✓): 13 Oblivion views; other kinds as field lists
@@ -66,7 +66,7 @@ Verified as of 2026-12-15. [All games](README.md) · [Back to the README](../../
   - Mesh (◐): 56 to 510 models a build preview, textured (tests); zones export
   - World (✓): Every zone in 2D and 3D with pickable objects and linked spawner markers
   - NPC construction (✗): Template meshes preview; runtime NPC assembly unavailable
-  - Saves (✗): Memory Stick saves; no sample, no reader
+  - Saves (CLI): Memory Stick save metadata and plaintext profiles in CLI
 
 **Out of scope** (no support is planned):
 
