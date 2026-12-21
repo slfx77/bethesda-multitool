@@ -9,7 +9,11 @@ using BethesdaMultitool.Core.RuntimeBuffer;
 using BethesdaMultitool.Localization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Input;
+using Slfx77.Multitool.Core.Assets;
+using Slfx77.Multitool.Core.Browsing;
+using Slfx77.Multitool.Core.IO;
+using Slfx77.Multitool.WinUI.Reports;
+using SharedReportEntry = Slfx77.Multitool.Core.Presentation.Reports.ReportEntry;
 using WinRT.Interop;
 
 namespace BethesdaMultitool;
@@ -23,6 +27,9 @@ public sealed partial class SingleFileTab
 
     private bool _reportsReady;
     private int _reportGeneration;
+    private ReportsView? _reportView;
+    private BrowserSession? _reportSession;
+    private Task _reportRetirement = Task.CompletedTask;
 
     private async Task GenerateReportsAsync(CancellationToken cancellationToken)
     {
@@ -100,17 +107,16 @@ public sealed partial class SingleFileTab
             }, cancellationToken);
             cancellationToken.ThrowIfCancellationRequested();
             if (generation != _reportGeneration) return;
-            _reportEntries.Clear();
-            foreach (var file in entries)
+            await _reportRetirement;
+            cancellationToken.ThrowIfCancellationRequested();
+            if (generation != _reportGeneration) return;
+            if (entries.Length > 0)
             {
-                _reportEntries.Add(new ReportEntry
-                {
-                    FileName = file.Name, CachePath = file.FullName, SizeBytes = file.Length,
-                    ReportType = file.Extension.TrimStart('.').ToUpperInvariant()
-                });
+                await ShowReportsAsync(entries, generation, cancellationToken);
+                cancellationToken.ThrowIfCancellationRequested();
+                if (generation != _reportGeneration) return;
             }
             _reportsReady = true;
-            ExportAllReportsButton.IsEnabled = entries.Length > 0;
             ReportsContent.Visibility = entries.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
             ReportsPlaceholder.Text = Strings.Get("Reports_Empty");
             ReportsPlaceholder.Visibility = entries.Length > 0 ? Visibility.Collapsed : Visibility.Visible;
@@ -135,7 +141,58 @@ public sealed partial class SingleFileTab
 
     #endregion
 
-    #region Report Tab Reset
+    #region Report View And Lifetime
+
+    /// <summary>Mounts the Shared BR2 report reader over the exact files in this immutable cache generation.</summary>
+    private async Task ShowReportsAsync(FileInfo[] files, int generation, CancellationToken token)
+    {
+        // A population that failed after publishing its source must be retired before a retry replaces it.
+        if (_reportSession is not null)
+        {
+            RetireReportGeneration();
+            await _reportRetirement;
+            if (generation != _reportGeneration || token.IsCancellationRequested) return;
+        }
+        var view = _reportView ??= new ReportsView(MainWindow.Instance!.Localization, ExportReportsAsync, useReader: true)
+        {
+            ExportFocusedWhenUnchecked = true
+        };
+        ReportsContent.Content = view;
+        var source = new BrowserSession();
+        await source.ReplaceAsync(new FolderAssetSource(files[0].DirectoryName!));
+        if (generation != _reportGeneration || token.IsCancellationRequested)
+        {
+            await source.DisposeAsync();
+            return;
+        }
+        _reportSession = source;
+        var rows = files.Select(CreateReportEntry).ToArray();
+        var initial = rows.FirstOrDefault(row => row.FileName.Equals("summary.txt", StringComparison.OrdinalIgnoreCase))
+                      ?? rows[0];
+        view.SetPresentationActive(_presentationActive && ReferenceEquals(SubTabView.SelectedItem, ReportsTab));
+        await view.SetReportsAsync(source.Current, rows, initial);
+    }
+
+    private static SharedReportEntry CreateReportEntry(FileInfo file) => new(file.Name, file.Name,
+        file.Extension.TrimStart('.').ToUpperInvariant(), (writer, token) => WriteCachedReport(file.FullName, writer, token))
+    {
+        SizeBytes = file.Length,
+        OpenPreview = token => MappedFileByteSource.Open(file.FullName, token)
+    };
+
+    private static void WriteCachedReport(string path, TextWriter writer, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        using var reader = File.OpenText(path);
+        var buffer = new char[16 * 1024];
+        int count;
+        while ((count = reader.Read(buffer, 0, buffer.Length)) != 0)
+        {
+            token.ThrowIfCancellationRequested();
+            writer.Write(buffer, 0, count);
+        }
+        token.ThrowIfCancellationRequested();
+    }
 
     private void ResetReportsTab()
     {
@@ -144,323 +201,83 @@ public sealed partial class SingleFileTab
         ReportsProgressBar.Visibility = Visibility.Collapsed;
         ReportsProgressBar.IsIndeterminate = false;
         ReportsPlaceholder.Text = Strings.Get("SingleFileTab_ReportsPlaceholder.Text");
-        _reportEntries.Clear();
-        ReportPreviewTextBox.Text = "";
-        _reportIndexing?.Cancel();
-        _reportSearching?.Cancel();
-        _reportDocument = null;
-        _reportPage = [];
-        ReportViewerScrollBar.Maximum = 0;
-        ReportViewerScrollBar.Value = 0;
-        _reportSearchMatches = new("");
-        _reportSearchIndex = 0;
-        ReportSearchBox.Text = "";
-        ReportSearchStatus.Text = "";
-        ExportAllReportsButton.IsEnabled = false;
-        ExportSelectedReportButton.IsEnabled = false;
         ReportsContent.Visibility = Visibility.Collapsed;
         ReportsPlaceholder.Visibility = Visibility.Visible;
+        RetireReportGeneration();
+    }
+
+    private void RetireReportGeneration()
+    {
+        // Clearing immediately closes preview admission. The old immutable cache directory remains available to
+        // any export already holding its snapshot lease, until its canceled operation and mapping retire.
+        var cleared = _reportView?.SetReportsAsync(null, []) ?? Task.CompletedTask;
+        var previous = _reportSession;
+        _reportSession = null;
+        _reportRetirement = Task.WhenAll(_reportRetirement, cleared,
+            previous?.DisposeAsync().AsTask() ?? Task.CompletedTask);
+    }
+
+    private async Task RetireReportsForCloseAsync()
+    {
+        _reportGeneration++;
+        await Task.WhenAll(_reportRetirement,
+            _reportView?.DisposeAsync().AsTask() ?? Task.CompletedTask,
+            _reportSession?.DisposeAsync().AsTask() ?? Task.CompletedTask);
+        _reportView = null;
+        _reportSession = null;
+        ReportsContent.Content = null;
     }
 
     #endregion
 
     #region Report Export
 
-    private async void ExportAllReports_Click(object sender, RoutedEventArgs e)
+    /// <summary>Exports the selected actual cache files byte-for-byte using the original native pickers.</summary>
+    private async Task ExportReportsAsync(BrowserSnapshot snapshot, IReadOnlyList<SharedReportEntry> reports,
+        CancellationToken token)
     {
         var workflowStatus = CaptureStatus();
-        var reports = _reportEntries.ToArray();
-        var picker = new FolderPicker { SuggestedStartLocation = PickerLocationId.DocumentsLibrary };
-        picker.FileTypeFilter.Add("*");
-        InitializeWithWindow.Initialize(picker,
-            WindowNative.GetWindowHandle(FalloutApp.Current.MainWindow));
-
-        var folder = await picker.PickSingleFolderAsync();
-        if (folder == null) return;
-
+        var cacheDirectory = new Uri(snapshot.Source.Id).LocalPath;
         try
         {
+            if (reports.Count == 1)
+            {
+                var report = reports[0];
+                var picker = new FileSavePicker { SuggestedStartLocation = PickerLocationId.DocumentsLibrary };
+                picker.FileTypeChoices.Add(report.Type, [Path.GetExtension(report.FileName)]);
+                picker.SuggestedFileName = report.FileName;
+                InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(FalloutApp.Current.MainWindow));
+                var file = await picker.PickSaveFileAsync();
+                if (file is null) return;
+                token.ThrowIfCancellationRequested();
+                await Task.Run(() => File.Copy(Path.Combine(cacheDirectory, report.FileName), file.Path, overwrite: true), token);
+                workflowStatus?.SetStatus(Strings.GetFormat("Reports_Saved", file.Path));
+                return;
+            }
+
+            var folderPicker = new FolderPicker { SuggestedStartLocation = PickerLocationId.DocumentsLibrary };
+            folderPicker.FileTypeFilter.Add("*");
+            InitializeWithWindow.Initialize(folderPicker, WindowNative.GetWindowHandle(FalloutApp.Current.MainWindow));
+            var folder = await folderPicker.PickSingleFolderAsync();
+            if (folder is null) return;
+            token.ThrowIfCancellationRequested();
             await Task.Run(() =>
             {
                 foreach (var report in reports)
-                    File.Copy(report.CachePath, Path.Combine(folder.Path, report.FileName), overwrite: true);
-            });
-            workflowStatus?.SetStatus(Strings.GetFormat("Reports_Exported", reports.Length, folder.Path));
+                {
+                    token.ThrowIfCancellationRequested();
+                    File.Copy(Path.Combine(cacheDirectory, report.FileName), Path.Combine(folder.Path, report.FileName), overwrite: true);
+                }
+            }, token);
+            workflowStatus?.SetStatus(Strings.GetFormat("Reports_Exported", reports.Count, folder.Path));
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            await ShowDialogAsync(Strings.Get("Reports_ExportFailedTitle"), error.Message, true);
-        }
-    }
-
-    private async void ExportSelectedReport_Click(object sender, RoutedEventArgs e)
-    {
-        var workflowStatus = CaptureStatus();
-        if (ReportListView.SelectedItem is not ReportEntry report) return;
-
-        var picker = new FileSavePicker { SuggestedStartLocation = PickerLocationId.DocumentsLibrary };
-        picker.FileTypeChoices.Add(report.ReportType, [Path.GetExtension(report.FileName)]);
-        picker.SuggestedFileName = report.FileName;
-        InitializeWithWindow.Initialize(picker,
-            WindowNative.GetWindowHandle(FalloutApp.Current.MainWindow));
-
-        var file = await picker.PickSaveFileAsync();
-        if (file != null)
-        {
-            try
-            {
-                await Task.Run(() => File.Copy(report.CachePath, file.Path, overwrite: true));
-                workflowStatus?.SetStatus(Strings.GetFormat("Reports_Saved", file.Path));
-            }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            if (!token.IsCancellationRequested)
             {
                 await ShowDialogAsync(Strings.Get("Reports_ExportFailedTitle"), error.Message, true);
             }
         }
-    }
-
-    #endregion
-
-    #region Report Viewer
-
-    private async void ReportListView_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        await RunPaneOperationAsync(OpenSelectedReportAsync);
-    }
-
-    private async Task OpenSelectedReportAsync()
-    {
-        _reportIndexing?.Cancel();
-        _reportSearching?.Cancel();
-        _reportDocument = null;
-        _reportSearchMatches = new("");
-        _reportSearchIndex = 0;
-        ReportSearchStatus.Text = "";
-        RecalculateReportViewport();
-        ExportSelectedReportButton.IsEnabled = ReportListView.SelectedItem != null;
-        if (ReportListView.SelectedItem is not ReportEntry report) return;
-        using var operation = new CancellationTokenSource();
-        _reportIndexing = operation;
-        try
-        {
-            var document = await Task.Run(() => ReportPreviewDocument.Open(report.CachePath, operation.Token));
-            if (operation.IsCancellationRequested || !ReferenceEquals(ReportListView.SelectedItem, report)) return;
-            _reportDocument = document;
-        }
-        catch (OperationCanceledException) when (operation.IsCancellationRequested) { return; }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-        {
-            if (!operation.IsCancellationRequested) ReportPreviewTextBox.Text = error.Message;
-            return;
-        }
-        finally
-        {
-            if (ReferenceEquals(_reportIndexing, operation)) _reportIndexing = null;
-        }
-
-        // Configure scrollbar with current viewport size
-        ReportViewerScrollBar.Value = 0;
-        RecalculateReportViewport();
-
-        // Deferred recalculation: SizeChanged may not have fired yet if the TextBox
-        // hasn't rendered. Queue a layout pass to measure the actual height.
-        DispatcherQueue.TryEnqueue(() =>
-        {
-            var textBoxHeight = ReportPreviewTextBox.ActualHeight;
-            if (textBoxHeight > 0)
-            {
-                RecalculateReportViewport(textBoxHeight);
-            }
-        });
-    }
-
-    /// <summary>
-    ///     Recalculates the report viewport line count and scrollbar parameters.
-    ///     If <paramref name="textBoxHeight" /> is provided, updates the viewport count
-    ///     from the actual rendered height; otherwise uses the current value.
-    /// </summary>
-    private void RecalculateReportViewport(double textBoxHeight = 0)
-    {
-        if (textBoxHeight > 0)
-        {
-            // Measure actual line height from font metrics (cached after first call)
-            if (_measuredLineHeight <= 0)
-            {
-                var measure = new Microsoft.UI.Xaml.Controls.TextBlock
-                {
-                    FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Consolas"),
-                    FontSize = 11,
-                    Text = "Xg"
-                };
-                measure.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
-                _measuredLineHeight = measure.DesiredSize.Height;
-            }
-
-            _reportViewportLineCount = Math.Max(10, (int)(textBoxHeight / _measuredLineHeight) - 1);
-        }
-
-        var maxTop = Math.Max(0, (_reportDocument?.LineCount ?? 0) - _reportViewportLineCount);
-        ReportViewerScrollBar.Maximum = maxTop;
-        ReportViewerScrollBar.ViewportSize = _reportViewportLineCount;
-        ReportViewerScrollBar.LargeChange = Math.Max(1, _reportViewportLineCount - 2);
-
-        if (ReportViewerScrollBar.Value > maxTop)
-        {
-            ReportViewerScrollBar.Value = maxTop;
-        }
-
-        UpdateReportViewport();
-    }
-
-    /// <summary>
-    ///     Updates the TextBox with only the lines visible in the current viewport.
-    /// </summary>
-    private void UpdateReportViewport()
-    {
-        try
-        {
-            _reportPage = _reportDocument?.ReadPage((int)ReportViewerScrollBar.Value, _reportViewportLineCount) ?? [];
-            ReportPreviewTextBox.Text = string.Join("\n", _reportPage);
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-        {
-            _reportPage = [];
-            ReportPreviewTextBox.Text = error.Message;
-        }
-    }
-
-    private void ReportViewerScrollBar_ValueChanged(object sender,
-        Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e)
-    {
-        UpdateReportViewport();
-    }
-
-    private void ReportPreviewTextBox_SizeChanged(object sender, SizeChangedEventArgs e)
-    {
-        if (e.NewSize.Height <= 0) return;
-
-        RecalculateReportViewport(e.NewSize.Height);
-    }
-
-    private void ReportPreviewTextBox_PointerWheelChanged(object sender, PointerRoutedEventArgs e)
-    {
-        var delta = e.GetCurrentPoint(ReportPreviewTextBox).Properties.MouseWheelDelta;
-        if (delta == 0) return;
-
-        var linesToScroll = delta > 0 ? -3 : 3;
-        ReportViewerScrollBar.Value = Math.Clamp(
-            ReportViewerScrollBar.Value + linesToScroll,
-            0, ReportViewerScrollBar.Maximum);
-        e.Handled = true;
-    }
-
-    #endregion
-
-    #region Report Search
-
-    private async void ReportSearchBox_KeyDown(object sender, KeyRoutedEventArgs e)
-    {
-        if (e.Key == Windows.System.VirtualKey.Enter)
-        {
-            await RunPaneOperationAsync(PerformReportSearchAsync);
-            e.Handled = true;
-        }
-    }
-
-    private async Task PerformReportSearchAsync()
-    {
-        _reportSearching?.Cancel();
-        var query = ReportSearchBox.Text?.Trim() ?? "";
-        _reportSearchMatches = new("");
-        _reportSearchIndex = 0;
-        ReportSearchStatus.Text = "";
-        if (query.Length == 0 || _reportDocument is not { } document) return;
-        using var operation = new CancellationTokenSource();
-        _reportSearching = operation;
-        try
-        {
-            var matches = await Task.Run(() => document.Search(query, operation.Token));
-            if (operation.IsCancellationRequested || document != _reportDocument) return;
-            _reportSearchMatches = matches;
-        }
-        catch (OperationCanceledException) when (operation.IsCancellationRequested) { return; }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-        {
-            if (!operation.IsCancellationRequested) ReportSearchStatus.Text = error.Message;
-            return;
-        }
-        finally
-        {
-            if (ReferenceEquals(_reportSearching, operation)) _reportSearching = null;
-        }
-
-        if (_reportSearchMatches.Count == 0)
-        {
-            ReportSearchStatus.Text = Strings.Get("Reports_NoMatches");
-            _reportSearchIndex = 0;
-            return;
-        }
-
-        _reportSearchIndex = 0;
-        NavigateToReportMatch();
-    }
-
-    private async void ReportSearchNext_Click(object sender, RoutedEventArgs e)
-    {
-        if (_reportSearchMatches.Count == 0 || !string.Equals(_reportSearchMatches.Query, ReportSearchBox.Text.Trim(),
-            StringComparison.OrdinalIgnoreCase))
-        {
-            await RunPaneOperationAsync(PerformReportSearchAsync);
-            return;
-        }
-
-        if (_reportSearchMatches.Count > 0)
-        {
-            _reportSearchIndex = (_reportSearchIndex + 1) % _reportSearchMatches.Count;
-            NavigateToReportMatch();
-        }
-    }
-
-    private async void ReportSearchPrev_Click(object sender, RoutedEventArgs e)
-    {
-        if (_reportSearchMatches.Count == 0 || !string.Equals(_reportSearchMatches.Query, ReportSearchBox.Text.Trim(),
-            StringComparison.OrdinalIgnoreCase))
-        {
-            await RunPaneOperationAsync(PerformReportSearchAsync);
-            return;
-        }
-
-        if (_reportSearchMatches.Count > 0)
-        {
-            _reportSearchIndex = (_reportSearchIndex - 1 + _reportSearchMatches.Count) % _reportSearchMatches.Count;
-            NavigateToReportMatch();
-        }
-    }
-
-    private void NavigateToReportMatch()
-    {
-        if (_reportSearchMatches.Count == 0) return;
-
-        var (matchLine, ordinal, lineMatches) = _reportSearchMatches.Locate(_reportSearchIndex);
-
-        // Scroll viewport to show the match line (one-third from top for context)
-        var targetTop = Math.Max(0, matchLine - _reportViewportLineCount / 3);
-        targetTop = Math.Min(targetTop, (int)ReportViewerScrollBar.Maximum);
-        ReportViewerScrollBar.Value = targetTop;
-
-        // Calculate match position within the viewport text and select it
-        var topLine = (int)ReportViewerScrollBar.Value;
-        var lineInPage = matchLine - topLine;
-        if (lineInPage >= 0 && lineInPage < _reportPage.Length)
-        {
-            var offset = _reportSearchMatches.FindColumn(_reportPage[lineInPage], ordinal, lineMatches);
-            if (offset < 0) return;
-            for (var i = 0; i < lineInPage; i++) offset += _reportPage[i].Length + 1;
-            if (offset + _reportSearchMatches.Query.Length <= ReportPreviewTextBox.Text.Length)
-                ReportPreviewTextBox.Select(offset, _reportSearchMatches.Query.Length);
-        }
-
-        ReportSearchStatus.Text = Strings.GetFormat("Reports_MatchPosition", _reportSearchIndex + 1, _reportSearchMatches.Count);
     }
 
     #endregion

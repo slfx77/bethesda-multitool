@@ -164,8 +164,7 @@ public sealed class RowAccessibleNameRatchetTests
         new("Tabs/SingleFile/SingleFileTab.xaml", "ActorInventoryList", "ActorInventoryRow",
             RowNameMeans.ToStringHelper, "ActorInventoryRow.cs", "RowAccessibleName.Columns(Title, Count, Plugin)",
             RowTemplate.Xaml),
-        new("Tabs/SingleFile/SingleFileTab.xaml", "ReportListView", "ReportEntry", RowNameMeans.ToStringHelper,
-            "ReportEntry.cs", "RowAccessibleName.Columns(FileName, ReportType, SizeFormatted)", RowTemplate.Xaml),
+        // Reports uses Shared ReportsView and its native accessible ItemTable rows.
         new("Tabs/SingleFile/SingleFileTab.xaml", "CoverageGapListView", "CoverageGapEntry",
             RowNameMeans.ToStringHelper, "CoverageGapEntry.cs",
             "RowAccessibleName.Columns(Index.ToString(CultureInfo.InvariantCulture), FileOffset, Size, " +

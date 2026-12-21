@@ -78,6 +78,7 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
         SingleFileRetirement.RetainAttempt(RetireClassicSpeakerAsync),
         // The Records page lets go of the quest page and the player before they retire.
         SingleFileRetirement.RetainAttempt(RetireRecordsPageForCloseAsync),
+        SingleFileRetirement.RetainAttempt(RetireReportsForCloseAsync),
         SingleFileRetirement.RetainAttempt(() => _questDetails is { } quest ? quest.DisposeAsync().AsTask() : Task.CompletedTask),
         SingleFileRetirement.RetainAttempt(() => MusicRecordPanel.DisposeAsync().AsTask()),
         SingleFileRetirement.RetainAttempt(() => LayoutsPanel.DisposeAsync().AsTask()),
@@ -130,8 +131,6 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
         _statusOwner?.Retire();
         _navAuthority.RenewSource();
         _npcViewerDisposed = true;
-        _reportIndexing?.Cancel();
-        _reportSearching?.Cancel();
         var paneOperations = _paneOperations.RetireAsync();
         List<Exception>? failures = null;
         // Dispose closes runner admission; its asynchronous drain preserves the UI context without pumping a wait.
@@ -187,8 +186,6 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
         UpdatePresentationActivity();
         // The window's Back and Forward follow the tab shown: the conversation path counts only with Dialogue in front.
         UpdateUnifiedNavButtons();
-        if (!ReferenceEquals(selected, ReportsTab) && ReportListView?.SelectedItem != null)
-            ReportListView.SelectedItem = null;
         if (e.AddedItems.Count == 0 || _pipelinePhase != AnalysisPipelinePhase.Idle) return;
 
         if (ReferenceEquals(selected, RawViewTab))
@@ -298,7 +295,6 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
         // analyze pass knows what the file is.
         ConfigureSubTabsForFileType(AnalysisFileType.Unknown);
         ResultsListView.ItemsSource = _carvedFiles;
-        ReportListView.ItemsSource = _reportEntries;
         SetupTextBoxContextMenus();
         NpcSceneViewer.RenderStateChanged += NpcSceneViewer_RenderStateChanged;
         NpcSceneViewer.IsActorBrowserPreview = true;
@@ -494,7 +490,6 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
 
     private readonly List<CarvedFileEntry> _allCarvedFiles = [];
     private readonly BulkObservableCollection<CarvedFileEntry> _carvedFiles = [];
-    private readonly ObservableCollection<ReportEntry> _reportEntries = [];
     private readonly AnalysisSessionState _session = new();
     private readonly CarvedFilesSorter _sorter = new();
 
@@ -520,14 +515,6 @@ public sealed partial class SingleFileTab : UserControl, IDisposable, IAsyncDisp
     private FormUsageIndex? _usageIndex;
     private CancellationTokenSource? _searchDebounceToken;
     private string? _lastInputPath;
-    private ReportPreviewDocument? _reportDocument;
-    private CancellationTokenSource? _reportIndexing;
-    private CancellationTokenSource? _reportSearching;
-    private string[] _reportPage = [];
-    private long _reportSearchIndex;
-    private ReportSearchIndex _reportSearchMatches = new("");
-    private int _reportViewportLineCount = 20;
-    private double _measuredLineHeight;
     private EsmBrowserNode? _selectedBrowserNode;
     private Task<UnifiedAnalysisResult>? _semanticLoadTask;
     private string _currentSearchQuery = "";

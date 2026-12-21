@@ -152,6 +152,7 @@ public sealed partial class SingleFileTab
         ClassicActorPanel.SetPresentationActive(actorsActive && ClassicActorPanel.Visibility == Visibility.Visible);
         _actorGallery?.SetPresentationActive(actorsActive);
         DialogueAudioPanel.SetPresentationActive(_presentationActive && ReferenceEquals(selected, DialogueViewerTab));
+        _reportView?.SetPresentationActive(_presentationActive && ReferenceEquals(selected, ReportsTab));
         var mapActive = _presentationActive && ReferenceEquals(selected, WorldMapTab);
         WorldView3DControl.SetPresentationActive(mapActive);
         if (_worldProgressActive != mapActive)
