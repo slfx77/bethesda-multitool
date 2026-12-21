@@ -71,7 +71,9 @@ public sealed partial class SingleFileTab
             new(QuestPageId, "Records_QuestModeQuest.Text", questHost),
             new(AudioPageId, "Records_AudioPage", audioHost)
         ];
-        var source = new BethesdaRecordSource(catalog, new RecordsPageHost(this, words, pages));
+        var source = new BethesdaRecordSource(catalog, new RecordsPageHost(this, words, pages),
+            records?.Game ?? BethesdaGame.Unknown, resolver,
+            formId => placements is null ? null : placements.GetValueOrDefault(formId)?.Count ?? 0);
         RecordsPage page;
         try
         {

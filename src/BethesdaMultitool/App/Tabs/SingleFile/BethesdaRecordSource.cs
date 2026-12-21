@@ -1,5 +1,7 @@
 using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.EsmView;
+using BethesdaMultitool.Core.Formats.Esm.Export.Support;
+using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
 using BethesdaMultitool.Core.Formats.Papyrus;
 using BethesdaMultitool.Core.Ui;
@@ -55,7 +57,8 @@ internal interface IRecordsPageHost
 ///     type, each type's rows read on a worker when the page opens it, each record's sections built when it is first
 ///     shown. All types finds by name, editor ID and FormID across every type, 200 at most, as the tree's search did.
 /// </summary>
-internal sealed class BethesdaRecordSource(RecordsPageCatalog catalog, IRecordsPageHost host) : IWorkspaceRecordSource
+internal sealed class BethesdaRecordSource(RecordsPageCatalog catalog, IRecordsPageHost host,
+    BethesdaGame game, FormIdResolver? resolver, Func<uint, int?> placementCount) : IWorkspaceRecordSource
 {
     private const string EditorColumn = "editor";
     private const string FormIdColumn = "formid";
@@ -147,7 +150,9 @@ internal sealed class BethesdaRecordSource(RecordsPageCatalog catalog, IRecordsP
         return (found.Name, found.Count ?? catalog.Read(found).Count);
     }
 
-    public IReadOnlyList<string>? Compared(string type) => null;
+    public IReadOnlyList<string>? Compared(string type) => catalog.Type(type) is { } found
+        ? RecordComparisonFields.Columns(game, catalog.Read(found).FirstOrDefault()?.Node.DataObject)
+        : null;
 
     public async Task<IReadOnlyList<WorkspaceRecord>> ReadAsync(string type)
     {
@@ -291,9 +296,11 @@ internal sealed class BethesdaRecordSource(RecordsPageCatalog catalog, IRecordsP
         }
 
         var node = row.Node;
-        var fields = node.FormIdHex is { Length: > 0 } formId
-            ? new Dictionary<string, string>(StringComparer.Ordinal) { [FormIdField] = formId }
-            : new Dictionary<string, string>(StringComparer.Ordinal);
+        var fields = RecordComparisonFields.Create(game, node.DataObject, resolver ?? FormIdResolver.Empty, placementCount);
+        if (node.FormIdHex is { Length: > 0 } formId)
+        {
+            fields[FormIdField] = formId;
+        }
         var context = new RecordPanelContext
         {
             Words = host.Words,
