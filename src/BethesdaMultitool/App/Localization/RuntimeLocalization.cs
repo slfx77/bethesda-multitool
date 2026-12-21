@@ -17,6 +17,9 @@ public sealed partial class RuntimeLocalization : DependencyObject
     // not in the visual tree yet (the 2D map's export panel sets its size readout before the panel is attached).
     private static LocalizationController? _profilerOwner;
 
+    /// <summary>The standalone profiler window's language; null in the application.</summary>
+    internal static DisplayLanguage? ProfilerLanguage => _profilerOwner?.Language;
+
     /// <summary>Creates an English display owner for standalone profiler windows.</summary>
     internal static LocalizationController CreateProfilerOwner()
     {

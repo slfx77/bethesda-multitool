@@ -10,8 +10,13 @@ namespace BethesdaMultitool.Localization;
 /// </summary>
 public static class Strings
 {
-    /// <summary>The explicit display language; machine-format cultures remain unchanged.</summary>
-    internal static DisplayLanguage Display => MainWindow.Instance!.DisplayLanguage;
+    /// <summary>
+    ///     The explicit display language; machine-format cultures remain unchanged. A profiler process has no
+    ///     <see cref="MainWindow" />: the viewers it hosts take its own window's language.
+    /// </summary>
+    internal static DisplayLanguage Display => MainWindow.Instance?.DisplayLanguage ??
+        RuntimeLocalization.ProfilerLanguage ??
+        throw new InvalidOperationException("No window owns a display language yet.");
 
     // ===== Empty State Messages (code-behind usage) =====
     public static string Empty_NoBsaLoaded => Get("Empty_NoBsaLoaded");

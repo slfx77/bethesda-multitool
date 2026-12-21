@@ -137,6 +137,11 @@ public sealed class WorldExportPaneSourceContractTests
                 "RuntimeLocalization.CreateProfilerControl(_localization,");
         }
 
+        // A viewer also reads strings in code (the Weather list's default entry); in a profiler no MainWindow exists,
+        // and reading its language ended every run that loaded weathers (December 21).
+        Assert.Contains("MainWindow.Instance?.DisplayLanguage ??\n        RuntimeLocalization.ProfilerLanguage ??",
+            SourceContract.ReadAppSource("Strings.cs"), StringComparison.Ordinal);
+
         var box = Named(Navigator(), "LivePreviewCheckBox");
         Assert.Equal("WorldExport_LivePreview", (string?)box.Attribute(Live + "RuntimeLocalization.Uid"));
         Assert.Equal("Live preview", ReadResources()["WorldExport_LivePreview.Content"]);
