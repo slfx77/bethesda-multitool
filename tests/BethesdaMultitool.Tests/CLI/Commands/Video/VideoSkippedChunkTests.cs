@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Text.RegularExpressions;
 using BethesdaMultitool.CLI.Commands.Video;
 using BethesdaMultitool.Tests.CLI.Commands.Esm;
@@ -42,6 +43,28 @@ public sealed class VideoSkippedChunkTests
         {
             Assert.DoesNotContain("Skipped chunks", output, StringComparison.Ordinal);
         }
+    }
+
+    [Theory]
+    [InlineData("disc/movies/LABEL.FLC")]
+    [InlineData(@"disc\movies\LABEL.FLC")]
+    public async Task Export_UsesOnlyTheFileNameOfAnArchiveEntry(string entryName)
+    {
+        using var directory = new CliExeRunner.TempDirectory();
+        var archivePath = Path.Combine(directory.Path, "movies.zip");
+        var token = TestContext.Current.CancellationToken;
+        using (var archive = ZipFile.Open(archivePath, ZipArchiveMode.Create))
+        {
+            await using var source = archive.CreateEntry("disc/movies/LABEL.FLC").Open();
+            await source.WriteAsync(FlicMediaFixture.Create(), token);
+        }
+
+        var output = Path.Combine(directory.Path, "out");
+        var (exitCode, _) = await SemanticTes3CommandInvoker.InvokeAsync(
+            VideoCommand.Create(), ["export", archivePath, "--entry", entryName, "--end", "0", "-o", output], token);
+
+        Assert.Equal(0, exitCode);
+        Assert.Equal("LABEL_f000.png", Path.GetFileName(Assert.Single(Directory.EnumerateFiles(output))));
     }
 
     [Fact]

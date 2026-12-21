@@ -186,7 +186,7 @@ public static class VideoCommand
                     ?? throw new FileNotFoundException(
                         $"Entry '{entryName}' not found in {Path.GetFileName(input)} " +
                         $"({archive.FormatName}, {archive.TotalFiles} files).");
-        return (bytes, Path.GetFileName(entryName.Replace('/', '\\')));
+        return (bytes, Path.GetFileName(entryName.Replace('\\', '/')));
     }
 
     /// <summary>
