@@ -392,11 +392,16 @@ public sealed class AssetMapNavigationSourceContractTests
 
         Assert.Contains("_pending = new PendingEntry(entryId, null, Explicit: false);",
             SourceContract.Extract(pane, "internal void ShowAsset(AssetNode node)", "\n    }\n"), StringComparison.Ordinal);
-        Assert.Contains("_pending = new PendingEntry(entryId, mode, Explicit: true);",
-            SourceContract.Extract(pane, "internal bool OpenEntry(string entryId, WorldViewerMode mode)", "\n    }\n"),
-            StringComparison.Ordinal);
+        var open = SourceContract.Extract(pane,
+            "internal bool OpenEntry(string entryId, WorldViewerMode mode, ulong? elementId = null)", "\n    }\n");
+        Assert.Contains("_pending = new PendingEntry(entryId, mode, Explicit: true) { ElementId = elementId };",
+            open, StringComparison.Ordinal);
         var apply = SourceContract.Extract(pane, "private void ApplyPendingEntry()", "\n    }\n");
         SourceContract.AssertOrder(apply, "if (!pending.Explicit && !catalog.TryGetEntry(pending.EntryId, out _))",
+            "else if (pending.ElementId is { } elementId)",
+            "_ = SelectAsync(host, pending.EntryId, pending.Mode, () =>",
+            "version == _entryNavigationVersion", "host.Mode == WorldViewerMode.Map2D",
+            "host.CurrentEntry?.Id == pending.EntryId", "host.NavigateToElement(elementId);",
             "_ = SelectAsync(host, pending.EntryId, pending.Mode);");
         // The requested mode belongs to the destination entry; preselecting it would change the current view.
         Assert.DoesNotContain("TrySetMode(", apply, StringComparison.Ordinal);
