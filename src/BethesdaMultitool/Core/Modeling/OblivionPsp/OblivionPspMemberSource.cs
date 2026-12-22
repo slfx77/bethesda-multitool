@@ -258,6 +258,40 @@ internal sealed class OblivionPspMemberSource : IAssetSource
         }
     }
 
+    /// <summary>A member's resources of one wrapper type, in stored order, by their wrapper names.</summary>
+    /// <param name="memberName">The member's name; a name the pack does not hold gives none.</param>
+    /// <param name="typeName">The declared type (<c>rwID_HANIMANIMATION</c>).</param>
+    /// <param name="cancellationToken">Cancels the read.</param>
+    /// <returns>The names and payloads.</returns>
+    internal IReadOnlyList<(string Name, byte[] Payload)> ReadResources(string memberName, string typeName,
+        CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(memberName);
+        ArgumentException.ThrowIfNullOrWhiteSpace(typeName);
+        _gate.Wait(cancellationToken);
+        try
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            if (Install.Archive.Find(memberName) is not { } entry ||
+                MemberLocked(entry, cancellationToken) is not { Catalog: { } catalog } read)
+            {
+                return [];
+            }
+
+            return
+            [
+                .. catalog.Resources.Select(static resource => resource.Wrapper)
+                    .Where(wrapper => string.Equals(wrapper.TypeName, typeName, StringComparison.Ordinal))
+                    .Select(wrapper => (wrapper.Name,
+                        read.Bytes.AsSpan(wrapper.PayloadOffset, wrapper.PayloadLength).ToArray()))
+            ];
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
     /// <summary>Builds one model's document in its member's texture context (see the type remarks).</summary>
     /// <param name="path">The model's address as listed.</param>
     /// <param name="cancellationToken">Cancels the reads and the build.</param>

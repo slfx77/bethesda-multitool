@@ -138,10 +138,13 @@ internal sealed class BethesdaViewerSkinPose12
     /// Morrowind blends linearly too (read, MW-ACTORS-READS B R11-2 and rule 12: Morrowind.exe's software deform
     /// 0x6fa000 adds weight x (M p + T) per bone, and weight x (M n) for normals, with the weights as stored; Steam
     /// executable of 2026-6-15, not read for the Xbox executable).
+    /// Oblivion PSP blends linearly as RenderWare's skin does, a weighted sum of bone matrices; that its GE program does
+    /// is Inferred from the stored skins (docs/formats/reference/oblivion-psp.md), not read.
     /// Other games retain their existing rule pending their own engine qualification.
     /// </summary>
     internal static bool UsesLinearSkinning(BethesdaGame game) =>
-        game is BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas or BethesdaGame.Morrowind;
+        game is BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas or BethesdaGame.Morrowind or
+            BethesdaGame.OblivionPsp;
 
     private static (int BoneIdx, float Weight)[][] FilterInfluences(
         (int BoneIdx, float Weight)[][] source,

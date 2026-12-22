@@ -281,10 +281,15 @@ internal static class OblivionPspPlacedObjectModel
     /// <param name="materials">The document's placed materials by identity.</param>
     /// <param name="rules">The pack's blend table rule.</param>
     /// <param name="tally">The counts the document's diagnostics report.</param>
+    /// <param name="skeleton">
+    ///     The clump's hierarchy, whose nodes are then added below the root and joined to the skinned atomics; null leaves
+    ///     every skinned atomic a plain mesh, as a zone's placements are.
+    /// </param>
     /// <returns>What was added.</returns>
     public static OblivionPspPlacementEmission AppendClump(string label, Matrix4x4 rootTransform,
         IReadOnlyList<OblivionPspPlacedAtomic> atomics, bool hidden, OblivionPspModelContent content,
-        Dictionary<MaterialKey, int> materials, OblivionPspBlendTableRules rules, Tally tally)
+        Dictionary<MaterialKey, int> materials, OblivionPspBlendTableRules rules, Tally tally,
+        OblivionPspSkeleton? skeleton = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(label);
         ArgumentNullException.ThrowIfNull(atomics);
@@ -294,7 +299,9 @@ internal static class OblivionPspPlacedObjectModel
         ArgumentNullException.ThrowIfNull(tally);
         var drawn = atomics.Where(static atomic => atomic.DrawClass.DrawsMesh).ToArray();
         var node = content.Nodes.Count;
-        content.Nodes.Add(new SceneNode(label, rootTransform, Enumerable.Range(node + 1, drawn.Length)));
+        var firstJoint = node + 1 + drawn.Length;
+        content.Nodes.Add(new SceneNode(label, rootTransform,
+            Enumerable.Range(node + 1, drawn.Length).Concat(JointsBelow(skeleton, -1, firstJoint))));
         var hiddenNodes = new List<int>();
         if (hidden)
         {
@@ -304,22 +311,38 @@ internal static class OblivionPspPlacedObjectModel
         var landed = new List<(int Atomic, OblivionPspAtomicNode Node)>(drawn.Length);
         foreach (var atomic in drawn)
         {
-            var mesh = Mesh(label, atomic, content, materials, rules, tally);
+            var skin = SkinOf(atomic, skeleton);
+            var mesh = Mesh(label, atomic, content, materials, rules, tally, skin);
             int? meshIndex = null;
+            int? skinIndex = null;
             if (mesh is not null)
             {
                 meshIndex = content.Meshes.Count;
                 content.Meshes.Add(mesh);
+                if (skin is not null)
+                {
+                    skinIndex = content.Skins.Count;
+                    content.Skins.Add(new SceneSkin(AtomicLabel(label, atomic),
+                        Enumerable.Range(firstJoint, skin.InverseBinds.Count), skin.InverseBinds));
+                }
             }
 
             var atomicNode = content.Nodes.Count;
-            content.Nodes.Add(new SceneNode(AtomicLabel(label, atomic), atomic.BelowRoot, meshIndex: meshIndex));
+            content.Nodes.Add(new SceneNode(AtomicLabel(label, atomic), atomic.BelowRoot, meshIndex: meshIndex,
+                skinIndex: skinIndex));
             landed.Add((atomic.Index,
                 new OblivionPspAtomicNode(atomicNode, meshIndex, BlendsInPlace(atomic, mesh, content))));
             if (hidden || !atomic.IsRendered)
             {
                 hiddenNodes.Add(atomicNode);
             }
+        }
+
+        for (var joint = 0; joint < (skeleton?.Nodes.Count ?? 0); joint++)
+        {
+            var bone = skeleton!.Nodes[joint];
+            content.Nodes.Add(new SceneNode(string.Create(CultureInfo.InvariantCulture, $"bone {bone.Id}"), bone.Local,
+                JointsBelow(skeleton, joint, firstJoint)));
         }
 
         return new OblivionPspPlacementEmission(node, hiddenNodes.AsReadOnly(), landed.AsReadOnly());
@@ -432,6 +455,44 @@ internal static class OblivionPspPlacedObjectModel
         };
     }
 
+    /// <summary>The document nodes of a hierarchy node's children, or of its topmost nodes for -1.</summary>
+    private static IEnumerable<int> JointsBelow(OblivionPspSkeleton? skeleton, int parent, int firstJoint)
+    {
+        return skeleton is null
+            ? []
+            : Enumerable.Range(0, skeleton.Nodes.Count).Where(joint => skeleton.Nodes[joint].Parent == parent)
+                .Select(joint => firstJoint + joint);
+    }
+
+    /// <summary>
+    ///     An atomic's skin when the hierarchy can move it: one bone a node, and the atomic at the clump's root (every
+    ///     retail skinned atomic is: Measured, PSP-ACTORS/stage2/heads.py), since a joined mesh ignores its own node's place.
+    /// </summary>
+    private static OblivionPspSkin? SkinOf(OblivionPspPlacedAtomic atomic, OblivionPspSkeleton? skeleton)
+    {
+        const float tolerance = 0.0001f;
+        if (skeleton is null || !atomic.IsSkinned ||
+            OblivionPspSkin.TryRead(atomic.Geometry, out _) is not { } skin ||
+            skin.InverseBinds.Count != skeleton.Nodes.Count)
+        {
+            return null;
+        }
+
+        var offset = atomic.BelowRoot - Matrix4x4.Identity;
+        for (var row = 0; row < 4; row++)
+        {
+            for (var column = 0; column < 4; column++)
+            {
+                if (MathF.Abs(offset[row, column]) > tolerance)
+                {
+                    return null;
+                }
+            }
+        }
+
+        return skin;
+    }
+
     /// <summary>A node label for an atomic: its placement's (or part's) label and its index.</summary>
     private static string AtomicLabel(string label, OblivionPspPlacedAtomic atomic)
     {
@@ -452,7 +513,7 @@ internal static class OblivionPspPlacedObjectModel
     /// <summary>One atomic's mesh: a primitive per material slot with a triangle, or null without one.</summary>
     private static SceneMesh? Mesh(string label, OblivionPspPlacedAtomic atomic,
         OblivionPspModelContent content, Dictionary<MaterialKey, int> materials, OblivionPspBlendTableRules rules,
-        Tally tally)
+        Tally tally, OblivionPspSkin? skin = null)
     {
         var geometry = atomic.Geometry.Geometry;
         var bySlot = new List<RwTriangle>?[atomic.Materials.Count];
@@ -488,7 +549,7 @@ internal static class OblivionPspPlacedObjectModel
             var primary = motion is not null
                 ? OblivionPspMatFxUvTransform.FromParameters(motion.Animation.Sample(motion.PrimaryTrack, 0))
                 : OblivionPspMatFxUvTransform.Rest;
-            primitives.Add(Primitive(name, material, triangles, shading, materialIndex, primary));
+            primitives.Add(Primitive(name, material, triangles, shading, materialIndex, primary, skin));
 
             var secondaryDrawn = false;
             if (content.PlayMatFx && shading.Textured && material.SecondaryTexture?.Texture is { } second && motion is
@@ -501,7 +562,7 @@ internal static class OblivionPspPlacedObjectModel
                 var passName = second.Name + " (MatFX second pass)";
                 var passMaterial = MaterialIndex(passName, second, SceneAlphaMode.Additive, doubleSided, playback,
                     content, materials, tally);
-                primitives.Add(Primitive(passName, material, triangles, shading, passMaterial, transform));
+                primitives.Add(Primitive(passName, material, triangles, shading, passMaterial, transform, skin));
                 secondaryDrawn = true;
             }
 
@@ -572,8 +633,11 @@ internal static class OblivionPspPlacedObjectModel
     }
 
     private static ScenePrimitive Primitive(string name, OblivionPspPlacedMaterial material, List<RwTriangle> triangles,
-        AtomicShading shading, int materialIndex, OblivionPspMatFxUvTransform uvTransform)
+        AtomicShading shading, int materialIndex, OblivionPspMatFxUvTransform uvTransform, OblivionPspSkin? skin)
     {
+        const int stride = OblivionPspSkin.WeightsPerVertex;
+        var bones = new List<int>();
+        var weights = new List<float>();
         var vertices = new List<SceneVertex>();
         var indices = new List<int>(triangles.Count * 3);
         var remap = new Dictionary<int, int>();
@@ -586,6 +650,11 @@ internal static class OblivionPspPlacedObjectModel
                     vertex = vertices.Count;
                     vertices.Add(shading.Vertex(material, corner, uvTransform));
                     remap.Add(corner, vertex);
+                    for (var slot = corner * stride; skin is not null && slot < (corner + 1) * stride; slot++)
+                    {
+                        bones.Add(skin.Bones[slot]);
+                        weights.Add(skin.Weights[slot]);
+                    }
                 }
 
                 indices.Add(vertex);
@@ -593,6 +662,7 @@ internal static class OblivionPspPlacedObjectModel
         }
 
         return new ScenePrimitive(name, vertices, indices, materialIndex,
+            skinInfluences: skin is null ? null : new SceneSkinInfluences(stride, bones, weights),
             normalMode: SceneNormalMode.Flat);
     }
 

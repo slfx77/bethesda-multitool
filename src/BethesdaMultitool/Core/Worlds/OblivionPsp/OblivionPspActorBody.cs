@@ -24,7 +24,8 @@ namespace BethesdaMultitool.Core.Worlds.OblivionPsp;
 ///     <para>
 ///         <b>Not applied.</b> A spawner can name another head and body (<c>CGenericSpawner</c> 26 and 27 in 2007-1-31,
 ///         its body looked up in the set <c>Body</c> only; 17 and 18 in 2007-4-27; Read, the same places): the list
-///         shows the templates, not the placed characters.
+///         shows the templates, not the placed characters. No retail spawner does: the fields are empty on all 492
+///         spawners of each of 2007-1-11, 2007-1-31 and 2007-2-1 and on all 36 of 2007-4-27 (Measured).
 ///     </para>
 ///     <para>
 ///         <b>Head.</b> The head part the template names, in the set <c>Head</c>. Measured
@@ -56,6 +57,12 @@ internal sealed record OblivionPspActorBody(
     string? AnimationSet,
     string? UnavailableReason)
 {
+    /// <summary>The template's member, which holds its state list and, for some characters, clips of its own.</summary>
+    public string? Member { get; init; }
+
+    /// <summary>The member of the first set of the name <see cref="AnimationSet" />, or null.</summary>
+    public string? AnimationMember { get; init; }
+
     /// <summary>The section holding the part names.</summary>
     public const string CharacterSection = "CCharacterBehaviour";
 
@@ -79,6 +86,21 @@ internal sealed record OblivionPspActorBody(
     {
         ArgumentNullException.ThrowIfNull(template);
         ArgumentNullException.ThrowIfNull(sets);
+        return Parts(template, sets, buildLabel) is not { } body
+            ? null
+            : body with
+            {
+                Member = template.MemberName,
+                AnimationMember = body.AnimationSet is { } name
+                    ? sets.FirstOrDefault(set => string.Equals(OblivionPspSpareParts.Fold(set.SetName),
+                        OblivionPspSpareParts.Fold(name), StringComparison.Ordinal))?.MemberName
+                    : null
+            };
+    }
+
+    private static OblivionPspActorBody? Parts(OblivionPspActorTemplate template,
+        IReadOnlyList<OblivionPspSparePartSet> sets, string? buildLabel)
+    {
         var ownClump = template.Model is { Kind: OblivionPspPlacedModelKind.Clump } ? template.ModelAddress : null;
         var isCharacter = CharacterFamilies.Contains(template.Family, StringComparer.Ordinal) &&
                           string.Equals(template.EntityClass, template.Family, StringComparison.Ordinal);

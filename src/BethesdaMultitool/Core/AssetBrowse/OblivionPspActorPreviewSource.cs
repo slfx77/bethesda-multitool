@@ -6,14 +6,14 @@ using BethesdaMultitool.Core.Worlds.OblivionPsp;
 namespace BethesdaMultitool.Core.AssetBrowse;
 
 /// <summary>
-///     The preview scene of an Oblivion PSP character: its body model and the head its template names, each drawn in the
-///     pose it is stored in.
+///     The preview scene of an Oblivion PSP character: its body model and the head its template names, moved by the
+///     character's clips (<see cref="OblivionPspActorMotion" />), or as stored when none fits its body.
 /// </summary>
 /// <remarks>
 ///     The program holds the head at node 9999 (0x270F) of the body and poses both (Read in the 2007-1-31 program:
-///     docs/formats/reference/oblivion-psp.md, "Bodies and heads"). Here nothing is posed: a named head
-///     has the 30-node skeleton of the body that names it and is stored at that body's head height (Measured, the same
-///     note), so each is drawn where it is stored, and the scene says so.
+///     docs/formats/reference/oblivion-psp.md, "Bodies and heads"). A named head has the 30-node
+///     bone tree of the body that names it and is stored at that body's head height (Measured, the same note), so here
+///     both hang from the body's skeleton.
 /// </remarks>
 internal static class OblivionPspActorPreviewSource
 {
@@ -61,15 +61,30 @@ internal static class OblivionPspActorPreviewSource
             reads.Add(source.BuildModel(head, token, false));
         }
 
-        var scene = OblivionPspModelPreview.Scene(name, reads, token);
+        var motion = OblivionPspActorMotion.Read(source, actor, reads[0].Skeleton, token);
+        var scene = OblivionPspModelPreview.Scene(name, reads, token, motion, true);
         if (actor.HeadPart is { } part)
         {
             scene.SourceNotes.Insert(0, actor.Head is null
                 ? "drawn without its head: the part " + part + " is not in this pack's set " +
                   OblivionPspActorBody.HeadSet
-                : "head " + part + ", drawn where it is stored; the game holds it at the body's head bone");
+                : "head " + part + HeadNote(reads) + (scene.AnimationClips.Count > 0
+                    ? string.Empty
+                    : ", drawn where it is stored; the game holds it at the body's head bone"));
         }
 
         return scene;
+    }
+
+    /// <summary>
+    ///     States the two guards of 2006-11-21 whose head numbers its bones otherwise than their body: how the game poses
+    ///     such a head is not read.
+    /// </summary>
+    private static string HeadNote(List<OblivionPspMemberModelRead> reads)
+    {
+        return reads is [{ Skeleton: { } body }, { Skeleton: { } head }] &&
+               !body.Nodes.Select(static node => node.Id).SequenceEqual(head.Nodes.Select(static node => node.Id))
+            ? ", made for another skeleton; here it follows the body's bones"
+            : string.Empty;
     }
 }

@@ -676,15 +676,39 @@ classic map export <PSP tree|ISO|CHD> --world-entry oblivion-psp/zone/<key> -o <
   - The body is the template's own CLUMP (the model rule), else the named part; an RWS is never a body. The head is
     attached at the body's node 9999 (0x270F) as an equipped model (Read). In all 55 pairs of a
     body and the head it names (19 in 2006-11-21, 12 in each build from 2007-1-11 to 2007-2-1) both have a 30-node
-    skeleton with root 10000, with the same node ids in all but two (2006-11-21 GPersonGuard and PG2: one id differs),
+    skeleton with root 10000, with the same node ids in all but two (2006-11-21 GPersonGuard and PG2),
     and the head is stored at the body's head height (Measured, P3), so the preview scene
-    (`OblivionPspActorPreviewSource`) draws both where they are stored and says so. A body that names a head needs it: 2007-1-31's MVillager stops at the collar, and the helmets of
+    (`OblivionPspActorPreviewSource`) hangs both from the body's skeleton. A head's bone matrices equal the body's in
+    all but those two, whose head has the same bone tree with its bones turned otherwise: there the head follows the
+    body's bones from where it is stored, and the scene says so. How the game poses that head is not read. A body that names a head needs it: 2007-1-31's MVillager stops at the collar, and the helmets of
     GCityGuard and PrisonGuard are empty (looked at in exported models, 2026-12-21). A spawner's own head and body
-    (`CGenericSpawner` 26 and 27 in 2007-1-31, its body looked up in set Body only) are not applied.
+    (`CGenericSpawner` 26 and 27 in 2007-1-31, its body looked up in set Body only) are not applied: no
+    retail spawner names one (Measured: empty on all 492 spawners of each of 2007-1-11, 2007-1-31 and 2007-2-1, and
+    17 and 18 on all 36 of 2007-4-27).
   - OPTM fields, each only when it holds something: `ActorBody` (the model's address), `ActorBodySource` (`own model`
-    or the set), `ActorBodyPart`, `ActorHead`, `ActorHeadPart`, `ActorAnimationSet`, `ActorBodyUnavailable` (why there
-    is none). The Actors list (`OblivionPspActors`) and `classic actors export` list each OPTM that has `ActorBody` or
+    or the set), `ActorBodyPart`, `ActorHead`, `ActorHeadPart`, `ActorAnimationSet`, `ActorAnimationMember` (that set's
+    member), `ActorMember` (the template's member as stored), `ActorBodyUnavailable` (why there is none). The Actors list (`OblivionPspActors`) and `classic actors export` list each OPTM that has `ActorBody` or
     `ActorBodyUnavailable` as a character, without a picture.
+- **Skeletons, skins and clips** (Measured on all six builds, 467 skins and 3,032 clips:
+  `TestOutput/mobile-20261111/PSP-ACTORS/stage2`; little-endian; readers `OblivionPspSkeleton`, `OblivionPspSkin`,
+  `OblivionPspClip`, `OblivionPspStateList`):
+  - Hierarchy, frame plugin 0x11E: i32 0x100, node id, node count; with nodes, i32 flags, i32 key size, then id, index
+    and flags a node. Flag 2 keeps the parent, flag 1 returns to the one kept last. The parents equal the frame tree's.
+  - Skin, geometry plugin 0x116: u8 bones, used bones, most weights, pad; the used bones; 4 u8 indices and 4 f32
+    weights a vertex; a 4 x 4 matrix a bone (row vectors); 12 bytes not read. ⚠ The matrices' fourth column is stored
+    as other words: set it to 0, 0, 0, 1.
+  - Clip, `rwID_HANIMANIMATION`, chunk 0x1B: i32 0x100, scheme 1, frame count, flags, f32 seconds; 36 bytes a frame:
+    time, quaternion x y z w, translation, the byte offset of the node's previous frame. The first frames are one a node
+    in hierarchy order. ⚠ The quaternion is used as stored with row vectors; conjugated, every pose breaks.
+  - State list, `rwID_STATETRANSITION`, chunk 0xC01: only the first state is read, its name at 0x24 and its clip's at
+    0x50. In all 168 characters with a list that state's name begins with Idle.
+  - A character plays its own member's clips, else those of the set index 12 names; a clip fits a body with the same
+    node count. Characters with a body that have one: 3 of 3 (2006-6-9), 36 of 39 (2006-11-21), 33 of 33 (2007-1-11 to
+    2007-2-1), 17 of 20 (2007-4-27). The clip the first state names is missing for CovenM (2007-1-11 to 2007-2-1) and
+    for GiantRat and Scamp (2007-4-27): the scene then states its own choice.
+  - Inferred: the game starts in the list's first state, and its skin blends linearly. Not read: which clips repeat
+    (the viewer repeats all), the other states and their transitions, and CharacterBehaviour's scale command.
+  - A character is stored facing away from where the viewer's camera starts, so the Actors view turns it half around.
 - **Cost**: each `stats`, `list`, `show` and `diff` on a build also reads every template member and every member that
   opens with a class registry whole once, after the string databases and their name scan.
   Nobody has looked at the records in the app.

@@ -3,6 +3,7 @@ using System.Numerics;
 using BethesdaMultitool.Core.Formats.Dds;
 using BethesdaMultitool.Core.Formats.Nif.Rendering;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
+using BethesdaMultitool.Core.Formats.Travels.OblivionPsp;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Rendering.TopDown;
 using BethesdaMultitool.Core.Worlds.OblivionPsp;
@@ -77,26 +78,37 @@ internal static class OblivionPspModelPreview
     /// <param name="name">The scene's name.</param>
     /// <param name="reads">The models, at least one.</param>
     /// <param name="token">Observed for each mesh.</param>
+    /// <param name="motion">
+    ///     The clips of the first model's skeleton. With any, every skinned part of every model hangs from that skeleton;
+    ///     without, all are drawn as stored.
+    /// </param>
+    /// <param name="character">
+    ///     Whether the models are a character, turned half around: a character is stored with its back to where the
+    ///     viewer's camera starts.
+    /// </param>
     /// <returns>The scene.</returns>
     /// <exception cref="InvalidDataException">No model has anything to draw.</exception>
     internal static BethesdaViewerScene Scene(string name, IReadOnlyList<OblivionPspMemberModelRead> reads,
-        CancellationToken token)
+        CancellationToken token, OblivionPspActorMotion? motion = null, bool character = false)
     {
         ArgumentNullException.ThrowIfNull(reads);
         ArgumentOutOfRangeException.ThrowIfZero(reads.Count);
+        var skeleton = motion is { Clips.Count: > 0 } ? reads[0].Skeleton : null;
+        var binds = skeleton is null ? [] : Binds(skeleton);
+        var toViewer = character ? CharacterToViewer : StoredToViewer;
         var parts = new List<BethesdaViewerMeshPart>();
         var minimum = new Vector3(float.PositiveInfinity);
         var maximum = new Vector3(float.NegativeInfinity);
         for (var model = 0; model < reads.Count; model++)
         {
             var document = reads[model].Document;
-            foreach (var (mesh, world) in Meshes(document))
+            foreach (var (mesh, world, skin) in Meshes(document))
             {
                 token.ThrowIfCancellationRequested();
                 foreach (var primitive in mesh.Primitives)
                 {
                     var part = Part(string.Create(CultureInfo.InvariantCulture, $"part:{parts.Count}"), primitive,
-                        world, document, PrefixOf(model));
+                        world, document, PrefixOf(model), Skin(primitive, skin, binds, toViewer), toViewer);
                     parts.Add(part);
                     for (var at = 0; at < part.Submesh.Positions.Length; at += 3)
                     {
@@ -130,8 +142,120 @@ internal static class OblivionPspModelPreview
         }
 
         scene.MeshParts.AddRange(parts);
-        scene.SourceNotes.AddRange(reads.SelectMany(Notes).Distinct(StringComparer.Ordinal));
+        if (skeleton is not null)
+        {
+            scene.AnimationClips.AddRange(motion!.ViewerClips(AddSkeleton(scene, skeleton, binds, toViewer)));
+        }
+
+        scene.SourceNotes.AddRange(motion?.Notes ?? []);
+        scene.SourceNotes.AddRange(reads.SelectMany(read => Notes(read, skeleton is not null))
+            .Distinct(StringComparer.Ordinal));
         return scene;
+    }
+
+    /// <summary>The scene node of a hierarchy's first node: the scene's root is 0 and the frame's turn 1.</summary>
+    private const int FirstJoint = 2;
+
+    /// <summary>Each node's stored place in the model.</summary>
+    private static Matrix4x4[] Binds(OblivionPspSkeleton skeleton)
+    {
+        var worlds = new Matrix4x4[skeleton.Nodes.Count];
+        for (var node = 0; node < worlds.Length; node++)
+        {
+            var (_, _, parent, local) = skeleton.Nodes[node];
+            worlds[node] = parent < 0 ? local : local * worlds[parent];
+        }
+
+        return worlds;
+    }
+
+    /// <summary>
+    ///     Adds the hierarchy below a node that turns the stored frame into the viewer's, so that a clip's keys are used
+    ///     as they are stored.
+    /// </summary>
+    /// <returns>The scene node of each hierarchy node.</returns>
+    private static int[] AddSkeleton(BethesdaViewerScene scene, OblivionPspSkeleton skeleton, Matrix4x4[] binds,
+        Matrix4x4 toViewer)
+    {
+        var frame = scene.AddNode("stored frame", BethesdaViewerScene.RootNodeIndex, toViewer, toViewer,
+            BethesdaViewerNodeRole.Skeleton);
+        var joints = new int[skeleton.Nodes.Count];
+        for (var node = 0; node < joints.Length; node++)
+        {
+            var bone = skeleton.Nodes[node];
+            joints[node] = scene.AddNode(string.Create(CultureInfo.InvariantCulture, $"bone {bone.Id}"),
+                bone.Parent < 0 ? frame : joints[bone.Parent], bone.Local, binds[node] * toViewer,
+                BethesdaViewerNodeRole.Skeleton);
+        }
+
+        if (joints.Length > 0 && joints[0] != FirstJoint)
+        {
+            throw new InvalidOperationException("The skeleton is not at the scene nodes its parts were joined to.");
+        }
+
+        return joints;
+    }
+
+    /// <summary>
+    ///     A primitive's join to the scene's skeleton, or null when it has none. A bone of the part follows the skeleton's
+    ///     bone of the same number. Where the two are stored alike the part's own matrix is used. Two guards of 2006-11-21
+    ///     name a head whose bones turn otherwise (Measured: PSP-ACTORS/stage2/heads.py): there the head follows from
+    ///     where it is stored, through the skeleton's matrix.
+    /// </summary>
+    private static BethesdaViewerSkinBinding? Skin(ScenePrimitive primitive, SceneSkin? skin, Matrix4x4[] binds,
+        Matrix4x4 toViewer)
+    {
+        if (binds.Length == 0 || skin is null || primitive.SkinInfluences is not { } influences ||
+            skin.JointNodeIndices.Count != binds.Length)
+        {
+            return null;
+        }
+
+        var toStored = Matrix4x4.Transpose(toViewer);
+        var inverses = new Matrix4x4[binds.Length];
+        for (var bone = 0; bone < binds.Length; bone++)
+        {
+            var inverse = skin.InverseBindMatrices[bone];
+            if (!IsIdentity(inverse * binds[bone]) && !Matrix4x4.Invert(binds[bone], out inverse))
+            {
+                return null;
+            }
+
+            inverses[bone] = toStored * inverse;
+        }
+
+        var stride = influences.InfluencesPerVertex;
+        var perVertex = new (int BoneIdx, float Weight)[primitive.Vertices.Count][];
+        for (var vertex = 0; vertex < perVertex.Length; vertex++)
+        {
+            perVertex[vertex] =
+            [
+                .. Enumerable.Range(vertex * stride, stride).Where(slot => influences.Weights[slot] > 0)
+                    .Select(slot => (influences.JointIndices[slot], influences.Weights[slot]))
+            ];
+        }
+
+        return new BethesdaViewerSkinBinding
+        {
+            JointNodeIndices = [.. Enumerable.Range(FirstJoint, binds.Length)],
+            InverseBindMatrices = inverses,
+            PerVertexInfluences = perVertex
+        };
+    }
+
+    private static bool IsIdentity(Matrix4x4 matrix)
+    {
+        const float tolerance = 0.001f;
+        var rest = matrix - Matrix4x4.Identity;
+        for (var cell = 0; cell < 16; cell++)
+        {
+            if (!(MathF.Abs(rest[cell / 4, cell % 4]) < tolerance))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>The texture path prefix of a scene's model: the plain one for the first, then one with its number.</summary>
@@ -143,7 +267,7 @@ internal static class OblivionPspModelPreview
     }
 
     /// <summary>Every mesh the document shows at first, with its place in the model.</summary>
-    private static IEnumerable<(SceneMesh Mesh, Matrix4x4 World)> Meshes(ModelDocument document)
+    private static IEnumerable<(SceneMesh Mesh, Matrix4x4 World, SceneSkin? Skin)> Meshes(ModelDocument document)
     {
         var hidden = document.LayerSets.Where(static set => !set.DefaultOn).SelectMany(static set => set.Members)
             .ToHashSet();
@@ -160,7 +284,8 @@ internal static class OblivionPspModelPreview
             var world = node.LocalTransform * next.Parent;
             if (node.MeshIndex is { } mesh)
             {
-                yield return (document.Meshes[mesh], world);
+                yield return (document.Meshes[mesh], world,
+                    node.SkinIndex is { } skin ? document.Skins[skin] : null);
             }
 
             foreach (var child in node.Children.Reverse())
@@ -172,7 +297,7 @@ internal static class OblivionPspModelPreview
 
     /// <summary>One primitive as the viewer draws it.</summary>
     private static BethesdaViewerMeshPart Part(string name, ScenePrimitive primitive, Matrix4x4 world,
-        ModelDocument document, string texturePrefix)
+        ModelDocument document, string texturePrefix, BethesdaViewerSkinBinding? skin, Matrix4x4 toViewer)
     {
         var vertices = primitive.Vertices;
         if (vertices.Count > ushort.MaxValue + 1)
@@ -187,6 +312,7 @@ internal static class OblivionPspModelPreview
         {
             Name = name,
             NodeIndex = BethesdaViewerScene.RootNodeIndex,
+            Skin = skin,
             Submesh = new RenderableSubmesh
             {
                 ShapeName = name,
@@ -214,7 +340,7 @@ internal static class OblivionPspModelPreview
         for (var i = 0; i < vertices.Count; i++)
         {
             var vertex = vertices[i];
-            ToViewer(Vector3.Transform(vertex.Position, world)).CopyTo(part.Submesh.Positions, i * 3);
+            Vector3.Transform(Vector3.Transform(vertex.Position, world), toViewer).CopyTo(part.Submesh.Positions, i * 3);
             vertex.TexCoord.CopyTo(part.Submesh.UVs!, i * 2);
             var color = part.Submesh.VertexColors.AsSpan(i * 4, 4);
             color[0] = TopDownImage.LinearToSrgb(vertex.Color.X);
@@ -243,7 +369,7 @@ internal static class OblivionPspModelPreview
     }
 
     /// <summary>What the picture leaves out or cannot show, and where its textures lie.</summary>
-    private static List<string> Notes(OblivionPspMemberModelRead read)
+    private static List<string> Notes(OblivionPspMemberModelRead read, bool posed)
     {
         var notes = new List<string>();
         var drawn = read.Atomics.Where(static atomic => atomic.DrawClass.DrawsMesh && atomic.IsRendered).ToList();
@@ -266,7 +392,7 @@ internal static class OblivionPspModelPreview
             "is a particle emitter, not drawn", "are particle emitters, not drawn");
         Count(read.Atomics.Count(static atomic => atomic.DrawClass.DrawsMesh && !atomic.IsRendered),
             "is not drawn: the game never shows it", "are not drawn: the game never shows them");
-        if (drawn.Exists(static atomic => atomic.IsSkinned))
+        if (!posed && drawn.Exists(static atomic => atomic.IsSkinned))
         {
             notes.Add("drawn in the pose it is stored in");
         }
@@ -311,9 +437,9 @@ internal static class OblivionPspModelPreview
         }
     }
 
-    /// <summary>The stored right-handed, Y up frame as the viewer's, Z up.</summary>
-    private static Vector3 ToViewer(Vector3 stored)
-    {
-        return new Vector3(stored.X, -stored.Z, stored.Y);
-    }
+    /// <summary>The stored right-handed, Y up frame as the viewer's, Z up, a matrix of rows.</summary>
+    private static readonly Matrix4x4 StoredToViewer = new(1, 0, 0, 0, 0, 0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1);
+
+    /// <summary>The same with a half turn about the viewer's Z, for a character.</summary>
+    private static readonly Matrix4x4 CharacterToViewer = new(-1, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 1);
 }

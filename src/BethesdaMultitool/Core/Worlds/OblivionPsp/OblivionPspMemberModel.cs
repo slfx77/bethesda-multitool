@@ -18,7 +18,11 @@ internal sealed record OblivionPspMemberModelRead(
     OblivionPspMemberResource Model,
     OblivionPspMemberTextures Textures,
     IReadOnlyList<OblivionPspPlacedAtomic> Atomics,
-    string? Problem);
+    string? Problem)
+{
+    /// <summary>The hierarchy its skinned atomics are joined to, or null when it has no such atomic or hierarchy.</summary>
+    public OblivionPspSkeleton? Skeleton { get; init; }
+}
 
 /// <summary>
 ///     One model of an Oblivion PSP GR.ARC member (a CLUMP resource, or the first CLUMP of an RWS resource) as a
@@ -46,7 +50,8 @@ internal sealed record OblivionPspMemberModelRead(
 ///         (<see cref="CloneOrderCode" />); an emitter-only model, or
 ///         one whose drawn atomics hold no triangle with three distinct corners, draws no mesh (<see cref="NoMeshCode" />).
 ///         These rows come first: Shared's export keeps the first 16 rows of a document. Skinned atomics keep their bind
-///         pose (the zone path's row). An atomic whose frame chain misses the root is counted as the zone path counts a
+///         pose (the zone path's row) and are joined to the clump's hierarchy (<see cref="OblivionPspSkeleton" />), so
+///         that an exported model can be posed; no clip is written. An atomic whose frame chain misses the root is counted as the zone path counts a
 ///         placement's problem (its model-unread warning), and the document is still built. No native rows.
 ///     </para>
 /// </remarks>
@@ -173,19 +178,22 @@ internal static class OblivionPspMemberModel
         var tally = new OblivionPspPlacedObjectModel.Tally(rules);
         tally.CountModel(label, problem, hidden: false, fogVolume: false, atomics: atomics);
         var content = new OblivionPspModelContent();
+        var skeleton = atomics.Any(static atomic => atomic.IsSkinned && atomic.DrawClass.DrawsMesh)
+            ? OblivionPspSkeleton.TryRead(clump, out _)
+            : null;
         var emission = OblivionPspPlacedObjectModel.AppendClump(label, Matrix4x4.Identity, atomics, false, content,
-            new Dictionary<OblivionPspPlacedObjectModel.MaterialKey, int>(), rules, tally);
+            new Dictionary<OblivionPspPlacedObjectModel.MaterialKey, int>(), rules, tally, skeleton);
         // The model's own rows first: Shared's export keeps the first 16 rows of a document, and a model with many
         // unresolved names must keep the rows that state its approximations.
         var diagnostics = Rows(textures, atomics, emission);
         diagnostics.AddRange(tally.Diagnostics());
         var document = new ModelDocument(FormatId, label, [new SceneDefinition(label, [emission.Root])],
-            content.Nodes, content.Meshes, content.Materials, content.Images, content.Samplers,
+            content.Nodes, content.Meshes, content.Materials, content.Images, content.Samplers, skins: content.Skins,
             animations: content.Animations, sourceIdentity: SourceIdentity(install, entry, model.Ordinal),
             diagnostics: diagnostics,
             units: OblivionPspWorldFrame.DocumentUnits, sourceBasis: OblivionPspWorldFrame.DocumentBasis,
             layerSets: OblivionPspWorldModelBuilder.LayerSets(emission.HiddenNodes));
-        return new OblivionPspMemberModelRead(document, model, textures, atomics, problem);
+        return new OblivionPspMemberModelRead(document, model, textures, atomics, problem) { Skeleton = skeleton };
     }
 
     /// <summary>

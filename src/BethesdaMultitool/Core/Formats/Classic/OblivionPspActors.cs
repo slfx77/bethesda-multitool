@@ -17,7 +17,14 @@ internal sealed record OblivionPspActorModel(
     string? BodySet,
     string? Head,
     string? HeadPart,
-    string? UnavailableReason);
+    string? UnavailableReason)
+{
+    /// <summary>The template's member, which holds its state list and any clips of its own; null when not stated.</summary>
+    internal string? Member { get; init; }
+
+    /// <summary>The member of the set it names for its animations, or null.</summary>
+    internal string? AnimationMember { get; init; }
+}
 
 /// <summary>
 ///     The characters of an Oblivion PSP pack: one actor per template record (<c>OPTM</c>) that states a body or why it
@@ -42,6 +49,12 @@ internal static class OblivionPspActors
 
     /// <summary>The OPTM field holding the set the template names for its animations.</summary>
     internal const string AnimationSetField = "ActorAnimationSet";
+
+    /// <summary>The OPTM field holding the template's member name as the pack stores it.</summary>
+    internal const string MemberField = "ActorMember";
+
+    /// <summary>The OPTM field naming the member of the animation set.</summary>
+    internal const string AnimationMemberField = "ActorAnimationMember";
 
     /// <summary>The OPTM field saying why the character has no body.</summary>
     internal const string UnavailableField = "ActorBodyUnavailable";
@@ -86,6 +99,16 @@ internal static class OblivionPspActors
         if (body.AnimationSet is { } animationSet)
         {
             yield return (AnimationSetField, animationSet);
+        }
+
+        if (body is { BodyAddress: not null, AnimationMember: { } animationMember })
+        {
+            yield return (AnimationMemberField, animationMember);
+        }
+
+        if (body is { BodyAddress: not null, Member: { } member })
+        {
+            yield return (MemberField, member);
         }
 
         if (body.UnavailableReason is { } reason)
@@ -142,6 +165,10 @@ internal static class OblivionPspActors
             actors.Add(new ClassicActor(record.FormId, record.FullName ?? editorId, editorId, "Character", stats)
             {
                 OblivionPspModel = new OblivionPspActorModel(body, bodySet, head, headPart, reason)
+                {
+                    Member = fields.GetValueOrDefault(MemberField) as string,
+                    AnimationMember = fields.GetValueOrDefault(AnimationMemberField) as string
+                }
             });
         }
 

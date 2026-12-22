@@ -37,6 +37,9 @@ internal sealed class OblivionPspModelContent(OblivionPspZoneImages? images = nu
     /// <summary>The samplers, in index order.</summary>
     public List<SceneSampler> Samplers { get; } = [];
 
+    /// <summary>The skins, in index order.</summary>
+    public List<SceneSkin> Skins { get; } = [];
+
     /// <summary>Material animations with indices into this document's material list.</summary>
     public List<SceneAnimation> Animations { get; } = [];
 

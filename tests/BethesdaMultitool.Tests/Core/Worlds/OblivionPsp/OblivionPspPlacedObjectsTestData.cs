@@ -204,8 +204,10 @@ internal static class OblivionPspPlacedObjectsTestData
         return Clump(frames, geometries, atomics, StoredAtomicFlags);
     }
 
-    /// <summary>A CLUMP chunk as the overload above writes it, its atomics all storing the given flags.</summary>
-    public static byte[] Clump(Frame[] frames, byte[][] geometries, Atom[] atomics, uint atomicFlags)
+    /// <summary>A CLUMP chunk as the overload above writes it, its atomics all storing the given flags and
+    ///     the first frames' extensions holding the given plugin chunks.</summary>
+    public static byte[] Clump(Frame[] frames, byte[][] geometries, Atom[] atomics, uint atomicFlags,
+        params byte[][] framePlugins)
     {
         var frameBody = new List<byte[]> { U32((uint)frames.Length) };
         foreach (var frame in frames)
@@ -216,7 +218,8 @@ internal static class OblivionPspPlacedObjectsTestData
         }
 
         var frameList = Parent(0x0E, new[] { Chunk(0x01, Concat(frameBody.ToArray())) }
-            .Concat(frames.Select(static _ => Chunk(0x03, []))).ToArray());
+            .Concat(frames.Select((_, index) =>
+                Chunk(0x03, index < framePlugins.Length ? framePlugins[index] : []))).ToArray());
         var geometryList = Parent(0x1A, new[] { Chunk(0x01, U32((uint)geometries.Length)) }.Concat(geometries)
             .ToArray());
         var atomicChunks = atomics.Select(atom => Parent(0x14,
