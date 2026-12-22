@@ -34,7 +34,7 @@ Verified as of 2026-12-15. **✅** works · **⭕** partly works (the game's pag
 | [The Elder Scrolls IV: Oblivion](docs/compatibility/the-elder-scrolls-iv-oblivion.md)                                 | PC       | ✅      | ⭕       | ⭕    | ⭕    | ✅   | ✅    | ⭕               | ?     |
 |                                                                                                                       | Xbox 360 | ⭕      | ⭕       | ⭕    | ⭕    | ⭕   | ✅    | ⭕               | ❌    |
 |                                                                                                                       | J2ME     | ⭕      | ⭕       | ⭕    | n/a   | n/a  | ✅    | ⭕               | ⭕    |
-|                                                                                                                       | PSP      | ⭕      | ⭕       | ⭕    | ⭕    | ⭕   | ✅    | ❌               | CLI   |
+|                                                                                                                       | PSP      | ⭕      | ⭕       | ⭕    | ⭕    | ⭕   | ✅    | ⭕               | CLI   |
 | [The Elder Scrolls IV: Oblivion Remastered](docs/compatibility/the-elder-scrolls-iv-oblivion-remastered.md)           | PC       | ✅      | ✅       | ⭕    | ⭕    | ✅   | ✅    | ✅               | ⭕    |
 | [The Elder Scrolls V: Skyrim (Legendary Edition)](docs/compatibility/the-elder-scrolls-v-skyrim-legendary-edition.md) | PC       | ✅      | ⭕       | ⭕    | ⭕    | ⭕   | ⭕    | ⭕               | ⭕    |
 |                                                                                                                       | Xbox 360 | ✅      | ⭕       | ⭕    | ⭕    | ⭕   | ⭕    | ⭕               | ❌    |
