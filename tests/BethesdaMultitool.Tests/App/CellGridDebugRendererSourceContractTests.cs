@@ -37,16 +37,21 @@ public sealed class CellGridDebugRendererSourceContractTests
             "_verticesPerCell = 24;");
     }
 
-    [Fact]
-    public void BlendPreservesDestinationAlphaWithSourceOverComposition()
+    // The grid, and since December 21 the nav mesh and the collision cage: an exported picture was see-through wherever
+    // they lay (owner report), their own opacity written over the solid ground's.
+    [Theory]
+    [InlineData("CellGridDebugRenderer12.cs")]
+    [InlineData("NavMeshRenderer12.cs")]
+    [InlineData("CollisionDebugRenderer12.cs")]
+    public void BlendPreservesDestinationAlphaWithSourceOverComposition(string renderer)
     {
         var source = SourceContract.ReadSource(
             "src", "BethesdaMultitool", "Core", "Formats", "Nif", "Rendering", "D3D12",
-            "CellGridDebugRenderer12.cs");
+            renderer);
         var blend = SourceContract.Extract(
             source,
             "blend.RenderTarget[0] = new D12.RenderTargetBlendDescription",
-            "var psoDesc = new GraphicsPipelineStateDescription");
+            "RenderTargetWriteMask");
 
         Assert.Contains("SourceBlend = D12.Blend.SourceAlpha", blend, StringComparison.Ordinal);
         Assert.Contains("DestinationBlend = D12.Blend.InverseSourceAlpha", blend, StringComparison.Ordinal);

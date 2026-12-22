@@ -195,8 +195,9 @@ internal sealed class CollisionDebugRenderer12 : IDisposable
             SourceBlend = D12.Blend.SourceAlpha,
             DestinationBlend = D12.Blend.InverseSourceAlpha,
             BlendOperation = D12.BlendOperation.Add,
+            // Over what is drawn, in alpha too: an export keeps it, and the ground under the overlay is solid.
             SourceBlendAlpha = D12.Blend.One,
-            DestinationBlendAlpha = D12.Blend.Zero,
+            DestinationBlendAlpha = D12.Blend.InverseSourceAlpha,
             BlendOperationAlpha = D12.BlendOperation.Add,
             RenderTargetWriteMask = D12.ColorWriteEnable.All,
         };
