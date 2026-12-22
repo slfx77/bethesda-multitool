@@ -109,6 +109,69 @@ public sealed class StarfieldLayerStackSelectedSourceTests
         Assert.True(selection.Sequence > sequence);
     }
 
+    /// <summary>
+    ///     A pinned operation works from one database: the file replaced during the pin is not seen until the pin
+    ///     ends (two layers, the scope holding the first receipt again, one read in all), and the first call after
+    ///     the pin reads the new database (three layers), as a call outside a pin always does.
+    /// </summary>
+    [Fact]
+    public void StarfieldLayerStack_APinnedOperationKeepsItsDatabase()
+    {
+        using var files = new Files();
+        files.Write(CdbPath, Database(2));
+        using var resolver = files.Resolver();
+        var selection = resolver.AssetSelection!;
+
+        using (resolver.PinStarfieldMaterialDatabase())
+        {
+            AssetSelectionReceipt original;
+            using (var reads = selection.CaptureReads())
+            {
+                var first = Assert.IsType<StarfieldLayerStack>(resolver.ResolveStarfieldLayerStack(MaterialPath));
+                Assert.Equal(2, first.Layers.Count);
+                original = Assert.Single(reads.Receipts);
+            }
+
+            files.Write(CdbPath, Database(3));
+            using (var reads = selection.CaptureReads())
+            {
+                var second = Assert.IsType<StarfieldLayerStack>(resolver.ResolveStarfieldLayerStack(MaterialPath));
+                Assert.Equal(2, second.Layers.Count);
+                Assert.Same(original, Assert.Single(reads.Receipts));
+            }
+
+            Assert.Equal(1, selection.Sequence);
+            Assert.Null(resolver.PinStarfieldMaterialDatabase());
+        }
+
+        var third = Assert.IsType<StarfieldLayerStack>(resolver.ResolveStarfieldLayerStack(MaterialPath));
+        Assert.Equal(3, third.Layers.Count);
+        Assert.True(selection.Sequence > 1);
+    }
+
+    /// <summary>
+    ///     Near miss of the pin: a database whose read failed is not held. The next lookup in the same pinned
+    ///     operation reads it again, as a lookup outside a pin does.
+    /// </summary>
+    [Fact]
+    public void StarfieldLayerStack_APinnedOperationRereadsADatabaseWhoseReadFailed()
+    {
+        using var files = new Files();
+        var cdb = files.Write(CdbPath, Database(2));
+        using var resolver = files.Resolver();
+
+        using (resolver.PinStarfieldMaterialDatabase())
+        {
+            using (new FileStream(cdb, FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                Assert.Null(resolver.ResolveStarfieldLayerStack(MaterialPath));
+            }
+
+            var stack = Assert.IsType<StarfieldLayerStack>(resolver.ResolveStarfieldLayerStack(MaterialPath));
+            Assert.Equal(2, stack.Layers.Count);
+        }
+    }
+
     /// <summary>A root with <paramref name="layerCount" /> layers and a blender for each upper layer.</summary>
     private static byte[] Database(int layerCount)
     {

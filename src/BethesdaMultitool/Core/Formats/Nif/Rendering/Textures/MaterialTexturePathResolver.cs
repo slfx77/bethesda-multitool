@@ -37,6 +37,66 @@ internal static class MaterialTexturePathResolver
     private static readonly ConditionalWeakTable<object, Lazy<StarfieldMaterialDatabase?>> MaterialDatabases = [];
     private static readonly ConditionalWeakTable<object, SelectedDatabaseCache> SelectedMaterialDatabases = [];
 
+    /// <summary>The databases that operations running on this thread have pinned, innermost first.</summary>
+    [ThreadStatic] private static DatabasePin? t_pinnedDatabase;
+
+    /// <summary>
+    ///     Lets one synchronous operation on this thread work from one material database. A mesh decode asks the
+    ///     database about ten questions for each shape, and every lookup outside a pin first checks the declared
+    ///     mounts for a changed database file: a stat of each mount and a hash, under one lock. Inside a pin the
+    ///     first lookup makes that check and the later ones use its database, each still reporting the database's
+    ///     receipts to the caller's read scope as a cached lookup does. A database replaced during the operation is
+    ///     seen by the first lookup after it; a database whose read failed is read again by the next lookup, pinned
+    ///     or not. Null when an enclosing operation already pinned these sources. Dispose on the pinning thread.
+    /// </summary>
+    internal static IDisposable? PinMaterialDatabase(IReadOnlyList<INifTextureSource> sources)
+    {
+        for (var pin = t_pinnedDatabase; pin is not null; pin = pin.Outer)
+        {
+            if (ReferenceEquals(pin.Sources, sources))
+            {
+                return null;
+            }
+        }
+
+        return t_pinnedDatabase = new DatabasePin(sources, t_pinnedDatabase);
+    }
+
+    private sealed class DatabasePin(IReadOnlyList<INifTextureSource> sources, DatabasePin? outer) : IDisposable
+    {
+        private IReadOnlyList<(SelectedAssetTextureSource Source, AssetSelectionReceipt Receipt)> _reads = [];
+        private StarfieldMaterialDatabase? _value;
+        private bool _held;
+
+        internal IReadOnlyList<INifTextureSource> Sources { get; } = sources;
+        internal DatabasePin? Outer { get; } = outer;
+
+        internal StarfieldMaterialDatabase? Get()
+        {
+            if (!_held)
+            {
+                _value = GetCurrentMaterialDatabase(Sources, out _reads, out _held);
+                return _value;
+            }
+
+            foreach (var read in _reads) read.Source.Selection.ObserveCached([read.Receipt]);
+            return _value;
+        }
+
+        public void Dispose()
+        {
+            Unpin(this);
+        }
+    }
+
+    private static void Unpin(DatabasePin pin)
+    {
+        if (ReferenceEquals(t_pinnedDatabase, pin))
+        {
+            t_pinnedDatabase = pin.Outer;
+        }
+    }
+
     private sealed class SelectedDatabaseCache
     {
         private readonly object _gate = new();
@@ -45,7 +105,13 @@ internal static class MaterialTexturePathResolver
         private bool _initialized;
         private List<(SelectedAssetTextureSource Source, AssetSelectionReceipt Receipt)> _reads = [];
 
-        internal StarfieldMaterialDatabase? Get(IReadOnlyList<INifTextureSource> sources)
+        /// <param name="sources">The ordered sources this cache belongs to.</param>
+        /// <param name="databaseReads">The reads the returned database came from.</param>
+        /// <param name="held">False when a read failed, so the next lookup must read again.</param>
+        internal StarfieldMaterialDatabase? Get(
+            IReadOnlyList<INifTextureSource> sources,
+            out IReadOnlyList<(SelectedAssetTextureSource Source, AssetSelectionReceipt Receipt)> databaseReads,
+            out bool held)
         {
             lock (_gate)
             {
@@ -53,6 +119,8 @@ internal static class MaterialTexturePathResolver
                 if (_initialized && identity == _identity)
                 {
                     foreach (var read in _reads) read.Source.Selection.ObserveCached([read.Receipt]);
+                    databaseReads = _reads;
+                    held = true;
                     return _value;
                 }
                 var reads = new List<(SelectedAssetTextureSource Source, AssetSelectionReceipt Receipt)>();
@@ -65,6 +133,8 @@ internal static class MaterialTexturePathResolver
                 _identity = identity;
                 _value = value;
                 _reads = reads;
+                databaseReads = reads;
+                held = _initialized;
                 return value;
             }
         }
@@ -491,8 +561,31 @@ internal static class MaterialTexturePathResolver
 
     private static StarfieldMaterialDatabase? GetMaterialDatabase(IReadOnlyList<INifTextureSource> sources)
     {
+        for (var pin = t_pinnedDatabase; pin is not null; pin = pin.Outer)
+        {
+            if (ReferenceEquals(pin.Sources, sources))
+            {
+                return pin.Get();
+            }
+        }
+
+        return GetCurrentMaterialDatabase(sources, out _, out _);
+    }
+
+    /// <summary>The database as the declared mounts hold it now: checked against the disk during the call.</summary>
+    private static StarfieldMaterialDatabase? GetCurrentMaterialDatabase(
+        IReadOnlyList<INifTextureSource> sources,
+        out IReadOnlyList<(SelectedAssetTextureSource Source, AssetSelectionReceipt Receipt)> databaseReads,
+        out bool held)
+    {
         if (sources.Any(source => source is SelectedAssetTextureSource))
-            return SelectedMaterialDatabases.GetValue(sources, static _ => new SelectedDatabaseCache()).Get(sources);
+        {
+            return SelectedMaterialDatabases.GetValue(sources, static _ => new SelectedDatabaseCache())
+                .Get(sources, out databaseReads, out held);
+        }
+
+        databaseReads = [];
+        held = true;
         var lazy = MaterialDatabases.GetValue(
             sources,
             _ => new Lazy<StarfieldMaterialDatabase?>(

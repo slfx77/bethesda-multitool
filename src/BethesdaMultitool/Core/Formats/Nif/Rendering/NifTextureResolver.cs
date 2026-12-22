@@ -473,6 +473,15 @@ internal sealed class NifTextureResolver : IDisposable
     }
 
     /// <summary>
+    ///     Lets one synchronous operation on this thread, such as the extraction of one model, ask all its Starfield
+    ///     material questions of one database: see <see cref="MaterialTexturePathResolver.PinMaterialDatabase" />.
+    /// </summary>
+    internal IDisposable? PinStarfieldMaterialDatabase()
+    {
+        return _sources.Count == 0 ? null : MaterialTexturePathResolver.PinMaterialDatabase(_sources);
+    }
+
+    /// <summary>
     ///     Resolves the effective root CE2Material two-sided flag. Null fails closed; the caller may
     ///     OR only a resolved positive value into render state shared by World Viewer and Mesh Viewer.
     /// </summary>

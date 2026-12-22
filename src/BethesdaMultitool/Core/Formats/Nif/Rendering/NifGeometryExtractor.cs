@@ -209,6 +209,8 @@ internal static class NifGeometryExtractor
         PrecombinedModelGeometry? precombinedGeometry = null,
         string? hourGroupModelPath = null)
     {
+        // Starfield asks its material database about ten questions for each shape: one database for the model.
+        using var materialDatabase = textureResolver?.PinStarfieldMaterialDatabase();
         preSkinMorphTarget?.ValidateSource(data, preSkinMorphDeltas);
         if (nif.Blocks.Count == 0)
         {
