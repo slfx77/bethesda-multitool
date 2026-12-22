@@ -70,20 +70,17 @@ internal static class GpuShaderCompiler12
     /// <param name="fileName">Exact embedded shader file name, resolved case-insensitively.</param>
     /// <param name="entryPoint">HLSL entry point for the requested permutation.</param>
     /// <param name="profile">Native compiler target profile.</param>
-    /// <param name="macros">Permutation definitions, extended by the active shadow-comparison policy.</param>
+    /// <param name="macros">Permutation definitions.</param>
     /// <returns>Read-only DXBC retaining the same backing storage for every cached permutation.</returns>
     /// <exception cref="FileNotFoundException">The embedded shader cannot be resolved.</exception>
     /// <exception cref="InvalidOperationException">Source compilation fails after pack fallback.</exception>
     internal static ReadOnlyMemory<byte> Compile(
         string fileName, string entryPoint, string profile, params ShaderMacro[] macros)
     {
-        var effectiveMacros = ShadowComparisonPcf12.ApplyRuntimeOptIn(fileName, profile, macros);
-        var key = BuildCacheKey(fileName, entryPoint, profile, effectiveMacros);
+        var key = BuildCacheKey(fileName, entryPoint, profile, macros);
         if (BytecodeCache.TryGetValue(key, out var cached))
         {
             Interlocked.Increment(ref _cacheHitCount);
-            ShadowComparisonPcf12.TraceSuccessfulShader(
-                fileName, entryPoint, profile, effectiveMacros, key, cached.Span, true);
             return cached;
         }
 
@@ -100,7 +97,7 @@ internal static class GpuShaderCompiler12
                 Log.Debug(
                     "GpuShaderCompiler12: shipped DXBC {0} [{1}/{2}{3}] " +
                     "(precompiled={4} cacheHits={5})",
-                    fileName, entryPoint, profile, DescribeMacros(effectiveMacros),
+                    fileName, entryPoint, profile, DescribeMacros(macros),
                     PrecompiledHitCount, CacheHitCount);
             }
             else
@@ -108,9 +105,6 @@ internal static class GpuShaderCompiler12
                 Interlocked.Increment(ref _cacheHitCount);
             }
 
-            ShadowComparisonPcf12.TraceSuccessfulShader(
-                fileName, entryPoint, profile, effectiveMacros, key, selectedPrecompiled.Span,
-                !added);
             return selectedPrecompiled;
         }
 
@@ -125,14 +119,10 @@ internal static class GpuShaderCompiler12
         }
 
         ReadOnlyMemory<byte> bytecode = CompileSource(
-            ReadSource(fileName), fileName, entryPoint, profile, effectiveMacros);
+            ReadSource(fileName), fileName, entryPoint, profile, macros);
         // GetOrAdd rather than indexer assignment: a concurrent duplicate compile is wasteful but
         // harmless, and callers must all observe the same backing memory.
-        var selectedBytecode = BytecodeCache.GetOrAdd(key, bytecode);
-        ShadowComparisonPcf12.TraceSuccessfulShader(
-            fileName, entryPoint, profile, effectiveMacros, key, selectedBytecode.Span,
-            !selectedBytecode.Equals(bytecode));
-        return selectedBytecode;
+        return BytecodeCache.GetOrAdd(key, bytecode);
     }
 
     /// <summary>

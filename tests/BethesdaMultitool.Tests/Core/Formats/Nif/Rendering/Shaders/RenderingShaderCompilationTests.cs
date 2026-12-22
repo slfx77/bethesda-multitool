@@ -94,15 +94,6 @@ public sealed class RenderingShaderCompilationTests
     }
 
     [Fact]
-    public void ShadowComparisonPcfPermutationsCompile()
-    {
-        foreach (var permutation in ShaderPermutations.ShadowComparisonPcf)
-        {
-            Compile(permutation.File, permutation.EntryPoint, permutation.Profile, permutation.Macros);
-        }
-    }
-
-    [Fact]
     public void Fallout76FloatOpticsPermutationsCompile()
     {
         var permutations = ShaderPermutations.Water

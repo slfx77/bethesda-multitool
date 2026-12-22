@@ -209,9 +209,7 @@ public static class Program
                         EnvironmentVariables.Get(
                             EnvironmentVariables.Viewer.ReferencePipelineStatistics),
                     ["inheritedStateTrace"] =
-                        EnvironmentVariables.Get(EnvironmentVariables.Viewer.InheritedStateTrace),
-                    ["shadowComparisonPcf"] =
-                        EnvironmentVariables.Get(EnvironmentVariables.Viewer.ShadowComparisonPcf)
+                        EnvironmentVariables.Get(EnvironmentVariables.Viewer.InheritedStateTrace)
                 });
             }
         }

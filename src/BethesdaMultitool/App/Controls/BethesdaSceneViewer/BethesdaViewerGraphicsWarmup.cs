@@ -211,7 +211,6 @@ internal static class BethesdaViewerGraphicsWarmup
     {
         RuntimeHelpers.RunClassConstructor(typeof(GpuShaderCompiler12).TypeHandle);
         RuntimeHelpers.RunClassConstructor(typeof(ShaderPermutations).TypeHandle);
-        RuntimeHelpers.RunClassConstructor(typeof(ShadowComparisonPcf12).TypeHandle);
         RuntimeHelpers.RunClassConstructor(typeof(GpuDevice12).TypeHandle);
         RuntimeHelpers.RunClassConstructor(typeof(GpuTonemapPass12).TypeHandle);
         RuntimeHelpers.RunClassConstructor(typeof(GpuRootSignature12).TypeHandle);

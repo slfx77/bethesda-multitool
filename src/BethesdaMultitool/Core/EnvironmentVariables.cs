@@ -345,12 +345,6 @@ internal static class EnvironmentVariables
             "FALLOUT_VIEWER_REFERENCE_PIPELINE_STATISTICS";
 
         /// <summary>
-        ///     Opt-in four-sample comparison-filtered shadow PCF. Unset/0 preserves the established
-        ///     nine-gather implementation so the GPU change can be benchmarked with the same binary.
-        /// </summary>
-        public const string ShadowComparisonPcf = "FALLOUT_VIEWER_SHADOW_COMPARISON_PCF";
-
-        /// <summary>
         ///     Diagnostic-only inherited-state trace (R1 instrument C0.3c): each World-tab render body (live,
         ///     capture, top-down, export) writes the renderer state it inherits from the previous body as
         ///     <c>inherited-state</c> profiler-trace events. Unset/0 runs none of it; "1" only reads state, so no

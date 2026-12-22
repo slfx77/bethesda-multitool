@@ -57,7 +57,8 @@
 .PARAMETER AllowedConfigurationDifference
   startup-event fields that may differ between runs (the intended A/B knob, if any). Per-run artifact paths
   (profileOutput, profileJsonl, profileEndCapture, scenarioOutput, captureFrame) are always compared only as
-  present or absent.
+  present or absent. A field of a removed switch ($retiredStartupFields) is left out when it is unset, so a run
+  from before its removal compares with a run from after it; a set value still counts as a difference.
 
 .PARAMETER ArtifactRoot
   Root every profile-end capture and the report must lie under. Defaults to the repository's TestOutput.
@@ -128,6 +129,9 @@ $gateDefinitions = @(
 
 # Per-run artifact paths: compared as present or absent, never by value.
 $runArtifactFields = @('profileOutput', 'profileJsonl', 'profileEndCapture', 'scenarioOutput', 'captureFrame')
+# Startup fields of switches the renderer no longer has. A trace from before a removal records the field, null when
+# the switch was unset; a trace from after it has no field. Unset and absent are the same configuration.
+$retiredStartupFields = @('shadowComparisonPcf')
 $workloadFields = @(
   'totalCells', 'visibleTerrainAvg', 'visibleReferencesAvg', 'refsDrawnAvg', 'refsSubmeshAvg',
   'refsInstancesAvg', 'refsOpaqueSurvivingDrawsAvg'
@@ -243,6 +247,10 @@ function ConvertTo-ConfigurationMap {
     }
 
     $value = $property.Value
+    if ($property.Name -in $retiredStartupFields -and $null -eq $value) {
+      continue
+    }
+
     if ($property.Name -in $runArtifactFields) {
       $value = if ([string]::IsNullOrWhiteSpace([string]$value)) { $null } else { '<run-artifact>' }
     }

@@ -356,23 +356,6 @@ internal sealed class GpuRootSignature12 : IDisposable
                 0f,
                 float.MaxValue,
                 ShaderVisibility.Pixel),
-            // s7: opt-in comparison-linear PCF sampler. Kept separate from legacy s3 so the
-            // default GatherRed path is unchanged. SampleCmp's comparison value is the source;
-            // reversed-Z visibility is therefore strict GREATER (reference > stored), matching
-            // `1 - step(reference, stored)` including its shadowed equality case.
-            new StaticSamplerDescription(
-                7,
-                Filter.ComparisonMinMagLinearMipPoint,
-                TextureAddressMode.Clamp,
-                TextureAddressMode.Clamp,
-                TextureAddressMode.Clamp,
-                0f,
-                1,
-                ComparisonFunction.Greater,
-                StaticBorderColor.OpaqueBlack,
-                0f,
-                0f,
-                ShaderVisibility.Pixel),
             // s9: Morrowind's NiTextureEffect sphere pass (TRILERP, WRAP/WRAP).
             new StaticSamplerDescription(
                 9, Filter.MinMagMipLinear,

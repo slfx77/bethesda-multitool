@@ -18,7 +18,7 @@ public sealed class ModernStandardOpaqueShaderIntegrationContractTests
     private const string DoubleSidedMacro = "REFERENCE_MODERN_STANDARD_DOUBLE_SIDED";
 
     [Fact]
-    public void ProductionPermutationInventoryCoversEveryRuntimeVariantAndItsPcfCrossProduct()
+    public void ProductionPermutationInventoryCoversEveryRuntimeVariant()
     {
         var expectedVariantKeys = new[]
         {
@@ -55,19 +55,10 @@ public sealed class ModernStandardOpaqueShaderIntegrationContractTests
             directVertexVariants.Select(VariantKey).Order(StringComparer.Ordinal));
         Assert.All(directVertexVariants, AssertReferenceDirectVertexShader);
 
-        var pcfVariants = ShaderPermutations.ShadowComparisonPcf
-            .Where(IsModernStandard)
-            .ToArray();
-        Assert.Equal(expectedVariantKeys, pcfVariants.Select(VariantKey).Order(StringComparer.Ordinal));
-        Assert.All(pcfVariants, permutation =>
-            Assert.Contains(
-                permutation.Macros,
-                macro => macro.Name == ShadowComparisonPcf12.ShaderMacroName && macro.Definition == "1"));
-
-        // RenderingShaderCompilationTests iterates All. Pinning all ten entries here makes that
+        // RenderingShaderCompilationTests iterates All. Pinning all seven entries here makes that
         // loop a compile gate for both direct and instanced stage-matched VS pairs plus all three
-        // base and PCF PS forms.
-        Assert.Equal(10, ShaderPermutations.All.Count(IsModernStandard));
+        // PS forms.
+        Assert.Equal(7, ShaderPermutations.All.Count(IsModernStandard));
     }
 
     /// <summary>Pins atomic specialization publication, classifier routing and membership in retained fixed-pipeline retirement.</summary>
@@ -454,7 +445,6 @@ public sealed class ModernStandardOpaqueShaderIntegrationContractTests
     private static string VariantKey(ShaderPermutation permutation)
     {
         return string.Join(",", permutation.Macros
-            .Where(macro => macro.Name != ShadowComparisonPcf12.ShaderMacroName)
             .Select(macro => macro.Name)
             .Order(StringComparer.Ordinal));
     }
