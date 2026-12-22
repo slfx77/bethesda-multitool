@@ -192,6 +192,60 @@ public sealed class WorldRenderInfrastructureTests
         Assert.DoesNotContain(candidates, r => r.FormId == outside.FormId);
     }
 
+    /// <summary>
+    ///     The ranges name exactly the placements the copying query returns, in the same order, with and without a
+    ///     frustum: the drawn cull reads its candidates through them.
+    /// </summary>
+    [Fact]
+    public void WorldRenderCache_QueryPlacementRanges_NameTheSamePlacementsInTheSameOrder()
+    {
+        var placed = new List<PlacedReference>();
+        for (var i = 0; i < 40; i++)
+        {
+            placed.Add(RenderablePlacement(
+                (uint)(0x300 + i),
+                (i % 8) * 500f,
+                (i / 8) * 700f,
+                new ObjectBounds { X1 = -64, X2 = 64, Y1 = -64, Y2 = 64 }));
+        }
+
+        var cell = new CellRecord { FormId = 0x2FF, GridX = 0, GridY = 0, PlacedObjects = placed };
+        var cache = new WorldRenderCache();
+        Frustum?[] frustums = [null, Frustum.FromViewProjection(Matrix4x4.CreateScale(1f / 1500f))];
+        float[] reaches = [200f, 900f, 2500f, 10_000f];
+        foreach (var frustum in frustums)
+        {
+            foreach (var reach in reaches)
+            {
+                var copied = new List<RenderableReference>();
+                var total = cache.QueryPlacementCandidates(cell, 600f, 400f, reach, frustum, 16f, copied, 300f);
+                var ranges = new List<ReferencePlacementRange>();
+                var placements = cache.QueryPlacementRanges(
+                    cell, 600f, 400f, reach, frustum, 16f, ranges, out var candidateCount, 300f);
+
+                Assert.Equal(40, total);
+                Assert.Equal(copied.Count, candidateCount);
+                var named = new List<RenderableReference>();
+                foreach (var range in ranges)
+                {
+                    Assert.True(range.Count > 0);
+                    named.AddRange(placements.Slice(range.Start, range.Count));
+                }
+
+                Assert.Equal(copied, named);
+            }
+        }
+
+        // The reaches above must separate: nothing, some and all of the cell.
+        var none = new List<ReferencePlacementRange>();
+        cache.QueryPlacementRanges(cell, 50_000f, 50_000f, 200f, null, 0f, none, out var noneCount);
+        Assert.Empty(none);
+        Assert.Equal(0, noneCount);
+        var all = new List<ReferencePlacementRange>();
+        cache.QueryPlacementRanges(cell, 600f, 400f, 10_000f, null, 0f, all, out var allCount);
+        Assert.Equal(40, allCount);
+    }
+
     [Fact]
     public void ResolveEffectiveWaterHeight_CellSentinelFallsBackToWorldspaceDefault()
     {

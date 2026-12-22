@@ -649,8 +649,8 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
     public bool LiveParticlesEnabled { get; set; } = ParticleLiveSettings.Enabled;
     private readonly List<global::BethesdaMultitool.Core.WorldData.WorldSpatialCell> _candidateCells = new();
 
-    // Candidates returned by the per-cell spatial broadphase before exact sphere/frustum cull.
-    private readonly List<RenderableReference> _cullCandidateScratch = new(256);
+    // Runs of a cell's placements the per-cell spatial broadphase admits, before the exact sphere/frustum cull.
+    private readonly List<ReferencePlacementRange> _cullRangeScratch = new(64);
 
     // Visible cells materialized once per establishment so the cull can index (and partition) them.
     private readonly List<CellRecord> _cullCellScratch = new(1024);
@@ -716,7 +716,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
     /// an establishment allocating fresh lists would undo the frame's allocation budget.</summary>
     private sealed class CullPartitionState
     {
-        public readonly List<RenderableReference> Candidates = new(256);
+        public readonly List<ReferencePlacementRange> Ranges = new(64);
         public readonly List<RenderableReference> Survivors = new(1024);
         public readonly List<RenderableReference> ShadowOnly = new(128);
         public readonly ReferencePlacementQueryCounters QueryCounters = new();
@@ -2968,33 +2968,39 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
             {
                 for (var ci = 0; ci < cellCount; ci++)
                 {
-                    _cullCandidateScratch.Clear();
-                    var totalPlacements = _renderCache.QueryPlacementCandidates(
+                    // Candidates are tested where the cell stores them: only a survivor is copied.
+                    _cullRangeScratch.Clear();
+                    var placements = _renderCache.QueryPlacementRanges(
                         _cullCellScratch[ci], cullX, cullY, broadphaseReach, broadphaseFrustum,
-                        FrustumCullMargin + frustumSlack, _cullCandidateScratch, broadphaseRingReach,
-                        _meshLocalRadius, _maxMeshLocalRadius, _cullQueryCounters);
-                    if (totalPlacements == 0 || _cullCandidateScratch.Count == 0) continue;
+                        FrustumCullMargin + frustumSlack, _cullRangeScratch, out var cellCandidates,
+                        broadphaseRingReach, _meshLocalRadius, _maxMeshLocalRadius, _cullQueryCounters);
+                    if (cellCandidates == 0) continue;
 
                     cellsVisited++;
-                    candidates += _cullCandidateScratch.Count;
-                    foreach (var r in _cullCandidateScratch)
+                    candidates += cellCandidates;
+                    foreach (var range in _cullRangeScratch)
                     {
-                        var verdict = TestCandidate(in r);
-                        switch (verdict)
+                        var rangeEnd = range.Start + range.Count;
+                        for (var i = range.Start; i < rangeEnd; i++)
                         {
-                            case CullVerdict.Survivor:
-                                _cachedCullSurvivors.Add(r);
-                                break;
-                            case CullVerdict.ShadowOnlyCaster:
-                                _cachedShadowOnlyCasters.Add(r);
-                                culled++;
-                                break;
-                            default:
-                                culled++;
-                                break;
-                        }
+                            ref readonly var r = ref placements[i];
+                            var verdict = TestCandidate(in r);
+                            switch (verdict)
+                            {
+                                case CullVerdict.Survivor:
+                                    _cachedCullSurvivors.Add(r);
+                                    break;
+                                case CullVerdict.ShadowOnlyCaster:
+                                    _cachedShadowOnlyCasters.Add(r);
+                                    culled++;
+                                    break;
+                                default:
+                                    culled++;
+                                    break;
+                            }
 
-                        cullReasons.Count(verdict);
+                            cullReasons.Count(verdict);
+                        }
                     }
                 }
             }
@@ -3018,33 +3024,38 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                     var end = Math.Min(start + perPartition, cellCount);
                     for (var ci = start; ci < end; ci++)
                     {
-                        state.Candidates.Clear();
-                        var totalPlacements = _renderCache.QueryPlacementCandidates(
+                        state.Ranges.Clear();
+                        var placements = _renderCache.QueryPlacementRanges(
                             _cullCellScratch[ci], cullX, cullY, broadphaseReach, broadphaseFrustum,
-                            FrustumCullMargin + frustumSlack, state.Candidates, broadphaseRingReach,
-                            _meshLocalRadius, _maxMeshLocalRadius, state.QueryCounters);
-                        if (totalPlacements == 0 || state.Candidates.Count == 0) continue;
+                            FrustumCullMargin + frustumSlack, state.Ranges, out var cellCandidates,
+                            broadphaseRingReach, _meshLocalRadius, _maxMeshLocalRadius, state.QueryCounters);
+                        if (cellCandidates == 0) continue;
 
                         state.CellsVisited++;
-                        state.CandidateCount += state.Candidates.Count;
-                        foreach (var r in state.Candidates)
+                        state.CandidateCount += cellCandidates;
+                        foreach (var range in state.Ranges)
                         {
-                            var verdict = TestCandidate(in r);
-                            switch (verdict)
+                            var rangeEnd = range.Start + range.Count;
+                            for (var i = range.Start; i < rangeEnd; i++)
                             {
-                                case CullVerdict.Survivor:
-                                    state.Survivors.Add(r);
-                                    break;
-                                case CullVerdict.ShadowOnlyCaster:
-                                    state.ShadowOnly.Add(r);
-                                    state.Culled++;
-                                    break;
-                                default:
-                                    state.Culled++;
-                                    break;
-                            }
+                                ref readonly var r = ref placements[i];
+                                var verdict = TestCandidate(in r);
+                                switch (verdict)
+                                {
+                                    case CullVerdict.Survivor:
+                                        state.Survivors.Add(r);
+                                        break;
+                                    case CullVerdict.ShadowOnlyCaster:
+                                        state.ShadowOnly.Add(r);
+                                        state.Culled++;
+                                        break;
+                                    default:
+                                        state.Culled++;
+                                        break;
+                                }
 
-                            state.Reasons.Count(verdict);
+                                state.Reasons.Count(verdict);
+                            }
                         }
                     }
                 });

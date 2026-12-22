@@ -745,6 +745,45 @@ internal sealed class WorldRenderCache : ITrackableResource
     }
 
     /// <summary>
+    ///     The buckets <see cref="QueryPlacementCandidates" /> would copy out, as ranges over the cell's own placements
+    ///     in the same order, for a caller that tests the placements where they are stored. The drawn cull looks at
+    ///     about 600,000 candidates of some 150 bytes each in Skyrim Special Edition and keeps about 22,000: copying
+    ///     every candidate into a list and again out of it moved far more memory than the tests read.
+    /// </summary>
+    /// <param name="cell">Cell to query.</param>
+    /// <param name="centerX">Camera X.</param>
+    /// <param name="centerY">Camera Y.</param>
+    /// <param name="radius">Reach of the square footprint's broadphase.</param>
+    /// <param name="frustum">Broadphase frustum, or null for none.</param>
+    /// <param name="frustumMargin">Margin the bucket bounds grow by for the frustum test.</param>
+    /// <param name="destination">Receives the ranges; not cleared here.</param>
+    /// <param name="candidateCount">The number of placements in the ranges added.</param>
+    /// <param name="ringRadius">The sun-shadow caster ring's half-extent, 0 for none.</param>
+    /// <param name="resolvedLocalRadius">Known resolved local radii by mesh id, or null.</param>
+    /// <param name="maxResolvedLocalRadius">The largest value that dictionary holds (or more).</param>
+    /// <param name="counters">Optional counts of the resolved-bounds stage.</param>
+    /// <returns>The cell's placements; each range added points into it. Valid while the cell's index is installed.</returns>
+    internal ReadOnlySpan<RenderableReference> QueryPlacementRanges(
+        CellRecord cell,
+        float centerX,
+        float centerY,
+        float radius,
+        Frustum? frustum,
+        float frustumMargin,
+        List<ReferencePlacementRange> destination,
+        out int candidateCount,
+        float ringRadius = 0f,
+        Dictionary<uint, float>? resolvedLocalRadius = null,
+        float maxResolvedLocalRadius = 0f,
+        ReferencePlacementQueryCounters? counters = null)
+    {
+        var index = GetPlacementIndex(cell);
+        candidateCount = index.QueryRanges(centerX, centerY, radius, frustum, frustumMargin, destination, ringRadius,
+            resolvedLocalRadius, maxResolvedLocalRadius, counters);
+        return index.Placements;
+    }
+
+    /// <summary>
     ///     Builds the placement list and spatial index of every cell here that has none, handing the cells out one at a
     ///     time. Building a dense cell takes many times longer than testing it: at a camera jump in Fallout 4's Boston 49
     ///     unvisited cells took 446 ms of one frame when the cull's two partitions built them as they reached them.
@@ -1143,6 +1182,9 @@ internal sealed class ReferencePlacementSpatialIndex
     /// <summary>Per bucket and mesh, the largest placement scale and stored-sphere offset (C.7).</summary>
     internal ReadOnlySpan<ReferencePlacementMeshGroup> MeshGroups => _groups;
 
+    /// <summary>The cell's placements in bucket order; a range from <see cref="QueryRanges" /> points into it.</summary>
+    internal ReadOnlySpan<RenderableReference> Placements => _placements;
+
     /// <summary>
     ///     Approximate managed footprint: two bounds vectors and a range per bucket, plus the
     ///     resolved-bounds terms (16 bytes per bucket, 12 per mesh group), and nothing
@@ -1270,23 +1312,10 @@ internal sealed class ReferencePlacementSpatialIndex
         var margin = frustumMargin > 0f ? new Vector3(frustumMargin) : Vector3.Zero;
         foreach (var bucket in _buckets)
         {
-            if (!IntersectsCylinder(bucket.Min, bucket.Max, centerX, centerY, radiusSq))
+            if (!Admits(in bucket, centerX, centerY, radiusSq, frustum, margin, ringRadius, resolvedLocalRadius,
+                    maxResolvedLocalRadius, counters))
             {
                 continue;
-            }
-
-            if (frustum.HasValue)
-            {
-                var min = bucket.Min - margin;
-                var max = bucket.Max + margin;
-                if (!frustum.Value.IntersectsAabb(min, max) &&
-                    !OverlapsChebyshevSquare(min, max, centerX, centerY, ringRadius) &&
-                    (resolvedLocalRadius is null ||
-                     !AdmitsResolvedBounds(bucket, frustum.Value, min, max, centerX, centerY, ringRadius,
-                         resolvedLocalRadius, maxResolvedLocalRadius, counters)))
-                {
-                    continue;
-                }
             }
 
             var end = bucket.Start + bucket.Count;
@@ -1295,6 +1324,87 @@ internal sealed class ReferencePlacementSpatialIndex
                 destination.Add(_placements[i]);
             }
         }
+    }
+
+    /// <summary>
+    ///     The buckets <see cref="Query" /> admits, in the same order, as ranges over <see cref="Placements" /> instead
+    ///     of copies of their placements.
+    /// </summary>
+    /// <param name="centerX">Camera X.</param>
+    /// <param name="centerY">Camera Y.</param>
+    /// <param name="radius">Reach of the square footprint's broadphase.</param>
+    /// <param name="frustum">Broadphase frustum, or null for none.</param>
+    /// <param name="frustumMargin">Margin the bucket bounds grow by for the frustum test.</param>
+    /// <param name="destination">Receives the ranges; not cleared here.</param>
+    /// <param name="ringRadius">The caster ring's half-extent, 0 for none.</param>
+    /// <param name="resolvedLocalRadius">Known resolved local radii by mesh id, or null.</param>
+    /// <param name="maxResolvedLocalRadius">The largest value that dictionary holds (or more).</param>
+    /// <param name="counters">Optional exact-stage and admission counts.</param>
+    /// <returns>The number of placements in the ranges added.</returns>
+    internal int QueryRanges(
+        float centerX,
+        float centerY,
+        float radius,
+        Frustum? frustum,
+        float frustumMargin,
+        List<ReferencePlacementRange> destination,
+        float ringRadius = 0f,
+        Dictionary<uint, float>? resolvedLocalRadius = null,
+        float maxResolvedLocalRadius = 0f,
+        ReferencePlacementQueryCounters? counters = null)
+    {
+        var radiusSq = radius * radius;
+        var margin = frustumMargin > 0f ? new Vector3(frustumMargin) : Vector3.Zero;
+        var count = 0;
+        foreach (var bucket in _buckets)
+        {
+            if (bucket.Count == 0 ||
+                !Admits(in bucket, centerX, centerY, radiusSq, frustum, margin, ringRadius, resolvedLocalRadius,
+                    maxResolvedLocalRadius, counters))
+            {
+                continue;
+            }
+
+            destination.Add(new ReferencePlacementRange(bucket.Start, bucket.Count));
+            count += bucket.Count;
+        }
+
+        return count;
+    }
+
+    /// <summary>Whether a bucket's bounds may intersect the visibility volume: the test both queries share.</summary>
+    /// <param name="bucket">The bucket.</param>
+    /// <param name="centerX">Camera X.</param>
+    /// <param name="centerY">Camera Y.</param>
+    /// <param name="radiusSq">The broadphase reach, squared.</param>
+    /// <param name="frustum">Broadphase frustum, or null for none.</param>
+    /// <param name="margin">The frustum margin on each axis.</param>
+    /// <param name="ringRadius">The caster ring's half-extent, 0 for none.</param>
+    /// <param name="resolvedLocalRadius">Known resolved local radii by mesh id, or null.</param>
+    /// <param name="maxResolvedLocalRadius">The largest value that dictionary holds (or more).</param>
+    /// <param name="counters">Optional exact-stage and admission counts.</param>
+    /// <returns>Whether the bucket's placements are candidates.</returns>
+    private bool Admits(in ReferencePlacementBucket bucket, float centerX, float centerY, float radiusSq,
+        Frustum? frustum, Vector3 margin, float ringRadius, Dictionary<uint, float>? resolvedLocalRadius,
+        float maxResolvedLocalRadius, ReferencePlacementQueryCounters? counters)
+    {
+        if (!IntersectsCylinder(bucket.Min, bucket.Max, centerX, centerY, radiusSq))
+        {
+            return false;
+        }
+
+        if (!frustum.HasValue)
+        {
+            return true;
+        }
+
+        var min = bucket.Min - margin;
+        var max = bucket.Max + margin;
+        return frustum.Value.IntersectsAabb(min, max) ||
+               OverlapsChebyshevSquare(min, max, centerX, centerY, ringRadius) ||
+               (resolvedLocalRadius is not null &&
+                AdmitsResolvedBounds(bucket, frustum.Value, min, max, centerX, centerY, ringRadius,
+                    resolvedLocalRadius, maxResolvedLocalRadius, counters));
     }
 
     /// <summary>
@@ -1404,6 +1514,11 @@ internal sealed class ReferencePlacementSpatialIndex
 /// <param name="MaxScale">The largest uniform scale of the mesh's placements in the bucket.</param>
 /// <param name="MaxOffsetMinusRadius">The largest offset of the placement origin, less the stored radius.</param>
 internal readonly record struct ReferencePlacementMeshGroup(uint MeshId, float MaxScale, float MaxOffsetMinusRadius);
+
+/// <summary>A run of one cell's placements that a broadphase query admitted.</summary>
+/// <param name="Start">Index of the first placement in the cell's placements.</param>
+/// <param name="Count">Number of placements in the run.</param>
+internal readonly record struct ReferencePlacementRange(int Start, int Count);
 
 /// <summary>Counts of the drawn broadphase's resolved-bounds stage (C.7); one instance per thread of a cull.</summary>
 internal sealed class ReferencePlacementQueryCounters
