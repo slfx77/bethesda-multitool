@@ -48,6 +48,38 @@ public class NifAnimationEvaluationTests
         Assert.Equal(expected.W, half.W, 4);
     }
 
+    [Fact]
+    public void Sampler_AllocatesNothing()
+    {
+        // Runs for every bone of every skinned mesh each frame: a closure per sample fed the collector.
+        var quarterTurn = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, MathF.PI / 2f);
+        NifQuatKey[] rotations = [new(0f, Quaternion.Identity), new(1f, quarterTurn), new(2f, Quaternion.Identity)];
+        NifVec3Key[] translations = [new(0f, Vector3.Zero), new(1f, Vector3.One), new(2f, Vector3.UnitX)];
+        NifFloatKey[] scales = [new(0f, 1f), new(1f, 2f), new(2f, 1f)];
+        var sum = Sample(rotations, translations, scales);
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        sum += Sample(rotations, translations, scales);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Equal(0, allocated);
+        Assert.True(float.IsFinite(sum));
+
+        static float Sample(NifQuatKey[] rotations, NifVec3Key[] translations, NifFloatKey[] scales)
+        {
+            var sum = 0f;
+            for (var step = 0; step < 256; step++)
+            {
+                var time = step / 100f - 0.25f;
+                sum += NifTrackSampler.SampleRotation(rotations, time).W;
+                sum += NifTrackSampler.SampleTranslation(translations, time).X;
+                sum += NifTrackSampler.SampleScale(scales, time);
+            }
+
+            return sum;
+        }
+    }
+
     [Theory]
     [InlineData(-1f, 0)]
     [InlineData(0f, 0)]

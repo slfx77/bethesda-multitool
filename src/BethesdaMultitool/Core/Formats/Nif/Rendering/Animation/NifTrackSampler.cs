@@ -44,7 +44,7 @@ internal static class NifTrackSampler
     internal static Quaternion SampleRotation(
         NifQuatKey[] keys, float time, NifKeyInterpolation interpolation = NifKeyInterpolation.Linear)
     {
-        var (lo, hi, frac) = Bracket(keys.Length, i => keys[i].Time, time);
+        var (lo, hi, frac) = Bracket(keys, time);
         if (lo == hi || interpolation == NifKeyInterpolation.Constant)
         {
             return Quaternion.Normalize(keys[lo].Value);
@@ -56,7 +56,7 @@ internal static class NifTrackSampler
     internal static Vector3 SampleTranslation(
         NifVec3Key[] keys, float time, NifKeyInterpolation interpolation = NifKeyInterpolation.Linear)
     {
-        var (lo, hi, frac) = Bracket(keys.Length, i => keys[i].Time, time);
+        var (lo, hi, frac) = Bracket(keys, time);
         if (lo == hi || interpolation == NifKeyInterpolation.Constant)
         {
             return keys[lo].Value;
@@ -72,7 +72,7 @@ internal static class NifTrackSampler
     internal static float SampleScale(
         NifFloatKey[] keys, float time, NifKeyInterpolation interpolation = NifKeyInterpolation.Linear)
     {
-        var (lo, hi, frac) = Bracket(keys.Length, i => keys[i].Time, time);
+        var (lo, hi, frac) = Bracket(keys, time);
         return lo == hi || interpolation == NifKeyInterpolation.Constant
             ? keys[lo].Value
             : float.Lerp(keys[lo].Value, keys[hi].Value, frac);
@@ -101,15 +101,18 @@ internal static class NifTrackSampler
     /// <summary>
     ///     Binary-searches the bracketing key pair for <paramref name="time" />. Clamps before the
     ///     first / after the last key (lo == hi). Assumes at least one key and ascending times.
+    ///     Generic over the key struct, not a delegate: a delegate here cost a closure per sample.
     /// </summary>
-    private static (int Lo, int Hi, float Frac) Bracket(int count, Func<int, float> timeAt, float time)
+    private static (int Lo, int Hi, float Frac) Bracket<TKey>(TKey[] keys, float time)
+        where TKey : struct, INifTimedKey
     {
-        if (count == 1 || time <= timeAt(0))
+        var count = keys.Length;
+        if (count == 1 || time <= keys[0].Time)
         {
             return (0, 0, 0f);
         }
 
-        if (time >= timeAt(count - 1))
+        if (time >= keys[count - 1].Time)
         {
             return (count - 1, count - 1, 0f);
         }
@@ -119,7 +122,7 @@ internal static class NifTrackSampler
         while (hi - lo > 1)
         {
             var mid = (lo + hi) / 2;
-            if (timeAt(mid) <= time)
+            if (keys[mid].Time <= time)
             {
                 lo = mid;
             }
@@ -129,8 +132,8 @@ internal static class NifTrackSampler
             }
         }
 
-        var t0 = timeAt(lo);
-        var t1 = timeAt(hi);
+        var t0 = keys[lo].Time;
+        var t1 = keys[hi].Time;
         var span = t1 - t0;
         return (lo, hi, span <= 0f ? 0f : (time - t0) / span);
     }

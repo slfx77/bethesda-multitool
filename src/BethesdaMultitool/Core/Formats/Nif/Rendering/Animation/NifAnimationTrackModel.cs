@@ -16,16 +16,25 @@ internal enum NifKeyInterpolation : byte
     Constant = 5
 }
 
-internal readonly record struct NifQuatKey(float Time, Quaternion Value);
+/// <summary>
+///     A key with a time. <see cref="NifTrackSampler" /> finds the two keys around a time through this, so the
+///     search is compiled for each key type and a sample allocates nothing.
+/// </summary>
+internal interface INifTimedKey
+{
+    float Time { get; }
+}
+
+internal readonly record struct NifQuatKey(float Time, Quaternion Value) : INifTimedKey;
 
 internal readonly record struct NifVec3Key(
     float Time,
     Vector3 Value,
     Vector3 Forward = default,
     Vector3 Backward = default,
-    bool HasQuadraticTangents = false);
+    bool HasQuadraticTangents = false) : INifTimedKey;
 
-internal readonly record struct NifFloatKey(float Time, float Value);
+internal readonly record struct NifFloatKey(float Time, float Value) : INifTimedKey;
 
 internal readonly record struct NifAnimTextKey(float Time, string Label);
 
