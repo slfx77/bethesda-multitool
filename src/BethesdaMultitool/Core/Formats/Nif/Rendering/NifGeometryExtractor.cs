@@ -206,7 +206,8 @@ internal static class NifGeometryExtractor
         Func<string, byte[]?>? externalMeshLoader = null,
         Action<string>? onExternalMeshDecodeFailure = null,
         NifPreSkinMorphTarget? preSkinMorphTarget = null,
-        PrecombinedModelGeometry? precombinedGeometry = null)
+        PrecombinedModelGeometry? precombinedGeometry = null,
+        string? hourGroupModelPath = null)
     {
         preSkinMorphTarget?.ValidateSource(data, preSkinMorphDeltas);
         if (nif.Blocks.Count == 0)
@@ -427,6 +428,10 @@ internal static class NifGeometryExtractor
         var model = new NifRenderableModel();
         var fadeByMaterial = NifMaterialAlphaControllerCollector.Collect(data, nif);
         var glowByMaterial = NifMaterialGlowCollector.Collect(data, nif);
+        if (hourGroupModelPath is not null)
+        {
+            NifHourGroupCollector.Extend(data, nif, hourGroupModelPath, ref glowByMaterial, ref fadeByMaterial);
+        }
 
         // TES3/TES4-era scene-graph NiTextureEffect environment sphere maps (glass-armor chrome,
         // authored window reflections). Null for the overwhelmingly common NIF with no effects —

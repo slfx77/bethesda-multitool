@@ -26,6 +26,7 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering.Textures;
 using BethesdaMultitool.Core.Orchestration;
 using BethesdaMultitool.Core.Resources;
 using BethesdaMultitool.Core.WorldData;
+using BethesdaMultitool.Core.WorldData.DayNight;
 using Slfx77.Multitool.Core.Lifetime;
 using Vortice.Direct3D12;
 
@@ -39,6 +40,7 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
 {
     private readonly int _ownerThreadId = Environment.CurrentManagedThreadId;
     private readonly WorldActorSceneSource? _actorScenes;
+    private readonly DayNightRefSchedule? _dayNight;
     private readonly CancellationTokenSource _decodeCancellation = new();
     private static readonly Logger Log = Logger.Instance;
 
@@ -200,6 +202,7 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
     /// <param name="geometryBackingByteBudget">Optional physical arena-block ceiling; null uses the attributed byte budget.</param>
     /// <param name="actorScenes">Optional selected-actor compositions served through synthetic cache keys.</param>
     /// <param name="flameForms">Oblivion's FlameNode STAT table (design OB-FIRE2), or null outside Oblivion.</param>
+    /// <param name="dayNight">The day of the scripted lights, or null when no script follows the hour.</param>
     public ReferenceMeshCache12(
         GpuDevice12 gpu,
         MeshArchiveSet meshArchives,
@@ -216,7 +219,8 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
         int geometryResidencyEntryBudget = 2 * ReferenceMeshCapacityPlanner.CeilingCapacity + 4096,
         long? geometryBackingByteBudget = null,
         WorldActorSceneSource? actorScenes = null,
-        OblivionFlameForms? flameForms = null)
+        OblivionFlameForms? flameForms = null,
+        DayNightRefSchedule? dayNight = null)
     {
         if (capacity <= 0)
             throw new ArgumentOutOfRangeException(nameof(capacity), "Capacity must be > 0.");
@@ -226,6 +230,7 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
         _meshArchives = meshArchives;
         _flameIdentity = flameForms?.Identity(meshArchives.GetCacheIdentity);
         _actorScenes = actorScenes;
+        _dayNight = dayNight;
         // speedTreeHeights: null — the engine renders .spt geometry at its natural world scale; the old
         // TREE-OBND rescale oversized shrubs (param retained on the decoder until its file frees up).
         _decoder = new ReferenceMeshDecoder12(meshArchives, textureResolver, speedTreeHeights: null,
@@ -2116,7 +2121,8 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
 
                 var decoded = _decoder.DecodeMesh(
                     decodePath, overrides, materialSwaps, gradientMapVOverride, externalEmittanceColor, flameMode,
-                    vertexLease: new DecodedVertexLease12());
+                    vertexLease: new DecodedVertexLease12(),
+                    scriptedByHour: _dayNight?.ModelGroups.ContainsKey(ReferenceModelPath.Normalize(decodePath)) == true);
                 StoreDecodedCache(cacheKey, decoded);
                 return decoded;
             }

@@ -267,7 +267,9 @@ public sealed partial class WorldView3DControl
                         actorCatalog, actorSource, meshBsas, textureBsas, meshPlan, texturePlan)
                     : null,
                 // Oblivion's FlameNode STAT table (null elsewhere): placed hosts attach their flames (OB-FIRE2).
-                flameForms: data.FlameForms);
+                flameForms: data.FlameForms,
+                // Lights whose script plays "on" and "off" by the hour: their models carry both states.
+                dayNight: data.DayNightSchedule);
             // Fallout 4 precombined art (FO4-PRECOMBINE R6b): the bake hides a listed reference only where this
             // pipeline can draw what replaces it. Published before the worldspace selection bakes its first cell, so a
             // normal load rebakes nothing; a new source (an asset refresh) rebakes the cells with XCRI.

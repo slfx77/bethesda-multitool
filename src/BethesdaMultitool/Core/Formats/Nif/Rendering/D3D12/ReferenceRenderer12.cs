@@ -5982,7 +5982,8 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                 _wind.W * sub.SpeedTreeWindSpeeds.Y);
         }
 
-        var effectiveSpecular = MaterialGlowConstants12.Specular(sub, _animationClockSeconds, AnimationsEnabled);
+        var effectiveSpecular = MaterialGlowConstants12.Specular(
+            sub, _animationClockSeconds, AnimationsEnabled, DayNightStates);
         return new InstanceDrawConstants(
             sub.AlphaState,
             sub.RenderState,
@@ -6099,7 +6100,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         }
 
         var lighting30Emission = MaterialGlowConstants12.Lighting30Emission(
-            submesh, _animationClockSeconds, AnimationsEnabled);
+            submesh, _animationClockSeconds, AnimationsEnabled, DayNightStates);
         if (submesh.IsLighting30 && submesh.UsesExternalEmittance &&
             TryResolveExternalEmittanceColor(externalEmittanceFormId, out var externalColor))
         {
@@ -8166,7 +8167,8 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         var alphaState = draw.AlphaState;
         if (draw.Submesh.MaterialAlphaController is { } alphaController)
         {
-            var sampledAlpha = alphaController.ResolveTargetAlpha(
+            var playing = alphaController.At(DayNightStates?.GroupsOf(alphaController.HourGroups?.ModelPath));
+            var sampledAlpha = playing.ResolveTargetAlpha(
                 (float)_animationClockSeconds, AnimationsEnabled);
             // NiAlphaController::Update writes the interpolator result directly into the target
             // NiMaterialProperty alpha field. Do not multiply by the NIF's initial field value:
@@ -8350,7 +8352,8 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         return new BlendedMaterialPass12.Material
         {
             TextureState = textureState,
-            Specular = MaterialGlowConstants12.Specular(draw.Submesh, _animationClockSeconds, AnimationsEnabled),
+            Specular = MaterialGlowConstants12.Specular(
+                draw.Submesh, _animationClockSeconds, AnimationsEnabled, DayNightStates),
             EffectTint = new Vector4(ResolveEffectTint(draw.Submesh, draw.ExternalEmittanceFormId),
                 draw.Submesh.EffectMode),
             EffectFalloff = ResolveEffectFalloffConstants(draw.Submesh, draw.ExternalEmittanceFormId),

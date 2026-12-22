@@ -200,7 +200,8 @@ internal sealed class ReferenceMeshDecoder12
         OblivionFlameMode flameMode = OblivionFlameMode.Attach,
         Vector3? combinedGeometryOrigin = null,
         ICombinedGeometryRecordSource? combinedGeometry = null,
-        DecodedVertexLease12? vertexLease = null)
+        DecodedVertexLease12? vertexLease = null,
+        bool scriptedByHour = false)
     {
         var started = RendererProfilerTrace.IsEnabled ? Stopwatch.GetTimestamp() : 0;
         var lookupPath = NormalizeModelPath(modelPath);
@@ -412,7 +413,9 @@ internal sealed class ReferenceMeshDecoder12
                     onExternalMeshDecodeFailure: nif.BsVersion >= StarfieldBsVersion
                         ? _ => Interlocked.Increment(ref _totalDecodeFailedGeometryBlobs)
                         : null,
-                    precombinedGeometry: precombinedModel);
+                    precombinedGeometry: precombinedModel,
+                    // A light whose script plays its "on" and "off" groups by the hour carries both (HourGroupSchedule).
+                    hourGroupModelPath: scriptedByHour ? lookupPath : null);
 
                 if (precombinedModel is not null)
                 {

@@ -13,6 +13,20 @@ internal sealed record NifMaterialAlphaController(
     NifMorphScalarCurve Curve,
     NifControllerClock Clock)
 {
+    /// <summary>What a script plays on this material by the hour of the day; null for every other material.</summary>
+    internal NifHourGroups<NifMaterialAlphaController>? HourGroups { get; init; }
+
+    /// <summary>
+    ///     This fade while its script can be playing <paramref name="playing" /> (the same rule as
+    ///     <see cref="NifMaterialGlowAnimation.At" />).
+    /// </summary>
+    internal NifMaterialAlphaController At(IReadOnlyList<string>? playing)
+    {
+        return playing is not null && HourGroups?.Settled(playing) is { } settled
+            ? settled with { Clock = settled.Clock.Settled() }
+            : this;
+    }
+
     /// <summary>
     ///     Samples the authored target-property alpha value. Values are bounded to the legal material
     ///     opacity range so malformed animation data cannot amplify a transparent draw.
@@ -89,6 +103,21 @@ internal static class NifMaterialAlphaControllerCollector
                         header.Frequency, header.Phase, header.StartTime, header.StopTime, header.CycleType),
                     fades);
             }
+        }
+
+        return fades;
+    }
+
+    /// <summary>The fade each material plays in the sequence named <paramref name="group" />, which a script starts.</summary>
+    internal static IReadOnlyDictionary<int, NifMaterialAlphaController> CollectGroup(
+        byte[] data, NifInfo nif, string group)
+    {
+        var fades = new Dictionary<int, NifMaterialAlphaController>();
+        if (nif.Blocks.FirstOrDefault(block =>
+                block.TypeName == "NiControllerSequence" && block.Size >= SequenceHeaderSize &&
+                ReadString(data, nif, block.DataOffset).Equals(group, StringComparison.OrdinalIgnoreCase)) is { } sequence)
+        {
+            CollectSequence(data, nif, sequence, fades);
         }
 
         return fades;

@@ -72,6 +72,15 @@ internal static class NifMaterialGlowCollector
             }
         }
 
+        return Combine(data, nif, colors, multipliers);
+    }
+
+    private static Dictionary<int, NifMaterialGlowAnimation> Combine(
+        byte[] data,
+        NifInfo nif,
+        Dictionary<int, NifGlowColorTrack> colors,
+        Dictionary<int, NifGlowMultiplierTrack> multipliers)
+    {
         var result = new Dictionary<int, NifMaterialGlowAnimation>();
         foreach (var material in colors.Keys.Union(multipliers.Keys))
         {
@@ -88,6 +97,45 @@ internal static class NifMaterialGlowCollector
         }
 
         return result;
+    }
+
+    /// <summary>How the sequence named <paramref name="group" /> repeats; null when the model has none.</summary>
+    internal static NifCycleType? CycleOf(byte[] data, NifInfo nif, string group)
+    {
+        foreach (var sequence in nif.Blocks)
+        {
+            if (sequence.TypeName != "NiControllerSequence" || !IsReadable(data, sequence, SequenceHeaderSize))
+            {
+                continue;
+            }
+
+            var nameIndex = BinaryUtils.ReadInt32(data, sequence.DataOffset, nif.IsBigEndian);
+            var count = BinaryUtils.ReadInt32(data, sequence.DataOffset + 4, nif.IsBigEndian);
+            if ((uint)nameIndex < (uint)nif.Strings.Count && count is > 0 and <= MaxControlledBlocks &&
+                string.Equals(nif.Strings[nameIndex], group, StringComparison.OrdinalIgnoreCase) &&
+                IsReadable(data, sequence, SequenceHeaderSize + count * ControlledBlockStride + SequenceTailSize))
+            {
+                return (NifCycleType)BinaryUtils.ReadInt32(
+                    data, sequence.DataOffset + SequenceHeaderSize + count * ControlledBlockStride + 8,
+                    nif.IsBigEndian);
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    ///     The emission each material holds while the sequence named <paramref name="group" /> plays, by block index: a
+    ///     sequence a script starts (<see cref="NifHourGroups{T}" />), so the Animated bit, which only lets a model start
+    ///     its own, does not count.
+    /// </summary>
+    internal static IReadOnlyDictionary<int, NifMaterialGlowAnimation> CollectGroup(
+        byte[] data, NifInfo nif, string group)
+    {
+        var colors = new Dictionary<int, NifGlowColorTrack>();
+        var multipliers = new Dictionary<int, NifGlowMultiplierTrack>();
+        CollectSequence(data, nif, group, colors, multipliers);
+        return Combine(data, nif, colors, multipliers);
     }
 
     private static void CollectSequence(

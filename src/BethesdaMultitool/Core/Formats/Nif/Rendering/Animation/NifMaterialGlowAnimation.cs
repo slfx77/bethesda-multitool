@@ -91,6 +91,27 @@ internal sealed record NifMaterialGlowAnimation(
     NifGlowColorTrack? Color,
     NifGlowMultiplierTrack? Multiplier)
 {
+    /// <summary>What a script plays on this material by the hour of the day; null for every other material.</summary>
+    internal NifHourGroups<NifMaterialGlowAnimation>? HourGroups { get; init; }
+
+    /// <summary>
+    ///     This emission while its script can be playing <paramref name="playing" />: the group it has settled in, or this
+    ///     one when no script drives it. A group that plays once has long ended, so it stands at its last key.
+    /// </summary>
+    internal NifMaterialGlowAnimation At(IReadOnlyList<string>? playing)
+    {
+        if (playing is null || HourGroups?.Settled(playing) is not { } settled)
+        {
+            return this;
+        }
+
+        return settled with
+        {
+            Color = settled.Color is { } color ? color with { Clock = color.Clock.Settled() } : null,
+            Multiplier = settled.Multiplier is { } scale ? scale with { Clock = scale.Clock.Settled() } : null
+        };
+    }
+
     /// <summary>
     ///     The emission at the renderer's animation clock. With animations off each track holds its clock's rest
     ///     (<see cref="NifControllerClock.RestTime" />): a sign that plays once shows its last key, as it does in the

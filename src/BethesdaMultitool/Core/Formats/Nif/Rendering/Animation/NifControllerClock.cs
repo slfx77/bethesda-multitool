@@ -43,6 +43,12 @@ internal readonly record struct NifControllerClock(
     /// </summary>
     internal float RestTime => Cycle == NifCycleType.Clamp && Frequency > 0f ? StopTime : Map(0f);
 
+    /// <summary>This clock long after it started: a play-once one stands at <see cref="RestTime" /> at any time.</summary>
+    internal NifControllerClock Settled()
+    {
+        return Cycle == NifCycleType.Clamp ? this with { Frequency = 0f, Phase = RestTime } : this;
+    }
+
     private static float PositiveModulo(float value, float modulus)
     {
         var result = value % modulus;

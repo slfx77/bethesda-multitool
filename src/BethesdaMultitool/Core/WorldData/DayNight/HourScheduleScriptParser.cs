@@ -28,6 +28,9 @@ internal readonly record struct HourScheduleAction(
     int Depth,
     IHourGuardNode Guard);
 
+/// <summary>One PlayGroup statement of a script on its own object, with its guard, as authored in a GameMode block.</summary>
+internal readonly record struct HourGroupAction(string Group, IHourGuardNode Guard);
+
 /// <summary>
 ///     Three-valued guard tree for one statement: hour comparisons evaluate True/False at a given
 ///     hour; every non-hour condition (quest variables, latches, GetInWorldSpace, …) is Unknown.
@@ -138,7 +141,39 @@ internal static class HourScheduleScriptParser
     internal static List<HourScheduleAction> Parse(string scriptText)
     {
         var actions = new List<HourScheduleAction>();
-        if (string.IsNullOrWhiteSpace(scriptText)) return actions;
+        Walk(scriptText, (line, linkedRefAliases, guards) =>
+        {
+            if (TryParseToggleStatement(line, linkedRefAliases, out var kind, out var target, out var isEnable))
+            {
+                actions.Add(new HourScheduleAction(kind, target, isEnable, guards.Count, ComposeGuards(guards)));
+            }
+        });
+        return actions;
+    }
+
+    /// <summary>
+    ///     The animation groups a script plays on its own object (bare <c>PlayGroup Left 0</c>), in the order written,
+    ///     each with its guard. A group played on another reference is not the object's own state and is left out.
+    /// </summary>
+    internal static List<HourGroupAction> ParsePlayGroups(string scriptText)
+    {
+        var actions = new List<HourGroupAction>();
+        Walk(scriptText, (line, _, guards) =>
+        {
+            var words = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+            if (words.Length >= 2 && words[0].Equals("PlayGroup", StringComparison.OrdinalIgnoreCase))
+            {
+                actions.Add(new HourGroupAction(words[1], ComposeGuards(guards)));
+            }
+        });
+        return actions;
+    }
+
+    // Every statement of the script's GameMode blocks, with the guards of the branches it stands in.
+    private static void Walk(
+        string scriptText, Action<string, HashSet<string>, List<IHourGuardNode>> statement)
+    {
+        if (string.IsNullOrWhiteSpace(scriptText)) return;
 
         // Pre-scan alias assignments anywhere in the script: hour aliases and linked-ref aliases.
         // GECK variable scope is script-wide, so a "set X to GetCurrentTime" inside the block also
@@ -236,14 +271,8 @@ internal static class HourScheduleScriptParser
                 continue;
             }
 
-            if (TryParseToggleStatement(line, linkedRefAliases, out var kind, out var target, out var isEnable))
-            {
-                var guard = ComposeGuards(branchGuards);
-                actions.Add(new HourScheduleAction(kind, target, isEnable, branchGuards.Count, guard));
-            }
+            statement(line, linkedRefAliases, branchGuards);
         }
-
-        return actions;
     }
 
     private static string StripComment(string line)

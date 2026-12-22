@@ -13,6 +13,7 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Scene;
 internal sealed class DayNightRefStateStore
 {
     private readonly Dictionary<uint, bool> _disabledNow = [];
+    private readonly Dictionary<string, IReadOnlyList<string>> _groupsNow = new(StringComparer.OrdinalIgnoreCase);
     private int _lastSlot = -1;
     private DayNightRefSchedule? _schedule;
 
@@ -30,8 +31,9 @@ internal sealed class DayNightRefStateStore
 
         if (schedule is null)
         {
-            if (_disabledNow.Count == 0) return;
+            if (_disabledNow.Count == 0 && _groupsNow.Count == 0) return;
             _disabledNow.Clear();
+            _groupsNow.Clear();
             Version++;
             return;
         }
@@ -45,7 +47,24 @@ internal sealed class DayNightRefStateStore
             changed = true;
         }
 
+        foreach (var (model, groups) in schedule.ModelGroups)
+        {
+            var now = groups.GroupsAt(hour);
+            if (_groupsNow.TryGetValue(model, out var before) && ReferenceEquals(before, now)) continue;
+            _groupsNow[model] = now;
+            changed = true;
+        }
+
         if (changed) Version++;
+    }
+
+    /// <summary>
+    ///     The animation groups the script of <paramref name="model" /> (an archive path) can be playing now; null when no
+    ///     script drives it by the hour.
+    /// </summary>
+    internal IReadOnlyList<string>? GroupsOf(string? model)
+    {
+        return model is not null && _groupsNow.TryGetValue(model, out var groups) ? groups : null;
     }
 
     /// <summary>Hour-driven disabled state; false = not gated (use the authored state).</summary>
