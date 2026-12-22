@@ -105,6 +105,8 @@ internal static class MaterialTexturePathResolver
         private bool _initialized;
         private List<(SelectedAssetTextureSource Source, AssetSelectionReceipt Receipt)> _reads = [];
 
+        /// <summary>Returns the database of the selected sources, reading it once and keeping it while every
+        /// read succeeded.</summary>
         /// <param name="sources">The ordered sources this cache belongs to.</param>
         /// <param name="databaseReads">The reads the returned database came from.</param>
         /// <param name="held">False when a read failed, so the next lookup must read again.</param>
