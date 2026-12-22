@@ -213,7 +213,12 @@ public sealed partial class WorldMapControl
         var values = Enum.GetValues<WorldMapLayer>();
         if (idx < 0 || idx >= values.Length) return;
 
+        var waterChanges = DrawsOpaqueWater(_currentLayer) != DrawsOpaqueWater(values[idx]);
         _currentLayer = values[idx];
+        if (waterChanges)
+        {
+            DropWorldWaterBuild();
+        }
 
         // Color scheme only applies to the heightmap layer (user-confirmed); the terrain-shading
         // menu only to the textured layer. They're mutually exclusive by layer.

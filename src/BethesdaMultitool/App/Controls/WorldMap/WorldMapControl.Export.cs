@@ -88,7 +88,9 @@ public sealed partial class WorldMapControl
             // (else water would draw twice). The overlay's showWater still honors req.IncludeWater.
             var overlayProvider = req.IncludeRenderedMeshes ? _topDownProvider : null;
             var overlayMeshes = overlayProvider?.CanRenderTopDown == true;
-            var terrainShowWater = req.IncludeWater && !overlayMeshes;
+            // Under a heightmap the flat water stays as well, as on the live map: it is opaque, so the overlay's
+            // see-through water shows water under it, never height.
+            var terrainShowWater = req.IncludeWater && (!overlayMeshes || DrawsOpaqueWater(req.Layer));
 
             if (_state.FilteredMarkers.Count > 0 && !hiddenCategories.Contains(PlacedObjectCategory.MapMarker))
             {
@@ -107,7 +109,7 @@ public sealed partial class WorldMapControl
                 palette = LandscapeTexturePalette.GetOrCreate(_data);
                 // The map's water at the export's light: each cell's own WATR, Morrowind's sea, none where not read.
                 waterLook = terrainShowWater
-                    ? WaterLookFor(req.LightingEnabled, req.LightingHour, req.LightingWeather)
+                    ? WaterLookFor(req.LightingEnabled, req.LightingHour, req.LightingWeather, req.Layer)
                     : null;
             }
 
@@ -130,7 +132,7 @@ public sealed partial class WorldMapControl
                 singleWaterInfo = terrainShowWater
                     ? WorldMapLayerRenderer.RenderWorldWaterAggregate(
                         activeCells, _currentDefaultWaterHeight, _data?.RenderCache,
-                        WaterLookFor(req.LightingEnabled, req.LightingHour, req.LightingWeather))
+                        WaterLookFor(req.LightingEnabled, req.LightingHour, req.LightingWeather, req.Layer))
                     : null;
                 if (singleWaterInfo is { } w)
                 {

@@ -103,7 +103,14 @@ public sealed partial class WorldMapControl
     private void ApplyWorldWaterResult(WorldMapLayerRenderer.LayerBitmap? bmp, int version, uint? worldspaceFormId)
     {
         _worldWaterBuilding = false;
-        if (version != _worldWaterVersion) return; // superseded (worldspace switched / cache cleared)
+        if (version != _worldWaterVersion)
+        {
+            // Superseded (worldspace, light or layer switched, cache cleared): the next draw builds the current one,
+            // which it could not start while this one ran.
+            MapCanvas.Invalidate();
+            return;
+        }
+
 
         _worldWaterBitmap?.Dispose();
         _worldWaterBitmap = null;

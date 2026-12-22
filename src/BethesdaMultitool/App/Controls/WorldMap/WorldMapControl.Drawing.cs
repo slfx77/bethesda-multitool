@@ -163,6 +163,7 @@ public sealed partial class WorldMapControl
                 WorldMapLayerRenderer.HeightmapPixelsPerCell,
                 coarseForLayer, coarseSpanForLayer, coarsePpcForLayer,
                 overlayDrawsWater: _lastTopDownWaterNote is null,
+                opaqueWater: DrawsOpaqueWater(_currentLayer),
                 openSeaPeriodBitmap: openSea?.Bitmap,
                 openSeaPeriod: openSea?.Period ?? 0f,
                 openSeaOrigin: openSea?.Origin ?? default,
@@ -201,7 +202,7 @@ public sealed partial class WorldMapControl
                 _state.SelectedObject, _hoveredObject,
                 _showRenderedObjects && IsTopDownEligible(), _topDownOverlay,
                 _topDownWorldMinX, _topDownWorldMaxX, _topDownWorldMinY, _topDownWorldMaxY,
-                _cellWaterBitmap, _showWater, ActiveBakedMap);
+                _cellWaterBitmap, _showWater, ActiveBakedMap, DrawsOpaqueWater(_currentLayer));
 
             if (_showNavMesh)
             {

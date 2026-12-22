@@ -56,6 +56,42 @@ public sealed class MapWaterLookTests
         Assert.NotEqual(tile[(16 * Grid + 5) * 4 + 3], tile[(16 * Grid + 32) * 4 + 3]);
     }
 
+    /// <summary>
+    ///     The Heightmap layer's water (owner decision of December 21: "It should just be opaque"). Near misses: the game's
+    ///     opacity kept (the heights show through), full opacity in the colour of each depth (the heights still shade it),
+    ///     and the premultiplied colour written as it is (too dark).
+    /// </summary>
+    [Fact]
+    public void OpaqueWaterIsOneColourWhateverTheGroundUnderIt()
+    {
+        var (cache, appearance) = FalloutWorld();
+        var cell = TerrainCell(0, 0, static (x, _) => 100f - 25f * x);
+
+        var tile = Assert.IsType<byte[]>(MapWaterLook.Create(BethesdaGame.FalloutNewVegas, Noon, opaque: true)
+            .BuildCellTile(cell, cache, null, Grid));
+
+        var deep = ZenithWater.FalloutClassic(1e6f, appearance, Noon);
+        var alpha = 1f - deep.GroundTransmission.X;
+        Assert.InRange(alpha, 0.01f, 0.999f); // the game's own water is not opaque even here
+        var expected = new ZenithWaterPixel(deep.Premultiplied / alpha, Vector3.Zero);
+        AssertPixel(expected, tile, (16 * Grid + 6) * 4); // about 70 units deep
+        AssertPixel(expected, tile, (16 * Grid + 32) * 4); // about 690
+        Assert.Equal(0, tile[(16 * Grid) * 4 + 3]); // dry ground stays dry
+
+        // Nothing of the ground is left under it.
+        var ground = Enumerable.Repeat((byte)255, Grid * Grid * 4).ToArray();
+        MapWaterLook.CompositeOver(tile, ground);
+        Assert.Equal(tile[((16 * Grid + 6) * 4)..((16 * Grid + 6) * 4 + 4)],
+            ground[((16 * Grid + 6) * 4)..((16 * Grid + 6) * 4 + 4)]);
+    }
+
+    [Fact]
+    public void WaterTheGameDrawsFullyTransparentStaysSo()
+    {
+        var clear = new ZenithWaterPixel(Vector3.Zero, Vector3.One);
+        Assert.Equal(clear, MapWaterLook.AsOpaque(clear));
+    }
+
     [Fact]
     public void DeepWaterTakesTheFormulasAlpha_NotAFixedCoverage()
     {

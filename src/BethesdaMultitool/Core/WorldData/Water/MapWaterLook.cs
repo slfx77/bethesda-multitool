@@ -30,6 +30,10 @@ namespace BethesdaMultitool.Core.WorldData.Water;
 ///         3); Morrowind draws its sea (<see cref="MorrowindSeaSurface" />). A lava WATR is not drawn: its look (the 3D
 ///         view's lava branch, OBLIV-2) is BMT's, not read.
 ///     </para>
+///     <para>
+///         The Heightmap layer draws an opaque form of it (<see cref="Opaque" />, owner decision of December 21): each
+///         water's own colour where it is deep, at full opacity, so no height shows through or shades it.
+///     </para>
 /// </summary>
 internal sealed class MapWaterLook
 {
@@ -40,12 +44,14 @@ internal sealed class MapWaterLook
 
     private readonly ConcurrentDictionary<string, byte> _noted = new(StringComparer.Ordinal);
 
-    private MapWaterLook(BethesdaGame game, ZenithSky sky, MorrowindSeaSurface? sea, string? notDrawnReason)
+    private MapWaterLook(BethesdaGame game, ZenithSky sky, MorrowindSeaSurface? sea, string? notDrawnReason,
+        bool opaque)
     {
         Game = game;
         Sky = sky;
         MorrowindSea = sea;
         NotDrawnReason = notDrawnReason;
+        Opaque = opaque;
     }
 
     /// <summary>
@@ -67,12 +73,15 @@ internal sealed class MapWaterLook
     /// <summary>Null when the map draws this world's water; otherwise the reason the map shows where it would be.</summary>
     internal string? NotDrawnReason { get; }
 
+    /// <summary>Whether the water hides the ground under it (the Heightmap layer; <see cref="AsOpaque" />).</summary>
+    internal bool Opaque { get; }
+
     /// <summary>
     ///     The look for <paramref name="game" />. Morrowind needs <paramref name="sea" />; without it the sea is not
     ///     drawn and <paramref name="seaReason" /> says why.
     /// </summary>
     internal static MapWaterLook Create(BethesdaGame game, ZenithSky sky, MorrowindSeaSurface? sea = null,
-        string? seaReason = null)
+        string? seaReason = null, bool opaque = false)
     {
         string? reason = null;
         if (!ZenithWater.IsRead(game))
@@ -84,23 +93,36 @@ internal sealed class MapWaterLook
             reason = seaReason ?? "Morrowind sea not drawn: its settings or frame did not load.";
         }
 
-        return new MapWaterLook(game, sky, game == BethesdaGame.Morrowind ? sea : null, reason);
+        return new MapWaterLook(game, sky, game == BethesdaGame.Morrowind ? sea : null, reason, opaque);
+    }
+
+    /// <summary>
+    ///     A water pixel at full opacity in its own colour (the shaders' <c>P / alpha</c>), so nothing under it shows.
+    ///     A pixel the game draws fully transparent has no colour of its own and stays as it is.
+    /// </summary>
+    internal static ZenithWaterPixel AsOpaque(ZenithWaterPixel pixel)
+    {
+        var transmission = pixel.GroundTransmission;
+        var alpha = 1f - (transmission.X + transmission.Y + transmission.Z) / 3f;
+        return alpha > 1e-4f ? new ZenithWaterPixel(pixel.Premultiplied / alpha, Vector3.Zero) : pixel;
     }
 
     /// <summary>
     ///     The look of <paramref name="worldspace" /> at <paramref name="hour" />: lit by the hour's weather
     ///     (<paramref name="chosenWeather" />, null the climate's default; <see cref="MapDaylightResolver.TryResolveAtmosphere" />)
     ///     when <paramref name="gameLighting" /> is on and a weather resolves, unlit otherwise; Morrowind's sea from the install's [Water] settings, frame 00 through
-    ///     <paramref name="loadTexture" /> and the world's sea height.
+    ///     <paramref name="loadTexture" /> and the world's sea height. <paramref name="opaque" /> is the Heightmap
+    ///     layer's (<see cref="Opaque" />).
     /// </summary>
     internal static MapWaterLook ForWorld(WorldViewData data, WorldspaceRecord? worldspace, float hour,
-        WeatherRecord? chosenWeather, bool gameLighting, Func<string, DecodedTexture?>? loadTexture)
+        WeatherRecord? chosenWeather, bool gameLighting, Func<string, DecodedTexture?>? loadTexture,
+        bool opaque = false)
     {
         ArgumentNullException.ThrowIfNull(data);
         var game = data.Game;
         if (!ZenithWater.IsRead(game))
         {
-            return Create(game, UnlitSky);
+            return Create(game, UnlitSky, opaque: opaque);
         }
 
         var sky = UnlitSky;
@@ -112,13 +134,13 @@ internal sealed class MapWaterLook
 
         if (game != BethesdaGame.Morrowind)
         {
-            return Create(game, sky);
+            return Create(game, sky, opaque: opaque);
         }
 
         var sea = MorrowindSeaSurface.TryCreate(data.MorrowindWater,
             loadTexture?.Invoke(LegacyWaterAnimation.FramePath(0)),
             data.WaterCatalog.Get(worldspace?.FormId).SeaHeight, out var seaReason);
-        return Create(game, sky, sea, seaReason);
+        return Create(game, sky, sea, seaReason, opaque);
     }
 
     /// <summary>
@@ -178,7 +200,7 @@ internal sealed class MapWaterLook
         var unitsPerSample = period / pixels;
         var light = ZenithWater.MorrowindPlaneLight(Sky);
         return Render(OpenWater(period, pixels, 1), null,
-            (x, y, _) => sea.Shade(origin + new Vector2(x, y), unitsPerSample, light));
+            Seen((x, y, _) => sea.Shade(origin + new Vector2(x, y), unitsPerSample, light)));
     }
 
     /// <summary>
@@ -295,8 +317,8 @@ internal sealed class MapWaterLook
 
         var game = Game;
         var sky = Sky;
-        ZenithWaterAtSample shade = (_, _, depth) =>
-            ZenithWater.TryForGame(game, depth, appearance, sky, out var pixel) ? pixel : DryPixel;
+        ZenithWaterAtSample shade = Seen((_, _, depth) =>
+            ZenithWater.TryForGame(game, depth, appearance, sky, out var pixel) ? pixel : DryPixel);
         if (surface is null)
         {
             var size = cell.CellWorldSize > 0f ? cell.CellWorldSize : GameProfiles.CellWorldSizeOrDefault(Game);
@@ -316,7 +338,14 @@ internal sealed class MapWaterLook
         var originY = (float)gy * MorrowindSeaLattice.CellSize;
         var unitsPerSample = (float)MorrowindSeaLattice.CellSize / (pixelsPerCell * samplesPerSide);
         var light = ZenithWater.MorrowindPlaneLight(Sky);
-        return (x, y, _) => sea.Shade(new Vector2(originX + x, originY + y), unitsPerSample, light);
+        return Seen((x, y, _) => sea.Shade(new Vector2(originX + x, originY + y), unitsPerSample, light));
+    }
+
+    // The game's water at each sample's depth; opaque, the same water as if over the deep (PositiveInfinity, on which
+    // every depth lane saturates) at full opacity, so neither its opacity nor its colour follows the ground.
+    private ZenithWaterAtSample Seen(ZenithWaterAtSample water)
+    {
+        return Opaque ? (x, y, _) => AsOpaque(water(x, y, float.PositiveInfinity)) : water;
     }
 
     // TopDownWaterField.BuildWithoutLand's input: open water over every sample.

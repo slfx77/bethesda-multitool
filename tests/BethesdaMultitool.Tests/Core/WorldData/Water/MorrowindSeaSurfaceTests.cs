@@ -94,6 +94,27 @@ public sealed class MorrowindSeaSurfaceTests
     }
 
     [Fact]
+    public void TheHeightmapsSeaIsOpaque_OverTheCellsAndPastThem()
+    {
+        var look = MapWaterLook.Create(BethesdaGame.Morrowind, MapWaterLook.UnlitSky, Sea(), opaque: true);
+        var cache = new WorldRenderCache { Game = BethesdaGame.Morrowind };
+
+        foreach (var tile in new[]
+                 {
+                     look.BuildCellTile(LandCell(static (_, _) => -50f), cache, null, 33), look.BuildOpenSeaTile(-30, 29, 33)
+                 })
+        {
+            var pixels = Assert.IsType<byte[]>(tile);
+            Assert.All(Enumerable.Range(0, 33 * 33), i => Assert.Equal(255, pixels[i * 4 + 3]));
+        }
+
+        // The texel's own colour at full opacity: 12 at column 12, not World Alpha's 9.
+        var period = Assert.IsType<byte[]>(look.BuildOpenSeaPeriodTile(128));
+        Assert.Equal(255, period[3]);
+        Assert.Equal(12, period[(127 * 128 + 12) * 4]);
+    }
+
+    [Fact]
     public void WithoutSettingsSeaOrFrameTheSeaIsNotDrawn_AndSaysWhy()
     {
         var settings = ShippedSettings();

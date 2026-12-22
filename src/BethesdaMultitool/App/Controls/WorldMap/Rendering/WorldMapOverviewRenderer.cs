@@ -69,6 +69,7 @@ internal static class WorldMapOverviewRenderer
         int coarseTileCellSpan = 0,
         int coarseTilePixelsPerCell = 0,
         bool overlayDrawsWater = true,
+        bool opaqueWater = false,
         CanvasBitmap? openSeaPeriodBitmap = null,
         float openSeaPeriod = 0f,
         Vector2 openSeaOrigin = default,
@@ -152,7 +153,9 @@ internal static class WorldMapOverviewRenderer
         //     heights to respect, so flat-water-over-terrain is correct. Exactly one source: per-cell tiles for the
         //     zoomed-in TerrainTextures path, else the shared world water bitmap for the aggregate + secondary
         //     layers. Morrowind's sea continues past the last cells, as the game's does (openSeaPeriodBitmap).
-        if (!baked && showWater && (!overlayActive || !overlayDrawsWater))
+        //     An opaque layer (the Heightmap) also stays under an overlay that draws water: what shows through the
+        //     overlay's see-through water is then water, never height.
+        if (!baked && showWater && (!overlayActive || !overlayDrawsWater || opaqueWater))
         {
             if (waterCellBitmaps is null && openSeaPeriodBitmap is not null && openSeaPeriod > 0f &&
                 worldWaterPixelWidth > 0)

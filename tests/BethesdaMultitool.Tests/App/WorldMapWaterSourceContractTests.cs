@@ -87,7 +87,7 @@ public sealed class WorldMapWaterSourceContractTests
     {
         var lighting = SourceContract.ReadAppSource("WorldMapControl.Lighting.cs");
         Assert.Contains(
-            "private MapWaterLook? CurrentWaterLook() => WaterLookFor(_gameLightingEnabled, _gameHour, _gameWeather);",
+            "WaterLookFor(_gameLightingEnabled, _gameHour, _gameWeather, _currentLayer);",
             lighting, StringComparison.Ordinal);
         Assert.Contains("MapWaterLook.ForWorld(data, _state.SelectedWorldspace, gameHour, weather, lightingEnabled,",
             lighting, StringComparison.Ordinal);
@@ -95,13 +95,16 @@ public sealed class WorldMapWaterSourceContractTests
         // must not evict it. Near miss: a cache hit across two weathers draws the first weather's water.
         var waterLookFor = SourceContract.Extract(lighting, "private MapWaterLook? WaterLookFor(", "return look;");
         Assert.Contains("ReferenceEquals(cached.Weather, weather)", waterLookFor, StringComparison.Ordinal);
+        Assert.Contains("cached.Opaque == opaque", waterLookFor, StringComparison.Ordinal);
         SourceContract.AssertOrder(waterLookFor,
             "if (lightingEnabled == _gameLightingEnabled && gameHour.Equals(_gameHour) &&",
-            "_waterLook = (data, world, hour, lightingEnabled, weather, look);");
+            "_waterLook = (data, world, hour, lightingEnabled, weather, opaque, look);");
         var rebuild = SourceContract.Extract(lighting, "private void RebuildForLightingChange()",
             "MapCanvas?.Invalidate();");
-        SourceContract.AssertOrder(rebuild, "_worldWaterWorldspaceFormId = null;", "_worldWaterVersion++;",
-            "RebuildForShadingChange();", "RebuildCellDetailBitmaps(cell);");
+        SourceContract.AssertOrder(rebuild, "DropWorldWaterBuild();", "RebuildForShadingChange();",
+            "RebuildCellDetailBitmaps(cell);");
+        SourceContract.AssertOrder(lighting, "private void DropWorldWaterBuild()", "_worldWaterWorldspaceFormId = null;",
+            "_worldWaterVersion++;");
 
         Assert.Contains("WorldMapWaterRenderer.DrawNotDrawnNote(ds, waterNote, canvasW, canvasH);",
             SourceContract.ReadAppSource("WorldMapControl.Drawing.cs"), StringComparison.Ordinal);
@@ -117,6 +120,28 @@ public sealed class WorldMapWaterSourceContractTests
         {
             Assert.DoesNotContain("WaterColorPalette", SourceContract.ReadAppSource(file), StringComparison.Ordinal);
         }
+    }
+
+    /// <summary>
+    ///     The Heightmap's water is opaque everywhere it is drawn: the map, the opened cell and an export, also under
+    ///     rendered models. Near miss: only the live map, so an export brings the heights back.
+    /// </summary>
+    [Fact]
+    public void TheHeightmapAloneDrawsItsWaterOpaque()
+    {
+        Assert.Contains("private static bool DrawsOpaqueWater(WorldMapLayer layer) => layer == WorldMapLayer.Heightmap;",
+            SourceContract.ReadAppSource("WorldMapControl.Lighting.cs"), StringComparison.Ordinal);
+        SourceContract.AssertOrder(SourceContract.ReadAppSource("WorldMapControl.ViewControls.cs"),
+            "var waterChanges = DrawsOpaqueWater(_currentLayer) != DrawsOpaqueWater(values[idx]);",
+            "_currentLayer = values[idx];", "DropWorldWaterBuild();");
+        var drawing = SourceContract.ReadAppSource("WorldMapControl.Drawing.cs");
+        Assert.Contains("opaqueWater: DrawsOpaqueWater(_currentLayer),", drawing, StringComparison.Ordinal);
+        Assert.Contains("_showWater, ActiveBakedMap, DrawsOpaqueWater(_currentLayer));", drawing, StringComparison.Ordinal);
+        var export = SourceContract.ReadAppSource("WorldMapControl.Export.cs");
+        Assert.Contains("req.IncludeWater && (!overlayMeshes || DrawsOpaqueWater(req.Layer));", export,
+            StringComparison.Ordinal);
+        Assert.Equal(3, export.Split("WaterLookFor(req.LightingEnabled, req.LightingHour, req.LightingWeather, req.Layer)")
+            .Length);
     }
 
     [Fact]
@@ -138,7 +163,7 @@ public sealed class WorldMapWaterSourceContractTests
         // Starfield (not read) and below its pixel-per-cell floor it draws none, and the map must still show the 2D
         // water or its stated reason. Near miss: the old "showWater && !overlayActive", which left those maps empty.
         var overview = SourceContract.ReadAppSource("WorldMapOverviewRenderer.cs");
-        Assert.Contains("if (!baked && showWater && (!overlayActive || !overlayDrawsWater))", overview,
+        Assert.Contains("if (!baked && showWater && (!overlayActive || !overlayDrawsWater || opaqueWater))", overview,
             StringComparison.Ordinal);
         Assert.DoesNotContain("if (showWater && !overlayActive)", overview, StringComparison.Ordinal);
 

@@ -35,7 +35,8 @@ public sealed partial class WorldMapControl
 
     // The water look and what it was built for: the data, the worldspace, the hour (-1 unlit), the switch and the
     // Weather choice (null the climate default).
-    private (WorldViewData Data, uint? World, float Hour, bool Lit, WeatherRecord? Weather, MapWaterLook Look)? _waterLook;
+    private (WorldViewData Data, uint? World, float Hour, bool Lit, WeatherRecord? Weather, bool Opaque,
+        MapWaterLook Look)? _waterLook;
 
     /// <summary>Pixels a side of the uploaded open-sea texture period (<see cref="OpenSeaBrushSource" />).</summary>
     private const int OpenSeaPeriodPixels = 128;
@@ -146,15 +147,25 @@ public sealed partial class WorldMapControl
     ///     lit by the selected worldspace's weather at <see cref="_gameHour" /> like the ground, reflections on;
     ///     unlit with Lighting off (the diagnostic) or when no weather resolves; Morrowind's sea from the install's
     ///     [Water] settings and frame 00; Fallout 4, Fallout 76 and Starfield none, with the reason the map states.
-    ///     Built once per worldspace and light.
+    ///     Built once per worldspace, light and opacity (<see cref="DrawsOpaqueWater" />).
     /// </summary>
-    private MapWaterLook? CurrentWaterLook() => WaterLookFor(_gameLightingEnabled, _gameHour, _gameWeather);
+    private MapWaterLook? CurrentWaterLook() =>
+        WaterLookFor(_gameLightingEnabled, _gameHour, _gameWeather, _currentLayer);
 
     /// <summary>
-    ///     The water look for a lighting switch, hour and Weather choice (the map's own or the export panel's). The live
-    ///     map's look is kept, so it is built once per worldspace and light; an export's other light is built per run.
+    ///     Whether <paramref name="layer" /> draws its water opaque: the Heightmap layer alone (owner decision of December
+    ///     21), where water that lets the ground through reads as more height. The live map, the opened cell and an
+    ///     export ask the same rule.
     /// </summary>
-    private MapWaterLook? WaterLookFor(bool lightingEnabled, float gameHour, WeatherRecord? chosenWeather)
+    private static bool DrawsOpaqueWater(WorldMapLayer layer) => layer == WorldMapLayer.Heightmap;
+
+    /// <summary>
+    ///     The water look for a lighting switch, hour, Weather choice and layer (the map's own or the export panel's). The
+    ///     live map's look is kept, so it is built once per worldspace, light and opacity; an export's other light is
+    ///     built per run.
+    /// </summary>
+    private MapWaterLook? WaterLookFor(bool lightingEnabled, float gameHour, WeatherRecord? chosenWeather,
+        WorldMapLayer layer)
     {
         if (_data is not { } data)
         {
@@ -164,8 +175,10 @@ public sealed partial class WorldMapControl
         var world = _state.SelectedWorldspace?.FormId;
         var hour = lightingEnabled ? gameHour : -1f;
         var weather = lightingEnabled ? chosenWeather : null;
+        var opaque = DrawsOpaqueWater(layer);
         if (_waterLook is { } cached && ReferenceEquals(cached.Data, data) && cached.World == world &&
-            cached.Hour.Equals(hour) && cached.Lit == lightingEnabled && ReferenceEquals(cached.Weather, weather))
+            cached.Hour.Equals(hour) && cached.Lit == lightingEnabled && ReferenceEquals(cached.Weather, weather) &&
+            cached.Opaque == opaque)
         {
             return cached.Look;
         }
@@ -177,16 +190,16 @@ public sealed partial class WorldMapControl
         }
 
         var look = MapWaterLook.ForWorld(data, _state.SelectedWorldspace, gameHour, weather, lightingEnabled,
-            loadTexture);
+            loadTexture, opaque);
         if (look.NotDrawnReason is { } reason)
         {
             Logger.Instance.Info("World map: {0}", reason);
         }
 
         if (lightingEnabled == _gameLightingEnabled && gameHour.Equals(_gameHour) &&
-            ReferenceEquals(chosenWeather, _gameWeather))
+            ReferenceEquals(chosenWeather, _gameWeather) && opaque == DrawsOpaqueWater(_currentLayer))
         {
-            _waterLook = (data, world, hour, lightingEnabled, weather, look);
+            _waterLook = (data, world, hour, lightingEnabled, weather, opaque, look);
         }
 
         return look;
@@ -255,8 +268,7 @@ public sealed partial class WorldMapControl
     /// </summary>
     private void RebuildForLightingChange()
     {
-        _worldWaterWorldspaceFormId = null;
-        _worldWaterVersion++;
+        DropWorldWaterBuild();
         if (_currentLayer == WorldMapLayer.TerrainTextures)
         {
             RebuildForShadingChange();
@@ -269,5 +281,15 @@ public sealed partial class WorldMapControl
         }
 
         MapCanvas?.Invalidate();
+    }
+
+    /// <summary>
+    ///     Has the world water layer built again at the next draw (another light, or a layer whose water is opaque or no
+    ///     longer is); the old one stays drawn until the new one lands.
+    /// </summary>
+    private void DropWorldWaterBuild()
+    {
+        _worldWaterWorldspaceFormId = null;
+        _worldWaterVersion++;
     }
 }
