@@ -2868,6 +2868,10 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
             var broadphaseReach =
                 ((cylinderRadius + exitMargin) * SquareBroadphaseFactor) + (driftSlack * 1.41422f);
             var broadphaseRingReach = broadphaseRing > 0f ? broadphaseRing + driftSlack : 0f;
+            // Grass wholly beyond its hard end is left out of the candidates: TestCandidate rejects each such
+            // placement by this same reach (IsOutsideReach, with this radius and this slack).
+            var grassReachSquared = GrassDistanceCullPolicy.ReachSquared(
+                in _grassDistanceEnvelope, cylinderRadius, driftSlack);
 
             // Per-candidate verdict, hoisted out of the loop so the sequential and PARALLEL paths
             // below run byte-identical logic. Reads only frame-constant locals and immutable-for-the
@@ -2981,7 +2985,8 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                     var placements = _renderCache.QueryPlacementRanges(
                         _cullCellScratch[ci], cullX, cullY, broadphaseReach, broadphaseFrustum,
                         FrustumCullMargin + frustumSlack, _cullRangeScratch, out var cellCandidates,
-                        broadphaseRingReach, _meshLocalRadius, _maxMeshLocalRadius, _cullQueryCounters);
+                        broadphaseRingReach, _meshLocalRadius, _maxMeshLocalRadius, _cullQueryCounters,
+                        grassReachSquared);
                     if (cellCandidates == 0) continue;
 
                     cellsVisited++;
@@ -3036,7 +3041,8 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                         var placements = _renderCache.QueryPlacementRanges(
                             _cullCellScratch[ci], cullX, cullY, broadphaseReach, broadphaseFrustum,
                             FrustumCullMargin + frustumSlack, state.Ranges, out var cellCandidates,
-                            broadphaseRingReach, _meshLocalRadius, _maxMeshLocalRadius, state.QueryCounters);
+                            broadphaseRingReach, _meshLocalRadius, _maxMeshLocalRadius, state.QueryCounters,
+                            grassReachSquared);
                         if (cellCandidates == 0) continue;
 
                         state.CellsVisited++;

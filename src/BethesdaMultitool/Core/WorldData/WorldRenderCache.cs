@@ -762,6 +762,8 @@ internal sealed class WorldRenderCache : ITrackableResource
     /// <param name="resolvedLocalRadius">Known resolved local radii by mesh id, or null.</param>
     /// <param name="maxResolvedLocalRadius">The largest value that dictionary holds (or more).</param>
     /// <param name="counters">Optional counts of the resolved-bounds stage.</param>
+    /// <param name="grassReachSquared">The squared horizontal distance beyond which the caller rejects every grass
+    /// placement (<c>GrassDistanceCullPolicy.ReachSquared</c>); positive infinity leaves no grass out.</param>
     /// <returns>The cell's placement array; each range added points into it. It is never written after it is built,
     /// so a caller may keep it and must not change it.</returns>
     internal RenderableReference[] QueryPlacementRanges(
@@ -776,11 +778,12 @@ internal sealed class WorldRenderCache : ITrackableResource
         float ringRadius = 0f,
         Dictionary<uint, float>? resolvedLocalRadius = null,
         float maxResolvedLocalRadius = 0f,
-        ReferencePlacementQueryCounters? counters = null)
+        ReferencePlacementQueryCounters? counters = null,
+        float grassReachSquared = float.PositiveInfinity)
     {
         var index = GetPlacementIndex(cell);
         candidateCount = index.QueryRanges(centerX, centerY, radius, frustum, frustumMargin, destination, ringRadius,
-            resolvedLocalRadius, maxResolvedLocalRadius, counters);
+            resolvedLocalRadius, maxResolvedLocalRadius, counters, grassReachSquared);
         return index.Placements;
     }
 
@@ -1160,21 +1163,25 @@ internal sealed class WorldRenderCache : ITrackableResource
 internal sealed class ReferencePlacementSpatialIndex
 {
     private const float BucketSize = WorldGridConstants.CellSize / 4f;
-    private static readonly ReferencePlacementSpatialIndex Empty = new([], [], [], 0);
+    private static readonly ReferencePlacementSpatialIndex Empty = new([], [], [], [], 0);
 
     private readonly ReferencePlacementBucket[] _buckets;
 
     private readonly ReferencePlacementMeshGroup[] _groups;
 
+    // Each bucket's runs of consecutive grass placements, in placement order.
+    private readonly ReferencePlacementRange[] _grassRuns;
+
     private readonly RenderableReference[] _placements;
 
     private ReferencePlacementSpatialIndex(
         RenderableReference[] placements, ReferencePlacementBucket[] buckets, ReferencePlacementMeshGroup[] groups,
-        int count)
+        ReferencePlacementRange[] grassRuns, int count)
     {
         _placements = placements;
         _buckets = buckets;
         _groups = groups;
+        _grassRuns = grassRuns;
         Count = count;
     }
 
@@ -1189,14 +1196,16 @@ internal sealed class ReferencePlacementSpatialIndex
 
     /// <summary>
     ///     Approximate managed footprint: two bounds vectors and a range per bucket, plus the
-    ///     resolved-bounds terms (16 bytes per bucket, 12 per mesh group), and nothing
+    ///     resolved-bounds terms (16 bytes per bucket, 12 per mesh group), the grass terms (24 bytes
+    ///     per bucket, 8 per run of grass), and nothing
     ///     more. The placements are deliberately NOT counted, because this index does not own them
     ///     - it describes ranges over the cell's own placement array, which
     ///     <c>GetPlacementList</c> has already charged for. It used to copy every placement into a
     ///     per-bucket array, so the struct payload of an entire worldspace was resident twice.
     /// </summary>
     internal long EstimatedBytes =>
-        ((long)_buckets.Length * (2 * 12 + 2 * sizeof(int) + 16)) + ((long)_groups.Length * 12);
+        ((long)_buckets.Length * (2 * 12 + 2 * sizeof(int) + 16 + 24)) + ((long)_groups.Length * 12) +
+        ((long)_grassRuns.Length * 8);
 
     /// <summary>The bucket a placement belongs to. Shared with the sort that groups them.</summary>
     internal static (int bx, int by) BucketKeyOf(RenderableReference placement)
@@ -1223,13 +1232,19 @@ internal sealed class ReferencePlacementSpatialIndex
 
         var buckets = new List<ReferencePlacementBucket>();
         var groups = new List<ReferencePlacementMeshGroup>();
+        var grassRuns = new List<ReferencePlacementRange>();
         // MeshId to its group's position in `groups`, for the bucket being built; cleared per bucket.
         var groupOfMesh = new Dictionary<uint, int>();
         var start = 0;
         var groupStart = 0;
+        var grassRunStart = 0;
+        // Start of the run of grass being read, or -1 between runs.
+        var openGrassRun = -1;
         var currentKey = BucketKeyOf(placements[0]);
         var min = new Vector3(float.PositiveInfinity);
         var max = new Vector3(float.NegativeInfinity);
+        var grassMin = new Vector2(float.PositiveInfinity);
+        var grassMax = new Vector2(float.NegativeInfinity);
         var bucketScale = 0f;
         var bucketOffset = float.NegativeInfinity;
 
@@ -1238,16 +1253,48 @@ internal sealed class ReferencePlacementSpatialIndex
             var key = BucketKeyOf(placements[i]);
             if (key != currentKey)
             {
+                if (openGrassRun >= 0)
+                {
+                    grassRuns.Add(new ReferencePlacementRange(openGrassRun, i - openGrassRun));
+                    openGrassRun = -1;
+                }
+
                 buckets.Add(new ReferencePlacementBucket(start, i - start, min, max, bucketScale, bucketOffset,
-                    groupStart, groups.Count - groupStart));
+                    groupStart, groups.Count - groupStart, grassMin, grassMax, grassRunStart,
+                    grassRuns.Count - grassRunStart));
                 start = i;
                 groupStart = groups.Count;
+                grassRunStart = grassRuns.Count;
                 groupOfMesh.Clear();
                 currentKey = key;
                 min = new Vector3(float.PositiveInfinity);
                 max = new Vector3(float.NegativeInfinity);
+                grassMin = new Vector2(float.PositiveInfinity);
+                grassMax = new Vector2(float.NegativeInfinity);
                 bucketScale = 0f;
                 bucketOffset = float.NegativeInfinity;
+            }
+
+            if (placements[i].IsGrass)
+            {
+                if (openGrassRun < 0)
+                {
+                    openGrassRun = i;
+                }
+
+                // The grass hard end measures from the placement origin. An origin that is not finite never passes
+                // it (GrassDistanceCullPolicy.Passes), so it needs no place in the box.
+                var origin = placements[i].WorldMatrix.Translation;
+                if (float.IsFinite(origin.X) && float.IsFinite(origin.Y))
+                {
+                    grassMin = new Vector2(MathF.Min(grassMin.X, origin.X), MathF.Min(grassMin.Y, origin.Y));
+                    grassMax = new Vector2(MathF.Max(grassMax.X, origin.X), MathF.Max(grassMax.Y, origin.Y));
+                }
+            }
+            else if (openGrassRun >= 0)
+            {
+                grassRuns.Add(new ReferencePlacementRange(openGrassRun, i - openGrassRun));
+                openGrassRun = -1;
             }
 
             var radius = placements[i].BoundsRadius;
@@ -1275,9 +1322,16 @@ internal sealed class ReferencePlacementSpatialIndex
             }
         }
 
+        if (openGrassRun >= 0)
+        {
+            grassRuns.Add(new ReferencePlacementRange(openGrassRun, placements.Length - openGrassRun));
+        }
+
         buckets.Add(new ReferencePlacementBucket(start, placements.Length - start, min, max, bucketScale,
-            bucketOffset, groupStart, groups.Count - groupStart));
-        return new ReferencePlacementSpatialIndex(placements, [.. buckets], [.. groups], placements.Length);
+            bucketOffset, groupStart, groups.Count - groupStart, grassMin, grassMax, grassRunStart,
+            grassRuns.Count - grassRunStart));
+        return new ReferencePlacementSpatialIndex(
+            placements, [.. buckets], [.. groups], [.. grassRuns], placements.Length);
     }
 
     /// <summary>
@@ -1331,6 +1385,12 @@ internal sealed class ReferencePlacementSpatialIndex
     /// <summary>
     ///     The buckets <see cref="Query" /> admits, in the same order, as ranges over <see cref="Placements" /> instead
     ///     of copies of their placements.
+    ///     <para>
+    ///         With <paramref name="grassReachSquared" />, an admitted bucket whose grass origins all lie further than
+    ///         that from the centre gives the ranges between its runs of grass. The drawn cull rejects each of those
+    ///         placements by the grass hard end, and in Skyrim Special Edition they were about 580,000 of its 620,000
+    ///         candidates: every loaded cell carries its grass, and the hard end is 4,500 units.
+    ///     </para>
     /// </summary>
     /// <param name="centerX">Camera X.</param>
     /// <param name="centerY">Camera Y.</param>
@@ -1342,6 +1402,8 @@ internal sealed class ReferencePlacementSpatialIndex
     /// <param name="resolvedLocalRadius">Known resolved local radii by mesh id, or null.</param>
     /// <param name="maxResolvedLocalRadius">The largest value that dictionary holds (or more).</param>
     /// <param name="counters">Optional exact-stage and admission counts.</param>
+    /// <param name="grassReachSquared">The squared horizontal distance beyond which the caller rejects every grass
+    /// placement; positive infinity leaves no grass out.</param>
     /// <returns>The number of placements in the ranges added.</returns>
     internal int QueryRanges(
         float centerX,
@@ -1353,7 +1415,8 @@ internal sealed class ReferencePlacementSpatialIndex
         float ringRadius = 0f,
         Dictionary<uint, float>? resolvedLocalRadius = null,
         float maxResolvedLocalRadius = 0f,
-        ReferencePlacementQueryCounters? counters = null)
+        ReferencePlacementQueryCounters? counters = null,
+        float grassReachSquared = float.PositiveInfinity)
     {
         var radiusSq = radius * radius;
         var margin = frustumMargin > 0f ? new Vector3(frustumMargin) : Vector3.Zero;
@@ -1367,11 +1430,85 @@ internal sealed class ReferencePlacementSpatialIndex
                 continue;
             }
 
+            if (bucket.GrassRunCount > 0 &&
+                NearestGrassOriginSquared(in bucket, centerX, centerY) > grassReachSquared)
+            {
+                count += AddRangesBetweenGrassRuns(in bucket, destination);
+                continue;
+            }
+
             destination.Add(new ReferencePlacementRange(bucket.Start, bucket.Count));
             count += bucket.Count;
         }
 
         return count;
+    }
+
+    /// <summary>
+    ///     A lower bound of the squared horizontal distance from the centre to each grass origin in the bucket, taken
+    ///     to the box of those origins. It subtracts, squares and adds as the grass hard end does for one placement
+    ///     (origin minus centre per axis, then x squared plus y squared), and each of those steps keeps the order of
+    ///     its operands when rounded, so no origin in the box measures less. A bucket whose grass origins are all
+    ///     not finite has an empty box and gives positive infinity.
+    /// </summary>
+    /// <param name="bucket">A bucket with grass.</param>
+    /// <param name="centerX">Camera X.</param>
+    /// <param name="centerY">Camera Y.</param>
+    /// <returns>The squared distance to the nearest point of the box.</returns>
+    private static float NearestGrassOriginSquared(in ReferencePlacementBucket bucket, float centerX, float centerY)
+    {
+        var dx = 0f;
+        if (centerX < bucket.GrassMin.X)
+        {
+            dx = bucket.GrassMin.X - centerX;
+        }
+        else if (centerX > bucket.GrassMax.X)
+        {
+            dx = bucket.GrassMax.X - centerX;
+        }
+
+        var dy = 0f;
+        if (centerY < bucket.GrassMin.Y)
+        {
+            dy = bucket.GrassMin.Y - centerY;
+        }
+        else if (centerY > bucket.GrassMax.Y)
+        {
+            dy = bucket.GrassMax.Y - centerY;
+        }
+
+        return (dx * dx) + (dy * dy);
+    }
+
+    /// <summary>Adds the bucket's placements that are not grass, as the ranges between its runs of grass.</summary>
+    /// <param name="bucket">A bucket with grass.</param>
+    /// <param name="destination">Receives the ranges, in placement order.</param>
+    /// <returns>The number of placements in the ranges added.</returns>
+    private int AddRangesBetweenGrassRuns(in ReferencePlacementBucket bucket, List<ReferencePlacementRange> destination)
+    {
+        var added = 0;
+        var cursor = bucket.Start;
+        var lastRun = bucket.GrassRunStart + bucket.GrassRunCount;
+        for (var r = bucket.GrassRunStart; r < lastRun; r++)
+        {
+            var run = _grassRuns[r];
+            if (run.Start > cursor)
+            {
+                destination.Add(new ReferencePlacementRange(cursor, run.Start - cursor));
+                added += run.Start - cursor;
+            }
+
+            cursor = run.Start + run.Count;
+        }
+
+        var end = bucket.Start + bucket.Count;
+        if (cursor < end)
+        {
+            destination.Add(new ReferencePlacementRange(cursor, end - cursor));
+            added += end - cursor;
+        }
+
+        return added;
     }
 
     /// <summary>Whether a bucket's bounds may intersect the visibility volume: the test both queries share.</summary>
@@ -1498,7 +1635,8 @@ internal sealed class ReferencePlacementSpatialIndex
 
     /// <summary>
     ///     A half-open range over the cell's placement array, plus that range's bounds, its largest placement scale
-    ///     and stored-sphere offset, and its range of mesh groups.
+    ///     and stored-sphere offset, its range of mesh groups, the box of its finite grass origins (empty, minimum
+    ///     above maximum, when it has none) and its range of grass runs.
     /// </summary>
     private readonly record struct ReferencePlacementBucket(
         int Start,
@@ -1508,7 +1646,11 @@ internal sealed class ReferencePlacementSpatialIndex
         float MaxScale,
         float MaxOffsetMinusRadius,
         int GroupStart,
-        int GroupCount);
+        int GroupCount,
+        Vector2 GrassMin,
+        Vector2 GrassMax,
+        int GrassRunStart,
+        int GrassRunCount);
 }
 
 /// <summary>Per mesh in one bucket: the largest |basis X| and |Translation - BoundsCenter| - radius.</summary>

@@ -175,7 +175,8 @@ public sealed class ReferencePlacementResolvedBoundsTests
         var group = Assert.Single(index.MeshGroups.ToArray());
         Assert.Equal(11u, group.MeshId);
         Assert.Equal(3f, group.MaxScale, 3);
-        Assert.Equal((2 * 12) + (2 * sizeof(int)) + 16 + 12, index.EstimatedBytes);
+        // The bucket: its bounds, its range, its resolved-bounds terms and its grass terms; then the one group.
+        Assert.Equal((2 * 12) + (2 * sizeof(int)) + 16 + 24 + 12, index.EstimatedBytes);
     }
 
     /// <summary>C.4's world aggregate is merged when QueryPlacementCandidates installs a cell's index.</summary>

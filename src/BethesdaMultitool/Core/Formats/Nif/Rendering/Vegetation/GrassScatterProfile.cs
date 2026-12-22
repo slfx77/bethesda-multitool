@@ -295,10 +295,27 @@ internal static class GrassDistanceCullPolicy
         if (!UsesEnvelope(isGrass, in envelope)) return true;
         if (!float.IsFinite(horizontalDistanceSquared) || horizontalDistanceSquared < 0f) return false;
 
+        return horizontalDistanceSquared <= ReachSquared(in envelope, activeRenderDistance, establishmentSlack);
+    }
+
+    /// <summary>
+    ///     The squared horizontal distance beyond which <see cref="Passes" /> rejects every grass placement; positive
+    ///     infinity when the envelope is off. The drawn cull's broadphase compares a whole run of grass against it, so
+    ///     both read the hard end from here.
+    /// </summary>
+    /// <param name="envelope">The game's grass distance envelope.</param>
+    /// <param name="activeRenderDistance">Drawn radius in world units.</param>
+    /// <param name="establishmentSlack">Straight-line slack added to the hard end; 0 for the exact rule.</param>
+    /// <returns>The squared reach.</returns>
+    internal static float ReachSquared(
+        in GrassDistanceEnvelope envelope,
+        float activeRenderDistance,
+        float establishmentSlack = 0f)
+    {
         var hardEnd = envelope.EffectiveHardEnd(activeRenderDistance);
         var slack = float.IsFinite(establishmentSlack) ? MathF.Max(0f, establishmentSlack) : 0f;
         var reach = hardEnd + slack;
-        return horizontalDistanceSquared <= reach * reach;
+        return reach * reach;
     }
 }
 
