@@ -10,15 +10,15 @@ public sealed class SkyrimWaterOpticsSourceContractTests
         ["SKYRIM_OPAQUE_REFRACTION=1", "WATER_HARDWARE_OCCLUSION=1"];
 
     [Fact]
-    public void ExistingUnionRegistersCarryTypedDataOnlyOnTheSkyrimSnapshotPath()
+    public void ExistingUnionRegistersCarryTypedDataOnlyOnTheSkyrimDepthPaths()
     {
         var renderer = SourceContract.ReadSource("src", "BethesdaMultitool", "Core", "Formats", "Nif",
             "Rendering", "D3D12", "WaterRenderer12.cs");
-        Assert.Contains("_game, useSkyrimOpaqueSceneSnapshot, _appearance?.SkyrimOptics", renderer,
+        Assert.Contains("_game, useSkyrimOptics, _appearance?.SkyrimOptics", renderer,
             StringComparison.Ordinal);
-        Assert.Contains("Fo4Spec = useSkyrimOpaqueSceneSnapshot\n                    ? skyrimOptics.DepthControl",
+        Assert.Contains("Fo4Spec = useSkyrimOptics\n                    ? skyrimOptics.DepthControl",
             renderer, StringComparison.Ordinal);
-        Assert.Contains("Fo4Ranges = useSkyrimOpaqueSceneSnapshot\n                    ? skyrimOptics.Fog",
+        Assert.Contains("Fo4Ranges = useSkyrimOptics\n                    ? skyrimOptics.Fog",
             renderer, StringComparison.Ordinal);
         Assert.Contains(": new Vector4(surface.SunSpecularMagnitude, surface.SiltAmount,", renderer,
             StringComparison.Ordinal);

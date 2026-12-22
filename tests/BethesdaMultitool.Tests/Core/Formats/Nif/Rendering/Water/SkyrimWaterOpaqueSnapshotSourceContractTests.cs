@@ -134,6 +134,39 @@ public sealed class SkyrimWaterOpaqueSnapshotSourceContractTests
         Assert.Contains("_water.SetWaterOpaqueSceneSnapshot(", capture, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    ///     A view with depth but no scene copy (the 3D export, the 2D map's overlay) takes Skyrim's own depth and fog
+    ///     rule and blends it over the drawn scene. It drew the Fallout stand-in before, see-through down to the river
+    ///     bed where the live view is dark (found December 22, Tamriel).
+    /// </summary>
+    [Fact]
+    public void AViewWithNoSceneCopyBlendsTheSameSkyrimWater()
+    {
+        var render = SourceContract.Extract(
+            ReadRenderer(), "private int RenderCore(", "private static string DescribeTechnique(");
+        SourceContract.AssertOrder(render,
+            "var useSkyrimBlendedOptics = !useModernPipeline && !useSkyrimOpaqueSceneSnapshot &&",
+            "_waterProfile.ShaderVariant == WaterShaderVariant.SkyrimWater &&",
+            "_depthBindlessIndex != NoNormalMap;",
+            "var useSkyrimOptics = useSkyrimOpaqueSceneSnapshot || useSkyrimBlendedOptics;",
+            "WaterShaderVariant.SkyrimWater => useSkyrimBlendedOptics ? _psoSkyrimBlendedDepthSample : _pso,");
+
+        SourceContract.AssertOrder(
+            SourceContract.ReadSource("src", "BethesdaMultitool", "Core", "Formats", "Nif", "Rendering", "D3D12",
+                "WaterPipelineFactory12.cs"),
+            "skyrimOpaqueSnapshotPsoDesc.BlendState = skyrimOpaqueSnapshotBlend;",
+            "var skyrimBlendedPsoDesc = CopyDescription(psoDesc);",
+            "skyrimBlendedPsoDesc.PixelShader = psSkyrimOpaqueSnapshotBytecode;",
+            "pipelineResources.CreateGraphics(18, skyrimBlendedPsoDesc);");
+
+        SourceContract.AssertOrder(
+            SourceContract.Extract(SourceContract.ReadShaderSource("water_fnv.frag.hlsl"),
+                "#if defined(SKYRIM_OPAQUE_REFRACTION)", "#else"),
+            "if (snapshotIndex == 0xFFFFFFFFu",
+            "return float4(ApplyFog(premultiplied / max(alpha, 1e-4), input.vWorldPos), alpha);",
+            "float2 refractionUv");
+    }
+
     private static string ReadRenderer()
     {
         return SourceContract.ReadSource(

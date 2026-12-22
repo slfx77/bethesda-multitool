@@ -45,6 +45,9 @@ internal sealed class WaterPipelineSet12
     /// <summary>Gets the borrowed Skyrim refraction pipeline writing an opaque snapshot-derived color.</summary>
     internal required ID3D12PipelineState SkyrimOpaqueSnapshotDepthSample { get; init; }
 
+    /// <summary>Gets the borrowed Skyrim pipeline blending over the drawn scene, for a view with no scene copy.</summary>
+    internal required ID3D12PipelineState SkyrimBlendedDepthSample { get; init; }
+
     /// <summary>Gets the borrowed Oblivion water pipeline with hardware occlusion and read-only scene depth.</summary>
     internal required ID3D12PipelineState OblivionDepthSample { get; init; }
 

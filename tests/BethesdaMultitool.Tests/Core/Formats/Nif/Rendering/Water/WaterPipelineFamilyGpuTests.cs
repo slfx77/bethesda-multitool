@@ -30,7 +30,7 @@ public sealed class WaterPipelineFamilyGpuTests
     /// <param name="fixture">The retained native fixture.</param>
     private static void VerifyFamilies(WaterPipelineGpuFixture fixture)
     {
-        AssertOccupied(fixture.BaseResources, 18);
+        AssertOccupied(fixture.BaseResources, 19);
         AssertOccupied(fixture.ModernResources, 6);
         AssertIndependentTemplates(fixture);
         var root = fixture.BaseResources.RootSignature;

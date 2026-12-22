@@ -113,6 +113,7 @@ internal sealed class WaterRenderer12 : Abstractions.IWaterRenderer,
     // writes alpha one. This PSO therefore disables framebuffer blending; it is selected only when
     // both the snapshot and scene-depth SRVs passed the one-shot host preflight.
     private readonly ID3D12PipelineState _psoSkyrimOpaqueSnapshotDepthSample;
+    private readonly ID3D12PipelineState _psoSkyrimBlendedDepthSample;
     private readonly ID3D12PipelineState _psoOblivion;
     private readonly ID3D12PipelineState _psoOblivionDepthSample;
     private readonly ID3D12PipelineState _psoFo4;
@@ -332,7 +333,7 @@ internal sealed class WaterRenderer12 : Abstractions.IWaterRenderer,
         _sharedRootSignature = rootSignature.RootSignature;
         try
         {
-            _pipelineResources = TrackConstructionResource(rootSignature.CreatePipelineResources(18));
+            _pipelineResources = TrackConstructionResource(rootSignature.CreatePipelineResources(19));
             var pipelines = WaterPipelineFactory12.CreateBasePipelines(gpu, _pipelineResources);
             _fnvNoiseScrollBlendPso = pipelines.NoiseScrollBlend;
             _fnvNoiseNormalPso = pipelines.NoiseNormal;
@@ -347,6 +348,7 @@ internal sealed class WaterRenderer12 : Abstractions.IWaterRenderer,
             _psoDepthSample = pipelines.DepthSample;
             _psoFnvWater001DepthSample = pipelines.FnvWater001DepthSample;
             _psoSkyrimOpaqueSnapshotDepthSample = pipelines.SkyrimOpaqueSnapshotDepthSample;
+            _psoSkyrimBlendedDepthSample = pipelines.SkyrimBlendedDepthSample;
             _psoOblivionDepthSample = pipelines.OblivionDepthSample;
             _psoFo4DepthSample = pipelines.Fo4DepthSample;
             _psoFo76OpticsDepthSample = pipelines.Fo76OpticsDepthSample;
@@ -2213,8 +2215,14 @@ internal sealed class WaterRenderer12 : Abstractions.IWaterRenderer,
         // bypasses this direct dual-source slice; its exact FO76 optics are still an open item. If
         // that experiment cannot initialize/record, this strict path is the coherent fallback.
         var useFallout76Optics = !useModernPipeline && fallout76Visual.HasValue;
+        // The depth and fog rule needs the scene depth, not the scene copy: with no copy (the 3D export, the 2D map's
+        // overlay) the same shader blends over the drawn scene. An undistorted copy gives the same colour.
+        var useSkyrimBlendedOptics = !useModernPipeline && !useSkyrimOpaqueSceneSnapshot &&
+                                     _waterProfile.ShaderVariant == WaterShaderVariant.SkyrimWater &&
+                                     _depthBindlessIndex != NoNormalMap;
+        var useSkyrimOptics = useSkyrimOpaqueSceneSnapshot || useSkyrimBlendedOptics;
         var skyrimOptics = SkyrimWaterOpticsConstants.Project(
-            _game, useSkyrimOpaqueSceneSnapshot, _appearance?.SkyrimOptics);
+            _game, useSkyrimOptics, _appearance?.SkyrimOptics);
         var useStarfieldApproximation =
             _game == BethesdaGame.Starfield &&
             _waterProfile.ShaderVariant == WaterShaderVariant.StarfieldWaterApprox &&
@@ -2321,12 +2329,12 @@ internal sealed class WaterRenderer12 : Abstractions.IWaterRenderer,
                 // FO4-family constants (see WaterShaderVariant.Fo4Water). The strict FO76 path
                 // reinterprets the explicitly documented union lanes below.
                 // These two existing registers are unused by the Skyrim family. Their strict
-                // snapshot union keeps the shared cbuffer byte size and all offsets unchanged.
-                Fo4Spec = useSkyrimOpaqueSceneSnapshot
+                // depth union keeps the shared cbuffer byte size and all offsets unchanged.
+                Fo4Spec = useSkyrimOptics
                     ? skyrimOptics.DepthControl
                     : new Vector4(surface.SunSpecularMagnitude, surface.SiltAmount,
                         surface.ShallowAlpha, surface.DeepAlpha),
-                Fo4Ranges = useSkyrimOpaqueSceneSnapshot
+                Fo4Ranges = useSkyrimOptics
                     ? skyrimOptics.Fog
                     : new Vector4(surface.ColorShallowRange, surface.ColorDeepRange,
                         surface.AlphaShallowRange, surface.AlphaDeepRange),
@@ -2480,6 +2488,12 @@ internal sealed class WaterRenderer12 : Abstractions.IWaterRenderer,
                     ? $"{existingReason}; {approximationReason}"
                     : approximationReason;
         }
+        else if (useSkyrimBlendedOptics)
+        {
+            LastStats.WaterPipeline = "skyrim-bswater-blended";
+            LastStats.WaterTechnique = "SkyrimBsWaterShader-blended-scene-depth-" +
+                                       (_depthSampleCount > 1 ? $"msaa{_depthSampleCount}x" : "1x");
+        }
         else
         {
             LastStats.WaterTechnique = DescribeTechnique(
@@ -2498,7 +2512,7 @@ internal sealed class WaterRenderer12 : Abstractions.IWaterRenderer,
             else if (_waterProfile.ShaderVariant == WaterShaderVariant.SkyrimWater)
             {
                 const string snapshotReason =
-                    "opaque-scene snapshot or perspective scene depth unavailable; using RT-free fallback";
+                    "scene depth unavailable; using RT-free fallback";
                 LastStats.WaterTelemetryUnavailableReason =
                     LastStats.WaterTelemetryUnavailableReason is { Length: > 0 } existingReason
                         ? $"{existingReason}; {snapshotReason}"
@@ -2530,9 +2544,9 @@ internal sealed class WaterRenderer12 : Abstractions.IWaterRenderer,
                 WaterShaderVariant.MorrowindWater => depthSample ? _psoMorrowindDepthSample : _psoMorrowind,
                 WaterShaderVariant.StarfieldWaterApprox =>
                     depthSample ? _psoStarfieldDepthSample : _psoStarfield,
-                // Snapshot failure is local: keep Skyrim on the established shared color core for
-                // this frame instead of sampling an invalid descriptor through its opaque PSO.
-                WaterShaderVariant.SkyrimWater => depthSample ? _psoDepthSample : _pso,
+                // With no scene copy the opaque PSO has nothing to refract; with no depth either, Skyrim keeps the
+                // shared colour core.
+                WaterShaderVariant.SkyrimWater => useSkyrimBlendedOptics ? _psoSkyrimBlendedDepthSample : _pso,
                 // No depthSample twin: the flat plane never samples the depth SRV, and its occlusion
                 // is the same hardware GreaterEqual test in both host depth states.
                 WaterShaderVariant.FlatTinted => _psoFlat,

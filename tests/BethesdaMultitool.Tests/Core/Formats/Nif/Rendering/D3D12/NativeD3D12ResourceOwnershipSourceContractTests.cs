@@ -138,7 +138,7 @@ public sealed class NativeD3D12ResourceOwnershipSourceContractTests
 
         Assert.DoesNotContain("_persistentSrvs", source, StringComparison.Ordinal);
         SourceContract.AssertOrder(constructor,
-            "_pipelineResources = TrackConstructionResource(rootSignature.CreatePipelineResources(18));",
+            "_pipelineResources = TrackConstructionResource(rootSignature.CreatePipelineResources(19));",
             "WaterPipelineFactory12.CreateBasePipelines(gpu, _pipelineResources)",
             "_fnvNoiseScrollBlendPso = pipelines.NoiseScrollBlend;",
             "_psoStarfieldDepthSample = pipelines.StarfieldDepthSample;");

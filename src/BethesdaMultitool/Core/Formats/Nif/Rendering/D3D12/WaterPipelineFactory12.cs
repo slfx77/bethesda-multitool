@@ -234,6 +234,11 @@ internal static class WaterPipelineFactory12
         skyrimOpaqueSnapshotPsoDesc.PixelShader = psSkyrimOpaqueSnapshotBytecode;
         skyrimOpaqueSnapshotPsoDesc.BlendState = skyrimOpaqueSnapshotBlend;
         var skyrimOpaqueSnapshotDepthSample = pipelineResources.CreateGraphics(12, skyrimOpaqueSnapshotPsoDesc);
+        // The same Skyrim shader blended over the drawn scene, for a view with no scene copy (the 3D export, the 2D
+        // map's overlay on its transparent sheet): without a copy the shader writes its fractional alpha.
+        var skyrimBlendedPsoDesc = CopyDescription(psoDesc);
+        skyrimBlendedPsoDesc.PixelShader = psSkyrimOpaqueSnapshotBytecode;
+        var skyrimBlendedDepthSample = pipelineResources.CreateGraphics(18, skyrimBlendedPsoDesc);
         psoDesc.PixelShader = psOblivionDepthSampleBytecode;
         var oblivionDepthSample = pipelineResources.CreateGraphics(13, psoDesc);
         psoDesc.PixelShader = psFo4DepthSampleBytecode;
@@ -262,6 +267,7 @@ internal static class WaterPipelineFactory12
             DepthSample = depthSample,
             FnvWater001DepthSample = fnvWater001DepthSample,
             SkyrimOpaqueSnapshotDepthSample = skyrimOpaqueSnapshotDepthSample,
+            SkyrimBlendedDepthSample = skyrimBlendedDepthSample,
             OblivionDepthSample = oblivionDepthSample,
             Fo4DepthSample = fo4DepthSample,
             Fo76OpticsDepthSample = fo76OpticsDepthSample,

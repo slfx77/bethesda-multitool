@@ -357,10 +357,10 @@ float4 main(PSInput input) : SV_Target
     float2 snapshotDimensions = float2(uFnvWater001Snapshot.yz);
     if (snapshotIndex == 0xFFFFFFFFu || any(snapshotDimensions < 1.0))
     {
-        // Host-side preflight prevents this branch in normal operation. Fail visibly but safely as
-        // an opaque RT-free result instead of reading an invalid descriptor or relying on blending
-        // that this dedicated PSO intentionally disables.
-        return float4(ApplyFog(lerp(body, refl, fresneled) + spec, input.vWorldPos), 1.0);
+        // A view with no scene copy (the 3D export, the 2D map's overlay) draws this shader through the
+        // blending PSO: the same colour and coverage, over the scene in the target. The opaque PSO is
+        // only ever bound with a valid copy (WaterRenderer12, useSkyrimOpaqueSceneSnapshot).
+        return float4(ApplyFog(premultiplied / max(alpha, 1e-4), input.vWorldPos), alpha);
     }
 
     // The recovered retail program distorts this coordinate with VarAmounts.w, but the current

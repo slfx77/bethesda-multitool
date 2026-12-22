@@ -45,7 +45,7 @@ internal sealed class WaterPipelineGpuFixture : IDisposable
                 ?? throw new InvalidOperationException("WARP did not create the water test device."), 5);
             _recorder = Own(new GpuCommandRecorder12(_gpu), 0);
             _root = Own(GpuRootSignature12.Create(_gpu), 4);
-            BaseResources = Own(_root.CreatePipelineResources(18), 3);
+            BaseResources = Own(_root.CreatePipelineResources(19), 3);
             Base = WaterPipelineFactory12.CreateBasePipelines(_gpu, BaseResources);
             OriginalDepthPixelShader = Base.DepthTemplate.PixelShader;
             OriginalDepthSamplePixelShader = Base.DepthSampleTemplate.PixelShader;
