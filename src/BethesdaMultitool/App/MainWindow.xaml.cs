@@ -1141,10 +1141,7 @@ public sealed partial class MainWindow : Window
     /// <summary>Mounts shared routes once and observes requested navigation separately from settled presentation.</summary>
     private void InitializeExploreNavigation()
     {
-        foreach (var item in ExploreTabContent.NavigationItems)
-        {
-            ExploreNavigationItem.MenuItems.Add(item);
-        }
+        ApplicationFrame.MountExploreNavigation(ExploreTabContent.Workspace);
         ExploreTabContent.DumpOffsetRequested += (_, location) =>
         {
             var dump = ExploreTabContent.Records.ExploreDumpAnalysis;
@@ -1171,7 +1168,6 @@ public sealed partial class MainWindow : Window
         {
             return;
         }
-        ExploreNavigationItem.IsExpanded = true;
         if (!ReferenceEquals(NavView.SelectedItem, ExploreTabContent.SelectedNavigationItem))
         {
             NavView.SelectedItem = ExploreTabContent.SelectedNavigationItem;

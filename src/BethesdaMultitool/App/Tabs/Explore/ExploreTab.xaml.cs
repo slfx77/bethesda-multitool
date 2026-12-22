@@ -139,8 +139,8 @@ public sealed partial class ExploreTab : UserControl, IAsyncDisposable
         DataBrowser.RefreshLocalization();
     }
 
-    /// <summary>The shared Data, Maps and Assets items mounted in the window's Explore navigation group.</summary>
-    internal IReadOnlyList<NavigationViewItem> NavigationItems => WorkspaceShell.NavigationItems;
+    /// <summary>The shared workspace whose Assets, Data and Maps items the window's rail mounts.</summary>
+    internal Slfx77.Multitool.WinUI.Controls.ExploreShell Workspace => WorkspaceShell;
 
     /// <summary>The sidebar item representing the current source view.</summary>
     internal NavigationViewItem SelectedNavigationItem => WorkspaceShell.SelectedRouteNavigationItem;
