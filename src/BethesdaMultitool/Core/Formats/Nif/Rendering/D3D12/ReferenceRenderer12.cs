@@ -237,7 +237,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
     private readonly List<uint> _cascadeSortSeeds = new(256);
     private readonly List<uint> _cascadeSortHeatmapIds = new(256);
 
-    private readonly List<RenderableReference> _cachedShadowOnlyCasters = new(512);
+    private readonly List<CullSurvivor> _cachedShadowOnlyCasters = new(512);
     private float _cullCacheShadowRing;
     private float _cullCacheShadowFarRing;
 
@@ -717,8 +717,8 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
     private sealed class CullPartitionState
     {
         public readonly List<ReferencePlacementRange> Ranges = new(64);
-        public readonly List<RenderableReference> Survivors = new(1024);
-        public readonly List<RenderableReference> ShadowOnly = new(128);
+        public readonly List<CullSurvivor> Survivors = new(1024);
+        public readonly List<CullSurvivor> ShadowOnly = new(128);
         public readonly ReferencePlacementQueryCounters QueryCounters = new();
         public int CellsVisited;
         public int CandidateCount;
@@ -786,7 +786,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
     // list is reused — static / settled frames otherwise re-test ~15k candidates every frame (the
     // dominant late-frame cost). The resolve+batch pass still runs each frame so streamed-in meshes
     // appear. Persists across frames (it's the cache); cleared only on a fresh cull or LoadData.
-    private readonly List<RenderableReference> _cachedCullSurvivors = new(2048);
+    private readonly List<CullSurvivor> _cachedCullSurvivors = new(2048);
     private bool _liveMemoryPolicy;
 
     // The live memory census: its own sliced pass over the drawn radius plus its slack, apart from the drawn
@@ -916,9 +916,9 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
     internal (float Min, float Max)? GetRenderedSceneWorldZExtent()
     {
         var extent = new SceneZExtentAccumulator();
-        foreach (var r in _cachedCullSurvivors)
+        foreach (var survivor in _cachedCullSurvivors)
         {
-            AddSurvivorZExtent(extent, in r);
+            AddSurvivorZExtent(extent, in survivor.Reference);
         }
 
         return extent.Extent;
@@ -2976,7 +2976,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
             {
                 for (var ci = 0; ci < cellCount; ci++)
                 {
-                    // Candidates are tested where the cell stores them: only a survivor is copied.
+                    // Candidates are tested where the cell stores them, and a survivor names its placement there.
                     _cullRangeScratch.Clear();
                     var placements = _renderCache.QueryPlacementRanges(
                         _cullCellScratch[ci], cullX, cullY, broadphaseReach, broadphaseFrustum,
@@ -2996,10 +2996,10 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                             switch (verdict)
                             {
                                 case CullVerdict.Survivor:
-                                    _cachedCullSurvivors.Add(r);
+                                    _cachedCullSurvivors.Add(new CullSurvivor(placements, i));
                                     break;
                                 case CullVerdict.ShadowOnlyCaster:
-                                    _cachedShadowOnlyCasters.Add(r);
+                                    _cachedShadowOnlyCasters.Add(new CullSurvivor(placements, i));
                                     culled++;
                                     break;
                                 default:
@@ -3051,10 +3051,10 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                                 switch (verdict)
                                 {
                                     case CullVerdict.Survivor:
-                                        state.Survivors.Add(r);
+                                        state.Survivors.Add(new CullSurvivor(placements, i));
                                         break;
                                     case CullVerdict.ShadowOnlyCaster:
-                                        state.ShadowOnly.Add(r);
+                                        state.ShadowOnly.Add(new CullSurvivor(placements, i));
                                         state.Culled++;
                                         break;
                                     default:
@@ -3671,12 +3671,12 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                         var mainResolveBefore = meshResolveMs;
                         var mainStop = Math.Min(
                             state.ReferenceIndex + referenceWorkChunk, _cachedCullSurvivors.Count);
-                        // A survivor is about 150 bytes: it is read where the list stores it. Only a cull adds to the
-                        // list, and a cull never runs inside an advance.
+                        // A survivor names its placement (about 150 bytes) in the cell's array, where it is read. Only
+                        // a cull adds to the list, and a cull never runs inside an advance.
                         var survivors = CollectionsMarshal.AsSpan(_cachedCullSurvivors);
                         while (state.ReferenceIndex < mainStop)
                         {
-                            ref readonly var survivor = ref survivors[state.ReferenceIndex++];
+                            ref readonly var survivor = ref survivors[state.ReferenceIndex++].Reference;
                             ProcessMainBatchReference(
                                 state,
                                 commandList,
@@ -3734,7 +3734,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                             ProcessShadowBatchReference(
                                 state,
                                 commandList,
-                                in casters[state.ShadowIndex++],
+                                in casters[state.ShadowIndex++].Reference,
                                 cylinderX,
                                 cylinderY,
                                 cameraPosition,

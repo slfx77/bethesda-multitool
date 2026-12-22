@@ -229,7 +229,7 @@ public sealed class WorldRenderInfrastructureTests
                 foreach (var range in ranges)
                 {
                     Assert.True(range.Count > 0);
-                    named.AddRange(placements.Slice(range.Start, range.Count));
+                    named.AddRange(new ReadOnlySpan<RenderableReference>(placements, range.Start, range.Count));
                 }
 
                 Assert.Equal(copied, named);

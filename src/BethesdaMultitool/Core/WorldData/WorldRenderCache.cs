@@ -762,8 +762,9 @@ internal sealed class WorldRenderCache : ITrackableResource
     /// <param name="resolvedLocalRadius">Known resolved local radii by mesh id, or null.</param>
     /// <param name="maxResolvedLocalRadius">The largest value that dictionary holds (or more).</param>
     /// <param name="counters">Optional counts of the resolved-bounds stage.</param>
-    /// <returns>The cell's placements; each range added points into it. Valid while the cell's index is installed.</returns>
-    internal ReadOnlySpan<RenderableReference> QueryPlacementRanges(
+    /// <returns>The cell's placement array; each range added points into it. It is never written after it is built,
+    /// so a caller may keep it and must not change it.</returns>
+    internal RenderableReference[] QueryPlacementRanges(
         CellRecord cell,
         float centerX,
         float centerY,
@@ -1182,8 +1183,9 @@ internal sealed class ReferencePlacementSpatialIndex
     /// <summary>Per bucket and mesh, the largest placement scale and stored-sphere offset (C.7).</summary>
     internal ReadOnlySpan<ReferencePlacementMeshGroup> MeshGroups => _groups;
 
-    /// <summary>The cell's placements in bucket order; a range from <see cref="QueryRanges" /> points into it.</summary>
-    internal ReadOnlySpan<RenderableReference> Placements => _placements;
+    /// <summary>The cell's placements in bucket order; a range from <see cref="QueryRanges" /> points into it.
+    /// The array is the cell's own list and is never written after it is built.</summary>
+    internal RenderableReference[] Placements => _placements;
 
     /// <summary>
     ///     Approximate managed footprint: two bounds vectors and a range per bucket, plus the
