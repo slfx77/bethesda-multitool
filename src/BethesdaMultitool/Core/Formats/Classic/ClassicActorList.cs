@@ -30,6 +30,9 @@ internal sealed record ClassicActor(
     public ClassicActorPicture? Picture { get; init; }
 
     public RedguardActorModel? RedguardModel { get; init; }
+
+    /// <summary>What an Oblivion PSP character is drawn from, or null for any other game's actor.</summary>
+    public OblivionPspActorModel? OblivionPspModel { get; init; }
 }
 
 /// <summary>
@@ -255,6 +258,7 @@ internal static class ClassicActorLists
             BethesdaGame.Fallout1 or BethesdaGame.Fallout2 => FalloutCritterActors.Build(records, game),
             BethesdaGame.Daggerfall => DaggerfallCreatureActors.Build(records),
             BethesdaGame.Redguard => RedguardActors.Build(records),
+            BethesdaGame.OblivionPsp => OblivionPspActors.Build(records, game.ToString()),
             _ => null
         };
     }

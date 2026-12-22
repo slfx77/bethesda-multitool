@@ -276,6 +276,12 @@ internal static class OblivionPspActorRecords
 
         var fields = Assemble(front, TemplateHowToRead, rules, basis, details, reading.Label, context.Budget,
             out var over);
+        foreach (var (field, value) in OblivionPspActors.Fields(
+                     OblivionPspActorBody.Resolve(template, context.Set.SpareParts, context.BuildLabel)))
+        {
+            fields[field] = value;
+        }
+
         context.NoteOverBudget(template.MemberIndex, editorId, over);
         return OblivionPspRecordLinks.Attach(new GenericEsmRecord
         {

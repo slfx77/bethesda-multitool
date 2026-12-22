@@ -58,10 +58,12 @@ internal sealed class OblivionPspActorSet
     private const string Lootable = OblivionPspSpawnerSections.LootableSpawner;
 
     private OblivionPspActorSet(IReadOnlyList<OblivionPspPlacedActor> actors,
-        IReadOnlyList<OblivionPspActorTemplate> templates, IReadOnlyList<OblivionPspActorNote> notes, int membersRead)
+        IReadOnlyList<OblivionPspActorTemplate> templates, IReadOnlyList<OblivionPspSparePartSet> spareParts,
+        IReadOnlyList<OblivionPspActorNote> notes, int membersRead)
     {
         Actors = actors;
         Templates = templates;
+        SpareParts = spareParts;
         Notes = notes;
         MembersRead = membersRead;
     }
@@ -71,6 +73,9 @@ internal sealed class OblivionPspActorSet
 
     /// <summary>The template members, in table order.</summary>
     public IReadOnlyList<OblivionPspActorTemplate> Templates { get; }
+
+    /// <summary>The spare-part sets (<see cref="OblivionPspSparePartSet" />) of the members read, in table order.</summary>
+    public IReadOnlyList<OblivionPspSparePartSet> SpareParts { get; }
 
     /// <summary>The members and entities not listed, and the bounds reached.</summary>
     public IReadOnlyList<OblivionPspActorNote> Notes { get; }
@@ -117,6 +122,7 @@ internal sealed class OblivionPspActorSet
         var names = new MemberNames(entries);
         var actors = new List<OblivionPspPlacedActor>();
         var templates = new List<OblivionPspActorTemplate>();
+        var spareParts = new List<OblivionPspSparePartSet>();
         var notes = new List<OblivionPspActorNote>();
         var membersRead = 0;
         var templateBoundNoted = false;
@@ -165,9 +171,14 @@ internal sealed class OblivionPspActorSet
             }
 
             ReadSpawners(entry, content, names, maximumActors, actors, notes, ref actorBoundNoted);
+            if (OblivionPspSparePartSet.TryRead(entry.Name, entry.Index, content) is { } set)
+            {
+                spareParts.Add(set);
+            }
         }
 
-        return new OblivionPspActorSet(actors.AsReadOnly(), templates.AsReadOnly(), notes.AsReadOnly(), membersRead);
+        return new OblivionPspActorSet(actors.AsReadOnly(), templates.AsReadOnly(), spareParts.AsReadOnly(),
+            notes.AsReadOnly(), membersRead);
     }
 
     /// <summary>The template prefix a member name starts with, without its dot, or null.</summary>

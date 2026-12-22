@@ -3,6 +3,7 @@ using BethesdaMultitool.Core.AssetBrowse;
 using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.Classic;
 using BethesdaMultitool.Core.Formats.Esm.Models;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
 using BethesdaMultitool.Core.Games;
 using Microsoft.UI.Xaml;
 
@@ -108,8 +109,8 @@ public sealed partial class SingleFileTab
     }
 
     /// <summary>
-    ///     Shows the selected actor's details and starts its preview: its mesh for a Redguard actor, else its sprite
-    ///     source (<see cref="ClassicActorSpriteSources" />), opened off the UI thread.
+    ///     Shows the selected actor's details and starts its preview: its mesh for a Redguard actor or an Oblivion PSP
+    ///     character, else its sprite source (<see cref="ClassicActorSpriteSources" />), opened off the UI thread.
     /// </summary>
     private void ShowSelectedClassicActor()
     {
@@ -124,12 +125,23 @@ public sealed partial class SingleFileTab
         var selected = _classicActors.Actors[index];
         ClassicActorPanel.ShowDetails(selected);
         Logger.Instance.Debug("[Actors] classic actor selected: row={0} id=0x{1:X8} picture={2} mesh={3} root={4}.",
-            index, selected.FormId, selected.Picture is not null, selected.RedguardModel is not null,
+            index, selected.FormId, selected.Picture is not null,
+            selected.RedguardModel is not null || selected.OblivionPspModel is not null,
             _session.FilePath is { Length: > 0 });
 
         if (selected.RedguardModel is { } model && _session.FilePath is { Length: > 0 } install)
         {
-            _ = RunPaneOperationAsync(() => ShowRedguardActorMeshAsync(install, model));
+            _ = RunPaneOperationAsync(() => ShowClassicActorMeshAsync(model.UnavailableReason,
+                token => Task.FromResult(RedguardActorPreviewSource.Load(install, model, token)),
+                (viewer, scene, token) => _redguardAnimations = new RedguardActorAnimationBrowser(viewer, scene, install,
+                    model, token, RunPaneOperationAsync)));
+            return;
+        }
+
+        if (selected.OblivionPspModel is { } character && _session.FilePath is { Length: > 0 } pack)
+        {
+            _ = RunPaneOperationAsync(() => ShowClassicActorMeshAsync(character.UnavailableReason,
+                token => OblivionPspActorPreviewSource.LoadAsync(pack, selected.Name, character, token), null));
             return;
         }
 
@@ -192,9 +204,19 @@ public sealed partial class SingleFileTab
         }
     }
 
-    private async Task ShowRedguardActorMeshAsync(string install, RedguardActorModel model)
+    /// <summary>
+    ///     Loads an actor's scene on the thread pool and shows it in the mesh viewer unless a newer selection replaced
+    ///     this one; a reason or a failure is stated in the preview card.
+    /// </summary>
+    /// <param name="unavailableReason">Why the actor has no mesh, or null.</param>
+    /// <param name="load">Loads the scene.</param>
+    /// <param name="shown">Runs once the viewer holds the scene, or null.</param>
+    /// <returns>The loading; it faults only when memory runs out.</returns>
+    private async Task ShowClassicActorMeshAsync(string? unavailableReason,
+        Func<CancellationToken, Task<BethesdaViewerScene>> load,
+        Action<BethesdaSceneViewerControl, BethesdaViewerScene, CancellationToken>? shown)
     {
-        if (model.UnavailableReason is { } reason)
+        if (unavailableReason is { } reason)
         {
             ClassicActorPanel.ShowPreviewMessage(reason);
             return;
@@ -205,7 +227,7 @@ public sealed partial class SingleFileTab
         var token = cancellation.Token;
         try
         {
-            var scene = await Task.Run(() => RedguardActorPreviewSource.Load(install, model, token), token);
+            var scene = await Task.Run(() => load(token), token);
             if (!ReferenceEquals(_classicActorPictureCancellation, cancellation)) return;
             if (_classicActorMeshViewer is null)
             {
@@ -223,8 +245,7 @@ public sealed partial class SingleFileTab
             }
 
             _classicActorMeshViewer.SetScene(scene);
-            _redguardAnimations = new RedguardActorAnimationBrowser(_classicActorMeshViewer, scene, install, model,
-                token, RunPaneOperationAsync);
+            shown?.Invoke(_classicActorMeshViewer, scene, token);
             ClassicActorPanel.ShowPreview(sprite: false, mesh: true);
             UpdatePresentationActivity();
         }
@@ -236,7 +257,7 @@ public sealed partial class SingleFileTab
         {
             if (!ReferenceEquals(_classicActorPictureCancellation, cancellation)) return;
             ClassicActorPanel.ShowPreviewMessage(failure.Message);
-            Logger.Instance.Warn("[Actors] The Redguard actor mesh could not be displayed: {0}", failure.Message);
+            Logger.Instance.Warn("[Actors] The actor mesh could not be displayed: {0}", failure.Message);
         }
     }
 

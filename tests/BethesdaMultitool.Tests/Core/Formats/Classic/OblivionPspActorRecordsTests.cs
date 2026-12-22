@@ -103,7 +103,10 @@ public sealed class OblivionPspActorRecordsTests : IDisposable
         ["Spawner", "ShownName", "Zone", "HowToRead", "Basis", "Layout", "Entity", "Matrix", "Commands", "Notes"];
 
     private static readonly string[] TemplateFields =
-        ["TemplateMember", "ShownName", "SpawnedBy", "Model", "Member", "HowToRead", "Basis", "Entities", "Commands"];
+    [
+        "TemplateMember", "ShownName", "SpawnedBy", "Model", "Member", "HowToRead", "Basis", "Entities", "Commands",
+        "ActorBodyUnavailable"
+    ];
 
     private static readonly string[] ZoneEntryFields = ["Index", "Offset", "Size", "Kind", "Actors"];
 
@@ -367,7 +370,8 @@ public sealed class OblivionPspActorRecordsTests : IDisposable
     ///     T06: field order for a pack no build label names. A SPAWN_G36 spawner holding every named value has the
     ///     up-front fields, Basis (no Rules: no rule applies) and every detail; one of 37 CGenericSpawner commands (no
     ///     layout) has no Template, no Conversation (absent when empty, WORDING-R4 3.1) and none of the details 7 to 17;
-    ///     the template has its fields in order; the OPAK records gain Actors and Template after their own fields, the
+    ///     the template has its fields in order, the last why its body is not known (no build label, so no index of a
+    ///     part name); the OPAK records gain Actors and Template after their own fields, the
     ///     string member none. The field names are those of every other build (T07). Catches a field written when empty,
     ///     a Rules field without a rule, fields in another order, and the OPAK fields on the wrong member.
     /// </summary>

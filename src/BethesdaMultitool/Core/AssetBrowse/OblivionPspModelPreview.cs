@@ -67,47 +67,79 @@ internal static class OblivionPspModelPreview
     internal static BethesdaViewerScene Scene(string name, OblivionPspMemberModelRead read, CancellationToken token)
     {
         ArgumentNullException.ThrowIfNull(read);
-        var document = read.Document;
-        var textures = Textures(read.Atomics);
+        return Scene(name, [read], token);
+    }
+
+    /// <summary>
+    ///     The scene of several models' documents drawn together, each where it is stored and with its own textures: two
+    ///     models may bind different textures of one name, so each model after the first has its own path prefix.
+    /// </summary>
+    /// <param name="name">The scene's name.</param>
+    /// <param name="reads">The models, at least one.</param>
+    /// <param name="token">Observed for each mesh.</param>
+    /// <returns>The scene.</returns>
+    /// <exception cref="InvalidDataException">No model has anything to draw.</exception>
+    internal static BethesdaViewerScene Scene(string name, IReadOnlyList<OblivionPspMemberModelRead> reads,
+        CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(reads);
+        ArgumentOutOfRangeException.ThrowIfZero(reads.Count);
         var parts = new List<BethesdaViewerMeshPart>();
         var minimum = new Vector3(float.PositiveInfinity);
         var maximum = new Vector3(float.NegativeInfinity);
-        foreach (var (mesh, world) in Meshes(document))
+        for (var model = 0; model < reads.Count; model++)
         {
-            token.ThrowIfCancellationRequested();
-            foreach (var primitive in mesh.Primitives)
+            var document = reads[model].Document;
+            foreach (var (mesh, world) in Meshes(document))
             {
-                var part = Part(string.Create(CultureInfo.InvariantCulture, $"part:{parts.Count}"), primitive, world,
-                    document);
-                parts.Add(part);
-                for (var at = 0; at < part.Submesh.Positions.Length; at += 3)
+                token.ThrowIfCancellationRequested();
+                foreach (var primitive in mesh.Primitives)
                 {
-                    var position = new Vector3(part.Submesh.Positions.AsSpan(at, 3));
-                    minimum = Vector3.Min(minimum, position);
-                    maximum = Vector3.Max(maximum, position);
+                    var part = Part(string.Create(CultureInfo.InvariantCulture, $"part:{parts.Count}"), primitive,
+                        world, document, PrefixOf(model));
+                    parts.Add(part);
+                    for (var at = 0; at < part.Submesh.Positions.Length; at += 3)
+                    {
+                        var position = new Vector3(part.Submesh.Positions.AsSpan(at, 3));
+                        minimum = Vector3.Min(minimum, position);
+                        maximum = Vector3.Max(maximum, position);
+                    }
                 }
             }
         }
 
         if (parts.Count == 0)
         {
-            throw new InvalidDataException(read.Atomics.Any(static atomic => !atomic.DrawClass.DrawsMesh)
+            throw new InvalidDataException(reads.SelectMany(static read => read.Atomics)
+                .Any(static atomic => !atomic.DrawClass.DrawsMesh)
                 ? $"{name} is a particle emitter, not drawn."
                 : $"{name} holds no triangle to draw.");
         }
 
         var scene = new BethesdaViewerScene(name, BethesdaViewerScenePurpose.ClassicMesh,
             new BethesdaViewerBounds(minimum, maximum), BethesdaGame.OblivionPsp);
-        foreach (var image in document.Images)
+        for (var model = 0; model < reads.Count; model++)
         {
-            var texture = textures[image.Name];
-            scene.AddGeneratedTexture(TexturePathPrefix + image.Name,
-                DecodedTexture.FromBaseLevel(texture.Rgba, texture.Width, texture.Height));
+            var textures = Textures(reads[model].Atomics);
+            foreach (var image in reads[model].Document.Images)
+            {
+                var texture = textures[image.Name];
+                scene.AddGeneratedTexture(PrefixOf(model) + image.Name,
+                    DecodedTexture.FromBaseLevel(texture.Rgba, texture.Width, texture.Height));
+            }
         }
 
         scene.MeshParts.AddRange(parts);
-        scene.SourceNotes.AddRange(Notes(read));
+        scene.SourceNotes.AddRange(reads.SelectMany(Notes).Distinct(StringComparer.Ordinal));
         return scene;
+    }
+
+    /// <summary>The texture path prefix of a scene's model: the plain one for the first, then one with its number.</summary>
+    private static string PrefixOf(int model)
+    {
+        return model == 0
+            ? TexturePathPrefix
+            : string.Create(CultureInfo.InvariantCulture, $"{TexturePathPrefix}{model}/");
     }
 
     /// <summary>Every mesh the document shows at first, with its place in the model.</summary>
@@ -140,7 +172,7 @@ internal static class OblivionPspModelPreview
 
     /// <summary>One primitive as the viewer draws it.</summary>
     private static BethesdaViewerMeshPart Part(string name, ScenePrimitive primitive, Matrix4x4 world,
-        ModelDocument document)
+        ModelDocument document, string texturePrefix)
     {
         var vertices = primitive.Vertices;
         if (vertices.Count > ushort.MaxValue + 1)
@@ -164,7 +196,7 @@ internal static class OblivionPspModelPreview
                 VertexColors = new byte[vertices.Count * 4],
                 UseVertexColors = true,
                 DiffuseTexturePath = material.Texture is { } texture
-                    ? TexturePathPrefix + document.Images[texture.ImageIndex].Name
+                    ? texturePrefix + document.Images[texture.ImageIndex].Name
                     : null,
                 ClampTextureU = sampler.WrapU == SceneTextureWrap.ClampToEdge,
                 ClampTextureV = sampler.WrapV == SceneTextureWrap.ClampToEdge,

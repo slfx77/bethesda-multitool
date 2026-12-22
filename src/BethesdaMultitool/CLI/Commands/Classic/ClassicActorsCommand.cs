@@ -56,6 +56,15 @@ internal static class ClassicActorsCommand
             return new ClassicActorPictureSet([], detail, "3D actor: " + detail);
         }
 
+        if (actor.OblivionPspModel is { } character)
+        {
+            var detail = character.Body is { } body
+                ? body + (character.BodySet is { } set ? " (body part of set " + set + ")" : " (own model)") +
+                  (character.Head is { } head ? ", head " + head : string.Empty)
+                : character.UnavailableReason ?? "no body";
+            return new ClassicActorPictureSet([], detail, "3D character: " + detail);
+        }
+
         return new ClassicActorPictureSet([], "No picture is linked to this actor.", "not drawn: no picture is linked");
     }
 

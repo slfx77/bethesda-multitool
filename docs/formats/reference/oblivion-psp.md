@@ -658,6 +658,33 @@ classic map export <PSP tree|ISO|CHD> --world-entry oblivion-psp/zone/<key> -o <
   entities and is not loaded by a placed spawner; every template a placed spawner names holds one. Builds 2007-1-11,
   2007-2-1 and 2006-6-9 were not read; their records state stored values only, and those of 2007-1-11 and 2007-2-1
   say that they hold the 2007-1-31 layout SPAWN_G36 (Measured: every named field equal on 492 of 492 spawners).
+- **Bodies and heads** (`OblivionPspSpareParts`, `OblivionPspActorBody`; measured over the six builds by
+  `TestOutput/mobile-20261111/PSP-ACTORS/measure/psp_actors_p15.py`, results in `survey/RESULT.md`; the program reading
+  is `TestOutput/matrix-plan-20261116/PSP-PROGRAM-READS/actors/READ.md` section Q12, confirmed in
+  `actors-verify/VERIFY.md` item 4).
+  - A spare-part set is a member holding an entity of class `cSpareParts`; that entity's `cSpareParts` 0 text is the
+    set's name, and it attaches every resource of its member but the texture dictionary. 2007-1-31: Heads (set Head),
+    Body, Body2, Armour, BipedArmour, Weapons, Effects2 (set Effects). Only 2007-4-27 stores one name twice (Biped,
+    members Biped and Demo3_Anticlere_1a). Every such member opens with a class registry, so the actor reader reads it.
+  - `CCharacterBehaviour` 10 names the head part (set Head), 11 the body part (set Body, else Body2), 12 a set kept as
+    stored (that it is the animation set is Inferred). 2006-11-21 stores head 11 and body 12 and no set; June stores
+    none. Read in the 2007-1-31 program only: both names are upper-cased (a to z) and compared by hash alone.
+  - Measured: from 2006-11-21 to 2007-2-1 every stored head and body name equals the wrapper name of exactly one CLUMP
+    of the pack, in its set, and of no other resource; an authoring path never matches (it is the GUID). No template
+    with a CLUMP of its own names a body. 2007-4-27 names GuardHead, MageHead, Prison_Guard, Rhalta_Mage_Body and
+    Zurul_Body, which its pack does not hold.
+  - The body is the template's own CLUMP (the model rule), else the named part; an RWS is never a body. The head is
+    attached at the body's node 9999 (0x270F) as an equipped model (Read). In all 55 pairs of a
+    body and the head it names (19 in 2006-11-21, 12 in each build from 2007-1-11 to 2007-2-1) both have a 30-node
+    skeleton with root 10000, with the same node ids in all but two (2006-11-21 GPersonGuard and PG2: one id differs),
+    and the head is stored at the body's head height (Measured, P3), so the preview scene
+    (`OblivionPspActorPreviewSource`) draws both where they are stored and says so. A body that names a head needs it: 2007-1-31's MVillager stops at the collar, and the helmets of
+    GCityGuard and PrisonGuard are empty (looked at in exported models, 2026-12-21). A spawner's own head and body
+    (`CGenericSpawner` 26 and 27 in 2007-1-31, its body looked up in set Body only) are not applied.
+  - OPTM fields, each only when it holds something: `ActorBody` (the model's address), `ActorBodySource` (`own model`
+    or the set), `ActorBodyPart`, `ActorHead`, `ActorHeadPart`, `ActorAnimationSet`, `ActorBodyUnavailable` (why there
+    is none). The Actors list (`OblivionPspActors`) and `classic actors export` list each OPTM that has `ActorBody` or
+    `ActorBodyUnavailable` as a character, without a picture.
 - **Cost**: each `stats`, `list`, `show` and `diff` on a build also reads every template member and every member that
   opens with a class registry whole once, after the string databases and their name scan.
   Nobody has looked at the records in the app.
