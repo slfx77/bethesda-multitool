@@ -72,8 +72,11 @@ public sealed class OblivionWaterFogSourceContractTests
         var shader = SourceContract.ReadShaderSource("water_oblivion.frag.hlsl");
 
         Assert.Contains(
-            "float oblivionLinearDistanceAtten = saturate(1.0 - distXY * 0.0001220703125);",
+            "float oblivionLinearDistanceAtten = saturate(1.0 - WaterRippleDistance(eye) * 0.0001220703125);",
             shader, StringComparison.Ordinal);
+        // Horizontal for a point camera, as WATER007 measures it; whole for an export's parallel view.
+        Assert.Contains("return WaterViewIsOrthographic() ? length(eye) : length(eye.xy);",
+            SourceContract.ReadShaderSource("water_common.hlsli"), StringComparison.Ordinal);
         // The SQUARED term drives the normal; the UNSQUARED one drives the detail blend. Keeping both
         // derived from the saturated linear value is what fixes the negative-weight extrapolation.
         Assert.Contains(

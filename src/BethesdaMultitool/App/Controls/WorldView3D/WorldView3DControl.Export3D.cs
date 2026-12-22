@@ -75,11 +75,12 @@ public sealed partial class WorldView3DControl
     private ExportTileFrameInputs ReadExportTileFrameInputs() => new(
         World: ResolveFrameWorldContext(),
         CameraNearPlane: _camera.NearPlane,
-        CameraPosition: _camera.Position);
+        CameraPosition: _camera.Position,
+        HdrGuiActive: HdrGuiActive);
 
     /// <summary>
     ///     Renders one export tile from a prebuilt ortho/iso/tri <paramref name="viewProj" /> + cull
-    ///     <paramref name="cylinder" />, honouring <paramref name="opts" />. MUST be called on the UI
+    ///     <paramref name="cylinder" />, its water mirroring <paramref name="mirroredSky" />, honouring <paramref name="opts" />. MUST be called on the UI
     ///     thread (records + submits D3D12 commands). <paramref name="capturePolicy" /> decides from THIS
     ///     pass's streaming status whether to pay for the resolve/readback; only that fence wait + CPU
     ///     copy run on a worker thread. The caller (<see cref="RunProjectionExportAsync" />) runs with the
@@ -87,7 +88,7 @@ public sealed partial class WorldView3DControl
     ///     (time-boxed).
     /// </summary>
     internal async Task<Export3DRenderResult?> RenderProjectionTileAsync(
-        Matrix4x4 viewProj, VisibilityCylinder cylinder, Vector3 leafRight, Vector3 leafUp,
+        Matrix4x4 viewProj, ExportTileMirroredSky mirroredSky, VisibilityCylinder cylinder, Vector3 leafRight, Vector3 leafUp,
         Vector3 shadingEye, int pixelWidth, int pixelHeight, Export3DOptions opts,
         ExportTileCapturePolicy capturePolicy, CancellationToken ct)
     {
@@ -216,6 +217,16 @@ public sealed partial class WorldView3DControl
 
                 target.Bind(cmd);
 
+                // The sky this tile's water mirrors, drawn as the live frame draws its own, with the tile's hour and
+                // weather (owner report of December 22: the isometric export's water was barely visible).
+                var waterMirrorsSky = waterDepthReady && opts.EnableLighting && TryRenderCaptureWaterReflection(
+                    cmd, mirroredSky.ViewProj,
+                    GpuTonemapSettings.ResolveSceneSkyColorTransform(
+                        tonemap, _data?.Game ?? Core.Games.BethesdaGame.Unknown,
+                        exportInputs.HdrGuiActive && Environment.GetEnvironmentVariable("FALLOUT_VIEWER_HDR") != "0",
+                        isInterior: false),
+                    target, exportInputs.World, (leafRight, leafUp));
+
                 // Leaf cards re-face the ortho camera basis (top-down → flat in the ground plane).
                 // Pin wind strength/time through the capture rig so repeated settlement passes cannot
                 // reset the live rig's integrated oscillator history. FNV TallGrass retains its recovered
@@ -261,14 +272,16 @@ public sealed partial class WorldView3DControl
                     {
                         _water.SetOrthographicSceneDepth(waterDepthIndex, OrthoViewProjBuilder.DepthRange.ZNear,
                             OrthoViewProjBuilder.DepthRange.ZFar, _export3DWaterDepth.SampleCount,
-                            Vector3.Normalize(Vector3.Cross(leafUp, leafRight)));
+                            Vector3.Normalize(Vector3.Cross(leafUp, leafRight)), mirroredSky.FramingDistance);
                     }
 
-                    // Clear the live window's planar sky-reflection binding, as the 2D overlay and SceneCapture do: it
-                    // is a screen-space lookup sized to the live frame, so left bound the tile sampled the window's
-                    // mirrored sky stretched across the export. The gradient fallback under a parallel view is the
-                    // sky's zenith at every pixel, perturbed by the ripple normal. The live frame re-binds it.
-                    _water.SetWaterReflection(null, 0, 0);
+                    // The tile's own mirrored sky, never the live window's: the lookup is in screen space, so left bound
+                    // the tile sampled the window's mirrored sky stretched across the export. Without one (the setting
+                    // is off, or the target failed) the weather's clouds are laid over the world, as on the 2D map. The
+                    // live frame re-binds its own.
+                    _water.SetWaterReflection(waterMirrorsSky ? _waterReflectionSrv!.Value.BindlessIndex : null,
+                        (uint)target.Width, (uint)target.Height);
+                    BindMirroredClouds(exportInputs.World, null, _gameHour);
                     // Pinned water clock, matching the SetWindForCapture(dir, 0, 0) pose pin this path
                     // already does for references: exports are one-shot snapshots, so a live clock made the
                     // water phase depend on wall-clock at export time (byte-unstable re-exports).

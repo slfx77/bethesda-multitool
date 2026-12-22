@@ -123,7 +123,7 @@ float4 main(PSInput input) : SV_Target
     // proven surface-colour equation. The generic lobe merely exposes exact roughness visually.
     float3 body = uShallow.rgb * (ambient + sunColor * ndotl * 0.35);
     float3 reflectedDirection = reflect(-V, N);
-    float3 reflection = SampleSkyReflection(input.Position.xy, N, reflectedDirection);
+    float3 reflection = SampleSkyReflection(input.Position.xy, N, reflectedDirection, input.vWorldPos.xy);
     float fresnel = 0.02 + 0.98 * pow(1.0 - ndotv, 5.0);
     float3 halfVector = normalize(V + sunDirection);
     float specularPower = lerp(256.0, 8.0, roughness);

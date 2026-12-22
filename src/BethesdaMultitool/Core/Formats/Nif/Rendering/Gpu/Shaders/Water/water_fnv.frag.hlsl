@@ -74,6 +74,7 @@ float4 main(PSInput input) : SV_Target
     // FNV distance fade of ripples: full within 4096 world units, -> 0 at 8192. Also the engine's
     // far ramp in the corrected-depth lanes below (WATER003 `lrp_sat r3.xy, -r0.w, c7.w, r0`).
     float noiseFade = saturate((8192.0 - distXY) / 4096.0);
+    float rippleFade = saturate((8192.0 - WaterRippleDistance(eye)) / 4096.0); // the same in a perspective view
 
     // FNV water-column inputs. The engine renders underwater geometry into a 2-channel DepthMap
     // (SM3027.pso and the other SLS/NOLIGHT "WF" writers in shaderpackage019): oC0.x = slant path
@@ -218,7 +219,7 @@ float4 main(PSInput input) : SV_Target
     float rippleDepth = (depthIndex == 0xFFFFFFFFu) ? 1.0 : depthT;
     float3 n3 = pert * rippleDepth; // engine: perturbation *= water-column depth factor
     n3.z += 1.0;                // engine: + (0,0,1) z-bias — normal stays near-vertical (gentle ripples)
-    n3.xy *= noiseFade;         // engine: xy faded out with distance
+    n3.xy *= rippleFade;        // engine: xy faded out with distance
     float3 N = normalize(n3);
 #if SKYRIM_OPAQUE_REFRACTION
     if (skyrimOpticsEnabled)
@@ -226,7 +227,7 @@ float4 main(PSInput input) : SV_Target
         // Retain the existing direct sample/UV/distance approximation as the base input.
         // Retail normalizes its composite BEFORE independent DepthControl.z interpolation;
         // its own three-map distance blend remains outside this bounded depth correction.
-        float3 skyrimBaseNormal = normalize(float3(pert.xy * noiseFade, pert.z + 1.0));
+        float3 skyrimBaseNormal = normalize(float3(pert.xy * rippleFade, pert.z + 1.0));
         N = SkyrimApplyNormalDepth(skyrimBaseNormal, skyrimDepthFactors.z);
     }
 #endif
@@ -268,7 +269,7 @@ float4 main(PSInput input) : SV_Target
     // RT-free stand-in for the sampled sky: the b3 atmosphere gradient along the reflected ray.
     // WATER003 (no RT) carries neither c8.y nor c5.w and uses the bare constant (asm 106-107), which
     // is what the sky-off/night path keeps.
-    float3 skyReflectionStandIn = SampleSkyReflection(input.Position.xy, N, R);
+    float3 skyReflectionStandIn = SampleSkyReflection(input.Position.xy, N, R, input.vWorldPos.xy);
     float3 refl = uSkyTopSkyEnabled.w > 0.5
         ? lerp(uReflection.rgb, skyReflectionStandIn, reflectivity)
         : uReflection.rgb;

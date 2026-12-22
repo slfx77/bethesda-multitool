@@ -197,7 +197,44 @@ internal static class OrthoViewProjBuilder
     {
         var eye = focus + ToEyeDirection(azimuthDeg, elevationDeg) * EyeDistance;
         var view = Matrix4x4.CreateLookAt(eye, focus, WorldUp(azimuthDeg, elevationDeg));
+        var (left, right, bottom, top) = TileRectangle(orthoHalfHeight, aspect, tileCol, tileRow, cols, rows);
+        var proj = Matrix4x4.CreateOrthographicOffCenter(left, right, bottom, top, DepthRange.ZNear, DepthRange.ZFar);
+        return view * proj * CameraState.ReverseZ;
+    }
 
+    /// <summary>
+    ///     How far the stand-in perspective camera of a parallel frame stands from its focus: a camera with the 3D view's
+    ///     60 degrees whose picture just holds the frame's longer side. The export's water mirrors the sky and drops its
+    ///     ripples as that camera sees them.
+    /// </summary>
+    public static float FramingDistance(float orthoHalfHeight, float aspect)
+    {
+        var halfH = MathF.Max(orthoHalfHeight, 1f);
+        return MathF.Max(halfH, halfH * MathF.Max(aspect, 1e-4f)) / MathF.Tan(MathF.PI / 6f);
+    }
+
+    /// <summary>
+    ///     The sky as the stand-in camera of <see cref="FramingDistance" /> sees it, for one tile of
+    ///     <see cref="BuildViewProjTile" />: the same rectangle of the same frame, the camera at the origin.
+    ///     <paramref name="farPlane" /> only needs to clear the sky dome.
+    /// </summary>
+    public static Matrix4x4 BuildFramingSkyViewProjTile(
+        float azimuthDeg, float elevationDeg, float orthoHalfHeight, float aspect,
+        int tileCol, int tileRow, int cols, int rows, float farPlane)
+    {
+        var view = Matrix4x4.CreateLookAt(
+            Vector3.Zero, -ToEyeDirection(azimuthDeg, elevationDeg), WorldUp(azimuthDeg, elevationDeg));
+        var (left, right, bottom, top) = TileRectangle(orthoHalfHeight, aspect, tileCol, tileRow, cols, rows);
+        var toNear = 1f / FramingDistance(orthoHalfHeight, aspect); // the near plane is one unit away
+        var proj = Matrix4x4.CreatePerspectiveOffCenter(
+            left * toNear, right * toNear, bottom * toNear, top * toNear, 1f, farPlane);
+        return view * proj * CameraState.ReverseZ;
+    }
+
+    // One tile's view-space rectangle on the frame's plane.
+    private static (float Left, float Right, float Bottom, float Top) TileRectangle(
+        float orthoHalfHeight, float aspect, int tileCol, int tileRow, int cols, int rows)
+    {
         var halfH = MathF.Max(orthoHalfHeight, 1f);
         var halfW = halfH * MathF.Max(aspect, 1e-4f);
         var c = Math.Max(cols, 1);
@@ -206,13 +243,8 @@ internal static class OrthoViewProjBuilder
         // Image rows run top→bottom; view-space Y runs bottom→top, so flip the row index.
         var rjFromBottom = r - 1 - Math.Clamp(tileRow, 0, r - 1);
 
-        var left = -halfW + 2f * halfW * ci / c;
-        var right = -halfW + 2f * halfW * (ci + 1) / c;
-        var bottom = -halfH + 2f * halfH * rjFromBottom / r;
-        var top = -halfH + 2f * halfH * (rjFromBottom + 1) / r;
-
-        var proj = Matrix4x4.CreateOrthographicOffCenter(left, right, bottom, top, DepthRange.ZNear, DepthRange.ZFar);
-        return view * proj * CameraState.ReverseZ;
+        return (-halfW + 2f * halfW * ci / c, -halfW + 2f * halfW * (ci + 1) / c,
+            -halfH + 2f * halfH * rjFromBottom / r, -halfH + 2f * halfH * (rjFromBottom + 1) / r);
     }
 
     /// <summary>

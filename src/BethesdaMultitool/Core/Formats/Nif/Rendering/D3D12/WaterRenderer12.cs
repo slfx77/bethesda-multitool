@@ -13,6 +13,7 @@ using Vortice.Direct3D;
 using Vortice.Direct3D12;
 using Vortice.DXGI;
 using BethesdaMultitool.Core.WorldData;
+using BethesdaMultitool.Core.WorldData.Water;
 using Slfx77.Multitool.Core.Lifetime;
 using Slfx77.Multitool.WinUI.Direct3D12.Shaders;
 
@@ -52,8 +53,11 @@ internal sealed class WaterRenderer12 : Abstractions.IWaterRenderer,
     // TES4 WATER007's DisplacementMap index + BlendRadius.xy + route flag. This is appended after
     // Starfield so all established constants stay byte-for-byte fixed.
     private const uint OblivionDisplacementUniformByteSize = 16;
+    // The cloud sheets a parallel view's water mirrors: one index register, then a tint and shift per sheet. Last in
+    // the struct.
+    private const uint MirroredCloudUniformByteSize = 5 * 16;
     private const uint WaterFrameUniformsByteSize =
-        UniformsByteSize + FnvWater001UniformByteSize + WaterReflectionUniformByteSize +
+        UniformsByteSize + FnvWater001UniformByteSize + WaterReflectionUniformByteSize + MirroredCloudUniformByteSize +
         StarfieldWaterUniformByteSize + OblivionDisplacementUniformByteSize;
     private const uint FnvNoiseDimension = 256;
 
@@ -235,7 +239,7 @@ internal sealed class WaterRenderer12 : Abstractions.IWaterRenderer,
     private float _depthNear = 16f;
     private float _depthFar = 1f;
     private int _depthSampleCount = 1;
-    // Unit view forward of an orthographic view whose own depth is bound (SetOrthographicSceneDepth);
+    // View forward, times the framing distance, of an orthographic view whose own depth is bound (SetOrthographicSceneDepth);
     // zero for every perspective view. Uploaded in uReflectionParams.yzw.
     private Vector3 _depthOrthographicForward;
     private uint? _fnvWater001SelectedWaterFormId;
@@ -875,11 +879,13 @@ internal sealed class WaterRenderer12 : Abstractions.IWaterRenderer,
     ///     <see cref="SetSceneDepth" />, with <paramref name="near" /> and <paramref name="far" /> the orthographic
     ///     distances along <paramref name="viewForward" />, the unit view direction. The water shaders then read the
     ///     depth linearly and see every pixel along that direction instead of from a point camera
-    ///     (water_common.hlsli, WaterViewIsOrthographic). The next <see cref="SetSceneDepth" /> returns to
-    ///     perspective.
+    ///     (water_common.hlsli, WaterViewIsOrthographic), from <paramref name="framingDistance" /> away: the distance at
+    ///     which a perspective camera frames the same picture (OrthoViewProjBuilder.FramingDistance), which fades the
+    ///     ripples as the 3D view fades them. One unit, the default, keeps them whole. The next
+    ///     <see cref="SetSceneDepth" /> returns to perspective.
     /// </summary>
     public void SetOrthographicSceneDepth(
-        uint depthBindlessIndex, float near, float far, int sampleCount, Vector3 viewForward)
+        uint depthBindlessIndex, float near, float far, int sampleCount, Vector3 viewForward, float framingDistance = 1f)
     {
         if (depthBindlessIndex == NoNormalMap)
         {
@@ -894,8 +900,14 @@ internal sealed class WaterRenderer12 : Abstractions.IWaterRenderer,
                 "The orthographic view forward must be a finite unit vector.");
         }
 
+        if (!float.IsFinite(framingDistance) || framingDistance <= 0f)
+        {
+            throw new ArgumentOutOfRangeException(nameof(framingDistance), framingDistance,
+                "The framing distance must be a finite positive number of world units.");
+        }
+
         SetSceneDepth(depthBindlessIndex, near, far, sampleCount);
-        _depthOrthographicForward = viewForward;
+        _depthOrthographicForward = viewForward * framingDistance;
     }
 
     /// <summary>
@@ -1070,6 +1082,18 @@ internal sealed class WaterRenderer12 : Abstractions.IWaterRenderer,
     /// </summary>
     public bool AllowsProjectiveSceneReflection =>
         _game == BethesdaGame.Oblivion && _appearance?.IsReflective != false;
+
+    /// <summary>
+    ///     The clouds the next parallel view's water mirrors, in drawing order: the bindless texture of each sheet of
+    ///     <see cref="WaterCloudSheet.Of" /> that has one. Every parallel body sets its own before its draw; a perspective
+    ///     view mirrors the drawn sky (<see cref="SetWaterReflection" />) and reads none of them.
+    /// </summary>
+    public void SetMirroredClouds(ReadOnlySpan<(uint BindlessIndex, WaterCloudSheet Sheet)> sheets)
+    {
+        _mirroredClouds = MirroredCloudUniforms.From(sheets);
+    }
+
+    private MirroredCloudUniforms _mirroredClouds = MirroredCloudUniforms.From([]);
 
     public void SetModernCubeMap(uint? cubeMapBindlessIndex) =>
         _modernCubeBindlessIndex = cubeMapBindlessIndex ?? NoNormalMap;
@@ -2393,6 +2417,7 @@ internal sealed class WaterRenderer12 : Abstractions.IWaterRenderer,
                 OblivionDisplacementBlendAmount =
                     OblivionDisplacementRouteEnabled ? _oblivionDisplacementBlendAmount : 0f,
                 OblivionDisplacementRoute = OblivionDisplacementRouteEnabled ? 1u : 0u,
+                MirroredClouds = _mirroredClouds,
             };
         }
 
@@ -2962,6 +2987,7 @@ internal sealed class WaterRenderer12 : Abstractions.IWaterRenderer,
             // sentinel is written explicitly rather than left at a default 0, which would name
             // bindless slot 0 as the source if the route flag were ever set here.
             OblivionDisplacementIndex = NoNormalMap,
+            MirroredClouds = _mirroredClouds,
         };
 
         _frameMaterialCb[(material.WaterFormId, water001)] = perFrame.GpuAddress;
@@ -3951,6 +3977,46 @@ internal sealed class WaterRenderer12 : Abstractions.IWaterRenderer,
         public float OblivionDisplacementRadius;
         public float OblivionDisplacementBlendAmount;
         public uint OblivionDisplacementRoute;
+        // uCloudSheets and uCloudSheetTints: the clouds a parallel view's water mirrors.
+        public MirroredCloudUniforms MirroredClouds;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MirroredCloudUniforms
+    {
+        // Four bindless textures, NoNormalMap where there is no sheet, then rgb = tint and w = shift of each.
+        public uint Texture0;
+        public uint Texture1;
+        public uint Texture2;
+        public uint Texture3;
+        public Vector4 Tint0;
+        public Vector4 Tint1;
+        public Vector4 Tint2;
+        public Vector4 Tint3;
+
+        internal static MirroredCloudUniforms From(ReadOnlySpan<(uint BindlessIndex, WaterCloudSheet Sheet)> sheets)
+        {
+            Span<uint> textures = [NoNormalMap, NoNormalMap, NoNormalMap, NoNormalMap];
+            Span<Vector4> tints = stackalloc Vector4[4];
+            tints.Clear();
+            for (var i = 0; i < sheets.Length && i < 4; i++)
+            {
+                textures[i] = sheets[i].BindlessIndex;
+                tints[i] = new Vector4(sheets[i].Sheet.Tint, sheets[i].Sheet.Shift);
+            }
+
+            return new MirroredCloudUniforms
+            {
+                Texture0 = textures[0],
+                Texture1 = textures[1],
+                Texture2 = textures[2],
+                Texture3 = textures[3],
+                Tint0 = tints[0],
+                Tint1 = tints[1],
+                Tint2 = tints[2],
+                Tint3 = tints[3]
+            };
+        }
     }
 }
 

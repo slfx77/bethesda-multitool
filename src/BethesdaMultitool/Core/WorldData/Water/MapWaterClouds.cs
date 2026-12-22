@@ -45,32 +45,18 @@ internal sealed class MapWaterClouds
     internal static MapWaterClouds? TryCreate(BethesdaGame game, WeatherRecord? weather, float hour,
         AtmosphereState.ClimateTiming timing, Func<string, DecodedTexture?>? loadTexture)
     {
-        if (game is not (BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas) || weather is null ||
-            loadTexture is null)
+        if (loadTexture is null)
         {
             return null;
         }
 
-        // DNAM, CNAM, ANAM and BNAM: four layers, drawn in this order.
         var sheets = new List<Sheet>();
-        for (var index = 0; index < 4; index++)
+        foreach (var layer in WaterCloudSheet.Of(game, weather, hour, timing))
         {
-            if (weather.FindCloudLayerBySourceIndex(index) is not { Texture: { Length: > 0 } path } layer ||
-                Path.GetFileNameWithoutExtension(path).Equals("alpha", StringComparison.OrdinalIgnoreCase) ||
-                loadTexture(path) is not { Width: > 0, Height: > 0 } texture)
+            if (loadTexture(layer.Texture) is { Width: > 0, Height: > 0 } texture)
             {
-                continue;
+                sheets.Add(new Sheet(Levels(texture), layer.Tint, layer.Shift));
             }
-
-            var color = layer.Color ?? (index < weather.CloudColors.Count ? weather.CloudColors[index] : null);
-            var tint = Vector3.One;
-            if (color is not null)
-            {
-                var sampled = AtmosphereState.SampleCloudColor(color, hour, timing, game);
-                tint = new Vector3(sampled.X, sampled.Y, sampled.Z);
-            }
-
-            sheets.Add(new Sheet(Levels(texture), tint, index * 0.37f));
         }
 
         return sheets.Count > 0 ? new MapWaterClouds([.. sheets]) : null;

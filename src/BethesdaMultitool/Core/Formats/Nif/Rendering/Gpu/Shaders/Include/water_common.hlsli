@@ -57,8 +57,8 @@ cbuffer Uniforms : register(b0)
     // Appended (matching the C# struct tail): the mirror pass's view-projection (origin-relative)
     // and the scene-content flag (uReflectionParams.x = 1 ⇒ the RT holds mirrored SCENE content —
     // Oblivion's projective WATER007 arm applies; 0 ⇒ sky-only screen-UV semantics).
-    // yzw = asuint(unit view forward) for an orthographic view (the 2D map's top-down overlay with its
-    // own depth bound), all zero for a perspective view: see WaterViewIsOrthographic below.
+    // yzw = asuint(view forward x framing distance) for an orthographic view (the 2D map's top-down overlay and the
+    // 3D export, with their own depth bound), all zero for a perspective view: see WaterViewIsOrthographic below.
     float4x4 uReflectionViewProj;
     uint4 uReflectionParams;
     // Dedicated append-only Starfield WATR tail. These are exact decoded source values, but the
@@ -81,6 +81,10 @@ cbuffer Uniforms : register(b0)
     // BlendRadius.xy as c12. x = bindless source (0xFFFFFFFF = none), y/z = asuint(radius/amount),
     // w = host route enabled. The WATERDISPLACE simulation that produces the source remains open.
     uint4 uOblivionDisplacement;
+    // Append-only: the cloud sheets a parallel view's water mirrors (MirrorCloudSheets below). x to w are the
+    // bindless textures in drawing order (0xFFFFFFFF = no sheet); each register below is a sheet's tint and its shift.
+    uint4 uCloudSheets;
+    float4 uCloudSheetTints[4];
 };
 
 // Shared scene atmosphere (b3). CPU mirror: WorldView3DControl.AtmosphereConstants,
@@ -147,12 +151,57 @@ bool WaterViewIsOrthographic()
 
 float3 WaterOrthographicForward()
 {
-    return asfloat(uReflectionParams.yzw);
+    return normalize(asfloat(uReflectionParams.yzw));
 }
 
 // A ripple's shift of the mirrored target's UV as a shift of the reflected ray: the target covers the live
 // view's 60 degrees, 2 tan(30 degrees) of ray slope per unit of UV.
 static const float kMirrorUvToRaySlope = 1.1547;
+
+// The clouds a parallel view's water mirrors: the lit weather's own sheets over the sky, laid on the world exactly as
+// the 2D map lays them (MapWaterClouds.cs holds the owner's choice of December 22 and the same numbers). A parallel
+// view mirrors one point of the sky at every pixel, so without them its water is one flat colour with nothing in it
+// (owner report of December 22 on the isometric export).
+static const float kCloudSheetSpan = 57344.0;     // world units one sheet spans: 14 cells
+static const float kCloudCopySpan = 34979.84;     // the turned copy: 0.61 of that
+static const float kCloudCopyShare = 0.4;
+static const float2 kCloudCopyAxis = float2(0.764842187, 0.644217687); // cos, sin of 0.7
+static const float kCloudRippleShift = 1100.0;    // world units a ripple's slope moves the mirrored cloud
+
+float3 MirrorCloudSheets(float3 sky, float2 worldXY, float2 slope)
+{
+    // Filtered to the pixel, not to the ripple's jump between two pixels.
+    float2 dx = ddx(worldXY);
+    float2 dy = ddy(worldXY);
+    float unitsPerPixel = max(min(length(dx), length(dy)), 1e-3);
+    float strength = saturate((log2(4096.0 / unitsPerPixel) - 2.6) / 1.4);
+
+    float2 at = worldXY + slope * kCloudRippleShift;
+    float2x2 turn = float2x2(kCloudCopyAxis.x, -kCloudCopyAxis.y, kCloudCopyAxis.y, kCloudCopyAxis.x);
+    float2 uv = at / kCloudSheetSpan;
+    float2 copyUv = mul(turn, at) / kCloudCopySpan + float2(0.31, 0.17);
+    float2 copyDx = mul(turn, dx) / kCloudCopySpan;
+    float2 copyDy = mul(turn, dy) / kCloudCopySpan;
+    [unroll]
+    for (uint i = 0; i < 4; i++)
+    {
+        uint index = uCloudSheets[i];
+        [branch]
+        if (index != 0xFFFFFFFFu)
+        {
+            float shift = uCloudSheetTints[i].w;
+            Texture2D sheet = gWaterTextures[NonUniformResourceIndex(index)];
+            float4 pattern = lerp(
+                sheet.SampleGrad(gWaterSampler, uv + float2(shift, 0.0), dx / kCloudSheetSpan, dy / kCloudSheetSpan),
+                sheet.SampleGrad(gWaterSampler, copyUv + float2(0.0, shift), copyDx, copyDy), kCloudCopyShare);
+            // Past the last level the sampler clamps to it: the sheet's average colour.
+            float4 texel = lerp(sheet.SampleLevel(gWaterSampler, uv, 20.0), pattern, strength);
+            sky = lerp(sky, texel.rgb * uCloudSheetTints[i].rgb, saturate(texel.a));
+        }
+    }
+
+    return sky;
+}
 
 // Planar sky reflection, replacing the 2-row gradient stand-in when a target is bound.
 //
@@ -165,22 +214,30 @@ static const float kMirrorUvToRaySlope = 1.1547;
 // water surface reflects there — so the correct lookup is the fragment's OWN screen UV, and no
 // per-plane setup is needed: the dome is at infinity, so one target serves every water height.
 // The ripple normal perturbs the UV, which is what makes waves visible in the reflection.
-float3 SampleSkyReflection(float2 screenPos, float3 N, float3 R)
+//
+// A 3D export's tile binds one too: the sky of the camera that frames the same picture (OrthoViewProjBuilder,
+// BuildFramingSkyViewProjTile), since along its own parallel rays every pixel would see one point of the sky.
+float3 SampleSkyReflection(float2 screenPos, float3 N, float3 R, float2 worldXY)
 {
     // 2-row stand-in, retained as the fallback (no target bound, or the sky is disabled).
     float3 skyRay = R;
     if (WaterViewIsOrthographic())
     {
-        // A parallel view never has a target (every pixel sees the same mirrored point), so look up what one
-        // would show: the sky along the flat surface's mirror direction, moved by the ripple only as far as it
-        // moves the target's UV below. Along the ripple normal's own reflection each wave swung toward the
-        // horizon colour, a pattern the live view's water does not have (owner report of December 21).
+        // A parallel view without a target (the 2D map's overlay) looks up what one would show: the sky along the
+        // flat surface's mirror direction, moved by the ripple only as far as it moves the target's UV below. Along
+        // the ripple normal's own reflection each wave swung toward the horizon colour, a pattern the live view's
+        // water does not have (owner report of December 21).
         skyRay = reflect(WaterOrthographicForward(), float3(0.0, 0.0, 1.0));
         skyRay.xy += N.xy * asfloat(uWaterReflection.w) * kMirrorUvToRaySlope;
         skyRay = normalize(skyRay);
     }
 
     float3 gradient = lerp(uSkyHorizon.rgb, uSkyTopSkyEnabled.rgb, saturate(skyRay.z));
+    if (WaterViewIsOrthographic())
+    {
+        gradient = MirrorCloudSheets(gradient, worldXY, N.xy);
+    }
+
     if (uWaterReflection.x == 0xFFFFFFFFu || uWaterReflection.y == 0u || uWaterReflection.z == 0u)
     {
         return gradient;
@@ -243,15 +300,23 @@ float3 SampleNoiseLayer(uint idx, float2 worldXy, float freq, float4 layer, floa
 }
 
 // Surface -> camera. A perspective view looks from uCamPosTime.xyz. An orthographic view has no point
-// camera: every pixel is seen along -forward, and the horizontal distance to the camera that the ripple
-// and detail fades read is zero, so every pixel keeps the nearest (full) level of detail.
+// camera: every pixel is seen along -forward, from the distance at which a perspective camera frames the same
+// picture (the 2D map's overlay hands one unit, so its pixels keep the nearest level of detail).
 float3 WaterEyeVector(float3 worldPos)
 {
     if (WaterViewIsOrthographic())
     {
-        return -WaterOrthographicForward();
+        return -asfloat(uReflectionParams.yzw);
     }
     return uCamPosTime.xyz - worldPos;
+}
+
+// The distance the ripples fade with: the engines' horizontal distance to a point camera. Straight down that is zero
+// under the camera and grows outward; an orthographic picture has no such center, so every pixel takes the whole
+// distance and a wide picture's ripples fade to flat instead of repeating over it.
+float WaterRippleDistance(float3 eye)
+{
+    return WaterViewIsOrthographic() ? length(eye) : length(eye.xy);
 }
 
 // Reversed-Z [1,0] depth -> positive view-space distance (world units). The scene uses reversed-Z

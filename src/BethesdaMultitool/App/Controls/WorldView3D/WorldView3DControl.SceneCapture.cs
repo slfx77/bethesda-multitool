@@ -262,7 +262,8 @@ public sealed partial class WorldView3DControl
         Matrix4x4 viewProjSky,
         SceneSkyColorTransform sceneSkyTransform,
         GpuOffscreenSceneTarget12 target,
-        FrameWorldContext world)
+        FrameWorldContext world,
+        (Vector3 Right, Vector3 Up)? billboardBasis = null)
     {
         if (!WaterReflectionActive || _water is null ||
             !TryEnsureWaterReflectionTarget(target.Width, target.Height) ||
@@ -286,7 +287,7 @@ public sealed partial class WorldView3DControl
             // advanceCloudScroll stays false: this is the frame's SECOND sky draw and the scroll
             // integrates once per Render, so advancing here would drift the reflected clouds off
             // the sky's own.
-            RenderSky(Matrix4x4.CreateScale(1f, 1f, -1f) * viewProjSky, Vector3.Zero, world,
+            RenderSky(Matrix4x4.CreateScale(1f, 1f, -1f) * viewProjSky, Vector3.Zero, world, billboardBasis,
                 skyColorTransform: sceneSkyTransform, advanceCloudScroll: false, waterReflection: true);
             // Bind only when THIS capture's copy actually recorded — a failed prepare would hand
             // water a never-written image.

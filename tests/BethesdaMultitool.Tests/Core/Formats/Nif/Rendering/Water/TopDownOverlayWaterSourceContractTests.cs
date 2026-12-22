@@ -105,7 +105,7 @@ public sealed class TopDownOverlayWaterSourceContractTests
             "return (near * far) / max(near + ndcZ * (far - near), 1e-4);");
         SourceContract.AssertOrder(common,
             "float3 WaterEyeVector(float3 worldPos)",
-            "return -WaterOrthographicForward();",
+            "return -asfloat(uReflectionParams.yzw);",
             "return uCamPosTime.xyz - worldPos;");
         SourceContract.AssertOrder(common,
             "float3 WaterScenePoint(float3 worldPos, float sceneDist, float waterDist)",
@@ -142,7 +142,9 @@ public sealed class TopDownOverlayWaterSourceContractTests
         var orthographic = SourceContract.Extract(renderer, "public void SetOrthographicSceneDepth(", "/// <summary>");
         SourceContract.AssertOrder(orthographic,
             "SetSceneDepth(depthBindlessIndex, near, far, sampleCount);",
-            "_depthOrthographicForward = viewForward;");
+            "_depthOrthographicForward = viewForward * framingDistance;");
+        // The 2D map's overlay leaves the framing distance at one unit: its ripples fade by its own zoom.
+        Assert.Contains("Vector3 viewForward, float framingDistance = 1f)", orthographic, StringComparison.Ordinal);
 
         // Every uniform fill uploads the lane (uReflectionParams.yzw, the former padding).
         Assert.Equal(

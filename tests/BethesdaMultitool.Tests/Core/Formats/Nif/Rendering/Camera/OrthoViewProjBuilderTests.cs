@@ -177,6 +177,46 @@ public sealed class OrthoViewProjBuilderTests
         Assert.InRange(cTile.Y, -0.02f, 0.02f);
     }
 
+    [Theory]
+    [InlineData(1f, 1f)]
+    [InlineData(2f, 2f)]
+    [InlineData(0.5f, 1f)]
+    public void FramingDistance_HoldsTheLongerSideInTheLiveViewsSixtyDegrees(float aspect, float longerSide)
+    {
+        var distance = OrthoViewProjBuilder.FramingDistance(1000f, aspect);
+
+        Assert.Equal(longerSide * 1000.0 / Math.Tan(Math.PI / 6), distance, 1e-1);
+    }
+
+    [Fact]
+    public void BuildFramingSkyViewProjTile_SeesTheSkyThroughTheTilesOwnRectangle()
+    {
+        // The stand-in camera stands FramingDistance from the focus, looking along the parallel view. A point of the
+        // focus plane therefore lies in the direction (point - eye), and that direction must land where the parallel
+        // tile draws the point: the water at a pixel mirrors what this camera sees there.
+        const float az = 45f, el = 30f, half = 1000f, aspect = 1.5f;
+        var (right, up) = OrthoViewProjBuilder.CameraBasis(az, el);
+        var eye = OrthoViewProjBuilder.EyeDirection(az, el) * OrthoViewProjBuilder.FramingDistance(half, aspect);
+        for (var row = 0; row < 2; row++)
+        {
+            for (var col = 0; col < 3; col++)
+            {
+                var tile = OrthoViewProjBuilder.BuildViewProjTile(Vector3.Zero, az, el, half, aspect, col, row, 3, 2);
+                var sky = OrthoViewProjBuilder.BuildFramingSkyViewProjTile(az, el, half, aspect, col, row, 3, 2, 32_000f);
+                var point = right * (-1500f + 1000f * col + 300f) + up * (1000f - 1000f * row - 200f);
+
+                var drawn = Ndc(tile, point);
+                var seen = Ndc(sky, Vector3.Normalize(point - eye) * 12_000f);
+
+                Assert.Equal(-0.4f, drawn.X, 3e-3f);
+                Assert.Equal(0.6f, drawn.Y, 3e-3f);
+                Assert.Equal(drawn.X, seen.X, 3e-3f);
+                Assert.Equal(drawn.Y, seen.Y, 3e-3f);
+                Assert.InRange(seen.Z, 0f, 1f);
+            }
+        }
+    }
+
     [Fact]
     public void SnapAzimuth_Aligned_StepsFull90()
     {

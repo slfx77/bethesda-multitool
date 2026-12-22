@@ -90,7 +90,7 @@ float4 FnvWater003LocalFallback(
     float3 reflectedView = reflect(-V, N);
     float3 refl = uSkyTopSkyEnabled.w > 0.5
         ? lerp(uReflection.rgb,
-               SampleSkyReflection(input.Position.xy, N, reflectedView),
+               SampleSkyReflection(input.Position.xy, N, reflectedView, input.vWorldPos.xy),
                saturate(uSurface0.z))
         : uReflection.rgb;
     float fresneled = saturate(fresnel * corrD.x);
@@ -305,7 +305,7 @@ float4 main(PSInput input) : SV_Target
     float3 reflectedView = reflect(-V, N);
     float3 reflTerm = uSkyTopSkyEnabled.w > 0.5
         ? lerp(uReflection.rgb,
-               SampleSkyReflection(input.Position.xy, N, reflectedView),
+               SampleSkyReflection(input.Position.xy, N, reflectedView, input.vWorldPos.xy),
                saturate(uSurface0.z))
         : uReflection.rgb;
     float3 bodyReflection = lerp(litBody, reflTerm, correctedDepth.x * fresnel);

@@ -128,7 +128,7 @@ float4 main(PSInput input) : SV_Target
     // instructions across the WATER family printed unsaturated). The shipped bytecode saturates
     // in hardware: saturate() here IS the recovered instruction, verified by raw-token decode
     // (dst token 0x80180002, DSTMOD bit 20 set) and by two independent disassemblers agreeing.
-    float oblivionLinearDistanceAtten = saturate(1.0 - distXY * 0.0001220703125);
+    float oblivionLinearDistanceAtten = saturate(1.0 - WaterRippleDistance(eye) * 0.0001220703125);
     float oblivionDistanceAtten = oblivionLinearDistanceAtten * oblivionLinearDistanceAtten;
     pert.xy *= oblivionDistanceAtten;
 

@@ -16,7 +16,9 @@ namespace BethesdaMultitool;
 ///     The live camera's position: its height still splits translucent references around the water surface in the
 ///     export, as it did before C1.
 /// </param>
+/// <param name="HdrGuiActive">The HDR screen effect, as the live frame reads it: it scales the sky the tile's water mirrors.</param>
 internal readonly record struct ExportTileFrameInputs(
     FrameWorldContext World,
     float CameraNearPlane,
-    Vector3 CameraPosition);
+    Vector3 CameraPosition,
+    bool HdrGuiActive);

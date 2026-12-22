@@ -108,6 +108,12 @@ public sealed partial class WorldView3DControl
                     var viewProj = OrthoViewProjBuilder.BuildViewProjTile(
                         plan.Focus, plan.Azimuth, plan.Elevation, plan.OrthoHalfHeight, plan.Aspect,
                         ti, tj, plan.Cols, plan.Rows);
+                    // The sky this tile's water mirrors: a parallel view's own rays all see one point of it.
+                    var mirroredSky = new ExportTileMirroredSky(
+                        OrthoViewProjBuilder.BuildFramingSkyViewProjTile(
+                            plan.Azimuth, plan.Elevation, plan.OrthoHalfHeight, plan.Aspect,
+                            ti, tj, plan.Cols, plan.Rows, OrthoSkyFarPlane),
+                        OrthoViewProjBuilder.FramingDistance(plan.OrthoHalfHeight, plan.Aspect));
 
                     // Per-tile cull: re-seat the tile's view-space center onto the focus-Z plane, then cover
                     // its ground-projected screen rectangle and focus-centered vertical relief. Copying
@@ -159,7 +165,7 @@ public sealed partial class WorldView3DControl
                             looseGraceElapsed, settleTimedOut, abandonedPassTimedOut);
 
                         var result = await RenderProjectionTileAsync(
-                            viewProj, cylinder, basisRight, basisUp, shadingEye,
+                            viewProj, mirroredSky, cylinder, basisRight, basisUp, shadingEye,
                             plan.TileWidth, plan.TileHeight, opts, capturePolicy, ct);
                         if (result is null) break;
                         if (result.Readback is { } readback)

@@ -375,6 +375,8 @@ public sealed partial class WorldView3DControl
                     // (water_common.hlsli, SampleSkyReflection). No restore is needed:
                     // the live frame re-supplies the binding every frame.
                     _water.SetWaterReflection(null, 0, 0);
+                    // The clouds of the map's weather, laid as the map's own water lays them (MapWaterClouds).
+                    BindMirroredClouds(topDownInputs.World, mapWeather, gameHour);
                     // Pin the water clock: the 2D map is a STATIC view of the world (user ruling
                     // 2026-08-10), and the overlay re-renders while streaming converges — a live
                     // clock re-phases the noise scroll, shader time, and the legacy water00..31

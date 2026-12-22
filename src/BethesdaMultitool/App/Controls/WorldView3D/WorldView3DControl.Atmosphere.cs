@@ -11,6 +11,7 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Core.Modeling.Nif;
 using BethesdaMultitool.Core.WorldData;
+using BethesdaMultitool.Core.WorldData.Water;
 
 namespace BethesdaMultitool;
 
@@ -646,6 +647,24 @@ public sealed partial class WorldView3DControl
 
     private WorldspaceRecord? FindWorldspace(uint formId) =>
         _data?.Worldspaces.FirstOrDefault(w => w.FormId == formId);
+
+    // The clouds a parallel body's water mirrors: the weather that body is lit by at its hour, each sheet's texture
+    // resolved as the live sky resolves its own (inside the frame: a first use uploads through its command list).
+    private void BindMirroredClouds(FrameWorldContext world, WeatherRecord? weatherOverride, float gameHour)
+    {
+        if (_water is null) return;
+        var weather = weatherOverride ?? ResolveSelectedWeatherTransition(world).CurrentWeather;
+        var sheets = new List<(uint BindlessIndex, WaterCloudSheet Sheet)>();
+        foreach (var sheet in WaterCloudSheet.Of(_data?.Game ?? BethesdaGame.Unknown, weather, gameHour, _currentClimateTiming))
+        {
+            if (_textureResolver12?.ResolveDiffuseBindlessIndex(sheet.Texture) is { } index)
+            {
+                sheets.Add((index, sheet));
+            }
+        }
+
+        _water.SetMirroredClouds(sheets.ToArray());
+    }
 
     // Resolves the sky-element bindless texture indices for the current climate + active weather,
     // re-running only when either changes. Runs inside the render frame (a command list is open for the
