@@ -438,6 +438,12 @@ internal static class EnvironmentVariables
         public const string ShowMarkers = "FALLOUT_VIEWER_SHOW_MARKERS";
 
         /// <summary>
+        ///     When 1, the 3D world view starts with its NPCs and creatures shown (hidden by default), so a headless
+        ///     capture can picture them without the Visibility check box.
+        /// </summary>
+        public const string ShowActors = "FALLOUT_VIEWER_SHOW_ACTORS";
+
+        /// <summary>
         ///     When 1, the 3D navigation overlay (NAVM navmeshes / TES4 PGRD pathgrids) starts ON — headless captures can
         ///     prove the overlay without the toolbar toggle.
         /// </summary>

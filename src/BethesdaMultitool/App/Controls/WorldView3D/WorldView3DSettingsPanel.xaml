@@ -176,6 +176,7 @@
 
           <TextBlock live:RuntimeLocalization.Uid="WorldView3DSettingsPanel_Others" FontWeight="SemiBold"
                      AutomationProperties.HeadingLevel="Level3" />
+          <CheckBox x:Name="ActorsCheckBox" x:FieldModifier="internal" IsChecked="False" live:RuntimeLocalization.Uid="WorldView3DSettingsPanel_ActorsCheckBox" />
           <CheckBox x:Name="EditorMarkersCheckBox" x:FieldModifier="internal" IsChecked="False"
                     live:RuntimeLocalization.Uid="WorldView3DSettingsPanel_EditorMarkersCheckBox" />
           <CheckBox x:Name="ActivatorsCheckBox" x:FieldModifier="internal" IsChecked="True" live:RuntimeLocalization.Uid="WorldView3DSettingsPanel_ActivatorsCheckBox" />

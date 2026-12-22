@@ -71,6 +71,7 @@
             <CheckBox x:Name="WaterCheckBox" x:FieldModifier="internal" IsChecked="True" live:RuntimeLocalization.Uid="WorldView3DExportPanel_WaterCheckBox" />
             <CheckBox x:Name="TreesCheckBox" x:FieldModifier="internal" IsChecked="True" live:RuntimeLocalization.Uid="WorldView3DExportPanel_TreesCheckBox" />
             <CheckBox x:Name="GrassCheckBox" x:FieldModifier="internal" IsChecked="True" live:RuntimeLocalization.Uid="WorldView3DExportPanel_GrassCheckBox" />
+            <CheckBox x:Name="ActorsCheckBox" x:FieldModifier="internal" IsChecked="False" live:RuntimeLocalization.Uid="WorldView3DExportPanel_ActorsCheckBox" />
             <CheckBox x:Name="ActivatorsCheckBox" x:FieldModifier="internal" IsChecked="True" live:RuntimeLocalization.Uid="WorldView3DExportPanel_ActivatorsCheckBox" />
             <CheckBox x:Name="MarkersCheckBox" x:FieldModifier="internal" IsChecked="False" live:RuntimeLocalization.Uid="WorldView3DExportPanel_MarkersCheckBox" />
             <CheckBox x:Name="DisabledCheckBox" x:FieldModifier="internal" IsChecked="False"

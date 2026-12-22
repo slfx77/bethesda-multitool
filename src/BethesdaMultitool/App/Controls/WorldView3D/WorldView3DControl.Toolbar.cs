@@ -42,6 +42,7 @@ public sealed partial class WorldView3DControl
     private CheckBox GrassCheckBox => SettingsPanel.GrassCheckBox;
     private CheckBox EditorMarkersCheckBox => SettingsPanel.EditorMarkersCheckBox;
     private CheckBox ActivatorsCheckBox => SettingsPanel.ActivatorsCheckBox;
+    private CheckBox ActorsCheckBox => SettingsPanel.ActorsCheckBox;
     private CheckBox SkyMeshesCheckBox => SettingsPanel.SkyMeshesCheckBox;
     private CheckBox TreesCheckBox => SettingsPanel.TreesCheckBox;
     private CheckBox EffectsCheckBox => SettingsPanel.EffectsCheckBox;
@@ -105,6 +106,7 @@ public sealed partial class WorldView3DControl
         Wire(p.GrassCheckBox, GrassCheckBox_Changed);
         Wire(p.EditorMarkersCheckBox, EditorMarkersCheckBox_Changed);
         Wire(p.ActivatorsCheckBox, ActivatorsCheckBox_Changed);
+        Wire(p.ActorsCheckBox, ActorsCheckBox_Changed);
         Wire(p.SkyMeshesCheckBox, SkyMeshesCheckBox_Changed);
         Wire(p.TreesCheckBox, TreesCheckBox_Changed);
         Wire(p.EffectsCheckBox, EffectsCheckBox_Changed);
@@ -515,6 +517,12 @@ public sealed partial class WorldView3DControl
         SetShowActivators(ActivatorsCheckBox.IsChecked == true);
     }
 
+    private void ActorsCheckBox_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_initializing) return;
+        SetShowActors(ActorsCheckBox.IsChecked == true);
+    }
+
     private void SkyMeshesCheckBox_Changed(object sender, RoutedEventArgs e)
     {
         if (_initializing) return;
@@ -798,6 +806,26 @@ public sealed partial class WorldView3DControl
         if (ActivatorsCheckBox is not null && ActivatorsCheckBox.IsChecked != on)
         {
             ActivatorsCheckBox.IsChecked = on;
+        }
+    }
+
+    /// <summary>
+    ///     NPC and creature visibility toggle. Default off. Filtered before the resolve/decode pass like the other
+    ///     categories, so hidden people are never assembled.
+    /// </summary>
+    private void SetShowActors(bool on)
+    {
+        foreach (var category in (ReadOnlySpan<PlacedObjectCategory>)
+                 [PlacedObjectCategory.Npc, PlacedObjectCategory.Creature])
+        {
+            if (on) _hiddenCategories.Remove(category);
+            else _hiddenCategories.Add(category);
+        }
+
+        _references?.SetHiddenCategories(_hiddenCategories);
+        if (ActorsCheckBox is not null && ActorsCheckBox.IsChecked != on)
+        {
+            ActorsCheckBox.IsChecked = on;
         }
     }
 

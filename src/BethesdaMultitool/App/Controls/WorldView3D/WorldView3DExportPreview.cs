@@ -9,6 +9,7 @@ internal readonly record struct Export3DIncludes(
     bool Water,
     bool Trees,
     bool Grass,
+    bool Actors,
     bool Activators,
     bool Markers,
     bool Disabled,
@@ -29,12 +30,12 @@ internal static class WorldView3DExportPreview
 {
     /// <summary>The export panel's Include boxes, in panel order.</summary>
     /// <param name="panel">The 3D export panel.</param>
-    /// <returns>The 13 boxes.</returns>
+    /// <returns>The 14 boxes.</returns>
     public static CheckBox[] IncludeBoxes(WorldView3DExportPanel panel) =>
     [
         panel.TerrainCheckBox, panel.MeshesCheckBox, panel.WaterCheckBox, panel.TreesCheckBox, panel.GrassCheckBox,
-        panel.ActivatorsCheckBox, panel.MarkersCheckBox, panel.DisabledCheckBox, panel.NavMeshCheckBox,
-        panel.CollisionCheckBox, panel.GridCheckBox, panel.LightingCheckBox, panel.FogCheckBox
+        panel.ActorsCheckBox, panel.ActivatorsCheckBox, panel.MarkersCheckBox, panel.DisabledCheckBox,
+        panel.NavMeshCheckBox, panel.CollisionCheckBox, panel.GridCheckBox, panel.LightingCheckBox, panel.FogCheckBox
     ];
 
     /// <summary>What the export would include now.</summary>
@@ -46,6 +47,7 @@ internal static class WorldView3DExportPreview
         panel.WaterCheckBox.IsChecked == true,
         panel.TreesCheckBox.IsChecked == true,
         panel.GrassCheckBox.IsChecked == true,
+        panel.ActorsCheckBox.IsChecked == true,
         panel.ActivatorsCheckBox.IsChecked == true,
         panel.MarkersCheckBox.IsChecked == true,
         panel.DisabledCheckBox.IsChecked == true,
@@ -64,6 +66,7 @@ internal static class WorldView3DExportPreview
         settings.WaterCheckBox.IsChecked == true,
         settings.TreesCheckBox.IsChecked == true,
         settings.GrassCheckBox.IsChecked == true,
+        settings.ActorsCheckBox.IsChecked == true,
         settings.ActivatorsCheckBox.IsChecked == true,
         settings.EditorMarkersCheckBox.IsChecked == true,
         settings.DisabledCheckBox.IsChecked == true,
@@ -83,6 +86,7 @@ internal static class WorldView3DExportPreview
         settings.WaterCheckBox.IsChecked = includes.Water;
         settings.TreesCheckBox.IsChecked = includes.Trees;
         settings.GrassCheckBox.IsChecked = includes.Grass;
+        settings.ActorsCheckBox.IsChecked = includes.Actors;
         settings.ActivatorsCheckBox.IsChecked = includes.Activators;
         settings.EditorMarkersCheckBox.IsChecked = includes.Markers;
         settings.DisabledCheckBox.IsChecked = includes.Disabled;

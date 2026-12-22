@@ -383,6 +383,7 @@ public sealed partial class WorldView3DControl
             ExportPanel.WaterCheckBox.IsChecked = _showWater;
             ExportPanel.TreesCheckBox.IsChecked = !_hiddenCategories.Contains(PlacedObjectCategory.Tree);
             ExportPanel.GrassCheckBox.IsChecked = _showGrass;
+            ExportPanel.ActorsCheckBox.IsChecked = !_hiddenCategories.Contains(PlacedObjectCategory.Npc);
             ExportPanel.ActivatorsCheckBox.IsChecked =
                 !_hiddenCategories.Contains(PlacedObjectCategory.Activator);
             ExportPanel.MarkersCheckBox.IsChecked = _showMarkers;
@@ -516,6 +517,13 @@ public sealed partial class WorldView3DControl
         var hidden = new HashSet<PlacedObjectCategory>(_hiddenCategories);
         if (ExportPanel.ActivatorsCheckBox.IsChecked == true) hidden.Remove(PlacedObjectCategory.Activator);
         else hidden.Add(PlacedObjectCategory.Activator);
+        foreach (var category in (ReadOnlySpan<PlacedObjectCategory>)
+                 [PlacedObjectCategory.Npc, PlacedObjectCategory.Creature])
+        {
+            if (ExportPanel.ActorsCheckBox.IsChecked == true) hidden.Remove(category);
+            else hidden.Add(category);
+        }
+
         if (ExportPanel.TreesCheckBox.IsChecked == true) hidden.Remove(PlacedObjectCategory.Tree);
         else hidden.Add(PlacedObjectCategory.Tree);
 

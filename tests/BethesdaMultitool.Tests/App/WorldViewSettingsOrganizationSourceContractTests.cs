@@ -42,9 +42,29 @@ public sealed class WorldViewSettingsOrganizationSourceContractTests
             "x:Name=\"SkyMeshesCheckBox\"",
             "x:Name=\"AnimationsCheckBox\"",
             "live:RuntimeLocalization.Uid=\"WorldView3DSettingsPanel_Others\"",
+            "x:Name=\"ActorsCheckBox\"",
             "x:Name=\"EditorMarkersCheckBox\"",
             "x:Name=\"ActivatorsCheckBox\"",
             "x:Name=\"DisabledCheckBox\"");
+    }
+
+    /// <summary>
+    ///     People and creatures are off until asked for, in the view and the export (owner request of December 21). Near
+    ///     misses: a box that starts unchecked over people who are drawn, and an export that brings them back.
+    /// </summary>
+    [Fact]
+    public void PeopleAndCreaturesStartHidden_InTheViewAndTheExport()
+    {
+        foreach (var file in new[] { "WorldView3DSettingsPanel.xaml", "WorldView3DExportPanel.xaml" })
+        {
+            Assert.Contains("x:Name=\"ActorsCheckBox\" x:FieldModifier=\"internal\" IsChecked=\"False\"",
+                SourceContract.ReadAppSource(file), StringComparison.Ordinal);
+        }
+
+        Assert.Contains(": [PlacedObjectCategory.Sky, PlacedObjectCategory.Npc, PlacedObjectCategory.Creature];",
+            SourceContract.ReadAppSource("WorldView3DControl.xaml.cs"), StringComparison.Ordinal);
+        Assert.Contains("if (ExportPanel.ActorsCheckBox.IsChecked == true) hidden.Remove(category);",
+            SourceContract.ReadAppSource("WorldView3DControl.ExportPanel.cs"), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -70,6 +90,7 @@ public sealed class WorldViewSettingsOrganizationSourceContractTests
             "x:Name=\"SkyMeshesCheckBox\"",
             "x:Name=\"AnimationsCheckBox\"",
             "live:RuntimeLocalization.Uid=\"WorldView3DSettingsPanel_Others\"",
+            "x:Name=\"ActorsCheckBox\"",
             "x:Name=\"EditorMarkersCheckBox\"",
             "x:Name=\"ActivatorsCheckBox\"",
             "x:Name=\"DisabledCheckBox\"");
@@ -89,7 +110,7 @@ public sealed class WorldViewSettingsOrganizationSourceContractTests
         foreach (var child in new[]
                  {
                      "GrassCheckBox", "TreesCheckBox", "EffectsCheckBox", "SkyMeshesCheckBox",
-                     "AnimationsCheckBox", "EditorMarkersCheckBox", "ActivatorsCheckBox", "DisabledCheckBox"
+                     "AnimationsCheckBox", "ActorsCheckBox", "EditorMarkersCheckBox", "ActivatorsCheckBox", "DisabledCheckBox"
                  })
         {
             SourceContract.AssertContainsIgnoringWhitespace($"{child}.IsEnabled = meshes;", apply);

@@ -357,7 +357,18 @@ internal readonly record struct RenderableReference(
         var (center, radius) = ComposeWorldBounds(placement, world, GameProfiles.CellWorldSizeOrDefault(game));
         return new RenderableReference(placement.FormId, world, actor.CacheKey, center, radius,
             ComputeMeshId(actor.CacheKey), placement.IsInitiallyDisabled || xespDisabled,
-            false, false, category, BaseFormId: placement.BaseFormId);
+            false, false, ActorCategory(), BaseFormId: placement.BaseFormId);
+
+        // A person or creature is always one to the visibility switches, whatever the category index holds for its base.
+        PlacedObjectCategory ActorCategory()
+        {
+            if (category is PlacedObjectCategory.Npc or PlacedObjectCategory.Creature)
+            {
+                return category;
+            }
+
+            return placement.RecordType == "ACRE" ? PlacedObjectCategory.Creature : PlacedObjectCategory.Npc;
+        }
     }
 
     /// <summary>

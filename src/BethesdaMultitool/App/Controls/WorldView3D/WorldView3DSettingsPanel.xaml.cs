@@ -81,6 +81,7 @@ public sealed partial class WorldView3DSettingsPanel : UserControl
         SkyMeshesCheckBox.IsEnabled = meshes;
         AnimationsCheckBox.IsEnabled = meshes;
         EditorMarkersCheckBox.IsEnabled = meshes;
+        ActorsCheckBox.IsEnabled = meshes;
         ActivatorsCheckBox.IsEnabled = meshes;
         DisabledCheckBox.IsEnabled = meshes;
     }

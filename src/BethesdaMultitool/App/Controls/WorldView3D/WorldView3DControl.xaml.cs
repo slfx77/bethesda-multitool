@@ -104,11 +104,15 @@ public sealed partial class WorldView3DControl : UserControl, IDisposable, IAsyn
     // (atmosphere-only meshes); Activators start VISIBLE (model-bearing
     // activators — the Anvil lighthouse fire bowl, flora — are real scenery and must render by
     // default; trigger-volume/marker ACTIs are already dropped by the editor-marker skips). Each
-    // category must match its Visibility-submenu checkbox's initial IsChecked. Applied to the
+    // category must match its Visibility-submenu checkbox's initial IsChecked. People and creatures start hidden
+    // (owner decision of December 21: a map of the world, not of who stands in it). Applied to the
     // reference renderer on pipeline init and on every toggle. Also drives the 2D top-down overlay
     // via _references.SetHiddenCategories.
     private readonly HashSet<PlacedObjectCategory> _hiddenCategories =
-        [PlacedObjectCategory.Sky];
+        BethesdaMultitool.Core.EnvironmentVariables.IsEnabled(
+            BethesdaMultitool.Core.EnvironmentVariables.Viewer.ShowActors)
+            ? [PlacedObjectCategory.Sky]
+            : [PlacedObjectCategory.Sky, PlacedObjectCategory.Npc, PlacedObjectCategory.Creature];
 
     // Per-phase moon textures (Morrowind ships 8 per moon: new..full..waning). Index = MoonSky phase 0..7;
     // NoTexture entries (games with no per-phase moon art) fall back to the full-moon index above.

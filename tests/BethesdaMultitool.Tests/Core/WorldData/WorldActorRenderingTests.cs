@@ -46,6 +46,8 @@ public sealed class WorldActorRenderingTests
         var cache = WorldMapOverlayBuilder.BuildCaptureCache(records, world, catalog);
         var rendered = Assert.Single(cache.GetPlacementList(cell));
         Assert.Equal(actor.CacheKey, rendered.ModelPath);
+        // The NPCs and creatures switch reaches it though no category index names its base.
+        Assert.Equal(baseType == "CREA" ? PlacedObjectCategory.Creature : PlacedObjectCategory.Npc, rendered.Category);
         // A catalog entry also wins over the model a Morrowind creature draws without one.
         var morrowind = WorldMapOverlayBuilder.BuildCaptureCache(records with { Game = BethesdaGame.Morrowind }, world,
             catalog);
@@ -210,6 +212,44 @@ public sealed class WorldActorRenderingTests
         cancelled.Cancel();
         Assert.Throws<OperationCanceledException>(() =>
             source.Build(Assert.Single(catalog.Actors).CacheKey, cancelled.Token));
+    }
+
+    /// <summary>
+    ///     The 3D view's mesh cache is sized to this count (owner report of December 21: the Mojave's meshes vanished with
+    ///     much of it on screen). An actor's placement names no model of its own, so the 544 people and creatures of the
+    ///     Xbox 360 build were not counted and did not fit. Near misses: an actor counted per placement, by its skeleton,
+    ///     or not at all; a placed decal's box not counted.
+    /// </summary>
+    [Fact]
+    public void TheMeshCacheIsSizedWithTheActorsAndDecals()
+    {
+        using var fixture = new ActorFixture("NPC_", false);
+        var actor = new PlacedReference { FormId = 0x02000900, BaseFormId = 0x02000800, RecordType = "ACHR" };
+        var wall = new PlacedReference
+        {
+            FormId = 0x02000902,
+            BaseFormId = 0x02000700,
+            RecordType = "REFR",
+            ModelPath = @"architecture\wall.nif"
+        };
+        var decal = new PlacedReference { FormId = 0x02000903, BaseFormId = 0x02000600, RecordType = "REFR" };
+        var first = new CellRecord
+        {
+            FormId = 0x02001000,
+            PlacedObjects = [actor, actor with { FormId = 0x02000901 }, wall, wall with { ModelPath = @"Architecture\WALL.nif" }]
+        };
+        var second = new CellRecord
+        {
+            FormId = 0x02001001,
+            PlacedObjects = [actor with { FormId = 0x02000905, ModelPath = "skeleton.nif" }, decal, decal with { FormId = 0x02000904 }]
+        };
+        var world = new WorldspaceRecord { FormId = 0x200, Cells = [first, second] };
+        var records = new RecordCollection { Cells = [first, second], Worldspaces = [world] };
+        var cache = WorldMapOverlayBuilder.BuildCaptureCache(records, world, fixture.Build());
+
+        // One person, one wall, one decal.
+        Assert.Equal(3, WorldMeshKeyCount.Count(cache, [first, second]));
+        Assert.Equal(2, WorldMeshKeyCount.Count(cache, [first]));
     }
 
     private sealed class ActorFixture : IDisposable
