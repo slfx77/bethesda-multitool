@@ -80,20 +80,16 @@ public sealed class WaterHardwareOcclusionSourceContractTests
             StringComparison.Ordinal);
 
         // Every depth-sample pixel shader is a WATER_HARDWARE_OCCLUSION compile: the shared four,
-        // FO76's distinct dual-source optics path, FNV WATER001, and the modern (FO4
-        // architectural) clone of the depth-sample template.
-        Assert.Equal(9, CountOccurrences(renderer,
+        // FO76's distinct dual-source optics path and FNV WATER001.
+        Assert.Equal(8, CountOccurrences(renderer,
             "new ShaderMacro(\"WATER_HARDWARE_OCCLUSION\", \"1\")"));
         SourceContract.AssertOrder(
             renderer,
             "var psDepthSampleBytecode = CompileEmbeddedShader(",
             "psoDesc.PixelShader = psDepthSampleBytecode;",
-            "var depthSampleTemplate = CopyDescription(psoDesc);",
             "var depthSample = pipelineResources.CreateGraphics(10, psoDesc);",
             "psoDesc.PixelShader = psFnvWater001Bytecode;",
             "var fnvWater001DepthSample = pipelineResources.CreateGraphics(11, psoDesc);");
-        Assert.Contains("pixelDepthDescription.PixelShader = modernPixelDepthSampleBytecode;",
-            renderer, StringComparison.Ordinal);
     }
 
     [Fact]

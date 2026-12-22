@@ -13,7 +13,7 @@ using ShaderResourceViewDimension = Vortice.Direct3D12.ShaderResourceViewDimensi
 
 namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Water;
 
-/// <summary>Retains the real base and modern water families with bounded raster and compute resources.</summary>
+/// <summary>Retains the real base water family with bounded raster and compute resources.</summary>
 internal sealed class WaterPipelineGpuFixture : IDisposable
 {
     internal const int Size = 32;
@@ -47,10 +47,6 @@ internal sealed class WaterPipelineGpuFixture : IDisposable
             _root = Own(GpuRootSignature12.Create(_gpu), 4);
             BaseResources = Own(_root.CreatePipelineResources(19), 3);
             Base = WaterPipelineFactory12.CreateBasePipelines(_gpu, BaseResources);
-            OriginalDepthPixelShader = Base.DepthTemplate.PixelShader;
-            OriginalDepthSamplePixelShader = Base.DepthSampleTemplate.PixelShader;
-            ModernResources = Own(_root.CreatePipelineResources(6), 3);
-            Modern = WaterPipelineFactory12.CreateModernPipelines(ModernResources, Base.DepthTemplate, Base.DepthSampleTemplate);
             _target = Own(new GpuOffscreenSceneTarget12(_gpu, Size, Size));
             _target.TonemapSettings = GpuTonemapSettings.ClampDefaults;
             _constants = Upload<byte>(new byte[1024]);
@@ -147,20 +143,8 @@ internal sealed class WaterPipelineGpuFixture : IDisposable
     /// <summary>Gets the retained eighteen-slot base family.</summary>
     internal ShaderPipelineResources BaseResources { get; } = null!;
 
-    /// <summary>Gets the replaceable modern family sharing the exact base root.</summary>
-    internal ShaderPipelineResources ModernResources { get; private set; } = null!;
-
-    /// <summary>Gets all borrowed production base handles and the independent templates supplied to modern families.</summary>
+    /// <summary>Gets all borrowed production base handles.</summary>
     internal WaterPipelineSet12 Base { get; } = null!;
-
-    /// <summary>Gets the read-only depth shader memory captured before the first modern family is created.</summary>
-    internal ReadOnlyMemory<byte> OriginalDepthPixelShader { get; }
-
-    /// <summary>Gets the read-only depth-sample shader memory captured before modern creation can mutate a description.</summary>
-    internal ReadOnlyMemory<byte> OriginalDepthSamplePixelShader { get; }
-
-    /// <summary>Gets the borrowed modern raster and compute handles.</summary>
-    internal ModernWaterPipelineSet12 Modern { get; private set; } = null!;
 
     /// <summary>Captures ordinary flat water, optionally layering nearer then farther water without depth writes.</summary>
     /// <param name="depth">Initial opaque reversed-Z depth.</param>
@@ -211,23 +195,15 @@ internal sealed class WaterPipelineGpuFixture : IDisposable
         return FinishRaster();
     }
 
-    /// <summary>Runs the production FNV normal or modern body-coverage shader over one bounded 8-by-8 group.</summary>
-    /// <param name="modern">True for modern body coverage; false for the normal reconstruction from a constant source.</param>
+    /// <summary>Runs the production FNV normal reconstruction over one 8-by-8 group of a constant source.</summary>
     /// <returns>Every float4 output after native submission and readback completion.</returns>
-    internal Vector4[] Dispatch(bool modern)
+    internal Vector4[] Dispatch()
     {
         var mapped = _constants.Map<Vector4>(0, 64);
         try
         {
             mapped.Clear();
-            if (modern)
-            {
-                mapped[1] = new Vector4(0.125f, 0.25f, 0.5f, 0.75f);
-            }
-            else
-            {
-                mapped[0] = new Vector4(0, 0, 1, 0);
-            }
+            mapped[0] = new Vector4(0, 0, 1, 0);
         }
         finally { _constants.Unmap(0); }
         _recorder.BeginFrame();
@@ -245,7 +221,7 @@ internal sealed class WaterPipelineGpuFixture : IDisposable
         commands.SetComputeRootDescriptorTable(GpuRootSignature12.Slots.BindlessSrvTable, Gpu(8));
         commands.SetComputeRootDescriptorTable(GpuRootSignature12.Slots.WaterNoiseUavTable, outputView.Gpu);
         commands.SetComputeRootConstantBufferView(GpuRootSignature12.Slots.PerFrameCbv, _constants.GPUVirtualAddress);
-        commands.SetPipelineState(modern ? Modern.ComputePipelines[0] : Base.NoiseNormal);
+        commands.SetPipelineState(Base.NoiseNormal);
         commands.Dispatch(1, 1, 1);
         commands.ResourceBarrierTransition(_computeOutput, ResourceStates.UnorderedAccess, ResourceStates.CopySource);
         commands.CopyTextureRegion(new TextureCopyLocation(_computeReadback, _computeFootprint), 0, 0, 0,
@@ -267,15 +243,6 @@ internal sealed class WaterPipelineGpuFixture : IDisposable
         }
         finally { _computeReadback.Unmap(0, new Vortice.Direct3D12.Range(0, 0)); }
         return pixels;
-    }
-
-    /// <summary>Releases only the idle modern family and recreates it against the still-live base root.</summary>
-    internal void RecreateModernFamily()
-    {
-        _recorder.WaitForGpuIdle();
-        ModernResources.Dispose();
-        ModernResources = Own(_root.CreatePipelineResources(6), 3);
-        Modern = WaterPipelineFactory12.CreateModernPipelines(ModernResources, Base.DepthTemplate, Base.DepthSampleTemplate);
     }
 
     /// <summary>Binds the actual structured-instance table and initializes a fractional-alpha scene background.</summary>

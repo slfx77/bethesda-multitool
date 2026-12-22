@@ -38,7 +38,7 @@ internal sealed class WaterRenderer12 : Abstractions.IWaterRenderer,
     // viewProj(64) + 3 DNAM colors(48) + camPosTime(16) + noiseParams(16) + surface0/1(32)
     // + 3 layers(48) + depthParams(16) + renderOrigin(16) + 3 FO4/FO76 union float4s(48)
     // + ordered normal indices(16) + 2 Oblivion DATA registers(32)
-    // + 4 opt-in modern-water registers(64) = the established 416-byte / 26-register prefix.
+    // + 4 modern-water tail registers(64) = the established 416-byte / 26-register prefix.
     // WATER001 appends snapshot/plane + recovered refraction registers (32) without moving any
     // existing offset: 448 bytes / 28 registers.
     private const uint UniformsByteSize = ModernWaterPipeline.FrameUniformByteSize;
@@ -93,7 +93,6 @@ internal sealed class WaterRenderer12 : Abstractions.IWaterRenderer,
     private readonly GpuDescriptorHeapAllocator12 _cbvSrvUavHeap;
     private readonly GpuDeletionQueue12 _deletionQueue;
     private readonly ID3D12RootSignature _sharedRootSignature;
-    private readonly GpuRootSignature12 _rootSignature;
     private readonly ShaderPipelineResources _pipelineResources;
     private readonly int _ownerThreadId = Environment.CurrentManagedThreadId;
     private RetiredResourceDisposal? _retiredResources;
@@ -134,17 +133,6 @@ internal sealed class WaterRenderer12 : Abstractions.IWaterRenderer,
     // so it has no occlusion clip to compile out and the two compiles would be byte-identical. One
     // PSO serves both host depth states — the depth-stencil state is the same in either template.
     private readonly ID3D12PipelineState _psoFlat;
-    private readonly GraphicsPipelineStateDescription _depthPsoTemplate;
-    private readonly GraphicsPipelineStateDescription _depthSamplePsoTemplate;
-
-    // WATER-07 architectural replacement. These resources and shader permutations are created only
-    // after an explicit opt-in on FO4/FO76. Any initialization or transient-prepass failure selects
-    // the established _psoFo4 path for that frame.
-    private ModernWaterResources12? _modernWater;
-    // Failed optional initialization remains reachable if native cleanup itself fails.
-    private ModernWaterResources12? _pendingModernWater;
-    private bool _modernWaterInitializationFailed;
-    private uint _modernCubeBindlessIndex = NoNormalMap;
     private BethesdaGame _game = GameProfiles.DefaultGame;
 
     // WATER-08: FO3/FNV do not sample three procedural octaves in WATER000. The engine first
@@ -329,7 +317,6 @@ internal sealed class WaterRenderer12 : Abstractions.IWaterRenderer,
         _ringBuffer = ringBuffer;
         _cbvSrvUavHeap = cbvSrvUavHeap;
         _deletionQueue = deletionQueue;
-        _rootSignature = rootSignature;
         _sharedRootSignature = rootSignature.RootSignature;
         try
         {
@@ -354,8 +341,6 @@ internal sealed class WaterRenderer12 : Abstractions.IWaterRenderer,
             _psoFo76OpticsDepthSample = pipelines.Fo76OpticsDepthSample;
             _psoMorrowindDepthSample = pipelines.MorrowindDepthSample;
             _psoStarfieldDepthSample = pipelines.StarfieldDepthSample;
-            _depthPsoTemplate = pipelines.DepthTemplate;
-            _depthSamplePsoTemplate = pipelines.DepthSampleTemplate;
 
             var noiseTextureDescription = ResourceDescription.Texture2D(
                 Format.R8G8B8A8_UNorm,
@@ -486,7 +471,6 @@ internal sealed class WaterRenderer12 : Abstractions.IWaterRenderer,
     public FnvWater001Preflight LastFnvWater001Decision { get; private set; } =
         FnvWater001Preflight.Fallback(FnvWater001FallbackReason.SnapshotUnavailable);
     public bool DetailedProfilingEnabled { get; set; }
-    public bool ModernPipelineEnabled { get; set; }
 
     /// <summary>
     ///     True when the worldspace default water height was inherited from a WNAM parent (TES4 child
@@ -1097,9 +1081,6 @@ internal sealed class WaterRenderer12 : Abstractions.IWaterRenderer,
 
     private MirroredCloudUniforms _mirroredClouds = MirroredCloudUniforms.From([]);
 
-    public void SetModernCubeMap(uint? cubeMapBindlessIndex) =>
-        _modernCubeBindlessIndex = cubeMapBindlessIndex ?? NoNormalMap;
-
     /// <summary>Selects the per-game <see cref="WaterProfile" /> (shader variant + tuning) for the loaded
     /// game. Call before <see cref="Render(Matrix4x4, VisibilityCylinder, Vector3)" /> on each
     /// worldspace/interior load. FNV/FO3 resolve to the FNV profile (byte-identical), while Skyrim
@@ -1291,154 +1272,6 @@ internal sealed class WaterRenderer12 : Abstractions.IWaterRenderer,
     ///     once per frame before Render.
     /// </summary>
     public void SetNifWaterPlanes(IReadOnlyList<NifWaterGeometry> planes) => _nifWaterPlanes = planes;
-
-    /// <summary>Creates the optional water family once, preserving the established fallback on failure.</summary>
-    /// <param name="resources">Complete resources on success, otherwise null.</param>
-    /// <returns>Whether the modern-water resources are ready for command recording.</returns>
-    /// <remarks>A failed cleanup remains retained for the renderer's later disposal retry.</remarks>
-    private bool TryEnsureModernWater(out ModernWaterResources12? resources)
-    {
-        VerifyAccess();
-        resources = _modernWater;
-        if (resources is not null) return true;
-        if (_modernWaterInitializationFailed) return false;
-
-        try
-        {
-            _pendingModernWater = new ModernWaterResources12(
-                _gpu, _rootSignature, _cbvSrvUavHeap, _deletionQueue);
-            _pendingModernWater.Initialize(_depthPsoTemplate, _depthSamplePsoTemplate);
-            resources = _pendingModernWater;
-            _modernWater = resources;
-            _pendingModernWater = null;
-            Log.Info("[Water] Initialized opt-in FO4/FO76 dynamic-water resources.");
-            return true;
-        }
-        catch (Exception ex)
-        {
-            _modernWaterInitializationFailed = true;
-            Log.Warn(
-                "[Water] Opt-in modern-water initialization failed; preserving stand-in pipeline: {0}",
-                ex.Message);
-            try
-            {
-                _pendingModernWater?.Dispose();
-                _pendingModernWater = null;
-            }
-            catch (Exception cleanupException)
-            {
-                Log.Warn("[Water] Optional water cleanup remains pending: {0}", cleanupException.Message);
-            }
-            resources = null;
-            return false;
-        }
-    }
-
-    private unsafe bool RecordModernWaterPrepasses(
-        ID3D12GraphicsCommandList cmd,
-        int frameIndex,
-        float elapsedSeconds,
-        WaterSurfaceParams surface,
-        ModernWaterResources12 resources)
-    {
-        if (!_ringBuffer.TryAllocate(
-                frameIndex,
-                ModernWaterPipeline.PrepassUniformByteSize,
-                out var constants,
-                GpuRingBuffer12.CbAlignment))
-        {
-            return false;
-        }
-
-        var layer1 = surface.Layer1;
-        var layer2 = surface.Layer2;
-        var layer3 = surface.Layer3;
-        if (!surface.HasAuthoredNoiseLayers)
-        {
-            // FO76's short DNAM omits FO4's layer block. Equal, stationary unit layers are the
-            // neutral composite; do not reuse unrelated classic-water defaults as modern authorship.
-            layer1 = new WaterNoiseLayer(1f, 0f, 0f, 1f / 3f);
-            layer2 = layer1;
-            layer3 = layer1;
-        }
-
-        *(ModernWaterPrepassUniforms*)constants.CpuPtr = new ModernWaterPrepassUniforms
-        {
-            NormalIndex1 = _normalBindlessIndices[0],
-            NormalIndex2 = _normalBindlessIndices[1],
-            NormalIndex3 = _normalBindlessIndices[2],
-            ShallowCoverage = ColorToVector4(_appearance?.Shallow, _waterProfile.DefaultShallow) with
-            {
-                W = surface.ShallowAlpha,
-            },
-            DeepCoverage = ColorToVector4(_appearance?.Deep, _waterProfile.DefaultDeep) with
-            {
-                W = surface.DeepAlpha,
-            },
-            Layer1 = LayerToVector4(layer1),
-            Layer2 = LayerToVector4(layer2),
-            Layer3 = LayerToVector4(layer3),
-            NormalParams = new Vector4(
-                surface.NormalsUvScale,
-                surface.NormalMagnitude,
-                surface.DepthAmount,
-                elapsedSeconds),
-            Ranges = new Vector4(
-                surface.ColorShallowRange,
-                surface.ColorDeepRange,
-                surface.AlphaShallowRange,
-                surface.AlphaDeepRange),
-        };
-
-        GpuDescriptorHeapAllocator12.DescriptorAllocation uavs;
-        try
-        {
-            uavs = _cbvSrvUavHeap.Allocate((uint)resources.Outputs.Length);
-        }
-        catch (InvalidOperationException)
-        {
-            return false;
-        }
-
-        var uavCpu = uavs.Cpu;
-        for (var i = 0; i < resources.Outputs.Length; i++)
-        {
-            _gpu.Device.CreateUnorderedAccessView(resources.Outputs[i], null, null, uavCpu);
-            uavCpu.Ptr += uavs.DescriptorSize;
-        }
-
-        cmd.SetComputeRootSignature(_sharedRootSignature);
-        cmd.SetComputeRootConstantBufferView(GpuRootSignature12.Slots.PerFrameCbv, constants.GpuAddress);
-        cmd.SetComputeRootDescriptorTable(
-            GpuRootSignature12.Slots.BindlessSrvTable,
-            _cbvSrvUavHeap.BindlessHeapStartGpu);
-
-        var uavGpu = uavs.Gpu;
-        for (var i = 0; i < resources.Outputs.Length; i++)
-        {
-            var output = resources.Outputs[i];
-            cmd.ResourceBarrierTransition(
-                output,
-                ModernWaterPipeline.DynamicReadState,
-                ModernWaterPipeline.DynamicWriteState);
-            cmd.SetPipelineState(resources.ComputePipelines[i]);
-            cmd.SetComputeRootDescriptorTable(GpuRootSignature12.Slots.WaterNoiseUavTable, uavGpu);
-            var width = i == ModernWaterResources12.DepthLutOutput
-                ? ModernWaterPipeline.DepthLutWidth
-                : ModernWaterPipeline.SurfaceDimension;
-            var height = i == ModernWaterResources12.DepthLutOutput
-                ? ModernWaterPipeline.DepthLutHeight
-                : ModernWaterPipeline.SurfaceDimension;
-            cmd.Dispatch((width + 7) / 8, (height + 7) / 8, 1);
-            cmd.ResourceBarrierTransition(
-                output,
-                ModernWaterPipeline.DynamicWriteState,
-                ModernWaterPipeline.DynamicReadState);
-            uavGpu.Ptr += uavs.DescriptorSize;
-        }
-
-        return true;
-    }
 
     /// <summary>
     ///     Records the recovered FO3/FNV noise construction without rebinding the graphics render
@@ -1764,11 +1597,7 @@ internal sealed class WaterRenderer12 : Abstractions.IWaterRenderer,
         LastStats.WaterPipeline = LegacyWaterAnimation.TelemetryName(
             _game,
             _legacyAnimatedFrameSource,
-            ModernWaterPipeline.TelemetryName(
-                _game,
-                explicitlyEnabled: false,
-                resourcesReady: false,
-                prepassesRecorded: false));
+            ModernWaterPipeline.TelemetryName(_game));
         if (_waterCells.Count == 0 && _nifWaterPlanes.Count == 0 && _exteriorSea is null) return 0;
         if (_waterProfile.ShaderVariant == WaterShaderVariant.MorrowindWater &&
             (_legacyAnimatedFrames is not { Length: > 0 } || _morrowindLattice is null))
@@ -2185,39 +2014,21 @@ internal sealed class WaterRenderer12 : Abstractions.IWaterRenderer,
             noiseIndex = _fnvNoiseTiles[genericSlot].NormalBindlessIndex;
         }
 
+        // The modern-water tail registers keep the values they always carried on the stand-in path,
+        // so the uploaded constants are unchanged; no remaining water program reads the technique.
         var modernTechnique = ModernWaterPipeline.SelectTechnique(
             hasDepthLut: _depthBindlessIndex != NoNormalMap,
-            hasCubemap: _modernCubeBindlessIndex != NoNormalMap);
-        ModernWaterResources12? modernResources = null;
-        var modernResourcesReady = false;
-        var modernPrepassesRecorded = false;
-        if (ModernWaterPipeline.ShouldUse(ModernPipelineEnabled, _game))
-        {
-            modernResourcesReady = TryEnsureModernWater(out modernResources);
-            if (modernResourcesReady && modernResources is not null)
-            {
-                modernPrepassesRecorded = RecordModernWaterPrepasses(
-                    cmd,
-                    frameIndex,
-                    elapsedSeconds,
-                    surface,
-                    modernResources);
-            }
-        }
-        var useModernPipeline = modernResourcesReady && modernPrepassesRecorded && modernResources is not null;
+            hasCubemap: false);
         var fallout76Visual = _game == BethesdaGame.Fallout76
             ? _appearance?.Fallout76VisualData
             : null;
         // The dedicated shader's union lanes have FO76 meanings. Never select it for a proto,
         // malformed or undecoded WATR: doing so would reinterpret the FO4 fallback constants as
         // float body colour / channel opacity instead of failing closed to the established path.
-        // A SUCCESSFUL explicit modern-water opt-in remains a separate architectural experiment and
-        // bypasses this direct dual-source slice; its exact FO76 optics are still an open item. If
-        // that experiment cannot initialize/record, this strict path is the coherent fallback.
-        var useFallout76Optics = !useModernPipeline && fallout76Visual.HasValue;
+        var useFallout76Optics = fallout76Visual.HasValue;
         // The depth and fog rule needs the scene depth, not the scene copy: with no copy (the 3D export, the 2D map's
         // overlay) the same shader blends over the drawn scene. An undistorted copy gives the same colour.
-        var useSkyrimBlendedOptics = !useModernPipeline && !useSkyrimOpaqueSceneSnapshot &&
+        var useSkyrimBlendedOptics = !useSkyrimOpaqueSceneSnapshot &&
                                      _waterProfile.ShaderVariant == WaterShaderVariant.SkyrimWater &&
                                      _depthBindlessIndex != NoNormalMap;
         var useSkyrimOptics = useSkyrimOpaqueSceneSnapshot || useSkyrimBlendedOptics;
@@ -2230,12 +2041,7 @@ internal sealed class WaterRenderer12 : Abstractions.IWaterRenderer,
         LastStats.WaterPipeline = LegacyWaterAnimation.TelemetryName(
             _game,
             _legacyAnimatedFrameSource,
-            ModernWaterPipeline.TelemetryName(
-                _game,
-                ModernPipelineEnabled,
-                modernResourcesReady,
-                modernPrepassesRecorded,
-                modernTechnique));
+            ModernWaterPipeline.TelemetryName(_game));
         if (useFallout76Optics)
         {
             LastStats.WaterPipeline = "fo76-optics-reference-approx";
@@ -2364,25 +2170,23 @@ internal sealed class WaterRenderer12 : Abstractions.IWaterRenderer,
                     surface.FogNear, surface.FogFar, surface.TextureBlend, surface.WindVelocity),
                 Modern = new ModernWaterFrameUniforms
                 {
-                    BodyIndex = modernResources?.BindlessIndices[ModernWaterResources12.BodyOutput] ?? NoNormalMap,
-                    NormalIndex = modernResources?.BindlessIndices[ModernWaterResources12.NormalOutput] ?? NoNormalMap,
-                    GlossIndex = modernResources?.BindlessIndices[ModernWaterResources12.GlossOutput] ?? NoNormalMap,
-                    DepthLutIndex =
- modernResources?.BindlessIndices[ModernWaterResources12.DepthLutOutput] ?? NoNormalMap,
+                    // The first three registers are no longer read by any water program; they keep
+                    // the stand-in values they always carried so the uploaded constants are unchanged.
+                    BodyIndex = NoNormalMap,
+                    NormalIndex = NoNormalMap,
+                    GlossIndex = NoNormalMap,
+                    DepthLutIndex = NoNormalMap,
                     TechniqueId = (uint)modernTechnique,
-                    CubeIndex = _modernCubeBindlessIndex,
+                    CubeIndex = NoNormalMap,
                     MaxPointLights = ModernWaterPipeline.MaxPointLights,
-                    // Unit gloss samples in the neutral t2 map reproduce these authored values
-                    // through the recovered exp()/pi equations. Output alpha and alpha-test
-                    // threshold are neutral because their SetupMaterial mappings remain open.
                     Params = new Vector4(
                         ModernWaterPipeline.GlossPowerScale(surface.SunPower),
                         ModernWaterPipeline.GlossAmplitudeScale(surface.SunSpecularMagnitude),
                         1f,
                         0f),
-                    // Second union register. FO4 architectural water retains LightSilt.rgb; the
-                    // FO76 optics permutation receives exact per-channel opacity. NormalMagnitude
-                    // remains in w and scales the authored three-normal composite.
+                    // Union register. The FO76 optics permutation receives exact per-channel
+                    // opacity; every other variant carries LightSilt.rgb. NormalMagnitude remains
+                    // in w and scales the authored three-normal composite.
                     LightSilt = useFallout76Optics
                         ? NormalizedRgbToVector4(
                             fallout76Visual!.Value.ChannelOpacity,
@@ -2499,8 +2303,6 @@ internal sealed class WaterRenderer12 : Abstractions.IWaterRenderer,
             LastStats.WaterTechnique = DescribeTechnique(
                 _game,
                 _waterProfile.ShaderVariant,
-                useModernPipeline,
-                modernTechnique,
                 depthSample,
                 _depthSampleCount,
                 useFallout76Optics);
@@ -2526,10 +2328,6 @@ internal sealed class WaterRenderer12 : Abstractions.IWaterRenderer,
         else if (useSkyrimOpaqueSceneSnapshot)
         {
             cmd.SetPipelineState(_psoSkyrimOpaqueSnapshotDepthSample);
-        }
-        else if (useModernPipeline)
-        {
-            cmd.SetPipelineState(depthSample ? modernResources!.PixelDepthSample : modernResources!.Pixel);
         }
         else if (useFallout76Optics)
         {
@@ -3052,8 +2850,7 @@ internal sealed class WaterRenderer12 : Abstractions.IWaterRenderer,
         catch (InvalidOperationException ex)
         {
             // The transient heap THROWS on frame-slot exhaustion. Degrade to dropping this run
-            // (the caller stops draining) instead of taking the whole frame down, matching the
-            // modern-water path's guard.
+            // (the caller stops draining) instead of taking the whole frame down.
             Log.Warn("WaterRenderer12: transient descriptor exhaustion during the water drain: {0}",
                 ex.Message);
             return false;
@@ -3202,8 +2999,6 @@ internal sealed class WaterRenderer12 : Abstractions.IWaterRenderer,
             LastStats.WaterTechnique = DescribeTechnique(
                 _game,
                 _waterProfile.ShaderVariant,
-                false,
-                ModernWaterTechnique.Baseline,
                 _depthBindlessIndex != NoNormalMap,
                 _depthSampleCount,
                 false);
@@ -3218,8 +3013,6 @@ internal sealed class WaterRenderer12 : Abstractions.IWaterRenderer,
     private static string DescribeTechnique(
         BethesdaGame game,
         WaterShaderVariant shaderVariant,
-        bool modernPipeline,
-        ModernWaterTechnique modernTechnique,
         bool sceneDepth,
         int sampleCount,
         bool fallout76Optics)
@@ -3228,10 +3021,6 @@ internal sealed class WaterRenderer12 : Abstractions.IWaterRenderer,
         if (fallout76Optics)
         {
             shaderName = "Fo76WaterOpticsReferenceApprox";
-        }
-        else if (modernPipeline)
-        {
-            shaderName = $"modern-{modernTechnique}";
         }
         else if (shaderVariant == WaterShaderVariant.FnvWater000)
         {
@@ -3254,7 +3043,7 @@ internal sealed class WaterRenderer12 : Abstractions.IWaterRenderer,
             shaderName = shaderVariant.ToString();
         }
         string depthName;
-        if (!modernPipeline && shaderVariant == WaterShaderVariant.FlatTinted)
+        if (shaderVariant == WaterShaderVariant.FlatTinted)
         {
             // The flat plane reads no scene depth by design, so it must not claim a scene-depth
             // route just because the host happened to bind one. Its occlusion is the hardware
@@ -3267,8 +3056,7 @@ internal sealed class WaterRenderer12 : Abstractions.IWaterRenderer,
                 ? $"scene-depth-msaa{sampleCount}x"
                 : "scene-depth-1x";
         }
-        else if (!modernPipeline &&
-                 shaderVariant is WaterShaderVariant.FnvWater000 or WaterShaderVariant.Fo4Water)
+        else if (shaderVariant is WaterShaderVariant.FnvWater000 or WaterShaderVariant.Fo4Water)
         {
             depthName = "hardware-depth-view-angle-fallback";
         }
@@ -3314,8 +3102,6 @@ internal sealed class WaterRenderer12 : Abstractions.IWaterRenderer,
                 AddDeferredSlot(retired, mipSrvIndex);
             }
         }
-        retired.Add(_modernWater, "modern water resources");
-        retired.Add(_pendingModernWater, "incomplete modern water resources");
         retired.Add(_pipelineResources, "water pipeline family", stage: 1);
         return retired;
     }
@@ -3792,14 +3578,6 @@ internal sealed class WaterRenderer12 : Abstractions.IWaterRenderer,
                 $"HLSL={expectedFnvNoiseUniformSize} bytes.");
         }
 
-        var modernPrepassSize = Marshal.SizeOf<ModernWaterPrepassUniforms>();
-        if (modernPrepassSize != (int)ModernWaterPipeline.PrepassUniformByteSize)
-        {
-            throw new InvalidOperationException(
-                $"Modern water-prepass constant-buffer layout drifted: CPU={modernPrepassSize} bytes, " +
-                $"HLSL={ModernWaterPipeline.PrepassUniformByteSize} bytes.");
-        }
-
         const int expectedModernFrameTailSize = 4 * 16;
         var modernFrameTailSize = Marshal.SizeOf<ModernWaterFrameUniforms>();
         if (modernFrameTailSize != expectedModernFrameTailSize)
@@ -3950,10 +3728,9 @@ internal sealed class WaterRenderer12 : Abstractions.IWaterRenderer,
         // texture-detail blend, and wind velocity. Kept at the tail so earlier variants retain offsets.
         public Vector4 LegacySurface0;
         public Vector4 LegacySurface1;
-        // WATER-07 opt-in FO4/FO76 architecture. Four generated Texture2D indices, recovered
-        // technique/cubemap/light-loop controls, recovered gloss scales + neutral unresolved alpha
-        // constants, then the LightSilt/ChannelOpacity union + normal magnitude. The final register
-        // is also consumed by direct FO76 optics. Appended for legacy layout stability.
+        // The registers of the removed FO4/FO76 architectural water: three that no water program
+        // reads any more, then the LightSilt/ChannelOpacity union + normal magnitude consumed by
+        // direct FO76 optics. Kept so every later register retains its offset.
         public ModernWaterFrameUniforms Modern;
         // Shared opaque-scene snapshot tail. The uint/float quartet is one raw register matching
         // uFnvWater001Snapshot: (snapshot SRV, width, height, asuint(horizontal plane height)).

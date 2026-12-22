@@ -1,7 +1,6 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
 using BethesdaMultitool.Core.Games;
-using Vortice.Direct3D12;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Water;
 
@@ -19,36 +18,15 @@ internal enum ModernWaterTechnique : uint
 }
 
 /// <summary>
-///     Pure selection, layout, and resource-state contract for the opt-in FO4/FO76 dynamic-water
-///     path. Keeping this outside the D3D12-only renderer lets cross-platform tests pin the contract
-///     without constructing a device or using production shader code as their reference oracle.
+///     The modern-water tail of the shared water constant buffer and the stand-in telemetry name.
+///     The FO4/FO76 architectural water that read the tail's first three registers was removed at
+///     renderer step 0a; the tail keeps its layout and the values it always carried on the stand-in
+///     path, and its last register still feeds FO76 optics.
 /// </summary>
 internal static class ModernWaterPipeline
 {
-    internal const uint SurfaceDimension = 256;
-    internal const uint DepthLutWidth = 256;
-    internal const uint DepthLutHeight = 1;
     internal const uint MaxPointLights = 20;
-    internal const uint PrepassUniformByteSize = 8 * 16;
     internal const uint FrameUniformByteSize = 26 * 16;
-
-    // Authored normal inputs are consumed by compute and graphics paths. Dynamic outputs are read
-    // by the pixel shader between per-frame UAV writes.
-    internal const ResourceStates AuthoredSourceReadState =
-        ResourceStates.PixelShaderResource | ResourceStates.NonPixelShaderResource;
-
-    internal const ResourceStates DynamicReadState = ResourceStates.PixelShaderResource;
-    internal const ResourceStates DynamicWriteState = ResourceStates.UnorderedAccess;
-
-    internal static bool Supports(BethesdaGame game)
-    {
-        return game is BethesdaGame.Fallout4 or BethesdaGame.Fallout76;
-    }
-
-    internal static bool ShouldUse(bool explicitlyEnabled, BethesdaGame game)
-    {
-        return explicitlyEnabled && Supports(game);
-    }
 
     internal static ModernWaterTechnique SelectTechnique(bool hasDepthLut, bool hasCubemap)
     {
@@ -58,12 +36,7 @@ internal static class ModernWaterPipeline
         return technique;
     }
 
-    internal static string TelemetryName(
-        BethesdaGame game,
-        bool explicitlyEnabled,
-        bool resourcesReady,
-        bool prepassesRecorded,
-        ModernWaterTechnique technique = ModernWaterTechnique.Baseline)
+    internal static string TelemetryName(BethesdaGame game)
     {
         var prefix = game switch
         {
@@ -71,10 +44,7 @@ internal static class ModernWaterPipeline
             BethesdaGame.Fallout4 => "fo4",
             _ => "legacy"
         };
-        if (!ShouldUse(explicitlyEnabled, game)) return $"{prefix}-standin";
-        if (!resourcesReady) return $"{prefix}-modern-unavailable-standin";
-        if (!prepassesRecorded) return $"{prefix}-modern-prepass-fallback";
-        return $"{prefix}-modern-0x{(uint)technique:x3}";
+        return $"{prefix}-standin";
     }
 
     /// <summary>
@@ -91,26 +61,6 @@ internal static class ModernWaterPipeline
     {
         return authoredMagnitude / MathF.PI;
     }
-}
-
-/// <summary>
-///     CPU mirror of <c>ModernWaterPrepass</c> in water_modern.comp.hlsl. Eight 16-byte registers,
-///     with raw uint texture indices in the first register so bindless indices remain bit-exact.
-/// </summary>
-[StructLayout(LayoutKind.Sequential)]
-internal struct ModernWaterPrepassUniforms
-{
-    internal uint NormalIndex1;
-    internal uint NormalIndex2;
-    internal uint NormalIndex3;
-    internal uint ReservedSource;
-    internal Vector4 ShallowCoverage;
-    internal Vector4 DeepCoverage;
-    internal Vector4 Layer1;
-    internal Vector4 Layer2;
-    internal Vector4 Layer3;
-    internal Vector4 NormalParams;
-    internal Vector4 Ranges;
 }
 
 /// <summary>Four-register tail appended to the shared water b0 constant buffer.</summary>

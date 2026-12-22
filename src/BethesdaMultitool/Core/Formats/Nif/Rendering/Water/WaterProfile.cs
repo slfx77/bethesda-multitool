@@ -269,7 +269,7 @@ public sealed record WaterProfile
     ///     The per-game water pixel-shader FILE for <see cref="ShaderVariant" /> (the
     ///     <see cref="GrassShaderProfile" /> pattern: game identity is normally a file, technique
     ///     axes stay preprocessor macros — <c>WATER_HARDWARE_OCCLUSION</c>,
-    ///     <c>FO4_WATER_ARCHITECTURAL</c>, <c>SKYRIM_OPAQUE_REFRACTION</c>).
+    ///     <c>SKYRIM_OPAQUE_REFRACTION</c>).
     ///     FNV's separately compiled WATER001 program (<c>water_fnv001.frag.hlsl</c>) is not selected
     ///     here: it is a draw-time route inside the FNV variant, not a per-game profile decision.
     ///     Skyrim deliberately returns the FNV-family file because the two programs share the

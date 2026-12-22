@@ -187,7 +187,6 @@ public static class Program
                     // state is recorded by the scene capture after the input's game has been decoded.
                     ["liveParticles"] = Environment.GetEnvironmentVariable("FALLOUT_VIEWER_LIVE_PARTICLES"),
                     ["speedTreeRuntimeLod"] = Environment.GetEnvironmentVariable("FALLOUT_VIEWER_SPT_RUNTIME_LOD"),
-                    ["modernWater"] = EnvironmentVariables.Get(EnvironmentVariables.Viewer.ModernWater),
                     ["modernImageSpace"] = EnvironmentVariables.Get(EnvironmentVariables.Viewer.ModernImageSpace),
                     ["authoredSkyOverride"] =
                         EnvironmentVariables.Get(EnvironmentVariables.Viewer.AuthoredSky),

@@ -313,10 +313,7 @@ internal static class NifHeadlessRenderer
             // (e.g. FO4 Water\Water1024.nif) draws nothing through ReferenceRenderer12 alone —
             // 0/0/0 stats and a blank frame that reads as "dropped". Mirror the live viewer
             // (WorldView3DControl.Frame) by rendering the accumulated planes each frame.
-            water = new WaterRenderer12(gpu, recorder, ring, rootSig, heap, deletion)
-            {
-                ModernPipelineEnabled = EnvironmentVariables.IsEnabled(EnvironmentVariables.Viewer.ModernWater)
-            };
+            water = new WaterRenderer12(gpu, recorder, ring, rootSig, heap, deletion);
 
             // Synthetic 1-cell scene: one REFR at the world origin in grid cell (0,0). A null spatial
             // index makes ReferenceRenderer12 iterate the cell dict directly (cylinder.ContainsCell).

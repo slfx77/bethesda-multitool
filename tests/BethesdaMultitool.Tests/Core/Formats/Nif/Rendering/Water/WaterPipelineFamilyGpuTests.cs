@@ -1,19 +1,18 @@
 using System.Numerics;
 using BethesdaMultitool.Tests.Helpers;
 using Slfx77.Multitool.WinUI.Direct3D12.Shaders;
-using Vortice.Direct3D12;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Water;
 
-/// <summary>Checks production water family creation, representative native output and retained-root lifetime.</summary>
+/// <summary>Checks production water family creation and representative native output.</summary>
 [Trait("Category", GpuTestGuard.Category)]
 [Collection(SequentialIntegrationGroup.Name)]
 public sealed class WaterPipelineFamilyGpuTests
 {
-    /// <summary>Creates every base/modern member and exercises real blend, reversed-depth and compute behavior.</summary>
+    /// <summary>Creates every base member and exercises real blend, reversed-depth and compute behavior.</summary>
     [Fact]
-    public void ProductionFamiliesPreserveRasterComputeAndIndependentLifetime()
+    public void ProductionFamilyPreservesRasterAndCompute()
     {
         GpuTestGuard.SkipUnlessEnabled();
         var fixture = new WaterPipelineGpuFixture();
@@ -31,10 +30,6 @@ public sealed class WaterPipelineFamilyGpuTests
     private static void VerifyFamilies(WaterPipelineGpuFixture fixture)
     {
         AssertOccupied(fixture.BaseResources, 19);
-        AssertOccupied(fixture.ModernResources, 6);
-        AssertIndependentTemplates(fixture);
-        var root = fixture.BaseResources.RootSignature;
-        Assert.Same(root, fixture.ModernResources.RootSignature);
 
         var flat = fixture.CaptureFlat(0.5f); // Coplanar reversed-Z water must pass GreaterEqual.
         AssertQuad(flat, 80, 64, 64, 128);
@@ -49,42 +44,7 @@ public sealed class WaterPipelineFamilyGpuTests
         AssertQuad(fixture.CaptureTransmission(), red, green, 0, 255);
         AssertQuad(fixture.CaptureOpaqueFallback(), 0, 0, 0, 255);
 
-        AssertCompute(fixture.Dispatch(false), new Vector4(0.5f, 0.5f, 1, 0.75f));
-        var coverage = fixture.Dispatch(true);
-        AssertCompute(coverage, new Vector4(0.125f, 0.25f, 0.5f, 0.75f));
-        var released = fixture.Modern.ComputePipelines[0];
-        var retained = fixture.Base.Flat;
-        fixture.RecreateModernFamily();
-        Assert.Equal(IntPtr.Zero, released.NativePointer);
-        Assert.Same(root, fixture.ModernResources.RootSignature);
-        Assert.NotEqual(IntPtr.Zero, root.NativePointer);
-        AssertOccupied(fixture.ModernResources, 6);
-        AssertIndependentTemplates(fixture);
-        Assert.Equal(coverage, fixture.Dispatch(true));
-        Assert.Same(retained, fixture.Base.Flat);
-        Assert.Equal(flat, fixture.CaptureFlat(0.5f));
-    }
-
-    /// <summary>Checks that modern creation preserves both independent ordinary-alpha templates and their original shader memory.</summary>
-    /// <param name="fixture">The fixture containing the templates and their pre-modern bytecode snapshots.</param>
-    private static void AssertIndependentTemplates(WaterPipelineGpuFixture fixture)
-    {
-        Assert.NotSame(fixture.Base.DepthTemplate, fixture.Base.DepthSampleTemplate);
-        Assert.False(fixture.OriginalDepthPixelShader.IsEmpty);
-        Assert.False(fixture.OriginalDepthSamplePixelShader.IsEmpty);
-        Assert.True(fixture.OriginalDepthPixelShader.Equals(fixture.Base.DepthTemplate.PixelShader));
-        Assert.True(fixture.OriginalDepthSamplePixelShader.Equals(fixture.Base.DepthSampleTemplate.PixelShader));
-        foreach (var template in new[] { fixture.Base.DepthTemplate, fixture.Base.DepthSampleTemplate })
-        {
-            var blend = template.BlendState.RenderTarget[0];
-            Assert.True(blend.BlendEnable);
-            Assert.Equal(Blend.SourceAlpha, blend.SourceBlend);
-            Assert.Equal(Blend.InverseSourceAlpha, blend.DestinationBlend);
-            Assert.Equal(BlendOperation.Add, blend.BlendOperation);
-            Assert.Equal(Blend.One, blend.SourceBlendAlpha);
-            Assert.Equal(Blend.One, blend.DestinationBlendAlpha);
-            Assert.Equal(BlendOperation.Max, blend.BlendOperationAlpha);
-        }
+        AssertCompute(fixture.Dispatch(), new Vector4(0.5f, 0.5f, 1, 0.75f));
     }
 
     /// <summary>Requires every production slot to own a distinct, live native pipeline.</summary>

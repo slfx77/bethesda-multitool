@@ -2,7 +2,7 @@ using Vortice.Direct3D12;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.D3D12;
 
-/// <summary>Borrowed water pipelines and independent base descriptions used for optional modern permutations.</summary>
+/// <summary>Borrowed base water pipelines.</summary>
 /// <remarks>The creating ShaderPipelineResources family owns every native handle in this result.</remarks>
 internal sealed class WaterPipelineSet12
 {
@@ -62,11 +62,4 @@ internal sealed class WaterPipelineSet12
 
     /// <summary>Gets the borrowed Starfield approximate water pipeline with read-only scene depth.</summary>
     internal required ID3D12PipelineState StarfieldDepthSample { get; init; }
-
-    /// <summary>Gets the independent ordinary depth-test description used by the modern-water factory.</summary>
-    internal required GraphicsPipelineStateDescription DepthTemplate { get; init; }
-
-    /// <summary>Gets the independent read-only depth-sample description used by the modern-water factory.</summary>
-    internal required GraphicsPipelineStateDescription DepthSampleTemplate { get; init; }
-
 }

@@ -70,13 +70,6 @@ internal interface IWaterRenderer : IWorldRenderer
     void SetSceneDepth(uint depthBindlessIndex, float near, float far, int sampleCount = 1);
 
     /// <summary>
-    ///     Supplies an optional TextureCube SRV for the opt-in FO4/FO76 cubemap technique. Null keeps
-    ///     the recovered cubemap bit disabled and uses the current analytic-sky fallback; the caller
-    ///     must place a TextureCube view at the supplied bindless index.
-    /// </summary>
-    void SetModernCubeMap(uint? cubeMapBindlessIndex);
-
-    /// <summary>
     ///     Selects the per-game water profile (shader variant + tuning constants) for the loaded
     ///     game. Call before <see cref="IWorldRenderer.Render" /> on each worldspace/interior load. FNV/FO3
     ///     resolve to the FNV profile (byte-identical); every other game falls back to it until its own water

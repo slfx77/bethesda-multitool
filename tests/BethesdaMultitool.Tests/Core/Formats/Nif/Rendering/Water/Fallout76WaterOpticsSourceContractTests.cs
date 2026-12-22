@@ -15,7 +15,7 @@ public sealed class Fallout76WaterOpticsSourceContractTests
     {
         var source = ReadRenderer();
 
-        Assert.Contains("var useFallout76Optics = !useModernPipeline && fallout76Visual.HasValue;",
+        Assert.Contains("var useFallout76Optics = fallout76Visual.HasValue;",
             source, StringComparison.Ordinal);
         Assert.Contains("NormalizedRgbToVector4(fallout76Visual!.Value.BaseColor",
             source, StringComparison.Ordinal);
@@ -69,7 +69,7 @@ public sealed class Fallout76WaterOpticsSourceContractTests
 
         var psoStart = source.IndexOf("var psoDesc = new GraphicsPipelineStateDescription",
             compileStart, StringComparison.Ordinal);
-        var psoEnd = source.IndexOf("var depthTemplate = CopyDescription(psoDesc);", psoStart,
+        var psoEnd = source.IndexOf("var water = pipelineResources.CreateGraphics(3, psoDesc);", psoStart,
             StringComparison.Ordinal);
         Assert.True(psoStart > compileStart);
         Assert.True(psoEnd > psoStart);
@@ -91,7 +91,7 @@ public sealed class Fallout76WaterOpticsSourceContractTests
     public void ShaderSamplesThreeAuthoredNormalsOnceAndUsesOnlyGroundedRelativeInputs()
     {
         var source = SourceContract.ReadShaderSource("water_fo4.frag.hlsl");
-        var branchStart = source.IndexOf("#elif FO76_WATER_OPTICS", StringComparison.Ordinal);
+        var branchStart = source.IndexOf("// FO76 WATR authors three ordered normal textures", StringComparison.Ordinal);
         var branchEnd = source.IndexOf("#else", branchStart, StringComparison.Ordinal);
 
         Assert.True(branchStart >= 0);

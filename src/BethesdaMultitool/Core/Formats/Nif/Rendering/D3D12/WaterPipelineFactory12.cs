@@ -16,7 +16,7 @@ internal static class WaterPipelineFactory12
     /// <summary>Compiles and creates all eighteen base water graphics and noise compute permutations.</summary>
     /// <param name="gpu">Borrowed device supplying the scene sample count.</param>
     /// <param name="pipelineResources">Initialized world-root family with eighteen unused slots.</param>
-    /// <returns>Borrowed handles and the descriptions used for optional modern-water permutations.</returns>
+    /// <returns>Borrowed handles of every base water permutation.</returns>
     /// <remarks>Failures leave successful allocations owned by the caller-retained family.</remarks>
     internal static WaterPipelineSet12 CreateBasePipelines(
         GpuDevice12 gpu, ShaderPipelineResources pipelineResources)
@@ -176,9 +176,8 @@ internal static class WaterPipelineFactory12
             SampleDescription = new SampleDescription((uint)gpu.SceneSampleCount, 0),
             SampleMask = uint.MaxValue,
         };
-        // Vortice descriptions are reference types. Retained templates and blend exceptions
-        // need independent descriptions so a later shader or blend assignment cannot leak into them.
-        var depthTemplate = CopyDescription(psoDesc);
+        // Vortice descriptions are reference types. Blend exceptions need independent descriptions
+        // so a later shader or blend assignment cannot leak into them.
         var water = pipelineResources.CreateGraphics(3, psoDesc);
         psoDesc.PixelShader = psOblivionBytecode;
         var oblivion = pipelineResources.CreateGraphics(4, psoDesc);
@@ -223,7 +222,6 @@ internal static class WaterPipelineFactory12
             "water_starfield.frag.hlsl", "main", "ps_5_1",
             new ShaderMacro("WATER_HARDWARE_OCCLUSION", "1"));
         psoDesc.PixelShader = psDepthSampleBytecode;
-        var depthSampleTemplate = CopyDescription(psoDesc);
         var depthSample = pipelineResources.CreateGraphics(10, psoDesc);
         // WATER001 always consumes both scene depth and a separate single-sample opaque-scene
         // snapshot; like every depth-sample PSO it keeps the hardware GreaterEqual test through
@@ -273,68 +271,6 @@ internal static class WaterPipelineFactory12
             Fo76OpticsDepthSample = fo76OpticsDepthSample,
             MorrowindDepthSample = morrowindDepthSample,
             StarfieldDepthSample = starfieldDepthSample,
-            DepthTemplate = depthTemplate,
-            DepthSampleTemplate = depthSampleTemplate,
-        };
-    }
-
-    /// <summary>Creates two modern-water graphics permutations and four ordered compute permutations.</summary>
-    /// <param name="pipelineResources">Initialized world-root family with six unused slots.</param>
-    /// <param name="depthTemplate">Independent base description for ordinary alpha-blended, depth-tested water.</param>
-    /// <param name="depthSampleTemplate">Independent base description for ordinary alpha-blended water sampling read-only depth.</param>
-    /// <returns>Borrowed graphics and compute handles after all six native creations succeed.</returns>
-    /// <remarks>Failures leave successful allocations owned by the caller-retained family.</remarks>
-    internal static ModernWaterPipelineSet12 CreateModernPipelines(
-        ShaderPipelineResources pipelineResources,
-        GraphicsPipelineStateDescription depthTemplate,
-        GraphicsPipelineStateDescription depthSampleTemplate)
-    {
-        var modernPixelBytecode = CompileEmbeddedShader(
-            "water_fo4.frag.hlsl",
-            "main",
-            "ps_5_1",
-            new ShaderMacro("FO4_WATER_ARCHITECTURAL", "1"));
-        // The depth-sample template carries a hardware GreaterEqual test against the
-        // host's read-only DSV, so its pixel shader must be the WATER_HARDWARE_OCCLUSION
-        // compile (occlusion clip dropped) like every other depth-sample PSO.
-        var modernPixelDepthSampleBytecode = CompileEmbeddedShader(
-            "water_fo4.frag.hlsl",
-            "main",
-            "ps_5_1",
-            new ShaderMacro("FO4_WATER_ARCHITECTURAL", "1"),
-            new ShaderMacro("WATER_HARDWARE_OCCLUSION", "1"));
-        var pixelDescription = CopyDescription(depthTemplate);
-        pixelDescription.PixelShader = modernPixelBytecode;
-        var pixel = pipelineResources.CreateGraphics(0, pixelDescription);
-        var pixelDepthDescription = CopyDescription(depthSampleTemplate);
-        pixelDepthDescription.PixelShader = modernPixelDepthSampleBytecode;
-        var pixelDepthSample = pipelineResources.CreateGraphics(1, pixelDepthDescription);
-
-        string[] entryPoints =
-        [
-            "mainBodyCoverage",
-            "mainNormal",
-            "mainGloss",
-            "mainDepthLut",
-        ];
-        var compute = new ID3D12PipelineState[entryPoints.Length];
-        for (var index = 0; index < entryPoints.Length; index++)
-        {
-            var bytecode = CompileEmbeddedShader(
-                "water_modern.comp.hlsl", entryPoints[index], "cs_5_1");
-            compute[index] = pipelineResources.CreateCompute(index + 2,
-                new ComputePipelineStateDescription
-                {
-                    RootSignature = pipelineResources.RootSignature,
-                    ComputeShader = bytecode,
-                });
-        }
-
-        return new ModernWaterPipelineSet12
-        {
-            Pixel = pixel,
-            PixelDepthSample = pixelDepthSample,
-            ComputePipelines = compute,
         };
     }
 

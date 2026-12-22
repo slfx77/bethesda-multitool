@@ -161,24 +161,16 @@ public sealed class NativeD3D12ResourceOwnershipSourceContractTests
             "_constructionTransaction?.Dispose();");
     }
 
-    /// <summary>Keeps optional initialization failures and staged runtime release reachable for an owner-thread retry.</summary>
+    /// <summary>Keeps staged runtime release reachable for an owner-thread retry.</summary>
     [Fact]
-    public void WaterRetainsOptionalFamilyAndRuntimeCleanupBeforeStopping()
+    public void WaterRetainsRuntimeCleanupBeforeStopping()
     {
         var source = D3D12Source("D3D12", "WaterRenderer12.cs");
-        var initialize = SourceContract.Extract(source,
-            "private bool TryEnsureModernWater(", "private unsafe bool RecordModernWaterPrepasses(");
-        SourceContract.AssertOrder(initialize,
-            "_pendingModernWater = new ModernWaterResources12(",
-            "_pendingModernWater.Initialize(",
-            "resources = _pendingModernWater;",
-            "_modernWater = resources;");
-        SourceContract.AssertOrder(initialize, "_pendingModernWater?.Dispose();", "_pendingModernWater = null;");
         var dispose = SourceContract.Extract(source, "public void Dispose()", "private RetiredResourceDisposal PrepareRetiredResources()");
         SourceContract.AssertOrder(dispose, "VerifyAccess();", "PrepareRetiredResources();", "_disposed = true;", "_retiredResources!.Dispose();");
         var releases = SourceContract.Extract(source,
             "private RetiredResourceDisposal PrepareRetiredResources()", "private void RetireInstanceBuffer()");
-        SourceContract.AssertOrder(releases, "retired.Add(_modernWater,", "retired.Add(_pendingModernWater,", "retired.Add(_pipelineResources,");
+        SourceContract.AssertOrder(releases, "retired.Add(RetireInstanceBuffer,", "retired.Add(_pipelineResources,");
         Assert.Contains("stage: 1", releases, StringComparison.Ordinal);
     }
 

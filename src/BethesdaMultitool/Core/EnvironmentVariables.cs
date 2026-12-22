@@ -143,13 +143,6 @@ internal static class EnvironmentVariables
         public const string GeometryAudit = "FALLOUT_VIEWER_GEOMETRY_AUDIT";
 
         /// <summary>
-        ///     Explicit opt-in for the lazy FO4/FO76 dynamic-water architecture. Unset keeps the
-        ///     established stand-in pipeline byte-for-byte; initialization or per-frame prepass
-        ///     failure also falls back to it.
-        /// </summary>
-        public const string ModernWater = "FALLOUT_VIEWER_MODERN_WATER";
-
-        /// <summary>
         ///     Explicit opt-in for Fallout 76's modern imagespace stand-in (CreationModern). Unset, Fallout 76 ends
         ///     with the plain clamp. Fallout 4 always draws its read ImageSpaceEffectHDR stage (FO4-NIGHT) and Skyrim
         ///     its recovered retail route, whatever this says.

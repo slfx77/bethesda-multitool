@@ -330,29 +330,6 @@ internal static class ShaderPermutations
             ],
             "Skyrim BSWaterShader opaque-scene snapshot refraction"));
 
-        // FO4/FO76 "modern" water: opt-in TECHNIQUE macro on the FO4 file, compiled lazily by
-        // ModernWaterResources12.
-        foreach (var occlusion in (bool[])[false, true])
-        {
-            var macros = new List<ShaderMacro>
-            {
-                new("FO4_WATER_ARCHITECTURAL", "1")
-            };
-            if (occlusion) macros.Add(new ShaderMacro("WATER_HARDWARE_OCCLUSION", "1"));
-            list.Add(new ShaderPermutation(
-                "water_fo4.frag.hlsl", "main", "ps_5_1", [.. macros],
-                occlusion
-                    ? "FO4/FO76 architectural water (hardware occlusion)"
-                    : "FO4/FO76 architectural water"));
-        }
-
-        foreach (var entryPoint in (string[])["mainBodyCoverage", "mainNormal", "mainGloss", "mainDepthLut"])
-        {
-            list.Add(new ShaderPermutation(
-                "water_modern.comp.hlsl", entryPoint, "cs_5_1", None,
-                "FO4/FO76 modern-water compute prepass"));
-        }
-
         return list;
     }
 }

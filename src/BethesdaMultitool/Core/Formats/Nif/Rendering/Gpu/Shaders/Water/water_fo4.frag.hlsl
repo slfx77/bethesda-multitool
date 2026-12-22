@@ -2,17 +2,10 @@
 // tools/GhidraProject/fo4_water_pixel_shader_decompiled.txt. FO76_WATER_OPTICS is a deliberately
 // separate, bounded reference approximation: its decoded WATR inputs and transmission equation are
 // grounded in vendored fo76utils, but FO76's shipped BSWaterShader has not been recovered.
-// FO4_WATER_ARCHITECTURAL is the remaining TECHNIQUE macro: it opts into the recovered
-// dynamic-water architecture (explicit t0/t1/t2/t15 prepass resources, cascaded shadows, point
-// lights, cubemap reflection) compiled lazily by ModernWaterResources12; the default compile is
-// the established RT-free stand-in and the per-frame fallback.
+// The default compile is the established RT-free stand-in.
 // Selected by WaterProfile.PixelShaderFile for BethesdaGame.Fallout4 / Fallout76.
 
 #include "water_common.hlsli"
-
-#if FO76_WATER_OPTICS && FO4_WATER_ARCHITECTURAL
-#error FO76_WATER_OPTICS is the direct three-normal path, not an architectural-prepass permutation.
-#endif
 
 #if FO76_WATER_OPTICS
 struct Fo76WaterOutput
@@ -44,8 +37,8 @@ float3 SampleFo76AuthoredNormal(uint index, float2 uv)
         return float3(0.0, 0.0, 1.0);
     }
 
-    // One texture sample per authored NAM2/NAM3/NAM4 input. Reconstructing Z from XY matches the
-    // existing modern prepass without importing the classic six-sample macro/detail octave path.
+    // One texture sample per authored NAM2/NAM3/NAM4 input. Reconstructing Z from XY avoids
+    // importing the classic six-sample macro/detail octave path.
     float2 xy = gWaterTextures[NonUniformResourceIndex(index)].Sample(gWaterSampler, uv).xy * 2.0 - 1.0;
     return float3(xy, sqrt(saturate(1.0 - dot(xy, xy))));
 }
@@ -56,57 +49,6 @@ Fo76WaterOutput MakeFo76WaterOutput(float3 sourceContribution, float3 destinatio
     output.SourceContribution = float4(sourceContribution, 1.0);
     output.DestinationTransmission = float4(destinationTransmission, 0.0);
     return output;
-}
-#endif
-
-#if FO4_WATER_ARCHITECTURAL
-TextureCube gWaterCubemaps[] : register(t0, space2);
-SamplerState gWaterShadowSampler : register(s3);
-
-struct PointLight
-{
-    float4 PositionRadius;
-    float4 ColorIntensity;
-    float4 AuthoredMetadata;
-    float4 Reserved;
-};
-StructuredBuffer<PointLight> uPointLights : register(t9, space0);
-
-// Architectural water consumes the exact same cascade filter as reference, terrain, and grass.
-// Retarget only the resource names; shadow_sampling.hlsli owns both the legacy s3 path and the
-// opt-in comparison-sampler s7 path so those implementations cannot drift again.
-#define SHADOW_ATLAS gWaterTextures
-#define SHADOW_SAMPLER gWaterShadowSampler
-#include "shadow_sampling.hlsli"
-#undef SHADOW_SAMPLER
-#undef SHADOW_ATLAS
-
-float ModernOrenNayar(float3 V, float3 N, float3 L, float sigma)
-{
-    float sigma2 = sigma * sigma;
-    float A = 1.0 - 0.5 * sigma2 / (sigma2 + 0.57);
-    float B = 0.45 * sigma2 / (sigma2 + 0.09);
-    float vdotn = dot(V, N);
-    float ldotn = dot(L, N);
-    float sinTan = sqrt(saturate((1.0 - vdotn * vdotn) * (1.0 - ldotn * ldotn))) /
-        max(max(vdotn, ldotn), 1e-4);
-    float cosPhi = max(dot(V - N * vdotn, L - N * ldotn), 0.0);
-    return saturate(ldotn) * (A + B * cosPhi * sinTan);
-}
-
-float ModernSpecular(float3 V, float3 N, float3 L, float specPower, float specAmplitude)
-{
-    float ndotl = saturate(dot(N, L));
-    float ndotvLocal = saturate(dot(N, V));
-    float3 H = normalize(V + L);
-    float ndoth = saturate(dot(N, H));
-    float vdoth = saturate(dot(V, H));
-    float normalizedBlinn = pow(ndoth, specPower) * (specPower + 2.0) * 0.159155;
-    float visibility = min(2.0 * ndoth * min(ndotl, ndotvLocal) / max(vdoth, 1e-4), 1.0) /
-        max(ndotvLocal, 1e-4);
-    float fresnel5 = pow(1.0 - vdoth, 5.0);
-    float fresnel = min(fresnel5 + 0.2 * (1.0 - fresnel5), 1.0);
-    return min(visibility * fresnel * normalizedBlinn * 0.25, 15.0) * specAmplitude * ndotl;
 }
 #endif
 
@@ -204,17 +146,7 @@ float4 main(PSInput input) : SV_Target
 #endif
     }
 
-#if FO4_WATER_ARCHITECTURAL
-    // The modern path consumes the explicit t1 prepass output. The engine's water VS supplies a
-    // single authored UV; the viewer has no water UV/vertex-color payload yet, so keep the existing
-    // WATR world tile as the isolated coordinate fallback rather than inventing a second scale.
-    float2 modernUv = input.vWorldPos.xy / max(uSurface0.x, 1.0);
-    float2 modernNormalXy = gWaterTextures[NonUniformResourceIndex(uModernIndices.y)]
-        .Sample(gWaterSampler, modernUv).xy * 2.0 - 1.0;
-    float3 N = normalize(float3(
-        modernNormalXy,
-        sqrt(saturate(1.0 - dot(modernNormalXy, modernNormalXy)))));
-#elif FO76_WATER_OPTICS
+#if FO76_WATER_OPTICS
     // FO76 WATR authors three ordered normal textures plus direction, speed, amplitude and UV
     // scale for each. Sample every source exactly once. The world tile remains the explicitly
     // labeled fallback above because the absolute FO76 vertex transform is still unrecovered.
@@ -289,89 +221,6 @@ float4 main(PSInput input) : SV_Target
 
     float ndotv = saturate(dot(N, V));
 
-#if FO4_WATER_ARCHITECTURAL
-    // ==== FO4/FO76 recovered dynamic-water architecture (explicit opt-in) ====
-    // t0/t1/t2/t15 are real per-frame GPU resources. Unrecovered generators/constants remain
-    // neutral and are documented in water_modern.comp.hlsl; the established FO4 stand-in below
-    // remains the default and the per-frame fallback whenever these resources cannot be recorded.
-    uint modernTechnique = uModernTechnique.x;
-    float4 baseCoverage = gWaterTextures[NonUniformResourceIndex(uModernIndices.x)].Load(int3(0, 0, 0));
-    float4 bodyCoverage = baseCoverage;
-    if ((modernTechnique & 0x40u) != 0u && depthIndex != 0xFFFFFFFFu)
-    {
-        float gammaDepth = pow(saturate(column / max(uFo4DarkSilt.w, 1e-4)), 0.45454545);
-        bodyCoverage = gWaterTextures[NonUniformResourceIndex(uModernIndices.w)]
-            .SampleLevel(gWaterClampSampler, float2(gammaDepth, 0.5), 0);
-    }
-
-    float4 glossFlow = gWaterTextures[NonUniformResourceIndex(uModernIndices.z)].Load(int3(0, 0, 0));
-    float scaledGloss = glossFlow.y * uModernParams.x;
-    float sigma = 1.0 - scaledGloss;
-    float specPower = exp(10.0 * scaledGloss + 1.0);
-    float specAmplitude = glossFlow.x * uModernParams.y * 3.14159265;
-    float satNL = saturate(dot(N, sunDir));
-    float relativeWorldDepthSpace = input.Position.z;
-    float3 relativeWorldPos = input.vWorldPos - uCameraOrigin.xyz;
-    float shadow = lit ? ShadowFactor(relativeWorldPos) : 1.0;
-
-    // Recovered Oren-Nayar + transmission core. Diffuse receives shadow here and the complete
-    // accumulator receives it again below, matching the shipped shader's double shadow multiply.
-    float3 accumulated = ModernOrenNayar(V, N, sunDir, sigma) * sunCol * sunGate * shadow;
-    float backscatter = 3.0 - 3.0 /
-        (1.0 + exp(8.65591 * (2.0 * (1.0 - scaledGloss) - 1.0)));
-    accumulated += saturate(dot(V, -sunDir)) * pow(1.0 - ndotv, 0.01) * satNL *
-        backscatter * sunCol * sunGate;
-    // cb1 wrap and under-light scales remain unrecovered. Their neutral value is zero, so no
-    // residual term is fabricated here.
-    accumulated *= shadow;
-
-    float3 specularColor = ModernSpecular(V, N, sunDir, specPower, specAmplitude) *
-        sunCol * sunGate * shadow;
-
-    // Same recovered lighting core for local lights, with the shipped bounded attenuation and
-    // hard clamp of twenty entries. Point-light positions are already camera-origin-relative.
-    uint pointCount = lit
-        ? min((uint)max(floor(uAtmosphereParams.w), 0.0), min(uModernTechnique.z, 20u))
-        : 0u;
-    [loop]
-    for (uint pointIndex = 0; pointIndex < pointCount; pointIndex++)
-    {
-        PointLight pointLight = uPointLights[pointIndex];
-        float radius = pointLight.PositionRadius.w;
-        float3 toPoint = pointLight.PositionRadius.xyz - relativeWorldPos;
-        float distanceSquared = dot(toPoint, toPoint);
-        float radiusSquared = radius * radius;
-        if (radius <= 0.0 || distanceSquared >= radiusSquared) continue;
-
-        float3 pointDirection = toPoint * rsqrt(max(distanceSquared, 1e-8));
-        float attenuation = pow(saturate(1.0 - distanceSquared / radiusSquared), 2.2);
-        float3 pointRadiance = pointLight.ColorIntensity.rgb *
-            (pointLight.ColorIntensity.w * attenuation);
-        accumulated += ModernOrenNayar(V, N, pointDirection, sigma) * pointRadiance;
-        specularColor += ModernSpecular(V, N, pointDirection, specPower, specAmplitude) * pointRadiance;
-    }
-
-    // SetupMaterial's ambient-source mapping is still open. Preserve the pre-existing DarkSilt
-    // stand-in rather than silently replacing it with LightSilt or the DALC average.
-    float3 lighting = accumulated + uFo4DarkSilt.rgb;
-    float3 modernColor = bodyCoverage.rgb * lighting + specularColor;
-
-    if ((modernTechnique & 0x100u) != 0u && uModernTechnique.y != 0xFFFFFFFFu)
-    {
-        float3 reflected = reflect(-V, N);
-        float cubeMip = (1.0 - saturate(glossFlow.y)) * 6.0 + relativeWorldDepthSpace * 0.001953;
-        float3 cube = gWaterCubemaps[NonUniformResourceIndex(uModernTechnique.y)]
-            .SampleLevel(gWaterClampSampler, reflected, cubeMip).rgb;
-        // Recovered factor 3 * t2.x * glossScaleB. Global cube intensity is neutral one until
-        // SetupTechnique recovers cb1[2].x.
-        modernColor += cube * (3.0 * glossFlow.x * uModernParams.y) * lighting;
-    }
-
-    // Exact structural alpha behavior: t0 coverage gates discard and output alpha is constant.
-    // Their cb2 mappings are not recovered, so CPU supplies neutral threshold=0/output=1.
-    clip(baseCoverage.a - uModernParams.w);
-    return float4(ApplyFog(modernColor, input.vWorldPos), uModernParams.z);
-#else
     // ==== FO4 BSWaterShader (ps_5_0, Shaders011.fxp group 5) — engine-exact math per
     // tools/GhidraProject/fo4_water_pixel_shader_decompiled.txt; asm line refs = g5_ps_00000001.asm.
     // Engine-generated inputs get labeled stand-ins: the composited displacement-normal texture is
@@ -501,5 +350,4 @@ float4 main(PSInput input) : SV_Target
     fo4Alpha = max(fo4Alpha, fo4SurfF);
     return float4(ApplyFog(fo4Color, input.vWorldPos), fo4Alpha);
 #endif // FO76_WATER_OPTICS
-#endif // FO4_WATER_ARCHITECTURAL
 }

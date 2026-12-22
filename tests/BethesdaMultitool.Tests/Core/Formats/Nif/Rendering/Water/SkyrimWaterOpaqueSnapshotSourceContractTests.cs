@@ -145,7 +145,7 @@ public sealed class SkyrimWaterOpaqueSnapshotSourceContractTests
         var render = SourceContract.Extract(
             ReadRenderer(), "private int RenderCore(", "private static string DescribeTechnique(");
         SourceContract.AssertOrder(render,
-            "var useSkyrimBlendedOptics = !useModernPipeline && !useSkyrimOpaqueSceneSnapshot &&",
+            "var useSkyrimBlendedOptics = !useSkyrimOpaqueSceneSnapshot &&",
             "_waterProfile.ShaderVariant == WaterShaderVariant.SkyrimWater &&",
             "_depthBindlessIndex != NoNormalMap;",
             "var useSkyrimOptics = useSkyrimOpaqueSceneSnapshot || useSkyrimBlendedOptics;",

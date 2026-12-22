@@ -3,7 +3,6 @@
 // variant binds the same CPU-side layout, so member order and registers are append-only and
 // shared verbatim — plus the bindless texture/sampler declarations, the PSInput contract, the
 // static sun fallback, and the noise/depth helpers each variant taps.
-// FO4_WATER_ARCHITECTURAL-only resources and helpers live in water_fo4.frag.hlsl.
 #ifndef WATER_COMMON_HLSLI
 #define WATER_COMMON_HLSLI
 
@@ -37,7 +36,8 @@ cbuffer Uniforms : register(b0)
     uint4 uNormalIndices; // ordered normal sources; Oblivion repurposes y as WATR TNAM DetailMap
     float4 uLegacySurface0; // Oblivion: WaveAmplitude, WaveFrequency, ScrollXSpeed, ScrollYSpeed
     float4 uLegacySurface1; // Oblivion: FogNear, FogFar, TextureBlend, WindVelocity
-    // WATER-07 opt-in FO4/FO76 architecture (FO4_WATER_ARCHITECTURAL only).
+    // Registers of the removed FO4/FO76 architectural water. Only uModernLightSilt is still read;
+    // the other three keep the layout so every later register retains its offset.
     uint4 uModernIndices;   // body/coverage, composited normal, gloss/flow, depth LUT
     uint4 uModernTechnique; // x = recovered technique ID, y = TextureCube index, z = point-light cap
     float4 uModernParams;   // glossScaleA/B, neutral outputAlpha, neutral alphaTestThreshold

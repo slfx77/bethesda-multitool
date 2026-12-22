@@ -148,11 +148,7 @@ public sealed class WaterMsaaDepthPipelineSourceTests
         Assert.Contains("$\"scene-depth-msaa{sampleCount}x\"", helper, StringComparison.Ordinal);
         Assert.Contains("\"scene-depth-1x\"", helper, StringComparison.Ordinal);
         Assert.Contains(
-            "else if (!modernPipeline &&",
-            helper,
-            StringComparison.Ordinal);
-        Assert.Contains(
-            "shaderVariant is WaterShaderVariant.FnvWater000 or WaterShaderVariant.Fo4Water",
+            "else if (shaderVariant is WaterShaderVariant.FnvWater000 or WaterShaderVariant.Fo4Water)",
             helper,
             StringComparison.Ordinal);
         Assert.Contains("\"hardware-depth-view-angle-fallback\"", helper, StringComparison.Ordinal);
@@ -182,7 +178,7 @@ public sealed class WaterMsaaDepthPipelineSourceTests
             "src", "BethesdaMultitool", "Core", "Formats", "Nif", "Rendering", "D3D12",
             "WaterRenderer12.cs");
         var methodStart = source.IndexOf("public void SetSceneDepth(", StringComparison.Ordinal);
-        var methodEnd = source.IndexOf("public void SetModernCubeMap(", methodStart, StringComparison.Ordinal);
+        var methodEnd = source.IndexOf("public void SetGame(", methodStart, StringComparison.Ordinal);
 
         Assert.True(methodStart >= 0);
         Assert.True(methodEnd > methodStart);
