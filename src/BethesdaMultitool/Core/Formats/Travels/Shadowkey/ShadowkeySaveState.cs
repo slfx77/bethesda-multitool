@@ -204,7 +204,9 @@ internal static class ShadowkeySaveState
     private static ShadowkeySavedBody ReadEntity(ref StateReader reader, IReadOnlyList<ShadowkeySavedObject> inventory,
         IReadOnlyList<ShadowkeySavedContainerEntry> contents)
     {
-        reader.Skip(12); // +0xC4, +0x86, +0x8C, +0x8E and +0x90 (meanings not traced).
+        // +0xC4 (not traced), +0x86 (flags), +0x8C (the solid flag), +0x8E and +0x90 (the footprint's half extents): the
+        // last three are models.txt columns 2 to 4 (Read).
+        reader.Skip(12);
         var script = reader.ReadNarrow();
         reader.Skip(3);
         var x = reader.ReadInt32();
