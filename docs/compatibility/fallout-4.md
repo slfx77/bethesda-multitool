@@ -15,7 +15,7 @@ Verified as of 2026-12-15. [All games](README.md) · [Back to the README](../../
   - Video (⭕): 14 Bink 2 movies play, 13 with sound (tests)
   - Mesh (⭕): Models preview textured in Assets (BA2); no Havok
   - World (⭕): World draws; gaps in materials, collision, speed
-  - NPC construction (⭕): Original Piper placement and native bind pose. Candidate auto-discovers BA2s.
+  - NPC construction (⭕): Original Piper placed and posed in an offscreen capture; BA2 archives found automatically
   - Saves (⭕): Explore: header, character, plugins; CLI also face, items, values, perks, quests
 
 **Out of scope** (no support is planned):

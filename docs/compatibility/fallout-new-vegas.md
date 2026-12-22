@@ -29,7 +29,7 @@ Verified as of 2026-12-15. [All games](README.md) · [Back to the README](../../
   - Mesh (✅): Preview, thumbnail, animation; one model seen
   - World (✅): As PC; small DDX texture losses
   - NPC construction (⭕): As PC; final build not tested in GUI
-  - Saves (⭕): Eight prototype saves read whole (tests); one opened in Explore
+  - Saves (⭕): Eight prototype saves read whole, five in part (tests); one opened in Explore
 - **PS3:** PS3 2010-9-5 (open `PS3_GAME\USRDIR\DATA`).
   - Records (✅): Browsable like PC: quests, conditions, links
   - Dialogue (✅): Xbox 360 layout; lines seen

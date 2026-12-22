@@ -9,13 +9,13 @@ Verified as of 2026-12-15. [All games](README.md) · [Back to the README](../../
 | PC      | ⭕      | ⭕       | ⭕    | ⭕    | ⭕   | ⭕    | ⭕               | n/a   |
 
 - **PC:** Steam install.
-  - Records (⭕): Quest log text works. Isolated CLI candidate restores objectives. Loading needs about 9 GB.
+  - Records (⭕): Early Warnings objectives and journal seen; other records not looked at; needs about 9 GB of memory
   - Dialogue (⭕): Prompts, shared lines and voices read (tests); as Fallout 4's view; not looked at
   - Audio (⭕): All sounds offered; sample decodes (tests); unheard
   - Video (⭕): Four Bink 2 movies play, two with sound (tests)
   - Mesh (⭕): Model Tools; Assets preview tested; no Havok
   - World (⭕): World draws; fidelity gaps; master needs 9 GB
-  - NPC construction (⭕): Original Duchess placement and native bind pose. Candidate auto-discovers BA2s.
+  - NPC construction (⭕): Original Duchess placed and posed in an offscreen capture; BA2 archives found automatically
   - Saves (n/a): Online game; characters live on servers
 
 **Out of scope** (no support is planned):
