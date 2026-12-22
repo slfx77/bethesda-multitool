@@ -2099,7 +2099,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
     /// </summary>
     private sealed class CascadeBatchSortState(OpaqueBatchState batch)
     {
-        public OpaqueBatchState Batch { get; } = batch;
+        public OpaqueBatchState Batch { get; private set; } = batch;
         public CascadeBatchSortPhase Phase { get; set; } = CascadeBatchSortPhase.Initialize;
         public int Index { get; set; }
         public int Count { get; set; }
@@ -2109,6 +2109,14 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         public bool HasHeatmapIds { get; set; }
         public int[] BucketCounts { get; } = new int[ShadowMapRenderer12.CascadeCount + 1];
         public int[] WriteCursor { get; } = new int[ShadowMapRenderer12.CascadeCount + 1];
+
+        /// <summary>Starts over on the next batch: one cursor serves every batch of a build.</summary>
+        public void Retarget(OpaqueBatchState next)
+        {
+            Batch = next;
+            Phase = CascadeBatchSortPhase.Initialize;
+            Index = 0;
+        }
     }
 
     private sealed class BatchBuildState(
@@ -3663,13 +3671,16 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                         var mainResolveBefore = meshResolveMs;
                         var mainStop = Math.Min(
                             state.ReferenceIndex + referenceWorkChunk, _cachedCullSurvivors.Count);
+                        // A survivor is about 150 bytes: it is read where the list stores it. Only a cull adds to the
+                        // list, and a cull never runs inside an advance.
+                        var survivors = CollectionsMarshal.AsSpan(_cachedCullSurvivors);
                         while (state.ReferenceIndex < mainStop)
                         {
-                            var survivor = _cachedCullSurvivors[state.ReferenceIndex++];
+                            ref readonly var survivor = ref survivors[state.ReferenceIndex++];
                             ProcessMainBatchReference(
                                 state,
                                 commandList,
-                                survivor,
+                                in survivor,
                                 cylinderX,
                                 cylinderY,
                                 cameraPosition,
@@ -3717,12 +3728,13 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                         var shadowResolveBefore = meshResolveMs;
                         var shadowStop = Math.Min(
                             state.ShadowIndex + referenceWorkChunk, _cachedShadowOnlyCasters.Count);
+                        var casters = CollectionsMarshal.AsSpan(_cachedShadowOnlyCasters);
                         while (state.ShadowIndex < shadowStop)
                         {
                             ProcessShadowBatchReference(
                                 state,
                                 commandList,
-                                _cachedShadowOnlyCasters[state.ShadowIndex++],
+                                in casters[state.ShadowIndex++],
                                 cylinderX,
                                 cylinderY,
                                 cameraPosition,
@@ -3786,8 +3798,8 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                             state, activeBatches[state.SortIndex]);
                         if (batchSortComplete)
                         {
+                            // The cursor stays: the next batch takes it over.
                             state.SortIndex++;
-                            state.CascadeSort = null;
                         }
                         batchFinalizeMs += ElapsedMilliseconds(sortStarted);
                         performedWork = true;
@@ -8922,12 +8934,43 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
     private bool SortBatchInstancesByCascade(BatchBuildState build, OpaqueBatchState batch)
     {
         const int sortWorkChunk = 512;
-        if (build.CascadeSort is not { } cursor || !ReferenceEquals(cursor.Batch, batch))
+        if (build.CascadeSort is not { } cursor)
         {
             cursor = new CascadeBatchSortState(batch);
             build.CascadeSort = cursor;
         }
+        else if (!ReferenceEquals(cursor.Batch, batch))
+        {
+            cursor.Retarget(batch);
+        }
 
+        // One call runs phases until it has moved a chunk of instances. Most batches hold a few instances and
+        // are sorted whole in one call (it took five, each timed and checked by the caller); a large batch
+        // still returns to the caller after every chunk.
+        var budget = sortWorkChunk;
+        while (true)
+        {
+            var next = cursor.Phase is CascadeBatchSortPhase.Initialize or CascadeBatchSortPhase.ShadowInitialize
+                ? 1
+                : Math.Min(sortWorkChunk, cursor.Count - cursor.Index);
+            if (next > budget && budget < sortWorkChunk)
+            {
+                return false;
+            }
+
+            if (AdvanceCascadeSort(build, batch, cursor, sortWorkChunk))
+            {
+                return true;
+            }
+
+            budget -= next;
+        }
+    }
+
+    /// <summary>Runs one phase step of a batch's cascade sort; true once the batch is sorted.</summary>
+    private bool AdvanceCascadeSort(
+        BatchBuildState build, OpaqueBatchState batch, CascadeBatchSortState cursor, int sortWorkChunk)
+    {
         switch (cursor.Phase)
         {
             case CascadeBatchSortPhase.Initialize:
