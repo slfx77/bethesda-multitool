@@ -4517,17 +4517,11 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         if (TryResolveStarfieldDiffuseLitVariant(variant, out var alphaGreater, out var doubleSided) &&
             _pipelines.TryGetStarfieldDiffuseLitPso(alphaGreater, doubleSided, out var starfieldPso))
         {
-            // The frozen packet snapshots the same bindless diffuse/normal descriptors and draw
-            // constants as the FO76 specialization. Mark this route specialized as well so it can
-            // reuse that exact packet resource policy once all resources are terminal.
+            // The frozen packet snapshots this route's bindless diffuse/normal descriptors and draw
+            // constants. Mark the route specialized so the packet resource policy applies once all
+            // resources are terminal.
             usesModernStandardShader = true;
             return starfieldPso!;
-        }
-
-        if (_pipelines.TryGetModernStandardOpaquePso(variant, out var specializedPso))
-        {
-            usesModernStandardShader = true;
-            return specializedPso!;
         }
 
         usesModernStandardShader = false;
@@ -6582,8 +6576,6 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
             (int)_opaqueBatches.FrontToBackFallbackReason;
         LastStats.ReferenceModernStandardShaderActive = _renderCache?.Game switch
         {
-            BethesdaGame.Fallout4 or BethesdaGame.Fallout76 =>
-                _pipelines.ModernStandardOpaqueAvailable,
             BethesdaGame.Starfield => _pipelines.StarfieldDiffuseLitOpaqueAvailable,
             _ => false
         };

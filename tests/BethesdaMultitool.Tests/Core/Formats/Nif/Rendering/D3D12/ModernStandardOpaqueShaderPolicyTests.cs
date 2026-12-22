@@ -26,15 +26,7 @@ public sealed class ModernStandardOpaqueShaderPolicyTests
         ClassicBasicShader,
         ClassicEnvironmentMap,
         ClassicParallax,
-        GradientMap,
-        UnsupportedTextureFeatureMask,
-        NoBump,
-        NoSpecularMap,
-        NoDeclaredModernEnvironmentMap,
-        NonPositiveModernEnvironmentMapScale,
-        ClampTextureU,
-        ClampTextureV,
-        NonGreaterAlphaFunction
+        GradientMap
     }
 
     public enum DeniedStarfieldFact
@@ -55,76 +47,10 @@ public sealed class ModernStandardOpaqueShaderPolicyTests
         NonGreaterAlphaFunction
     }
 
-    [Theory]
-    [InlineData(BethesdaGame.Starfield, null, false, true)]
-    [InlineData(BethesdaGame.Starfield, "1", false, true)]
-    [InlineData(BethesdaGame.Starfield, "0", false, false)]
-    [InlineData(BethesdaGame.Starfield, "", false, false)]
-    [InlineData(BethesdaGame.Starfield, "unexpected", false, false)]
-    [InlineData(BethesdaGame.Fallout4, null, false, false)]
-    [InlineData(BethesdaGame.Fallout4, "1", true, false)]
-    [InlineData(BethesdaGame.Fallout76, null, false, false)]
-    [InlineData(BethesdaGame.Fallout76, "0", false, false)]
-    [InlineData(BethesdaGame.Fallout76, "1", true, false)]
-    [InlineData(BethesdaGame.Unknown, "1", false, false)]
-    public void Activation_is_game_scoped_and_preserves_the_Starfield_zero_escape_hatch(
-        BethesdaGame game,
-        string? overrideValue,
-        bool expectedFallout,
-        bool expectedStarfield)
-    {
-        var activation = ModernStandardShaderActivationPolicy.Resolve(game, overrideValue);
-
-        Assert.Equal(expectedFallout, activation.FalloutModernStandardRequested);
-        Assert.Equal(expectedStarfield, activation.StarfieldDiffuseLitRequested);
-    }
-
     [Fact]
-    public void Existing_fo76_variant_numeric_values_remain_stable()
+    public void None_variant_numeric_value_remains_stable()
     {
         Assert.Equal(0, (int)ModernStandardOpaqueShaderVariant.None);
-        Assert.Equal(1, (int)ModernStandardOpaqueShaderVariant.SingleSidedOpaque);
-        Assert.Equal(2, (int)ModernStandardOpaqueShaderVariant.SingleSidedGreaterCutout);
-        Assert.Equal(3, (int)ModernStandardOpaqueShaderVariant.DoubleSidedGreaterCutout);
-    }
-
-    [Theory]
-    [InlineData(false, false, 0, 1)]
-    [InlineData(false, false, 255, 1)]
-    [InlineData(true, false, 4, 2)]
-    [InlineData(true, true, 4, 3)]
-    [InlineData(false, true, 4, 0)]
-    [InlineData(true, false, 3, 0)]
-    [InlineData(true, true, 5, 0)]
-    public void Fo76_alpha_mode_selects_only_the_three_supported_variants(
-        bool alphaTestEnabled,
-        bool doubleSided,
-        byte alphaTestFunction,
-        int expected)
-    {
-        var facts = EligibleFacts() with
-        {
-            AlphaTestEnabled = alphaTestEnabled,
-            AlphaTestFunction = alphaTestFunction,
-            DoubleSided = doubleSided
-        };
-
-        Assert.Equal((ModernStandardOpaqueShaderVariant)expected,
-            ModernStandardOpaqueShaderPolicy.Resolve(facts));
-    }
-
-    [Theory]
-    [InlineData(BethesdaGame.Fallout4, 2)]
-    [InlineData(BethesdaGame.Fallout76, 2)]
-    [InlineData(BethesdaGame.Unknown, 0)]
-    [InlineData(BethesdaGame.Starfield, 0)]
-    public void Fo_family_is_limited_to_fo4_and_fo76(BethesdaGame game, int expected)
-    {
-        var facts = EligibleFacts() with { Game = game };
-
-        Assert.Equal(
-            (ModernStandardOpaqueShaderVariant)expected,
-            ModernStandardOpaqueShaderPolicy.Resolve(facts));
     }
 
     [Theory]
@@ -225,32 +151,9 @@ public sealed class ModernStandardOpaqueShaderPolicyTests
     [InlineData(DeniedFact.ClassicEnvironmentMap)]
     [InlineData(DeniedFact.ClassicParallax)]
     [InlineData(DeniedFact.GradientMap)]
-    [InlineData(DeniedFact.UnsupportedTextureFeatureMask)]
-    [InlineData(DeniedFact.NoBump)]
-    [InlineData(DeniedFact.NoSpecularMap)]
-    [InlineData(DeniedFact.NoDeclaredModernEnvironmentMap)]
-    [InlineData(DeniedFact.NonPositiveModernEnvironmentMapScale)]
-    [InlineData(DeniedFact.ClampTextureU)]
-    [InlineData(DeniedFact.ClampTextureV)]
-    [InlineData(DeniedFact.NonGreaterAlphaFunction)]
-    public void Changing_any_single_required_fact_fails_closed(DeniedFact deniedFact)
+    public void Changing_any_single_shared_fact_fails_closed(DeniedFact deniedFact)
     {
-        var facts = DenyOneFact(EligibleFacts(), deniedFact);
-
-        Assert.Equal(
-            ModernStandardOpaqueShaderVariant.None,
-            ModernStandardOpaqueShaderPolicy.Resolve(facts));
-    }
-
-    [Theory]
-    [InlineData(-1f)]
-    [InlineData(0f)]
-    [InlineData(float.NaN)]
-    [InlineData(float.PositiveInfinity)]
-    [InlineData(float.NegativeInfinity)]
-    public void Modern_environment_map_scale_must_be_positive_and_finite(float scale)
-    {
-        var facts = EligibleFacts() with { ModernEnvironmentMapScale = scale };
+        var facts = DenyOneFact(StarfieldFacts(), deniedFact);
 
         Assert.Equal(
             ModernStandardOpaqueShaderVariant.None,
@@ -271,57 +174,11 @@ public sealed class ModernStandardOpaqueShaderPolicyTests
                            name.Contains("Ready", StringComparison.OrdinalIgnoreCase));
         Assert.Contains(nameof(ModernStandardOpaqueShaderFacts.ModernEnvironmentMapDeclared), factNames);
         Assert.Equal(
-            ModernStandardOpaqueShaderVariant.SingleSidedGreaterCutout,
-            ModernStandardOpaqueShaderPolicy.Resolve(EligibleFacts()));
+            ModernStandardOpaqueShaderVariant.StarfieldSingleSidedGreaterCutout,
+            ModernStandardOpaqueShaderPolicy.Resolve(StarfieldFacts()));
     }
 
-    [Fact]
-    public void TreeAnimationAlphaProvenance_RemainsEligibleForModernCutoutSpecialization()
-    {
-        var facts = EligibleFacts() with { TextureFeatureMask = 1u | (1u << 17) };
-
-        Assert.Equal(
-            ModernStandardOpaqueShaderVariant.SingleSidedGreaterCutout,
-            ModernStandardOpaqueShaderPolicy.Resolve(facts));
-    }
-
-    [Fact]
-    public void BendableSplineWindBit_FailsClosedFromModernStandardSpecialization()
-    {
-        var facts = EligibleFacts() with { TextureFeatureMask = 1u | (1u << 18) };
-
-        Assert.Equal(
-            ModernStandardOpaqueShaderVariant.None,
-            ModernStandardOpaqueShaderPolicy.Resolve(facts));
-    }
-
-    /// <summary>
-    ///     FO4-MATERIALS (design review FM-13): a Fallout 4 lighting draw (texture-state bit 23) never enters the opt-in
-    ///     modern specialization, GreaterEqual cutout or not, so the read Fallout4.exe light pass always runs in the
-    ///     uber shader and the opt-in cannot change a Fallout 4 pixel. Near miss: the same Fallout 4 tuple without bit
-    ///     23 is admitted.
-    /// </summary>
-    [Fact]
-    public void Fallout4LightingBit_FailsClosedFromModernStandardSpecialization()
-    {
-        var control = EligibleFacts() with { Game = BethesdaGame.Fallout4 };
-        Assert.Equal(
-            ModernStandardOpaqueShaderVariant.SingleSidedGreaterCutout,
-            ModernStandardOpaqueShaderPolicy.Resolve(control));
-
-        var fallout4Lighting = control with { TextureFeatureMask = 1u | (1u << 23) };
-        Assert.Equal(
-            ModernStandardOpaqueShaderVariant.None,
-            ModernStandardOpaqueShaderPolicy.Resolve(fallout4Lighting));
-        Assert.Equal(
-            ModernStandardOpaqueShaderVariant.None,
-            ModernStandardOpaqueShaderPolicy.Resolve(fallout4Lighting with { AlphaTestFunction = 6 }));
-        Assert.Equal(
-            ModernStandardOpaqueShaderVariant.None,
-            ModernStandardOpaqueShaderPolicy.Resolve(fallout4Lighting with { AlphaTestEnabled = false }));
-    }
-
-    private static ModernStandardOpaqueShaderFacts EligibleFacts()
+    private static ModernStandardOpaqueShaderFacts Fallout76TupleFacts()
     {
         return new ModernStandardOpaqueShaderFacts(
             BethesdaGame.Fallout76,
@@ -361,7 +218,7 @@ public sealed class ModernStandardOpaqueShaderPolicyTests
 
     private static ModernStandardOpaqueShaderFacts StarfieldFacts()
     {
-        return EligibleFacts() with
+        return Fallout76TupleFacts() with
         {
             Game = BethesdaGame.Starfield,
             StarfieldMaterialPath = @"materials\architecture\wall.mat",
@@ -400,16 +257,6 @@ public sealed class ModernStandardOpaqueShaderPolicyTests
             DeniedFact.ClassicEnvironmentMap => facts with { HasClassicEnvironmentMap = true },
             DeniedFact.ClassicParallax => facts with { HasClassicParallax = true },
             DeniedFact.GradientMap => facts with { HasGradientMap = true },
-            // Bit 16 is the regular-lighting BGSM emission route. The modern-standard specialization
-            // does not implement that additive overlay and must fall back to the generic shader.
-            DeniedFact.UnsupportedTextureFeatureMask => facts with { TextureFeatureMask = 1u | (1u << 16) },
-            DeniedFact.NoBump => facts with { HasBump = false },
-            DeniedFact.NoSpecularMap => facts with { HasSpecularMap = false },
-            DeniedFact.NoDeclaredModernEnvironmentMap => facts with { ModernEnvironmentMapDeclared = false },
-            DeniedFact.NonPositiveModernEnvironmentMapScale => facts with { ModernEnvironmentMapScale = 0f },
-            DeniedFact.ClampTextureU => facts with { WrapTextureU = false },
-            DeniedFact.ClampTextureV => facts with { WrapTextureV = false },
-            DeniedFact.NonGreaterAlphaFunction => facts with { AlphaTestFunction = 3 },
             _ => throw new ArgumentOutOfRangeException(nameof(deniedFact), deniedFact, null)
         };
     }
@@ -421,9 +268,9 @@ public sealed class ModernStandardOpaqueShaderPolicyTests
         return deniedFact switch
         {
             DeniedStarfieldFact.WrongGame => facts with { Game = BethesdaGame.Fallout76 },
-            // Also keep every FO76-specific requirement eligible: the non-null .mat identity must
-            // select the Starfield branch instead of falling through to the otherwise-eligible tuple.
-            DeniedStarfieldFact.WrongGameFo76Tuple => EligibleFacts() with
+            // The Fallout 76 tuple the removed Fallout family admitted, with a .mat identity: the
+            // identity selects the Starfield branch, which refuses every other game.
+            DeniedStarfieldFact.WrongGameFo76Tuple => Fallout76TupleFacts() with
             {
                 StarfieldMaterialPath = facts.StarfieldMaterialPath
             },

@@ -121,7 +121,7 @@ public sealed class OblivionClassicSkinVaryingTests
         Assert.Equal(1,
             SourceContract.CountOccurrences(factory, "new ShaderMacro(\"REFERENCE_OBLIVION_CLASSIC_SKIN\", \"1\")"));
         var pair = SourceContract.Extract(factory, "private void TryCreateDirectClassicSkinPipelines()",
-            "private void TryCreateModernStandardOpaquePipelines()");
+            "private void TryCreateStarfieldDiffuseLitPipelines()");
         SourceContract.AssertOrder(pair,
             "\"reference.vert.hlsl\", \"main\", \"vs_5_1\",",
             "new ShaderMacro(\"REFERENCE_OBLIVION_CLASSIC_SKIN\", \"1\")",

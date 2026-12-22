@@ -169,13 +169,6 @@ internal static class EnvironmentVariables
         /// </summary>
         public const string AuthoredSky = "FALLOUT_VIEWER_AUTHORED_SKY";
 
-        /// <summary>
-        ///     Set to <c>0</c> to force grass back onto the shared reference shaders even for a game
-        ///     that has a recovered per-game grass pair. Exists so the per-game lighting can be A/B'd
-        ///     against the old path in one session without a rebuild — the shipped default is on.
-        /// </summary>
-        public const string PerGameGrassShader = "FALLOUT_VIEWER_PER_GAME_GRASS_SHADER";
-
         public const string TerrainBuildConcurrency = "FALLOUT_VIEWER_TERRAIN_BUILD_CONCURRENCY";
         public const string TerrainBuildStartsPerFrame = "FALLOUT_VIEWER_TERRAIN_BUILD_STARTS_PER_FRAME";
 
@@ -310,16 +303,6 @@ internal static class EnvironmentVariables
 
         /// <summary>Set to "0" to exclude native alpha-tested materials from the bounded FNV active-ADT route.</summary>
         public const string FnvAdtAlphaTest = "FALLOUT_VIEWER_FNV_ADT_ALPHA_TEST";
-
-        /// <summary>
-        ///     Game-scoped, fail-closed pixel-shader specialization for audited modern opaque
-        ///     materials. Fallout 4/76 remain exact-"1" opt-in. Starfield's diffuse-lit <c>.mat</c>
-        ///     path defaults on when unset; exact "0" disables it for A/B or driver recovery, and
-        ///     invalid values disable both families. Unsupported material facts keep the established
-        ///     all-games reference shader. Read once when the game-specific renderer is constructed.
-        /// </summary>
-        public const string ReferenceModernStandardShader =
-            "FALLOUT_VIEWER_REFERENCE_MODERN_STANDARD_SHADER";
 
         /// <summary>
         ///     Opt-in persistent submission packet for immutable ordinary modern-standard reference

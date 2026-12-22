@@ -55,11 +55,8 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
     private ID3D12PipelineState? _grassOpaqueBackA2CPso;
     private ID3D12PipelineState? _grassOpaqueDoubleA2CPso;
 
-    // Exact-quality A/B: only a fail-closed classifier can select these PSOs. They are optional
-    // resources so a compile/driver rejection leaves every batch on the established uber shader.
-    private ID3D12PipelineState? _modernStandardBackPso;
-    private ID3D12PipelineState? _modernStandardBackCutoutPso;
-    private ID3D12PipelineState? _modernStandardDoubleCutoutPso;
+    // Only a fail-closed classifier can select these PSOs. They are optional resources so a
+    // compile/driver rejection leaves every batch on the established uber shader.
     private ID3D12PipelineState? _starfieldDiffuseLitBackPso;
     private ID3D12PipelineState? _starfieldDiffuseLitDoublePso;
     private ID3D12PipelineState? _starfieldDiffuseLitBackCutoutPso;
@@ -67,9 +64,6 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
     // Native Mesh/NPC viewer twins use reference.vert.hlsl's per-draw b1 world matrix. They cannot
     // alias the established instanced family: its VS reads SV_InstanceID + t8 and has a different
     // stage/input ABI even though the compact pixel signatures are identical.
-    private ID3D12PipelineState? _directModernStandardBackPso;
-    private ID3D12PipelineState? _directModernStandardBackCutoutPso;
-    private ID3D12PipelineState? _directModernStandardDoubleCutoutPso;
     private ID3D12PipelineState? _directStarfieldDiffuseLitBackPso;
     private ID3D12PipelineState? _directStarfieldDiffuseLitDoublePso;
     private ID3D12PipelineState? _directStarfieldDiffuseLitBackCutoutPso;
@@ -138,12 +132,7 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
             rootSignature.CreatePipelineCache<(byte Source, byte Destination, bool Capture)>());
         _projectedDecalPipeline = TrackConstructionResource(rootSignature.CreatePipelineCache<bool>());
         var fixedPipelineResources = RetainPipelineFamily(27);
-        var shaderOverride =
-            EnvironmentVariables.Get(EnvironmentVariables.Viewer.ReferenceModernStandardShader);
-        var shaderActivation = ModernStandardShaderActivationPolicy.Resolve(game, shaderOverride);
-        FalloutModernStandardRequested = shaderActivation.FalloutModernStandardRequested;
-        StarfieldDiffuseLitRequested = shaderActivation.StarfieldDiffuseLitRequested;
-        DirectModernStandardOpaqueRequested = FalloutModernStandardRequested;
+        StarfieldDiffuseLitRequested = game == BethesdaGame.Starfield;
         DirectStarfieldDiffuseLitRequested = StarfieldDiffuseLitRequested;
         DirectClassicSkinRequested = game == BethesdaGame.Oblivion;
 
@@ -194,13 +183,6 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
                     DoubleSided: true, BlendAttachment: null, DepthWriteEnabled: true, Decal: true));
         CompletePsoGroup("base-opaque", game, basePsoGroup);
 
-        if (FalloutModernStandardRequested)
-        {
-            var specializationPsoGroup = BeginPsoGroup("fallout-specializations", game);
-            TryCreateModernStandardOpaquePipelines();
-            TryCreateDirectModernStandardOpaquePipelines();
-            CompletePsoGroup("fallout-specializations", game, specializationPsoGroup);
-        }
         if (StarfieldDiffuseLitRequested)
         {
             var specializationPsoGroup = BeginPsoGroup("starfield-specializations", game);
@@ -216,15 +198,10 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
         }
 
         BethesdaMultitool.Core.Diagnostics.Logger.Instance.Info(
-            "ReferencePipelineFactory12: opaque shader profile game={0} override={1} " +
-            "falloutRequested={2} falloutAvailable={3} falloutDirectAvailable={4} " +
-            "starfieldRequested={5} starfieldAvailable={6} starfieldDirectAvailable={7} " +
-            "classicSkinRequested={8} classicSkinDirectAvailable={9}.",
+            "ReferencePipelineFactory12: opaque shader profile game={0} " +
+            "starfieldRequested={1} starfieldAvailable={2} starfieldDirectAvailable={3} " +
+            "classicSkinRequested={4} classicSkinDirectAvailable={5}.",
             game,
-            shaderOverride ?? "<unset>",
-            FalloutModernStandardRequested,
-            ModernStandardOpaqueAvailable,
-            DirectModernStandardOpaqueAvailable,
             StarfieldDiffuseLitRequested,
             StarfieldDiffuseLitOpaqueAvailable,
             DirectStarfieldDiffuseLitOpaqueAvailable,
@@ -320,18 +297,6 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
         };
         // Mirror capture is deliberately kept on the established uber shader. Its per-draw state
         // is identical, while the generic twins already encode the winding/clip-plane contract.
-        if (_modernStandardBackPso is not null)
-        {
-            _mirrorPsoMap[_modernStandardBackPso] = mirrorBack;
-        }
-        if (_modernStandardBackCutoutPso is not null)
-        {
-            _mirrorPsoMap[_modernStandardBackCutoutPso] = mirrorBack;
-        }
-        if (_modernStandardDoubleCutoutPso is not null)
-        {
-            _mirrorPsoMap[_modernStandardDoubleCutoutPso] = OpaqueDoublePso;
-        }
         if (_starfieldDiffuseLitBackPso is not null)
         {
             _mirrorPsoMap[_starfieldDiffuseLitBackPso] = mirrorBack;
@@ -616,42 +581,14 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
     /// <summary>Alpha-to-coverage variant of <see cref="OpaqueDoublePso" /> (grass cutout edges).</summary>
     public ID3D12PipelineState OpaqueDoubleA2CPso { get; }
 
-    /// <summary>Effective Fallout 4/76 opt-in resolved when this game-specific factory was built.</summary>
-    public bool FalloutModernStandardRequested { get; }
-
-    /// <summary>Effective Starfield default/override resolved when this game-specific factory was built.</summary>
+    /// <summary>Whether this factory was built for Starfield, whose diffuse-lit family is its one path.</summary>
     public bool StarfieldDiffuseLitRequested { get; }
-
-    /// <summary>Whether the native direct-viewer Fallout specialization was requested. This is an
-    /// explicit API (rather than making viewer integration infer it from the instanced family).</summary>
-    public bool DirectModernStandardOpaqueRequested { get; }
 
     /// <summary>Whether the native direct-viewer Starfield specialization was requested.</summary>
     public bool DirectStarfieldDiffuseLitRequested { get; }
 
     /// <summary>Whether this game owns Oblivion's native direct-viewer SKIN2000 specialization.</summary>
     public bool DirectClassicSkinRequested { get; }
-
-    /// <summary>True only when the A/B was requested and all three specialized PSOs were created.</summary>
-    public bool ModernStandardOpaqueAvailable =>
-        _modernStandardBackPso is not null &&
-        _modernStandardBackCutoutPso is not null &&
-        _modernStandardDoubleCutoutPso is not null;
-
-    /// <summary>Resolves a classifier-approved specialized PSO; false preserves the uber path.</summary>
-    public bool TryGetModernStandardOpaquePso(
-        ModernStandardOpaqueShaderVariant variant,
-        out ID3D12PipelineState? pso)
-    {
-        pso = variant switch
-        {
-            ModernStandardOpaqueShaderVariant.SingleSidedOpaque => _modernStandardBackPso,
-            ModernStandardOpaqueShaderVariant.SingleSidedGreaterCutout => _modernStandardBackCutoutPso,
-            ModernStandardOpaqueShaderVariant.DoubleSidedGreaterCutout => _modernStandardDoubleCutoutPso,
-            _ => null
-        };
-        return pso is not null;
-    }
 
     /// <summary>True only when all four fail-soft Starfield diffuse-lit PSOs were created.</summary>
     public bool StarfieldDiffuseLitOpaqueAvailable =>
@@ -672,29 +609,6 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
             (false, true) => _starfieldDiffuseLitDoublePso,
             (true, false) => _starfieldDiffuseLitBackCutoutPso,
             (true, true) => _starfieldDiffuseLitDoubleCutoutPso
-        };
-        return pso is not null;
-    }
-
-    /// <summary>True only when all three ordinary depth-writing, non-blended direct Fallout PSOs
-    /// were published as one family.</summary>
-    public bool DirectModernStandardOpaqueAvailable =>
-        _directModernStandardBackPso is not null &&
-        _directModernStandardBackCutoutPso is not null &&
-        _directModernStandardDoubleCutoutPso is not null;
-
-    /// <summary>Resolves a classifier-approved native-viewer Fallout PSO. Unsupported variants and
-    /// a family compile failure return false so the caller can keep the direct uber shader.</summary>
-    public bool TryGetDirectModernStandardOpaquePso(
-        ModernStandardOpaqueShaderVariant variant,
-        out ID3D12PipelineState? pso)
-    {
-        pso = variant switch
-        {
-            ModernStandardOpaqueShaderVariant.SingleSidedOpaque => _directModernStandardBackPso,
-            ModernStandardOpaqueShaderVariant.SingleSidedGreaterCutout => _directModernStandardBackCutoutPso,
-            ModernStandardOpaqueShaderVariant.DoubleSidedGreaterCutout => _directModernStandardDoubleCutoutPso,
-            _ => null
         };
         return pso is not null;
     }
@@ -1177,67 +1091,6 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
         }
     }
 
-    /// <summary>Publishes the complete optional instanced Fallout family or retains the ordinary fallback.</summary>
-    private void TryCreateModernStandardOpaquePipelines()
-    {
-        ShaderPipelineResources? pipelineResources = null;
-        var published = false;
-        try
-        {
-            pipelineResources = RetainPipelineFamily(3);
-            // FXC assigns physical stage-link registers densely. Compile the instanced VS with
-            // the same family/alpha axes as its PS so their sparse TEXCOORD semantics land on
-            // identical hardware registers; a generic VS cannot link to these compact PS inputs.
-            var backVs = CompileEmbeddedShader(
-                "reference_instanced.vert.hlsl", "main", "vs_5_1",
-                new ShaderMacro("REFERENCE_MODERN_STANDARD", "1"));
-            var cutoutVs = CompileEmbeddedShader(
-                "reference_instanced.vert.hlsl", "main", "vs_5_1",
-                new ShaderMacro("REFERENCE_MODERN_STANDARD", "1"),
-                new ShaderMacro("REFERENCE_MODERN_STANDARD_ALPHA_GREATER", "1"));
-            var backPs = CompileEmbeddedShader(
-                "reference.frag.hlsl", "main", "ps_5_1",
-                new ShaderMacro("REFERENCE_MODERN_STANDARD", "1"));
-            var backCutoutPs = CompileEmbeddedShader(
-                "reference.frag.hlsl", "main", "ps_5_1",
-                new ShaderMacro("REFERENCE_MODERN_STANDARD", "1"),
-                new ShaderMacro("REFERENCE_MODERN_STANDARD_ALPHA_GREATER", "1"));
-            var doubleCutoutPs = CompileEmbeddedShader(
-                "reference.frag.hlsl", "main", "ps_5_1",
-                new ShaderMacro("REFERENCE_MODERN_STANDARD", "1"),
-                new ShaderMacro("REFERENCE_MODERN_STANDARD_ALPHA_GREATER", "1"),
-                new ShaderMacro("REFERENCE_MODERN_STANDARD_DOUBLE_SIDED", "1"));
-
-            var back = CreatePipelineState(pipelineResources, 0,
-                backVs, backPs, new ReferencePipelineRenderState12(
-                    DoubleSided: false, BlendAttachment: null, DepthWriteEnabled: true));
-            var backCutout = CreatePipelineState(pipelineResources, 1,
-                cutoutVs, backCutoutPs, new ReferencePipelineRenderState12(
-                    DoubleSided: false, BlendAttachment: null, DepthWriteEnabled: true));
-            var doubleCutout = CreatePipelineState(pipelineResources, 2,
-                cutoutVs, doubleCutoutPs, new ReferencePipelineRenderState12(
-                    DoubleSided: true, BlendAttachment: null, DepthWriteEnabled: true));
-
-            _modernStandardBackPso = back;
-            _modernStandardBackCutoutPso = backCutout;
-            _modernStandardDoubleCutoutPso = doubleCutout;
-            published = true;
-        }
-        catch (Exception ex) when (ex is not OutOfMemoryException)
-        {
-            BethesdaMultitool.Core.Diagnostics.Logger.Instance.Warn(
-                "ReferencePipelineFactory12: modern-standard opaque specialization disabled: {0}",
-                ex.Message);
-        }
-        finally
-        {
-            if (!published && pipelineResources is not null)
-            {
-                ReleaseUnpublishedPipelineFamily(pipelineResources);
-            }
-        }
-    }
-
     /// <summary>Publishes the complete optional instanced Starfield family or retains the ordinary fallback.</summary>
     private void TryCreateStarfieldDiffuseLitPipelines()
     {
@@ -1293,68 +1146,6 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
         {
             BethesdaMultitool.Core.Diagnostics.Logger.Instance.Warn(
                 "ReferencePipelineFactory12: Starfield diffuse-lit specialization disabled: {0}",
-                ex.Message);
-        }
-        finally
-        {
-            if (!published && pipelineResources is not null)
-            {
-                ReleaseUnpublishedPipelineFamily(pipelineResources);
-            }
-        }
-    }
-
-    /// <summary>Publishes the complete optional direct Fallout family without crossing the instanced shader ABI.</summary>
-    private void TryCreateDirectModernStandardOpaquePipelines()
-    {
-        ShaderPipelineResources? pipelineResources = null;
-        var published = false;
-        try
-        {
-            pipelineResources = RetainPipelineFamily(3);
-            // Compile the per-draw VS with the same family/alpha macros as the compact PS. This is
-            // deliberately reference.vert.hlsl, never an alias of the t8/SV_InstanceID ABI.
-            var backVs = CompileEmbeddedShader(
-                "reference.vert.hlsl", "main", "vs_5_1",
-                new ShaderMacro("REFERENCE_MODERN_STANDARD", "1"));
-            var cutoutVs = CompileEmbeddedShader(
-                "reference.vert.hlsl", "main", "vs_5_1",
-                new ShaderMacro("REFERENCE_MODERN_STANDARD", "1"),
-                new ShaderMacro("REFERENCE_MODERN_STANDARD_ALPHA_GREATER", "1"));
-            var backPs = CompileEmbeddedShader(
-                "reference.frag.hlsl", "main", "ps_5_1",
-                new ShaderMacro("REFERENCE_MODERN_STANDARD", "1"));
-            var backCutoutPs = CompileEmbeddedShader(
-                "reference.frag.hlsl", "main", "ps_5_1",
-                new ShaderMacro("REFERENCE_MODERN_STANDARD", "1"),
-                new ShaderMacro("REFERENCE_MODERN_STANDARD_ALPHA_GREATER", "1"));
-            var doubleCutoutPs = CompileEmbeddedShader(
-                "reference.frag.hlsl", "main", "ps_5_1",
-                new ShaderMacro("REFERENCE_MODERN_STANDARD", "1"),
-                new ShaderMacro("REFERENCE_MODERN_STANDARD_ALPHA_GREATER", "1"),
-                new ShaderMacro("REFERENCE_MODERN_STANDARD_DOUBLE_SIDED", "1"));
-
-            var back = CreatePipelineState(pipelineResources, 0,
-                backVs, backPs, new ReferencePipelineRenderState12(
-                    DoubleSided: false, BlendAttachment: null, DepthWriteEnabled: true));
-            var backCutout = CreatePipelineState(pipelineResources, 1,
-                cutoutVs, backCutoutPs, new ReferencePipelineRenderState12(
-                    DoubleSided: false, BlendAttachment: null, DepthWriteEnabled: true));
-            var doubleCutout = CreatePipelineState(pipelineResources, 2,
-                cutoutVs, doubleCutoutPs, new ReferencePipelineRenderState12(
-                    DoubleSided: true, BlendAttachment: null, DepthWriteEnabled: true));
-
-            // Publish only after the complete direct family exists. A partially-created family is
-            // never observable; finally releases its retained owner or preserves pending cleanup.
-            _directModernStandardBackPso = back;
-            _directModernStandardBackCutoutPso = backCutout;
-            _directModernStandardDoubleCutoutPso = doubleCutout;
-            published = true;
-        }
-        catch (Exception ex) when (ex is not OutOfMemoryException)
-        {
-            BethesdaMultitool.Core.Diagnostics.Logger.Instance.Warn(
-                "ReferencePipelineFactory12: direct modern-standard opaque specialization disabled: {0}",
                 ex.Message);
         }
         finally

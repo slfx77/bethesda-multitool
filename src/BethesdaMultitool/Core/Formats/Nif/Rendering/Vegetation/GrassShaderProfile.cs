@@ -21,16 +21,6 @@ internal static class GrassShaderProfile
 {
     internal static GameShaderPair ForGame(BethesdaGame game)
     {
-        // Explicit opt-OUT so the per-game lighting can be compared against the shared path in one
-        // session without a rebuild. Unset means enabled — the recovered shader is the default.
-        if (string.Equals(
-                EnvironmentVariables.Get(EnvironmentVariables.Viewer.PerGameGrassShader),
-                "0",
-                StringComparison.Ordinal))
-        {
-            return default;
-        }
-
         return Select(game);
     }
 
@@ -39,18 +29,10 @@ internal static class GrassShaderProfile
     ///     A pair returned here is compiled against the instance ABI (SV_InstanceID + the t8 world
     ///     matrix buffer) and is consumed by the pipeline factory's grass cutout PSOs; it must never
     ///     be handed to the blended route, whose shaders take their world matrix from the per-draw
-    ///     constant buffer instead. One env knob opts out of both axes.
+    ///     constant buffer instead.
     /// </summary>
     internal static GameShaderPair InstancedForGame(BethesdaGame game)
     {
-        if (string.Equals(
-                EnvironmentVariables.Get(EnvironmentVariables.Viewer.PerGameGrassShader),
-                "0",
-                StringComparison.Ordinal))
-        {
-            return default;
-        }
-
         return SelectInstanced(game);
     }
 
@@ -63,14 +45,6 @@ internal static class GrassShaderProfile
     /// </summary>
     internal static GameShaderPair InstancedBlendForGame(BethesdaGame game)
     {
-        if (string.Equals(
-                EnvironmentVariables.Get(EnvironmentVariables.Viewer.PerGameGrassShader),
-                "0",
-                StringComparison.Ordinal))
-        {
-            return default;
-        }
-
         // TES4 only. FO3/FNV grass is alpha-TESTED (0x12EC), so it already batches through the
         // cutout PSOs and must not be handed a blended pipeline.
         return game is BethesdaGame.Oblivion ? Select(game) : default;
@@ -106,7 +80,7 @@ internal static class GrassShaderProfile
 
             // Everything else — including BethesdaGame.Unknown, which is what the headless NIF renderer
             // passes (NifHeadlessRenderer hands ReferenceRenderer12 a default WorldRenderCache). The
-            // fallback is STRUCTURAL rather than a branch at the call site: disabled simply means the
+            // fallback is STRUCTURAL rather than a branch at the call site: no pair simply means the
             // existing shared shaders are used, so no path needs to know a per-game shader might exist.
             // FO3/FNV grass is not here because it draws INSTANCED, not blended — its recovered pair
             // lives on the instanced axis (see InstancedForGame).

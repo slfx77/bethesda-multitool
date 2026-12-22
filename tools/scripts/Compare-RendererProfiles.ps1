@@ -131,7 +131,7 @@ $gateDefinitions = @(
 $runArtifactFields = @('profileOutput', 'profileJsonl', 'profileEndCapture', 'scenarioOutput', 'captureFrame')
 # Startup fields of switches the renderer no longer has. A trace from before a removal records the field, null when
 # the switch was unset; a trace from after it has no field. Unset and absent are the same configuration.
-$retiredStartupFields = @('shadowComparisonPcf')
+$retiredStartupFields = @('shadowComparisonPcf', 'referenceModernStandardShader')
 $workloadFields = @(
   'totalCells', 'visibleTerrainAvg', 'visibleReferencesAvg', 'refsDrawnAvg', 'refsSubmeshAvg',
   'refsInstancesAvg', 'refsOpaqueSurvivingDrawsAvg'

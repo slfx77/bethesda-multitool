@@ -165,16 +165,6 @@ public sealed class Fo76TreeVertexAlphaTests
             StringComparison.Ordinal);
         SourceContract.AssertOrder(
             fragment,
-            "float4 main(ModernStandardPSInput input) : SV_Target",
-            "#if REFERENCE_MODERN_STANDARD_ALPHA_GREATER",
-            "float sampleAlpha = saturate(sample.a * ((IsTreeAnimationMaterial(input.vTextureState.z) ||",
-            "IsBendableSplineWindMaterial(input.vTextureState.z))",
-            "? input.vAlphaState.z",
-            ": input.vVertexColor.a));",
-            "if (!(sampleAlpha > input.vAlphaState.x)) discard;",
-            "#endif");
-        SourceContract.AssertOrder(
-            fragment,
             "bool treeAnimation = IsTreeAnimationMaterial(input.vTextureState.z);",
             "float vertexCoverageAlpha = (treeAnimation || fnvActiveAdtBase || starfieldMaterialLerp)",
             ": input.vVertexColor.a;",

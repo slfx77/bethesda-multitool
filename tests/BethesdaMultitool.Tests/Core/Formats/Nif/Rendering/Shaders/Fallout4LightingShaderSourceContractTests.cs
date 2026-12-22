@@ -120,21 +120,6 @@ public sealed class Fallout4LightingShaderSourceContractTests
             StringComparison.Ordinal);
     }
 
-    /// <summary>
-    ///     The opt-in modern specialization never draws a Fallout 4 lighting surface (its policy fails closed on bit 23:
-    ///     design review FM-13), so it carries no Fallout 4 light.
-    /// </summary>
-    [Fact]
-    public void ModernSpecializationCarriesNoFallout4Light()
-    {
-        var reference = SourceContract.ReadShaderSource("reference.frag.hlsl");
-        var modern = SourceContract.Extract(reference, "float4 main(ModernStandardPSInput input) : SV_Target",
-            "#elif REFERENCE_STARFIELD_DIFFUSE_LIT");
-
-        Assert.DoesNotContain("Fo4", modern, StringComparison.Ordinal);
-        Assert.DoesNotContain("fallout4", modern, StringComparison.Ordinal);
-    }
-
     /// <summary>The include keeps the disassembler's printed literals (C25, C27, C28).</summary>
     [Fact]
     public void IncludeKeepsThePrintedLiterals()

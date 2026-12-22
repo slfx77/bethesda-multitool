@@ -3413,11 +3413,11 @@
       "migrationRisk": "other"
     },
     {
-      "id": "BethesdaMultitool::StarfieldMaterialNormalBindingSourceContractTests.SpecializedOpaqueTelemetryReflectsEitherMaterialFamily",
+      "id": "BethesdaMultitool::StarfieldMaterialNormalBindingSourceContractTests.SpecializedOpaqueTelemetryReflectsTheStarfieldFamily",
       "app": "BethesdaMultitool",
       "file": "tests/BethesdaMultitool.Tests/Core/Formats/Nif/Rendering/D3D12/StarfieldMaterialNormalBindingSourceContractTests.cs",
       "class": "StarfieldMaterialNormalBindingSourceContractTests",
-      "test": "SpecializedOpaqueTelemetryReflectsEitherMaterialFamily",
+      "test": "SpecializedOpaqueTelemetryReflectsTheStarfieldFamily",
       "kind": "Fact",
       "readsSources": [
         "BethesdaMultitool",

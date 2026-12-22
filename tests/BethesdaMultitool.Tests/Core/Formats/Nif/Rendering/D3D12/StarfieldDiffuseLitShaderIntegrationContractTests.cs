@@ -69,7 +69,7 @@ public sealed class StarfieldDiffuseLitShaderIntegrationContractTests
             "// Reversed-Z [1,0] depth");
         var branch = SourceContract.Extract(
             shader,
-            "#elif REFERENCE_STARFIELD_DIFFUSE_LIT\n",
+            "#if REFERENCE_STARFIELD_DIFFUSE_LIT\nfloat4 main(StarfieldDiffuseLitPSInput input)",
             "#else\nfloat4 main(PSInput input)");
 
         Assert.Contains("float4 Position     : SV_Position;", input, StringComparison.Ordinal);
@@ -112,7 +112,7 @@ public sealed class StarfieldDiffuseLitShaderIntegrationContractTests
             shader,
             "SamplerState sClampUV     : register(s6);",
             "#include \"starfield_layer_stack_draw.hlsli\"",
-            "#elif REFERENCE_STARFIELD_DIFFUSE_LIT\nfloat4 main(StarfieldDiffuseLitPSInput input)");
+            "#if REFERENCE_STARFIELD_DIFFUSE_LIT\nfloat4 main(StarfieldDiffuseLitPSInput input)");
         Assert.DoesNotContain("SF_LAYER_STACK_DRAW_EVALUATE_ONLY", shader, StringComparison.Ordinal);
 
         SourceContract.AssertOrder(
@@ -247,7 +247,7 @@ public sealed class StarfieldDiffuseLitShaderIntegrationContractTests
         var create = SourceContract.Extract(
             source,
             "private void TryCreateStarfieldDiffuseLitPipelines(",
-            "private void TryCreateDirectModernStandardOpaquePipelines(");
+            "private void TryCreateDirectStarfieldDiffuseLitPipelines(");
         var directCreate = SourceContract.Extract(
             source,
             "private void TryCreateDirectStarfieldDiffuseLitPipelines(",
@@ -263,14 +263,15 @@ public sealed class StarfieldDiffuseLitShaderIntegrationContractTests
 
         SourceContract.AssertOrder(
             source,
-            "var shaderActivation = ModernStandardShaderActivationPolicy.Resolve(game, shaderOverride);",
-            "StarfieldDiffuseLitRequested = shaderActivation.StarfieldDiffuseLitRequested;",
-            "if (FalloutModernStandardRequested)",
-            "TryCreateModernStandardOpaquePipelines();",
+            "StarfieldDiffuseLitRequested = game == BethesdaGame.Starfield;",
             "if (StarfieldDiffuseLitRequested)",
             "TryCreateStarfieldDiffuseLitPipelines();");
         Assert.Contains(
-            "ReferencePipelineFactory12: opaque shader profile game={0} override={1}",
+            "ReferencePipelineFactory12: opaque shader profile game={0} ",
+            source,
+            StringComparison.Ordinal);
+        Assert.Contains(
+            "starfieldRequested={1} starfieldAvailable={2} starfieldDirectAvailable={3} ",
             source,
             StringComparison.Ordinal);
         Assert.Equal(6, SourceContract.CountOccurrences(
@@ -395,9 +396,7 @@ public sealed class StarfieldDiffuseLitShaderIntegrationContractTests
             StringComparison.Ordinal);
         SourceContract.AssertOrder(
             factory,
-            "ModernStandardShaderActivationPolicy.Resolve(game, shaderOverride)",
-            "if (FalloutModernStandardRequested)",
-            "TryCreateModernStandardOpaquePipelines();",
+            "StarfieldDiffuseLitRequested = game == BethesdaGame.Starfield;",
             "if (StarfieldDiffuseLitRequested)",
             "TryCreateStarfieldDiffuseLitPipelines();",
             "_mirrorPsoMap = new Dictionary<ID3D12PipelineState, ID3D12PipelineState>");
@@ -419,8 +418,8 @@ public sealed class StarfieldDiffuseLitShaderIntegrationContractTests
             StringComparison.Ordinal);
         Assert.Contains("BethesdaGame.Starfield => _pipelines.StarfieldDiffuseLitOpaqueAvailable",
             renderer, StringComparison.Ordinal);
-        Assert.Contains("Starfield's diffuse-lit <c>.mat</c>", environment, StringComparison.Ordinal);
-        Assert.Contains("exact \"0\" disables it", environment, StringComparison.Ordinal);
+        // The family is Starfield's one path: no variable turns it off.
+        Assert.DoesNotContain("FALLOUT_VIEWER_REFERENCE_MODERN_STANDARD_SHADER", environment, StringComparison.Ordinal);
     }
 
     [Fact]

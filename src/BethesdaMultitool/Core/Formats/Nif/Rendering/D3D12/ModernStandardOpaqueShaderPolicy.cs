@@ -5,37 +5,10 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.D3D12;
 internal enum ModernStandardOpaqueShaderVariant
 {
     None = 0,
-    SingleSidedOpaque = 1,
-    SingleSidedGreaterCutout = 2,
-    DoubleSidedGreaterCutout = 3,
     StarfieldSingleSidedOpaque = 4,
     StarfieldDoubleSidedOpaque = 5,
     StarfieldSingleSidedGreaterCutout = 6,
     StarfieldDoubleSidedGreaterCutout = 7
-}
-
-internal readonly record struct ModernStandardShaderActivation(
-    bool FalloutModernStandardRequested,
-    bool StarfieldDiffuseLitRequested);
-
-/// <summary>
-///     Resolves the shared shader override without erasing its deliberately different per-game
-///     defaults. Fallout 4/76 keep the established exact-<c>1</c> opt-in. Starfield's bounded
-///     diffuse-lit family is the fidelity path for audited <c>.mat</c> geometry, so an unset value
-///     defaults on only after a Starfield world is identified. Exact <c>1</c> forces it on; every
-///     other set value (including <c>0</c>) fails closed.
-/// </summary>
-internal static class ModernStandardShaderActivationPolicy
-{
-    internal static ModernStandardShaderActivation Resolve(
-        BethesdaGame game,
-        string? overrideValue)
-    {
-        var explicitlyEnabled = string.Equals(overrideValue, "1", StringComparison.Ordinal);
-        return new ModernStandardShaderActivation(
-            game is BethesdaGame.Fallout4 or BethesdaGame.Fallout76 && explicitlyEnabled,
-            game == BethesdaGame.Starfield && (overrideValue is null || explicitlyEnabled));
-    }
 }
 
 /// <summary>
@@ -80,18 +53,14 @@ internal readonly record struct ModernStandardOpaqueShaderFacts(
     bool DoubleSided);
 
 /// <summary>
-///     Fail-closed admission policy for the modern standard opaque/cutout shader family.
+///     Fail-closed admission policy for the Starfield diffuse-lit opaque/cutout shader family, the
+///     one specialized family left of the modern standard route.
 /// </summary>
 internal static class ModernStandardOpaqueShaderPolicy
 {
     private const byte GreaterAlphaTestFunction = 4;
 
-    // Bit 0 is the declared modern specular map. TREE_ANIM bit 17 changes only alpha provenance
-    // and is implemented by the same specialized pixel shader; every other authored shader-visible
-    // bit belongs to a removed route and fails closed until deliberately audited.
-    private const uint ModernSpecularMapFeatureMask = 1u;
     private const uint StarfieldOpacityFeatureMask = 1u << 15;
-    private const uint TreeAnimationFeatureMask = 1u << 17;
 
     internal static ModernStandardOpaqueShaderVariant Resolve(
         in ModernStandardOpaqueShaderFacts facts)
@@ -119,48 +88,14 @@ internal static class ModernStandardOpaqueShaderPolicy
             return ModernStandardOpaqueShaderVariant.None;
         }
 
-        // A non-null identity selects the Starfield family even when malformed. It must not fall
-        // through and accidentally satisfy the unrelated FO76 tuple.
+        // A non-null identity selects the Starfield family even when malformed; geometry without
+        // one keeps the established reference shader.
         if (facts.StarfieldMaterialPath is not null)
         {
             return ResolveStarfield(in facts);
         }
 
-        return ResolveFo76(in facts);
-    }
-
-    private static ModernStandardOpaqueShaderVariant ResolveFo76(
-        in ModernStandardOpaqueShaderFacts facts)
-    {
-        if ((facts.Game != BethesdaGame.Fallout4 && facts.Game != BethesdaGame.Fallout76) ||
-            facts.HasDerivedStarfieldNormal ||
-            (facts.TextureFeatureMask & ~TreeAnimationFeatureMask) != ModernSpecularMapFeatureMask ||
-            !facts.HasBump ||
-            !facts.HasSpecularMap ||
-            !facts.ModernEnvironmentMapDeclared ||
-            !float.IsFinite(facts.ModernEnvironmentMapScale) ||
-            facts.ModernEnvironmentMapScale <= 0f ||
-            !facts.WrapTextureU ||
-            !facts.WrapTextureV)
-        {
-            return ModernStandardOpaqueShaderVariant.None;
-        }
-
-        if (!facts.AlphaTestEnabled)
-        {
-            return facts.DoubleSided
-                ? ModernStandardOpaqueShaderVariant.None
-                : ModernStandardOpaqueShaderVariant.SingleSidedOpaque;
-        }
-
-        if (facts.AlphaTestFunction != GreaterAlphaTestFunction)
-        {
-            return ModernStandardOpaqueShaderVariant.None;
-        }
-
-        return facts.DoubleSided
-            ? ModernStandardOpaqueShaderVariant.DoubleSidedGreaterCutout
-            : ModernStandardOpaqueShaderVariant.SingleSidedGreaterCutout;
+        return ModernStandardOpaqueShaderVariant.None;
     }
 
     private static ModernStandardOpaqueShaderVariant ResolveStarfield(

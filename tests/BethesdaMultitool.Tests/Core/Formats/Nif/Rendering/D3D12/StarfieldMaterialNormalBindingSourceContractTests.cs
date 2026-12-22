@@ -116,16 +116,18 @@ public sealed class StarfieldMaterialNormalBindingSourceContractTests
     }
 
     [Fact]
-    public void SpecializedOpaqueTelemetryReflectsEitherMaterialFamily()
+    public void SpecializedOpaqueTelemetryReflectsTheStarfieldFamily()
     {
         var renderer = SourceContract.ReadSource(
             "src", "BethesdaMultitool", "Core", "Formats", "Nif", "Rendering", "D3D12",
             "ReferenceRenderer12.cs");
 
         Assert.Contains(
-            "BethesdaGame.Fallout4 or BethesdaGame.Fallout76 =>\n" +
-            "                _pipelines.ModernStandardOpaqueAvailable,\n" +
-            "            BethesdaGame.Starfield => _pipelines.StarfieldDiffuseLitOpaqueAvailable",
+            "LastStats.ReferenceModernStandardShaderActive = _renderCache?.Game switch\n" +
+            "        {\n" +
+            "            BethesdaGame.Starfield => _pipelines.StarfieldDiffuseLitOpaqueAvailable,\n" +
+            "            _ => false\n" +
+            "        };",
             renderer,
             StringComparison.Ordinal);
     }

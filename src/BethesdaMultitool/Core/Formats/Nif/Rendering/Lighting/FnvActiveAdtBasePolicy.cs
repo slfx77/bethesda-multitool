@@ -29,7 +29,7 @@ internal static class FnvActiveAdtBasePolicy
     ///         grass toward black; this bit is the blunt stand-in for that path. The per-game
     ///         instanced grass shader (reference_grass_fnv.frag.hlsl) implements the real law and
     ///         ignores this bit, so the flag now only matters when that pair is unavailable
-    ///         (FALLOUT_VIEWER_PER_GAME_GRASS_SHADER=0 or a compile failure).
+    ///         (a compile failure).
     ///     </para>
     /// </summary>
     internal const uint RuntimeFnvGrassNoSunShadowFlag = 1u << 12;

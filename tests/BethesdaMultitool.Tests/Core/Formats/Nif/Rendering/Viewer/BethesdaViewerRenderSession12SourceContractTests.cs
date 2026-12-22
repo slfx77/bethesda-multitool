@@ -479,11 +479,8 @@ public sealed class BethesdaViewerRenderSession12SourceContractTests
             classify,
             "ModernStandardOpaqueShaderPolicy.Resolve(in facts)",
             "TryGetDirectStarfieldDiffuseLitPso(",
-            "TryGetDirectModernStandardOpaquePso(",
             "return default;");
         Assert.Contains("DescribeOpaqueSpecialization()", session, StringComparison.Ordinal);
-        Assert.Contains("DirectModernStandardOpaqueRequested", renderer, StringComparison.Ordinal);
-        Assert.Contains("DirectModernStandardOpaqueAvailable", renderer, StringComparison.Ordinal);
         Assert.Contains("DirectStarfieldDiffuseLitRequested", renderer, StringComparison.Ordinal);
         Assert.Contains("DirectStarfieldDiffuseLitOpaqueAvailable", renderer, StringComparison.Ordinal);
         Assert.Contains("eligible opaque part(s) use the direct", renderer, StringComparison.Ordinal);

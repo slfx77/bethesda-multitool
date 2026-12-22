@@ -34,8 +34,6 @@ internal sealed class BethesdaViewerStaticRenderer12
     private readonly ViewerDraw[] _oblivionEyes;
     private readonly OblivionEyeGpuBinding12? _eyeBinding;
     private readonly ID3D12PipelineState? _eyePipeline;
-    private readonly int _falloutSpecializationEligibleCount;
-    private readonly int _falloutSpecializationUsedCount;
     private readonly uint _neutralTextureIndex;
     private readonly ReferencePipelineFactory12 _pipelines;
     private readonly bool _requiresContinuousFrames;
@@ -143,8 +141,6 @@ internal sealed class BethesdaViewerStaticRenderer12
             .ToArray();
         var depthOrdered = new List<DepthOrderedDraw>();
         var transparent = new List<ViewerDraw>();
-        var falloutEligible = 0;
-        var falloutUsed = 0;
         var classicSkinEligible = 0;
         var classicSkinUsed = 0;
         var classicSkinFactorOneUsed = 0;
@@ -194,10 +190,6 @@ internal sealed class BethesdaViewerStaticRenderer12
                                 classicSkinFactorOneUsed++;
                             }
                         }
-                        break;
-                    case OpaqueSpecializationFamily.FalloutModernStandard:
-                        falloutEligible++;
-                        if (specialization.Pipeline is not null) falloutUsed++;
                         break;
                     case OpaqueSpecializationFamily.StarfieldDiffuseLit:
                         starfieldEligible++;
@@ -260,8 +252,6 @@ internal sealed class BethesdaViewerStaticRenderer12
         _classicSkinSpecializationUsedCount = classicSkinUsed;
         ClassicSkinFactorOneDrawCount = classicSkinFactorOneUsed;
         IndependentSkinAlbedoDrawCount = independentSkinUsed;
-        _falloutSpecializationEligibleCount = falloutEligible;
-        _falloutSpecializationUsedCount = falloutUsed;
         _starfieldSpecializationEligibleCount = starfieldEligible;
         _starfieldSpecializationUsedCount = starfieldUsed;
         ghost?.Measure(posedScene, routedDraws.Select(static draw => draw.Submesh));
@@ -366,13 +356,13 @@ internal sealed class BethesdaViewerStaticRenderer12
         $"{submesh.SrcBlendMode}/{submesh.DstBlendMode}; only SRC_ALPHA/INV_SRC_ALPHA and added light are admitted.";
 
     /// <summary>
-    ///     One-time scene census for the narrow direct classic-skin/FO76/Starfield opaque families.
+    ///     One-time scene census for the narrow direct classic-skin/Starfield opaque families.
     ///     Eligibility is material-authored and independent of texture residency; a used count below
     ///     eligible therefore means activation was disabled or the complete PSO family failed to compile.
     /// </summary>
     internal string? DescribeOpaqueSpecialization()
     {
-        var messages = new List<string>(3);
+        var messages = new List<string>(2);
         if (_classicSkinSpecializationEligibleCount > 0)
         {
             messages.Add(DescribeSpecializationFamily(
@@ -385,16 +375,6 @@ internal sealed class BethesdaViewerStaticRenderer12
                 _pipelines.DirectClassicSkinAvailable,
                 "the Oblivion game profile"));
         }
-        if (_falloutSpecializationEligibleCount > 0)
-        {
-            messages.Add(DescribeSpecializationFamily(
-                "FO4/FO76 modern-standard",
-                _falloutSpecializationEligibleCount,
-                _falloutSpecializationUsedCount,
-                _pipelines.DirectModernStandardOpaqueRequested,
-                _pipelines.DirectModernStandardOpaqueAvailable,
-                "FALLOUT_VIEWER_REFERENCE_MODERN_STANDARD_SHADER=1"));
-        }
         if (_starfieldSpecializationEligibleCount > 0)
         {
             messages.Add(DescribeSpecializationFamily(
@@ -403,7 +383,7 @@ internal sealed class BethesdaViewerStaticRenderer12
                 _starfieldSpecializationUsedCount,
                 _pipelines.DirectStarfieldDiffuseLitRequested,
                 _pipelines.DirectStarfieldDiffuseLitOpaqueAvailable,
-                "the Starfield default/override"));
+                "the Starfield game profile"));
         }
 
         return messages.Count == 0 ? null : string.Join(" ", messages);
@@ -972,17 +952,6 @@ internal sealed class BethesdaViewerStaticRenderer12
                 starfieldPipeline);
         }
 
-        if (variant is
-            ModernStandardOpaqueShaderVariant.SingleSidedOpaque or
-            ModernStandardOpaqueShaderVariant.SingleSidedGreaterCutout or
-            ModernStandardOpaqueShaderVariant.DoubleSidedGreaterCutout)
-        {
-            pipelines.TryGetDirectModernStandardOpaquePso(variant, out var falloutPipeline);
-            return new OpaqueSpecializationRoute(
-                OpaqueSpecializationFamily.FalloutModernStandard,
-                falloutPipeline);
-        }
-
         return default;
     }
 
@@ -1283,7 +1252,6 @@ internal sealed class BethesdaViewerStaticRenderer12
         ClassicSkinFactorOne,
         ClassicSkinIndependent,
         ClassicSkinIndependentFactorOne,
-        FalloutModernStandard,
         StarfieldDiffuseLit,
     }
 

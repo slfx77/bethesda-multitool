@@ -30,8 +30,6 @@ public sealed class ReferenceFixedPipelineGpuTests
             Assert.Equal(samples == 1 ? 16 : 27, pipelines.Count);
             AssertAliveAndDistinct(pipelines);
             Assert.False(factory.DirectClassicSkinAvailable);
-            Assert.False(factory.ModernStandardOpaqueAvailable);
-            Assert.False(factory.DirectModernStandardOpaqueAvailable);
             Assert.False(factory.StarfieldDiffuseLitOpaqueAvailable);
             Assert.False(factory.DirectStarfieldDiffuseLitOpaqueAvailable);
 
@@ -62,8 +60,6 @@ public sealed class ReferenceFixedPipelineGpuTests
     /// <param name="game">Game whose existing optional pipelines are instantiated.</param>
     [Theory]
     [InlineData(BethesdaGame.Oblivion)]
-    [InlineData(BethesdaGame.Fallout4)]
-    [InlineData(BethesdaGame.Fallout76)]
     [InlineData(BethesdaGame.Starfield)]
     public void OptionalGameFamiliesAndLazyPipelinesReleaseThroughTheirFactory(BethesdaGame game)
     {
@@ -72,13 +68,8 @@ public sealed class ReferenceFixedPipelineGpuTests
         var root = fixture.Root;
         try
         {
-            var fallout = game is BethesdaGame.Fallout4 or BethesdaGame.Fallout76;
-            var factory = fixture.CreateFactory(game, fallout ? "1" : null);
+            var factory = fixture.CreateFactory(game);
             var pipelines = CollectMandatory(factory, 1);
-            Assert.Equal(fallout, factory.FalloutModernStandardRequested);
-            Assert.Equal(fallout, factory.DirectModernStandardOpaqueRequested);
-            Assert.Equal(fallout, factory.ModernStandardOpaqueAvailable);
-            Assert.Equal(fallout, factory.DirectModernStandardOpaqueAvailable);
             Assert.Equal(game == BethesdaGame.Starfield, factory.StarfieldDiffuseLitRequested);
             Assert.Equal(game == BethesdaGame.Starfield, factory.DirectStarfieldDiffuseLitRequested);
             Assert.Equal(game == BethesdaGame.Starfield, factory.StarfieldDiffuseLitOpaqueAvailable);
@@ -90,10 +81,6 @@ public sealed class ReferenceFixedPipelineGpuTests
             {
                 CollectClassicSkinAndEye(factory, pipelines);
             }
-            else if (fallout)
-            {
-                CollectModern(factory, pipelines);
-            }
             else
             {
                 CollectStarfield(factory, pipelines);
@@ -102,8 +89,7 @@ public sealed class ReferenceFixedPipelineGpuTests
             Assert.Equal(game switch
             {
                 BethesdaGame.Oblivion => 25, // Mandatory 16, ordinary skin 2, diagnostic 2, independent 4, eye 1.
-                BethesdaGame.Starfield => 24, // Mandatory 16 plus four instanced and four direct variants.
-                _ => 22 // Mandatory 16 plus three instanced and three direct Fallout variants.
+                _ => 24 // Starfield: mandatory 16 plus four instanced and four direct variants.
             }, pipelines.Count);
             AssertAliveAndDistinct(pipelines);
             fixture.DisposeFactory(factory);
@@ -213,33 +199,7 @@ public sealed class ReferenceFixedPipelineGpuTests
         Assert.True(pipelines.Add(eye));
     }
 
-    /// <summary>Checks all supported instanced and direct Fallout variants and their existing mirror fallback.</summary>
-    /// <param name="factory">Fallout factory created with the exact established enable override.</param>
-    /// <param name="pipelines">Retained distinct native handles.</param>
-    private static void CollectModern(ReferencePipelineFactory12 factory, HashSet<ID3D12PipelineState> pipelines)
-    {
-        ModernStandardOpaqueShaderVariant[] variants =
-        [
-            ModernStandardOpaqueShaderVariant.SingleSidedOpaque,
-            ModernStandardOpaqueShaderVariant.SingleSidedGreaterCutout,
-            ModernStandardOpaqueShaderVariant.DoubleSidedGreaterCutout
-        ];
-        foreach (var variant in variants)
-        {
-            Assert.True(factory.TryGetModernStandardOpaquePso(variant, out var instanced));
-            Assert.True(factory.TryGetDirectModernStandardOpaquePso(variant, out var direct));
-            Assert.NotNull(instanced);
-            Assert.NotNull(direct);
-            Assert.True(pipelines.Add(instanced));
-            Assert.True(pipelines.Add(direct));
-            Assert.Same(variant == ModernStandardOpaqueShaderVariant.DoubleSidedGreaterCutout
-                ? factory.OpaqueDoublePso : factory.GetMirrorPso(factory.OpaqueBackPso), factory.GetMirrorPso(instanced));
-        }
-        Assert.False(factory.TryGetModernStandardOpaquePso(ModernStandardOpaqueShaderVariant.None, out _));
-        Assert.False(factory.TryGetDirectModernStandardOpaquePso(ModernStandardOpaqueShaderVariant.None, out _));
-    }
-
-    /// <summary>Checks all four Starfield specializations in both vertex ABIs under the unset default override.</summary>
+    /// <summary>Checks all four Starfield specializations in both vertex ABIs.</summary>
     /// <param name="factory">Starfield production factory.</param>
     /// <param name="pipelines">Retained distinct native handles.</param>
     private static void CollectStarfield(ReferencePipelineFactory12 factory, HashSet<ID3D12PipelineState> pipelines)

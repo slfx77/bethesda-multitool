@@ -1,4 +1,3 @@
-using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Profiling;
 using BethesdaMultitool.Core.WorldData;
 using BethesdaMultitool.Tests.Helpers;
@@ -7,226 +6,13 @@ using Xunit;
 namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.D3D12;
 
 /// <summary>
-///     End-to-end contracts around the optional modern-standard opaque shader. The classifier's
-///     material matrix is covered separately; these tests pin the production seams that can leave a
-///     correct classifier compiled but unused, incorrectly batched, or invisible in an A/B capture.
+///     End-to-end contracts around the specialized modern-standard opaque route, whose one family is
+///     Starfield's diffuse-lit shader. The classifier's material matrix is covered separately; these
+///     tests pin the production seams that can leave a correct classifier compiled but unused,
+///     incorrectly batched, or invisible in a capture.
 /// </summary>
 public sealed class ModernStandardOpaqueShaderIntegrationContractTests
 {
-    private const string ModernMacro = "REFERENCE_MODERN_STANDARD";
-    private const string CutoutMacro = "REFERENCE_MODERN_STANDARD_ALPHA_GREATER";
-    private const string DoubleSidedMacro = "REFERENCE_MODERN_STANDARD_DOUBLE_SIDED";
-
-    [Fact]
-    public void ProductionPermutationInventoryCoversEveryRuntimeVariant()
-    {
-        var expectedVariantKeys = new[]
-        {
-            ModernMacro,
-            $"{ModernMacro},{CutoutMacro}",
-            $"{ModernMacro},{CutoutMacro},{DoubleSidedMacro}"
-        };
-
-        var referenceVariants = ShaderPermutations.Reference
-            .Where(permutation => IsModernStandard(permutation) && permutation.Profile == "ps_5_1")
-            .ToArray();
-        Assert.Equal(expectedVariantKeys, referenceVariants.Select(VariantKey).Order(StringComparer.Ordinal));
-        Assert.All(referenceVariants, AssertReferencePixelShader);
-
-        var instancedVertexVariants = ShaderPermutations.Reference
-            .Where(permutation =>
-                IsModernStandard(permutation) &&
-                permutation.Profile == "vs_5_1" &&
-                permutation.File == "reference_instanced.vert.hlsl")
-            .ToArray();
-        Assert.Equal(
-            new[] { ModernMacro, $"{ModernMacro},{CutoutMacro}" },
-            instancedVertexVariants.Select(VariantKey).Order(StringComparer.Ordinal));
-        Assert.All(instancedVertexVariants, AssertReferenceInstancedVertexShader);
-
-        var directVertexVariants = ShaderPermutations.Reference
-            .Where(permutation =>
-                IsModernStandard(permutation) &&
-                permutation.Profile == "vs_5_1" &&
-                permutation.File == "reference.vert.hlsl")
-            .ToArray();
-        Assert.Equal(
-            new[] { ModernMacro, $"{ModernMacro},{CutoutMacro}" },
-            directVertexVariants.Select(VariantKey).Order(StringComparer.Ordinal));
-        Assert.All(directVertexVariants, AssertReferenceDirectVertexShader);
-
-        // RenderingShaderCompilationTests iterates All. Pinning all seven entries here makes that
-        // loop a compile gate for both direct and instanced stage-matched VS pairs plus all three
-        // PS forms.
-        Assert.Equal(7, ShaderPermutations.All.Count(IsModernStandard));
-    }
-
-    /// <summary>Pins atomic specialization publication, classifier routing and membership in retained fixed-pipeline retirement.</summary>
-    [Fact]
-    public void PipelineFactoryPublishesAllThreePsosAtomicallyAndRoutesEveryClassifierVariant()
-    {
-        var source = D3D12Source("ReferencePipelineFactory12.cs");
-        var create = SourceContract.Extract(
-            source,
-            "private void TryCreateModernStandardOpaquePipelines(",
-            "private void TryCreateStarfieldDiffuseLitPipelines(");
-        var directCreate = SourceContract.Extract(
-            source,
-            "private void TryCreateDirectModernStandardOpaquePipelines(",
-            "private void TryCreateDirectStarfieldDiffuseLitPipelines(");
-        var route = SourceContract.Extract(
-            source,
-            "public bool TryGetModernStandardOpaquePso(",
-            "/// <summary>Depth-only shadow-pass PSO");
-        var retirement = SourceContract.Extract(
-            source,
-            "private RetiredResourceDisposal PrepareRetiredResources()",
-            "private void VerifyAccess()");
-
-        Assert.Contains(
-            "EnvironmentVariables.Get(EnvironmentVariables.Viewer.ReferenceModernStandardShader)",
-            source,
-            StringComparison.Ordinal);
-        Assert.Contains(
-            "ModernStandardShaderActivationPolicy.Resolve(game, shaderOverride)",
-            source,
-            StringComparison.Ordinal);
-        SourceContract.AssertOrder(
-            source,
-            "if (FalloutModernStandardRequested)",
-            "TryCreateModernStandardOpaquePipelines();");
-
-        Assert.Equal(5, SourceContract.CountOccurrences(
-            create, $"new ShaderMacro(\"{ModernMacro}\", \"1\")"));
-        Assert.Equal(3, SourceContract.CountOccurrences(
-            create, $"new ShaderMacro(\"{CutoutMacro}\", \"1\")"));
-        Assert.Equal(1, SourceContract.CountOccurrences(
-            create, $"new ShaderMacro(\"{DoubleSidedMacro}\", \"1\")"));
-        Assert.Equal(2, SourceContract.CountOccurrences(
-            create, "\"reference_instanced.vert.hlsl\", \"main\", \"vs_5_1\""));
-        Assert.Contains("backVs, backPs, new ReferencePipelineRenderState12(\n                    DoubleSided: false", create, StringComparison.Ordinal);
-        Assert.Contains("cutoutVs, backCutoutPs, new ReferencePipelineRenderState12(\n                    DoubleSided: false", create,
-            StringComparison.Ordinal);
-        Assert.Contains("cutoutVs, doubleCutoutPs, new ReferencePipelineRenderState12(\n                    DoubleSided: true", create,
-            StringComparison.Ordinal);
-        SourceContract.AssertOrder(
-            create,
-            "back = CreatePipelineState(",
-            "backCutout = CreatePipelineState(",
-            "doubleCutout = CreatePipelineState(",
-            "_modernStandardBackPso = back;",
-            "_modernStandardBackCutoutPso = backCutout;",
-            "_modernStandardDoubleCutoutPso = doubleCutout;",
-            "published = true;",
-            "finally",
-            "if (!published && pipelineResources is not null)",
-            "ReleaseUnpublishedPipelineFamily(pipelineResources);");
-        Assert.Contains("catch (Exception ex) when (ex is not OutOfMemoryException)", create,
-            StringComparison.Ordinal);
-
-        Assert.Contains(
-            "_modernStandardBackPso is not null &&\n" +
-            "        _modernStandardBackCutoutPso is not null &&\n" +
-            "        _modernStandardDoubleCutoutPso is not null;",
-            source,
-            StringComparison.Ordinal);
-        Assert.Contains(
-            "ModernStandardOpaqueShaderVariant.SingleSidedOpaque => _modernStandardBackPso",
-            route,
-            StringComparison.Ordinal);
-        Assert.Contains(
-            "ModernStandardOpaqueShaderVariant.SingleSidedGreaterCutout => _modernStandardBackCutoutPso",
-            route,
-            StringComparison.Ordinal);
-        Assert.Contains(
-            "ModernStandardOpaqueShaderVariant.DoubleSidedGreaterCutout => _modernStandardDoubleCutoutPso",
-            route,
-            StringComparison.Ordinal);
-        Assert.Contains("_ => null", route, StringComparison.Ordinal);
-        Assert.Contains("return pso is not null;", route, StringComparison.Ordinal);
-
-        Assert.Contains(
-            "DirectModernStandardOpaqueRequested = FalloutModernStandardRequested;",
-            source,
-            StringComparison.Ordinal);
-        SourceContract.AssertOrder(
-            source,
-            "TryCreateModernStandardOpaquePipelines();",
-            "TryCreateDirectModernStandardOpaquePipelines();");
-        Assert.Equal(2, SourceContract.CountOccurrences(
-            directCreate, "\"reference.vert.hlsl\", \"main\", \"vs_5_1\""));
-        Assert.DoesNotContain("reference_instanced.vert.hlsl", directCreate, StringComparison.Ordinal);
-        Assert.Equal(3, SourceContract.CountOccurrences(directCreate, "BlendAttachment: null"));
-        Assert.Equal(3, SourceContract.CountOccurrences(directCreate, "DepthWriteEnabled: true"));
-        Assert.DoesNotContain("AlphaToCoverage:", directCreate, StringComparison.Ordinal);
-        Assert.DoesNotContain("Decal:", directCreate, StringComparison.Ordinal);
-        SourceContract.AssertOrder(
-            directCreate,
-            "back = CreatePipelineState(",
-            "backCutout = CreatePipelineState(",
-            "doubleCutout = CreatePipelineState(",
-            "_directModernStandardBackPso = back;",
-            "_directModernStandardBackCutoutPso = backCutout;",
-            "_directModernStandardDoubleCutoutPso = doubleCutout;",
-            "published = true;",
-            "finally",
-            "if (!published && pipelineResources is not null)",
-            "ReleaseUnpublishedPipelineFamily(pipelineResources);");
-        Assert.Contains("public bool DirectModernStandardOpaqueAvailable =>", route,
-            StringComparison.Ordinal);
-        Assert.Contains("public bool TryGetDirectModernStandardOpaquePso(", route,
-            StringComparison.Ordinal);
-        Assert.Contains(
-            "ModernStandardOpaqueShaderVariant.SingleSidedOpaque => _directModernStandardBackPso",
-            route,
-            StringComparison.Ordinal);
-        Assert.Contains(
-            "ModernStandardOpaqueShaderVariant.SingleSidedGreaterCutout => _directModernStandardBackCutoutPso",
-            route,
-            StringComparison.Ordinal);
-        Assert.Contains(
-            "ModernStandardOpaqueShaderVariant.DoubleSidedGreaterCutout => _directModernStandardDoubleCutoutPso",
-            route,
-            StringComparison.Ordinal);
-
-        SourceContract.AssertOrder(create, "pipelineResources = RetainPipelineFamily(3);", "CompileEmbeddedShader(");
-        SourceContract.AssertOrder(directCreate, "pipelineResources = RetainPipelineFamily(3);", "CompileEmbeddedShader(");
-        Assert.Contains("retired.Add(_pipelineFamilies[index],", retirement, StringComparison.Ordinal);
-        Assert.DoesNotContain(".Dispose();", retirement, StringComparison.Ordinal);
-
-        // Specialized main-pass shaders intentionally omit the neutral clip instruction. Every
-        // possible mirror replay route must therefore map back to an uber PSO that consumes b3.
-        Assert.Contains("_mirrorPsoMap[_modernStandardBackPso] = mirrorBack;", source,
-            StringComparison.Ordinal);
-        Assert.Contains("_mirrorPsoMap[_modernStandardBackCutoutPso] = mirrorBack;", source,
-            StringComparison.Ordinal);
-        Assert.Contains("_mirrorPsoMap[_modernStandardDoubleCutoutPso] = OpaqueDoublePso;", source,
-            StringComparison.Ordinal);
-
-        var renderer = D3D12Source("ReferenceRenderer12.cs");
-        var mirrorReplay = SourceContract.Extract(
-            renderer,
-            "public bool RenderMirrorColor(",
-            "public void Dispose()");
-        Assert.Contains("var pso = _pipelines.GetMirrorPso(draw.Pso);", mirrorReplay,
-            StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void SpecializedMainPassOmitsTheNeutralMirrorClipButRetainsAuthoredCutoutDiscard()
-    {
-        var shader = SourceContract.ReadShaderSource("reference.frag.hlsl");
-        var branch = SourceContract.Extract(
-            shader,
-            "#if REFERENCE_MODERN_STANDARD\nfloat4 main(ModernStandardPSInput input)",
-            "#elif REFERENCE_STARFIELD_DIFFUSE_LIT\n");
-
-        Assert.DoesNotContain("uClipPlane", branch, StringComparison.Ordinal);
-        Assert.DoesNotContain("clip(", branch, StringComparison.Ordinal);
-        Assert.Contains("if (!(sampleAlpha > input.vAlphaState.x)) discard;", branch,
-            StringComparison.Ordinal);
-    }
-
     [Fact]
     public void DirectVertexShaderPublishesTheSameSparseModernSignatureWithoutTheInstancedAbi()
     {
@@ -253,7 +39,7 @@ public sealed class ModernStandardOpaqueShaderIntegrationContractTests
             StringComparison.Ordinal);
         Assert.Contains("#ifndef REFERENCE_SPECIALIZED_DIRECT_VERTEX\n    float activeAdtUniformScale", main,
             StringComparison.Ordinal);
-        Assert.Contains("#if !defined(REFERENCE_MODERN_STANDARD) && !defined(REFERENCE_STARFIELD_DIFFUSE_LIT)",
+        Assert.Contains("#if !defined(REFERENCE_STARFIELD_DIFFUSE_LIT)\nbool IsTallGrassMaterial(",
             shader, StringComparison.Ordinal);
         Assert.DoesNotContain("SV_InstanceID", shader, StringComparison.Ordinal);
         Assert.DoesNotContain("uInstanceWorlds", shader, StringComparison.Ordinal);
@@ -316,9 +102,9 @@ public sealed class ModernStandardOpaqueShaderIntegrationContractTests
             route,
             "var facts = new ModernStandardOpaqueShaderFacts(",
             "var variant = ModernStandardOpaqueShaderPolicy.Resolve(in facts);",
-            "if (_pipelines.TryGetModernStandardOpaquePso(variant, out var specializedPso))",
+            "_pipelines.TryGetStarfieldDiffuseLitPso(alphaGreater, doubleSided, out var starfieldPso)",
             "usesModernStandardShader = true;",
-            "return specializedPso!;",
+            "return starfieldPso!;",
             "usesModernStandardShader = false;",
             "return (sub.DoubleSided, sub.IsDecal) switch");
 
@@ -373,7 +159,6 @@ public sealed class ModernStandardOpaqueShaderIntegrationContractTests
             draw,
             "var activeBatches = _opaqueBatches.ActiveBatches;",
             "LastStats.ReferenceModernStandardShaderActive = _renderCache?.Game switch",
-            "BethesdaGame.Fallout4 or BethesdaGame.Fallout76 =>",
             "BethesdaGame.Starfield => _pipelines.StarfieldDiffuseLitOpaqueAvailable",
             "LastStats.ReferenceModernStandardBatches = _opaqueBatches.ModernStandardBatchCount;",
             "LastStats.ReferenceModernStandardInstances = _opaqueBatches.ModernStandardInstanceCount;",
@@ -435,39 +220,6 @@ public sealed class ModernStandardOpaqueShaderIntegrationContractTests
         Assert.Contains("_refModernStandardShaderActiveFrames = 0;", reset, StringComparison.Ordinal);
         Assert.Contains("_refModernStandardBatches = 0;", reset, StringComparison.Ordinal);
         Assert.Contains("_refModernStandardInstances = 0;", reset, StringComparison.Ordinal);
-    }
-
-    private static bool IsModernStandard(ShaderPermutation permutation)
-    {
-        return permutation.Macros.Any(macro => macro.Name == ModernMacro && macro.Definition == "1");
-    }
-
-    private static string VariantKey(ShaderPermutation permutation)
-    {
-        return string.Join(",", permutation.Macros
-            .Select(macro => macro.Name)
-            .Order(StringComparer.Ordinal));
-    }
-
-    private static void AssertReferencePixelShader(ShaderPermutation permutation)
-    {
-        Assert.Equal("reference.frag.hlsl", permutation.File);
-        Assert.Equal("main", permutation.EntryPoint);
-        Assert.Equal("ps_5_1", permutation.Profile);
-    }
-
-    private static void AssertReferenceInstancedVertexShader(ShaderPermutation permutation)
-    {
-        Assert.Equal("reference_instanced.vert.hlsl", permutation.File);
-        Assert.Equal("main", permutation.EntryPoint);
-        Assert.Equal("vs_5_1", permutation.Profile);
-    }
-
-    private static void AssertReferenceDirectVertexShader(ShaderPermutation permutation)
-    {
-        Assert.Equal("reference.vert.hlsl", permutation.File);
-        Assert.Equal("main", permutation.EntryPoint);
-        Assert.Equal("vs_5_1", permutation.Profile);
     }
 
     private static string D3D12Source(string fileName)

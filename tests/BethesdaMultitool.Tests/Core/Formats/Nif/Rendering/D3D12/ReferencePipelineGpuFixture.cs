@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
 using System.Numerics;
 using System.Runtime.InteropServices;
-using BethesdaMultitool.Core;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Abstractions;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.D3D12;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu;
@@ -122,22 +121,12 @@ internal sealed class ReferencePipelineGpuFixture : IDisposable
     /// <summary>Gets callback executions so cache hits can be distinguished from native re-creation.</summary>
     internal int PipelineCreations { get; private set; }
 
-    /// <summary>Retains an actual full reference factory under a bounded, restored game-specialization override.</summary>
+    /// <summary>Retains an actual full reference factory with the game's ordinary optional families.</summary>
     /// <param name="game">Game whose ordinary optional families are requested.</param>
-    /// <param name="shaderOverride">Exact modern-specialization override, or null for the normal game default.</param>
     /// <returns>The fixture-retained factory over the same live world root.</returns>
-    internal ReferencePipelineFactory12 CreateFactory(BethesdaGame game, string? shaderOverride = null)
+    internal ReferencePipelineFactory12 CreateFactory(BethesdaGame game)
     {
-        var previous = Environment.GetEnvironmentVariable(EnvironmentVariables.Viewer.ReferenceModernStandardShader);
-        try
-        {
-            Environment.SetEnvironmentVariable(EnvironmentVariables.Viewer.ReferenceModernStandardShader, shaderOverride);
-            return Own(new ReferencePipelineFactory12(_gpu, _root, game), 3);
-        }
-        finally
-        {
-            Environment.SetEnvironmentVariable(EnvironmentVariables.Viewer.ReferenceModernStandardShader, previous);
-        }
+        return Own(new ReferencePipelineFactory12(_gpu, _root, game), 3);
     }
 
     /// <summary>Establishes an ordinary fence before a caller changes a factory profile or releases its pipelines.</summary>

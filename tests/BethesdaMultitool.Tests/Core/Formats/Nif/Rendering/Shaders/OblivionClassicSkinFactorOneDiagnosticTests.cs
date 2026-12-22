@@ -135,7 +135,7 @@ public sealed class OblivionClassicSkinFactorOneDiagnosticTests
             "CreateDirectClassicSkinFactorOnePipelines(_directClassicSkinVertexShader.Value);");
         var creation = SourceContract.Extract(factory,
             "private void CreateDirectClassicSkinFactorOnePipelines(",
-            "private void TryCreateModernStandardOpaquePipelines()");
+            "private void TryCreateStarfieldDiffuseLitPipelines()");
         Assert.DoesNotContain("catch", creation, StringComparison.Ordinal);
         Assert.DoesNotContain("new ShaderMacro", creation, StringComparison.Ordinal);
         Assert.DoesNotContain("vs_5_1", creation, StringComparison.Ordinal);

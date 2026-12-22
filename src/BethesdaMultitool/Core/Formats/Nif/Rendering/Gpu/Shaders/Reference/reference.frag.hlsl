@@ -206,40 +206,11 @@ struct PSInput
     bool   IsFrontFace  : SV_IsFrontFace;
 };
 
-// Fail-closed fast path for the dominant FO4/FO76-style opaque material tuple. The C# classifier
-// admits only wrap-addressed, non-effect, non-emissive materials with declared normal, specular,
-// and modern environment maps. Keeping a separate entry signature matters: the all-games shader
-// consumes twenty interpolator registers even when most branches are uniformly false, while this
-// path carries only the values used by the retained equations.
-#if REFERENCE_MODERN_STANDARD
-struct ModernStandardPSInput
-{
-    float4 Position     : SV_Position;
-    float3 vWorldNormal : TEXCOORD0;
-    float2 vTexCoord    : TEXCOORD1;
-    float4 vVertexColor : TEXCOORD2;
-    float3 vTangent     : TEXCOORD3;
-    float3 vBitangent   : TEXCOORD4;
-#if REFERENCE_MODERN_STANDARD_ALPHA_GREATER
-    nointerpolation float4 vAlphaState : TEXCOORD5;
-#endif
-    nointerpolation float4 vRenderState : TEXCOORD6;
-    nointerpolation float4 vTextureState : TEXCOORD7;
-    nointerpolation uint4 vTexIndices : TEXCOORD8;
-    float3 vWorldPos : TEXCOORD9;
-    nointerpolation float4 vSpecular : TEXCOORD10;
-    nointerpolation float4 vEnvMap : TEXCOORD13;
-    nointerpolation float vSpecularLodFade : TEXCOORD15;
-#if REFERENCE_MODERN_STANDARD_DOUBLE_SIDED
-    bool IsFrontFace : SV_IsFrontFace;
-#endif
-};
-#endif
-
 // Starfield materials currently expose only the diffuse and (when present) derived-normal facts
-// needed for an exact specialization. Keep that family separate from REFERENCE_MODERN_STANDARD:
-// its eligibility contract requires zero uniform specular power and no specular/environment
-// textures, so carrying or evaluating the FO4/FO76 reflection terms would only add dead work.
+// needed for an exact specialization. Its eligibility contract requires zero uniform specular power
+// and no specular/environment textures, so this input carries no reflection terms. Keeping a
+// separate entry signature matters: the all-games shader consumes twenty interpolator registers even
+// when most branches are uniformly false, while this path carries only the values it uses.
 #if REFERENCE_STARFIELD_DIFFUSE_LIT
 struct StarfieldDiffuseLitPSInput
 {
@@ -596,134 +567,13 @@ float2 ResolveClassicParallaxUv(PSInput input)
     return input.vTexCoord + viewTs.xy * (height * 0.04 - 0.02);
 }
 
-#if REFERENCE_MODERN_STANDARD
-float4 main(ModernStandardPSInput input) : SV_Target
-{
-    // This PSO family is main-scene only. Water-mirror replay maps every specialized PSO back to
-    // an established uber mirror twin, where the non-neutral clip plane remains enforced. Omitting
-    // the main pass's identically-neutral clip here leaves opaque variants free of any discard and
-    // restores the hardware's clean early-Z path; cutout variants retain only their authored test.
-
-    // Eligibility guarantees wrap addressing and no palette/parallax/effect route.
-    float4 sample = textures[NonUniformResourceIndex(input.vTexIndices.x)]
-        .Sample(sDiffuse, input.vTexCoord);
-#if REFERENCE_MODERN_STANDARD_ALPHA_GREATER
-    // Retail TREE_ANIM PS 0x01800801 does not declare COLOR0 alpha: output alpha is
-    // DiffuseSampler.a * material alpha. The raw vertex alpha remains available to the VS as its
-    // wind-displacement weight, but never thins the cutout silhouette.
-    float sampleAlpha = saturate(sample.a * ((IsTreeAnimationMaterial(input.vTextureState.z) ||
-                                              IsBendableSplineWindMaterial(input.vTextureState.z))
-        ? input.vAlphaState.z
-        : input.vVertexColor.a));
-    // Byte-for-byte predicate used by PassAlphaTest for function 4 (GREATER).
-    if (!(sampleAlpha > input.vAlphaState.x)) discard;
-#endif
-
-    float3 normal = normalize(input.vWorldNormal);
-    bool flipTangentBasis = false;
-#if REFERENCE_MODERN_STANDARD_DOUBLE_SIDED
-    flipTangentBasis = !input.IsFrontFace;
-    if (flipTangentBasis)
-    {
-        normal = -normal;
-    }
-#endif
-
-    float4 normalSample = textures[NonUniformResourceIndex(input.vTexIndices.y)]
-        .Sample(sNormalMap, input.vTexCoord);
-    float3 mapN;
-    if (input.vTextureState.x > 0.5)
-    {
-        // BC5_SNORM SRVs already return signed XY. BC5_UNORM still needs the conventional
-        // [0,1] -> [-1,1] remap. TextureState.x carries the live cache entry's decode mode.
-        float2 xy = input.vTextureState.x > 1.5
-            ? normalSample.rg
-            : normalSample.rg * 2.0 - 1.0;
-        mapN = float3(xy, sqrt(saturate(1.0 - dot(xy, xy))));
-    }
-    else
-    {
-        mapN = normalSample.rgb * 2.0 - 1.0;
-    }
-
-    // A declared FO4/FO76 specular map is part of the classifier contract, so the generic
-    // material-bit test and default-mask route are both impossible here.
-    float2 specSample = textures[NonUniformResourceIndex(input.vTexIndices.z)]
-        .Sample(sDiffuse, input.vTexCoord).rg;
-    float specMask = specSample.r;
-    float specSmoothScale = specSample.g;
-
-    mapN.xy *= input.vRenderState.z;
-    float tLenSq = dot(input.vTangent, input.vTangent);
-    float bLenSq = dot(input.vBitangent, input.vBitangent);
-    if (tLenSq > 1e-6 && bLenSq > 1e-6)
-    {
-        float3 T = input.vTangent * rsqrt(tLenSq);
-        float3 B = input.vBitangent * rsqrt(bLenSq);
-        if (flipTangentBasis)
-        {
-            B = -B;
-        }
-        float3x3 TBN = float3x3(T, B, normal);
-        normal = normalize(mul(mapN, TBN));
-    }
-
-    float sunShadow = uSunColorLighting.w >= 0.5
-        ? ShadowFactor(input.vWorldPos)
-        : 1.0;
-    bool hdrActive = uSkyHorizon.w >= 0.5;
-    float3 shade = AtmosphereLight(
-        normal, input.vWorldPos, input.Position.xy, sunShadow, 0.0, hdrActive);
-    float3 lit = sample.rgb * shade * input.vVertexColor.rgb;
-
-    // Reuse the identical normalized view vector across the two retained modern reflection terms.
-    float3 V = normalize(uCameraPosFogPower.xyz - input.vWorldPos);
-    if (uSunColorLighting.w >= 0.5 && input.vSpecular.w > 0.0 && specMask > 0.0)
-    {
-        float3 H = normalize(uSunDirIntensity.xyz + V);
-        float specTerm = pow(saturate(dot(normal, H)), max(input.vSpecular.w, 1.0));
-        float spec = specMask * specTerm * input.vSpecularLodFade;
-        float ndotl = dot(normal, uSunDirIntensity.xyz);
-        if (ndotl <= 0.2) spec *= max(ndotl + 0.5, 0.0);
-        lit += uSunColorLighting.rgb * (spec * uSunDirIntensity.w * sunShadow);
-        // Preserve the uber shader's pre-environment per-sample ceiling.
-        lit = min(lit, 1.0);
-    }
-
-    // Classification uses the AUTHORED environment-map capability, not residency. The x/y gate
-    // remains so a cold 2D placeholder never gets indexed through the TextureCube alias and late
-    // cube promotion starts contributing without rebuilding the batch.
-    if (uSunColorLighting.w >= 0.5 && input.vEnvMap.x >= 0.0 && input.vEnvMap.y > 0.0 &&
-        specMask > 0.0)
-    {
-        float smoothness = saturate(input.vEnvMap.z * specSmoothScale);
-        uint cubeSlot = (uint)input.vEnvMap.x;
-        float cubeW, cubeH;
-        uint cubeMips;
-        cubemaps[NonUniformResourceIndex(cubeSlot)].GetDimensions(0, cubeW, cubeH, cubeMips);
-        float3 reflectDir = reflect(-V, normal);
-        float3 env = cubemaps[NonUniformResourceIndex(cubeSlot)]
-            .SampleLevel(sPalette, reflectDir,
-                (1.0 - smoothness) * max((float)cubeMips - 1.0, 0.0)).rgb;
-        float nDotV = abs(dot(normal, V));
-        float rEnv = 1.0 - min(smoothness, 0.999);
-        float kEnv = rEnv * rEnv * 0.5;
-        float gEnv = nDotV / (nDotV + kEnv - nDotV * kEnv);
-        lit += min(env * saturate(shade) * (input.vEnvMap.y * specMask * gEnv), 1.0);
-    }
-
-    // Every admitted material is ordinary non-emissive opaque/cutout, so this is the generic
-    // shader's generalized firefly ceiling and normal fog branch after compile-time folding.
-    lit = min(lit, 1.0);
-    return float4(ApplyFog(lit, input.vWorldPos, 0.0), 1.0);
-}
-
-#elif REFERENCE_STARFIELD_DIFFUSE_LIT
+#if REFERENCE_STARFIELD_DIFFUSE_LIT
 float4 main(StarfieldDiffuseLitPSInput input) : SV_Target
 {
-    // As above, mirror replay never executes this specialized family. The ordinary scene binds the
-    // neutral clip plane, so carrying its dynamic clip would add a discard-capable instruction to
-    // every pixel without changing coverage and can inhibit early depth rejection.
+    // This PSO family is main-scene only: water-mirror replay maps every specialized PSO back to an
+    // established uber mirror twin, where the non-neutral clip plane remains enforced. The ordinary
+    // scene binds the neutral clip plane, so carrying its dynamic clip would add a discard-capable
+    // instruction to every pixel without changing coverage and can inhibit early depth rejection.
 
     // Eligibility guarantees wrap addressing and excludes palette, parallax, effect, emissive,
     // specular-map, and environment-map routes.

@@ -76,7 +76,7 @@ struct VSInput
     float3 aBitangent   : TEXCOORD5;
 };
 
-#if !defined(REFERENCE_MODERN_STANDARD) && !defined(REFERENCE_STARFIELD_DIFFUSE_LIT)
+#if !defined(REFERENCE_STARFIELD_DIFFUSE_LIT)
 bool IsTallGrassMaterial(float packedState)
 {
     return (((uint)round(packedState)) & 32u) != 0u;
@@ -124,13 +124,13 @@ float WrapTallGrassPhase(float phase)
 // The specialized PS inputs are intentionally sparse. D3D12 links the compiled stage signatures by
 // physical registers, so the direct viewer VS must omit exactly the same unused fields as the
 // instanced VS; compiling the generic TEXCOORD0..17 output against either compact PS is invalid.
-#if defined(REFERENCE_MODERN_STANDARD) || defined(REFERENCE_STARFIELD_DIFFUSE_LIT)
+#if defined(REFERENCE_STARFIELD_DIFFUSE_LIT)
 #define REFERENCE_SPECIALIZED_DIRECT_VERTEX 1
 #endif
-#if !defined(REFERENCE_SPECIALIZED_DIRECT_VERTEX) || defined(REFERENCE_MODERN_STANDARD_ALPHA_GREATER) || defined(REFERENCE_STARFIELD_DIFFUSE_LIT_ALPHA_GREATER)
+#if !defined(REFERENCE_SPECIALIZED_DIRECT_VERTEX) || defined(REFERENCE_STARFIELD_DIFFUSE_LIT_ALPHA_GREATER)
 #define REFERENCE_DIRECT_OUTPUT_ALPHA_STATE 1
 #endif
-#if !defined(REFERENCE_SPECIALIZED_DIRECT_VERTEX) || defined(REFERENCE_MODERN_STANDARD)
+#if !defined(REFERENCE_SPECIALIZED_DIRECT_VERTEX)
 #define REFERENCE_DIRECT_OUTPUT_MODERN_STATE 1
 #endif
 

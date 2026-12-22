@@ -38,8 +38,8 @@ public sealed class DoubleSidedNormalMapBasisSourceContractTests
             "src", "BethesdaMultitool", "Core", "Formats", "Nif", "Rendering", "Rasterization",
             "NifScanlineRasterizer.cs");
 
-        Assert.Equal(3, SourceContract.CountOccurrences(reference, "B = -B;"));
-        Assert.Equal(3, SourceContract.CountOccurrences(reference, "bool flipTangentBasis"));
+        Assert.Equal(2, SourceContract.CountOccurrences(reference, "B = -B;"));
+        Assert.Equal(2, SourceContract.CountOccurrences(reference, "bool flipTangentBasis"));
         SourceContract.AssertOrder(
             classicSkin,
             "geometricNormal = -geometricNormal;",

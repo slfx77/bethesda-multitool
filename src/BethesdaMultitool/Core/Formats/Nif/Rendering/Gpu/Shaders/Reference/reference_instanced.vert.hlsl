@@ -230,13 +230,13 @@ float ClassicSpecularLodFade(float4x4 world)
 // with the same family/alpha macros and omit the identical fields here; otherwise the generic
 // TEXCOORD0..17 output layout leaves (for example) TEXCOORD13 at o14 while the specialized PS
 // expects it at v11, and CreateGraphicsPipelineState rejects the pair with E_INVALIDARG.
-#if defined(REFERENCE_MODERN_STANDARD) || defined(REFERENCE_STARFIELD_DIFFUSE_LIT)
+#if defined(REFERENCE_STARFIELD_DIFFUSE_LIT)
 #define REFERENCE_SPECIALIZED_INSTANCED_VERTEX 1
 #endif
-#if !defined(REFERENCE_SPECIALIZED_INSTANCED_VERTEX) || defined(REFERENCE_MODERN_STANDARD_ALPHA_GREATER) || defined(REFERENCE_STARFIELD_DIFFUSE_LIT_ALPHA_GREATER)
+#if !defined(REFERENCE_SPECIALIZED_INSTANCED_VERTEX) || defined(REFERENCE_STARFIELD_DIFFUSE_LIT_ALPHA_GREATER)
 #define REFERENCE_INSTANCED_OUTPUT_ALPHA_STATE 1
 #endif
-#if !defined(REFERENCE_SPECIALIZED_INSTANCED_VERTEX) || defined(REFERENCE_MODERN_STANDARD)
+#if !defined(REFERENCE_SPECIALIZED_INSTANCED_VERTEX)
 #define REFERENCE_INSTANCED_OUTPUT_MODERN_STATE 1
 #endif
 

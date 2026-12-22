@@ -71,7 +71,7 @@ public sealed class StarfieldConstantLerpRenderPathSourceContractTests
         var shadow = SourceContract.ReadShaderSource("shadow.frag.hlsl");
         var starfieldBranch = SourceContract.Extract(
             fragment,
-            "#elif REFERENCE_STARFIELD_DIFFUSE_LIT\n",
+            "#if REFERENCE_STARFIELD_DIFFUSE_LIT\nfloat4 main(StarfieldDiffuseLitPSInput input)",
             "#else\nfloat4 main(PSInput input)");
         // The generic main's body: its signature sits in the REFERENCE_CAPTURE_COVERAGE split (dc2f858ab), so the
         // body starts after that split's #endif and is read up to the first ALPHA_TO_COVERAGE block.

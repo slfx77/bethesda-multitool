@@ -44,24 +44,6 @@ internal static class ShaderPermutations
         new("reference.vert.hlsl", "main", "vs_5_1", None, "per-draw blended reference path"),
         new("reference_instanced.vert.hlsl", "main", "vs_5_1", None, "instanced opaque reference path"),
         new("reference_instanced.vert.hlsl", "main", "vs_5_1",
-            [new ShaderMacro("REFERENCE_MODERN_STANDARD", "1")],
-            "modern standard compact stage-link signature: opaque"),
-        new("reference_instanced.vert.hlsl", "main", "vs_5_1",
-            [
-                new ShaderMacro("REFERENCE_MODERN_STANDARD", "1"),
-                new ShaderMacro("REFERENCE_MODERN_STANDARD_ALPHA_GREATER", "1")
-            ],
-            "modern standard compact stage-link signature: GREATER cutout"),
-        new("reference.vert.hlsl", "main", "vs_5_1",
-            [new ShaderMacro("REFERENCE_MODERN_STANDARD", "1")],
-            "direct-viewer modern standard compact stage-link signature: opaque"),
-        new("reference.vert.hlsl", "main", "vs_5_1",
-            [
-                new ShaderMacro("REFERENCE_MODERN_STANDARD", "1"),
-                new ShaderMacro("REFERENCE_MODERN_STANDARD_ALPHA_GREATER", "1")
-            ],
-            "direct-viewer modern standard compact stage-link signature: GREATER cutout"),
-        new("reference_instanced.vert.hlsl", "main", "vs_5_1",
             [new ShaderMacro("REFERENCE_STARFIELD_DIFFUSE_LIT", "1")],
             "Starfield diffuse-lit compact stage-link signature: opaque"),
         new("reference_instanced.vert.hlsl", "main", "vs_5_1",
@@ -96,22 +78,6 @@ internal static class ShaderPermutations
         new("reference.frag.hlsl", "main", "ps_5_1",
             [new ShaderMacro("ALPHA_TO_COVERAGE", "1"), new ShaderMacro("REFERENCE_CAPTURE_COVERAGE", "1")],
             "transparent capture A2C: null coverage output and opaque covered scene samples"),
-        new("reference.frag.hlsl", "main", "ps_5_1",
-            [new ShaderMacro("REFERENCE_MODERN_STANDARD", "1")],
-            "modern standard material: single-sided opaque"),
-        new("reference.frag.hlsl", "main", "ps_5_1",
-            [
-                new ShaderMacro("REFERENCE_MODERN_STANDARD", "1"),
-                new ShaderMacro("REFERENCE_MODERN_STANDARD_ALPHA_GREATER", "1")
-            ],
-            "modern standard material: single-sided GREATER cutout"),
-        new("reference.frag.hlsl", "main", "ps_5_1",
-            [
-                new ShaderMacro("REFERENCE_MODERN_STANDARD", "1"),
-                new ShaderMacro("REFERENCE_MODERN_STANDARD_ALPHA_GREATER", "1"),
-                new ShaderMacro("REFERENCE_MODERN_STANDARD_DOUBLE_SIDED", "1")
-            ],
-            "modern standard material: double-sided GREATER cutout"),
         new("reference.frag.hlsl", "main", "ps_5_1",
             [new ShaderMacro("REFERENCE_STARFIELD_DIFFUSE_LIT", "1")],
             "Starfield diffuse-lit material: single-sided opaque"),

@@ -196,9 +196,6 @@ public static class Program
                     ["shadows"] = EnvironmentVariables.Get(EnvironmentVariables.Viewer.Shadows),
                     ["referenceOpaqueIndirect"] =
                         EnvironmentVariables.Get(EnvironmentVariables.Viewer.ReferenceOpaqueIndirect),
-                    ["referenceModernStandardShader"] =
-                        EnvironmentVariables.Get(
-                            EnvironmentVariables.Viewer.ReferenceModernStandardShader),
                     ["referenceStaticOpaquePacket"] =
                         EnvironmentVariables.Get(
                             EnvironmentVariables.Viewer.ReferenceStaticOpaquePacket),

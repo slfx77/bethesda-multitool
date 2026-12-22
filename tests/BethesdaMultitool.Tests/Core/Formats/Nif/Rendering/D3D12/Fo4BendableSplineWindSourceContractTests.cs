@@ -143,12 +143,9 @@ public sealed class Fo4BendableSplineWindSourceContractTests
         Assert.DoesNotContain("Fallout4", packet, StringComparison.Ordinal);
         Assert.Contains("StaticOpaquePacketGame.Fallout76 or StaticOpaquePacketGame.Starfield",
             packet, StringComparison.Ordinal);
-        Assert.Contains("private const uint TreeAnimationFeatureMask = 1u << 17;", modern,
-            StringComparison.Ordinal);
-        Assert.Contains(
-            "(facts.TextureFeatureMask & ~TreeAnimationFeatureMask) != ModernSpecularMapFeatureMask",
-            modern,
-            StringComparison.Ordinal);
+        // The modern-standard lane is Starfield's diffuse-lit family alone; it has no Fallout branch.
+        Assert.DoesNotContain("Fallout4", modern, StringComparison.Ordinal);
+        Assert.DoesNotContain("Fallout76", modern, StringComparison.Ordinal);
     }
 
     private static string D3D12Source(string fileName)
