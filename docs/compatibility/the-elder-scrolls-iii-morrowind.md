@@ -6,54 +6,54 @@ Verified as of 2026-12-15. [All games](README.md) · [Back to the README](../../
 
 | Release                         | Records | Dialogue | Audio | Video | Mesh | World | NPC construction | Saves |
 | ------------------------------- | ------- | -------- | ----- | ----- | ---- | ----- | ---------------- | ----- |
-| PC                              | ✓       | ✓        | ◐     | ◐     | ✓    | ◐     | ◐                | ◐     |
-| PC (install CDs)                | ◐       | ◐        | ◐     | ◐     | ✓    | ◐     | ◐                | ◐     |
-| PC (Tribunal and Bloodmoon CDs) | ◐       | ◐        | ◐     | ◐     | ◐    | ◐     | ◐                | ◐     |
-| Xbox                            | ✓       | ✓        | ◐     | ◐     | ◐    | ◐     | ◐                | ?     |
-| Construction Set (PC)           | n/a     | n/a      | n/a   | n/a   | ✓    | n/a   | n/a              | n/a   |
+| PC                              | ✅      | ✅       | ⭕    | ⭕    | ✅   | ⭕    | ⭕               | ⭕    |
+| PC (install CDs)                | ⭕      | ⭕       | ⭕    | ⭕    | ✅   | ⭕    | ⭕               | ⭕    |
+| PC (Tribunal and Bloodmoon CDs) | ⭕      | ⭕       | ⭕    | ⭕    | ⭕   | ⭕    | ⭕               | ⭕    |
+| Xbox                            | ✅      | ✅       | ⭕    | ⭕    | ⭕   | ⭕    | ⭕               | ?     |
+| Construction Set (PC)           | n/a     | n/a      | n/a   | n/a   | ✅   | n/a   | n/a              | n/a   |
 
 - **PC:** Steam (2026-6-15 update) with Tribunal and Bloodmoon (open `Data Files`).
-  - Records (✓): Labeled fields, links, scripts; expansions load
-  - Dialogue (✓): Topic tree, choices walked, expansions merged
-  - Audio (◐): Voices, effects, music reach player; not yet played
-  - Video (◐): 17 Bink movies decode, 14 with sound (tests)
-  - Mesh (✓): Previews, thumbnails, built-in idles
-  - World (◐): Terrain, objects, weather; creatures in 3D; no people drawn
-  - NPC construction (◐): Built from body parts; seen, not yet accepted
-  - Saves (◐): CLI shows person, skills, items, place, picture and map; Explore lists the records
+  - Records (✅): Labeled fields, links, scripts; expansions load
+  - Dialogue (✅): Topic tree, choices walked, expansions merged
+  - Audio (⭕): Voices, effects, music reach player; not yet played
+  - Video (⭕): 17 Bink movies decode, 14 with sound (tests)
+  - Mesh (✅): Previews, thumbnails, built-in idles
+  - World (⭕): Terrain, objects, weather; creatures in 3D; no people drawn
+  - NPC construction (⭕): Built from body parts; seen, not yet accepted
+  - Saves (⭕): CLI shows person, skills, items, place, picture and map; Explore lists the records
 - **PC (install CDs):** PC CDs 2002-4-26, 2003-9-10, 2004-8-11.
-  - Records (◐): Disc master read in place; records seen
-  - Dialogue (◐): Disc master read in place; dialogue seen
-  - Audio (◐): Every sound reaches the player (tests); unheard
-  - Video (◐): Loose Bink movies decode, with sound (tests)
-  - Mesh (✓): Installer models previewed and tiled (seen)
-  - World (◐): Disc read in place: land and preview (tests)
-  - NPC construction (◐): Actors built from the disc in place (tests)
-  - Saves (◐): As Steam: CLI save view; Explore lists the records
+  - Records (⭕): Disc master read in place; records seen
+  - Dialogue (⭕): Disc master read in place; dialogue seen
+  - Audio (⭕): Every sound reaches the player (tests); unheard
+  - Video (⭕): Loose Bink movies decode, with sound (tests)
+  - Mesh (✅): Installer models previewed and tiled (seen)
+  - World (⭕): Disc read in place: land and preview (tests)
+  - NPC construction (⭕): Actors built from the disc in place (tests)
+  - Saves (⭕): As Steam: CLI save view; Explore lists the records
 - **PC (Tribunal and Bloodmoon CDs):** Tribunal CDs 2002-10-30, 2003-9-12; Bloodmoon CD 2003-5-1.
-  - Records (◐): Expansion masters read in place (tests)
-  - Dialogue (◐): Expansion topics and lines read in place (tests)
-  - Audio (◐): Every sound reaches the player (tests); unheard
-  - Video (◐): Bloodmoon's 10 cabinet movies decode, with sound (tests)
-  - Mesh (◐): Installer models textured (seen); idles faint
-  - World (◐): Bloodmoon's Solstheim land read in place (tests)
-  - NPC construction (◐): Built over the disc's Morrowind.esm (tests)
-  - Saves (◐): As Morrowind: CLI save view; Explore lists the records
+  - Records (⭕): Expansion masters read in place (tests)
+  - Dialogue (⭕): Expansion topics and lines read in place (tests)
+  - Audio (⭕): Every sound reaches the player (tests); unheard
+  - Video (⭕): Bloodmoon's 10 cabinet movies decode, with sound (tests)
+  - Mesh (⭕): Installer models textured (seen); idles faint
+  - World (⭕): Bloodmoon's Solstheim land read in place (tests)
+  - NPC construction (⭕): Built over the disc's Morrowind.esm (tests)
+  - Saves (⭕): As Morrowind: CLI save view; Explore lists the records
 - **Xbox:** Xbox 2002-5-18; Game of the Year Edition Xbox 2003-10-21 (open `Data Files`).
-  - Records (✓): Labeled values, links, scripts as on Steam
-  - Dialogue (✓): Topic tree, choices walked, voice lines load
-  - Audio (◐): Voices decode and load; not yet played
-  - Video (◐): 8 and 18 Bink movies decode, with sound (tests)
-  - Mesh (◐): Tiles, previews, dynamo clip seen
-  - World (◐): Seen in the app; creatures in 3D; no people drawn
-  - NPC construction (◐): NPCs and creatures built from the disc; not yet seen
+  - Records (✅): Labeled values, links, scripts as on Steam
+  - Dialogue (✅): Topic tree, choices walked, voice lines load
+  - Audio (⭕): Voices decode and load; not yet played
+  - Video (⭕): 8 and 18 Bink movies decode, with sound (tests)
+  - Mesh (⭕): Tiles, previews, dynamo clip seen
+  - World (⭕): Seen in the app; creatures in 3D; no people drawn
+  - NPC construction (⭕): NPCs and creatures built from the disc; not yet seen
   - Saves (?): No Xbox save available to test
 - **Construction Set (PC):** Discs 2002-4-18 and 2002-9-9.
   - Records (n/a): No master
   - Dialogue (n/a): No master
   - Audio (n/a): Editor discs hold no sound files
   - Video (n/a): Editor discs ship no movies
-  - Mesh (✓): Textured, clips play; Guar tan (seen)
+  - Mesh (✅): Textured, clips play; Guar tan (seen)
   - World (n/a): Editor disc; no master
   - NPC construction (n/a): No master, so no actors
   - Saves (n/a): Editor discs; no game, no saves
@@ -62,6 +62,6 @@ Verified as of 2026-12-15. [All games](README.md) · [Back to the README](../../
 
 - Note: Placed NPCs and creatures are not drawn on the map (among the plugin games, Fallout 3 and New Vegas draw them, and since November 23 the Maps 3D view of a Fallout 4 or Fallout 76 master opened alone draws its placed NPCs, not yet looked at in the app). On the Xbox releases, the Dialogue and Records cells are Yes since November 24, checked in the app on both Xbox masters; the World cell is Partial since November 30, when both Xbox masters were opened in Explore > Maps (no NPCs drawn).
 
-Symbols: **✓** (Yes) works in the app; **◐** (Partial) works, with the gaps listed under the table; **✗** (No) not available; **CLI** the command line has it and the GUI does not yet; **?** (Unknown) not enough evidence yet to rate it, usually because it has not been tried on that build; **n/a** (N/A) the build has no such content; **⊘** (Unsupported) a release that is out of scope: no support is planned.
+Symbols: **✅** (Yes) works in the app; **⭕** (Partial) works, with the gaps listed under the table; **❌** (No) not available; **CLI** the command line has it and the GUI does not yet; **?** (Unknown) not enough evidence yet to rate it, usually because it has not been tried on that build; **n/a** (N/A) the build has no such content; **⊘** (Unsupported) a release that is out of scope: no support is planned.
 
 Columns: **Records**: record views, formatting and scripts; **Dialogue**: conversation trees, stepping and speakers; **Audio**: sound effects, voices and music; **Video**: movies; **Mesh**: model previews, thumbnails and animation; **World**: 2D and 3D maps; **NPC construction**: everything that decides how an NPC or creature looks: race, FaceGen, head parts, hair, body, equipment and tints; sprites in the classic games; **Saves**: saved games.

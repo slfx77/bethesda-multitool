@@ -6,22 +6,22 @@ Verified as of 2026-12-15. [All games](README.md) · [Back to the README](../../
 
 | Release | Records | Dialogue | Audio | Video | Mesh | World | NPC construction | Saves |
 | ------- | ------- | -------- | ----- | ----- | ---- | ----- | ---------------- | ----- |
-| J2ME    | ◐       | ◐        | n/a   | n/a   | ◐    | ◐     | ◐                | ◐     |
+| J2ME    | ⭕      | ⭕       | n/a   | n/a   | ⭕   | ⭕    | ⭕               | ⭕    |
 
 - **J2ME:** Final J2ME release (the JAR or its unpacked folder).
-  - Records (◐): 482 records; columns named from the game's code
-  - Dialogue (◐): NPC strings as flat groups
+  - Records (⭕): 482 records; columns named from the game's code
+  - Dialogue (⭕): NPC strings as flat groups
   - Audio (n/a): Ships no sounds and no audio code
   - Video (n/a): Ships no movie files
-  - Mesh (◐): GLB and Blender export from Explore > Maps
-  - World (◐): Floor plans, 3D maps, Original Art, Game lens, fog, objects
-  - NPC construction (◐): 42 monsters, 5 people, 4 champions; game's figures
-  - Saves (◐): FreeJ2ME-Plus saves open in Explore's file picker and the CLI
+  - Mesh (⭕): GLB and Blender export from Explore > Maps
+  - World (⭕): Floor plans, 3D maps, Original Art, Game lens, fog, objects
+  - NPC construction (⭕): 42 monsters, 5 people, 4 champions; game's figures
+  - Saves (⭕): FreeJ2ME-Plus saves open in Explore's file picker and the CLI
 
 ## Notes
 
 - Note: The delivered Windows and Ubuntu alpha CLIs on Bethesda `b2dde067` and Shared `654c9446` decoded the original Stormhold and Dawnstar saves. The complete 364-line Stormhold and 838-line Dawnstar transcripts matched across both platforms and matched the earlier `eb8610494` portable Windows run. The Windows donor `c47d6014` on Shared `010a88c0` also reproduced both complete alpha outputs after CRLF-to-LF normalization. The combined Windows package `92036b4a` on Shared `009448eb` also matched every decoded line from the original saves and preserved both original JAR and save hashes. Exact source and transcript digests.
 
-Symbols: **✓** (Yes) works in the app; **◐** (Partial) works, with the gaps listed under the table; **✗** (No) not available; **CLI** the command line has it and the GUI does not yet; **?** (Unknown) not enough evidence yet to rate it, usually because it has not been tried on that build; **n/a** (N/A) the build has no such content; **⊘** (Unsupported) a release that is out of scope: no support is planned.
+Symbols: **✅** (Yes) works in the app; **⭕** (Partial) works, with the gaps listed under the table; **❌** (No) not available; **CLI** the command line has it and the GUI does not yet; **?** (Unknown) not enough evidence yet to rate it, usually because it has not been tried on that build; **n/a** (N/A) the build has no such content; **⊘** (Unsupported) a release that is out of scope: no support is planned.
 
 Columns: **Records**: record views, formatting and scripts; **Dialogue**: conversation trees, stepping and speakers; **Audio**: sound effects, voices and music; **Video**: movies; **Mesh**: model previews, thumbnails and animation; **World**: 2D and 3D maps; **NPC construction**: everything that decides how an NPC or creature looks: race, FaceGen, head parts, hair, body, equipment and tints; sprites in the classic games; **Saves**: saved games.
