@@ -43,6 +43,7 @@ public sealed partial class AssetBrowserTab
     private AssetGalleryThumbnailViewport? _thumbnailViewport;
     private AssetGalleryProjection? _galleryProjection;
     private DisplayLanguage? _galleryLanguage;
+    private LocalizationController? _galleryLocalization;
     private Task _galleryInitialization = Task.CompletedTask;
     private bool _updatingGallery;
     private bool _gallerySettingsFailed;
@@ -74,6 +75,7 @@ public sealed partial class AssetBrowserTab
     private void InitializeGallery(LocalizationController localization)
     {
         _galleryLanguage = localization.Language;
+        _galleryLocalization = localization;
         _galleryLanguage.Changed += GalleryLanguageChanged;
         GalleryLocation.Initialize(localization);
         GalleryLocation.UpRequested += (_, _) => GoUpOneLevel();
@@ -245,6 +247,7 @@ public sealed partial class AssetBrowserTab
         var changed = projection.TryShowScope(node, actors: null);
         if (changed)
         {
+            ShowNoMatches(false); // the new scope's own order says it again
             ReleaseGalleryTiles();
             RefreshKindCounts();
             ShowGalleryColumns();
@@ -406,12 +409,22 @@ public sealed partial class AssetBrowserTab
         }
 
         _galleryPublishedState = new AssetGalleryOrderState(projection.Items, projection.Kinds, projection.Query, sort);
+        ShowNoMatches(order.Length == 0 && (projection.Query.Length > 0 || _kindFilter.IsActive));
         // A reveal waiting for this order (RevealGalleryTile) shows its tile now.
         BringGalleryRevealIntoView();
         if (published)
         {
             LogMadeTiles("published");
             DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => LogMadeTiles("after layout"));
+        }
+    }
+
+    // Says in the empty list that the search or the type filter left nothing; an empty folder says nothing.
+    private void ShowNoMatches(bool show)
+    {
+        if (_galleryLocalization is { } localization)
+        {
+            AssetGalleryView.ShowNoMatches(localization, show);
         }
     }
 

@@ -86,6 +86,8 @@ internal sealed class AssetResultsToolbar : IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(localization);
         _localization = localization;
+        BindShared(View.ToggleTree, AutomationProperties.NameProperty, "Layout.Assets.Tree");
+        BindShared(View.ToggleTree, ToolTipService.ToolTipProperty, "Layout.Assets.Tree");
         BindShared(View.Search, TextBox.PlaceholderTextProperty, "Browser.Search");
         BindShared(View.Search, AutomationProperties.NameProperty, "Browser.Search");
         BindShared(View.Sort, AutomationProperties.NameProperty, "Browser.Sort");

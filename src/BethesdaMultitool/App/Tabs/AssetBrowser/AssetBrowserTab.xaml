@@ -105,7 +105,6 @@
                       <Grid x:Name="AssetDetailsHeader" Style="{StaticResource MultitoolColumnHeaderGridStyle}"
                             AutomationProperties.AutomationId="Assets.Details.Header">
                         <Button Tag="name" Style="{StaticResource MultitoolSortableColumnHeaderButtonStyle}"
-                                Padding="4,0"
                                 live:RuntimeLocalization.Uid="AssetDetails_SortName"
                                 AutomationProperties.AutomationId="Assets.Details.Sort.Name">
                           <StackPanel Orientation="Horizontal" Spacing="4">
@@ -114,7 +113,7 @@
                           </StackPanel>
                         </Button>
                         <Button Tag="type" Style="{StaticResource MultitoolSortableColumnHeaderButtonStyle}"
-                                Padding="4,0"
+                                Margin="0,0,8,0"
                                 live:RuntimeLocalization.Uid="AssetDetails_SortType"
                                 AutomationProperties.AutomationId="Assets.Details.Sort.Type">
                           <StackPanel Orientation="Horizontal" Spacing="4">
@@ -123,7 +122,7 @@
                           </StackPanel>
                         </Button>
                         <Button Tag="size" Style="{StaticResource MultitoolSortableColumnHeaderButtonStyle}"
-                                HorizontalContentAlignment="Right" Padding="4,0"
+                                HorizontalContentAlignment="Right" Margin="0,0,8,0"
                                 live:RuntimeLocalization.Uid="AssetDetails_SortSize"
                                 AutomationProperties.AutomationId="Assets.Details.Sort.Size">
                           <StackPanel Orientation="Horizontal" Spacing="4">
@@ -132,7 +131,7 @@
                           </StackPanel>
                         </Button>
                         <Button Tag="folder" Style="{StaticResource MultitoolSortableColumnHeaderButtonStyle}"
-                                Padding="4,0"
+                                Margin="4,0"
                                 live:RuntimeLocalization.Uid="AssetDetails_SortFolder"
                                 AutomationProperties.AutomationId="Assets.Details.Sort.Folder">
                           <StackPanel Orientation="Horizontal" Spacing="4">
@@ -141,7 +140,7 @@
                           </StackPanel>
                         </Button>
                         <Button Tag="modified" Style="{StaticResource MultitoolSortableColumnHeaderButtonStyle}"
-                                Padding="4,0"
+                                Margin="4,0"
                                 live:RuntimeLocalization.Uid="AssetDetails_SortModified"
                                 AutomationProperties.AutomationId="Assets.Details.Sort.Modified">
                           <StackPanel Orientation="Horizontal" Spacing="4">
@@ -150,7 +149,7 @@
                           </StackPanel>
                         </Button>
                         <Button Tag="format" Style="{StaticResource MultitoolSortableColumnHeaderButtonStyle}"
-                                Padding="4,0"
+                                Margin="4,0"
                                 live:RuntimeLocalization.Uid="AssetDetails_SortFormat"
                                 AutomationProperties.AutomationId="Assets.Details.Sort.Format">
                           <StackPanel Orientation="Horizontal" Spacing="4">
@@ -159,7 +158,7 @@
                           </StackPanel>
                         </Button>
                         <Button Tag="dimensions" Style="{StaticResource MultitoolSortableColumnHeaderButtonStyle}"
-                                Padding="4,0"
+                                Margin="4,0"
                                 live:RuntimeLocalization.Uid="AssetDetails_SortDimensions"
                                 AutomationProperties.AutomationId="Assets.Details.Sort.Dimensions">
                           <StackPanel Orientation="Horizontal" Spacing="4">
@@ -168,7 +167,7 @@
                           </StackPanel>
                         </Button>
                         <Button Tag="frames" Style="{StaticResource MultitoolSortableColumnHeaderButtonStyle}"
-                                HorizontalContentAlignment="Right" Padding="4,0"
+                                HorizontalContentAlignment="Right" Margin="0,0,8,0"
                                 live:RuntimeLocalization.Uid="AssetDetails_SortFrames"
                                 AutomationProperties.AutomationId="Assets.Details.Sort.Frames">
                           <StackPanel Orientation="Horizontal" Spacing="4">
@@ -177,7 +176,7 @@
                           </StackPanel>
                         </Button>
                         <Button Tag="duration" Style="{StaticResource MultitoolSortableColumnHeaderButtonStyle}"
-                                HorizontalContentAlignment="Right" Padding="4,0"
+                                HorizontalContentAlignment="Right" Margin="0,0,8,0"
                                 live:RuntimeLocalization.Uid="AssetDetails_SortDuration"
                                 AutomationProperties.AutomationId="Assets.Details.Sort.Duration">
                           <StackPanel Orientation="Horizontal" Spacing="4">
@@ -186,7 +185,7 @@
                           </StackPanel>
                         </Button>
                         <Button Tag="source" Style="{StaticResource MultitoolSortableColumnHeaderButtonStyle}"
-                                Padding="4,0"
+                                Margin="4,0"
                                 live:RuntimeLocalization.Uid="AssetDetails_SortSource"
                                 AutomationProperties.AutomationId="Assets.Details.Sort.Source">
                           <StackPanel Orientation="Horizontal" Spacing="4">
