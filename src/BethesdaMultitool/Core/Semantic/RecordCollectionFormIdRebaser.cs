@@ -25,6 +25,13 @@ internal static class RecordCollectionFormIdRebaser
     private static readonly ConcurrentDictionary<Type, PropertyInfo[]> WritablePropertyCache = new();
 
     /// <summary>
+    ///     Model types the activator refused for want of a public parameterless constructor (positional records). It
+    ///     throws that on every call, and one load order with DLC asks tens of thousands of times, so the refusal is
+    ///     remembered per type. The refusal depends on the type alone.
+    /// </summary>
+    private static readonly ConcurrentDictionary<Type, bool> RefusedModelTypes = new();
+
+    /// <summary>
     ///     Deep-clones a record collection, rewriting every registered FormID-bearing property through
     ///     <paramref name="mapFormId" />.
     /// </summary>
@@ -333,21 +340,41 @@ internal static class RecordCollectionFormIdRebaser
     {
         var modelType = model.GetType();
         object clone;
+        var askedActivator = false;
         try
         {
-            clone = model switch
+            switch (model)
             {
                 // Preserve the weather's internal, FormID-free loaded colour table when rebasing public references.
-                WeatherRecord weather => weather with { },
+                case WeatherRecord weather:
+                    clone = weather with { };
+                    break;
                 // Preserve where the nav mesh bytes are read from. They keep the plugin's own FormIDs, read or held.
-                NavMeshRecord { RawSubrecordsSource: not null } navMesh => navMesh with { },
-                LandVisualData { IsReadOnDemand: true } land => land.WithMappedTextures(id => (uint)CloneValue(id,
-                    nameof(LandTextureLayer.TextureFormId), mapFormId, game, mapScriptReference)!),
-                _ => Activator.CreateInstance(modelType)!
-            };
+                case NavMeshRecord { RawSubrecordsSource: not null } navMesh:
+                    clone = navMesh with { };
+                    break;
+                case LandVisualData { IsReadOnDemand: true } land:
+                    clone = land.WithMappedTextures(id => (uint)CloneValue(id,
+                        nameof(LandTextureLayer.TextureFormId), mapFormId, game, mapScriptReference)!);
+                    break;
+                default:
+                    if (RefusedModelTypes.ContainsKey(modelType))
+                    {
+                        return model;
+                    }
+
+                    askedActivator = true;
+                    clone = Activator.CreateInstance(modelType)!;
+                    break;
+            }
         }
         catch (MissingMethodException)
         {
+            if (askedActivator)
+            {
+                RefusedModelTypes.TryAdd(modelType, true);
+            }
+
             return model;
         }
 
