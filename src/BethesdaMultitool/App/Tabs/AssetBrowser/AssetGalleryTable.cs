@@ -262,15 +262,15 @@ internal sealed class AssetGalleryTable : IAsyncDisposable
     private static GridLength DefaultWidth(AssetGalleryColumn column) => column switch
     {
         AssetGalleryColumn.Name => new GridLength(1, GridUnitType.Star),
-        AssetGalleryColumn.Folder => new GridLength(140),
-        AssetGalleryColumn.Modified => new GridLength(150),
+        AssetGalleryColumn.Folder => new GridLength(134),
+        AssetGalleryColumn.Modified => new GridLength(138),
         AssetGalleryColumn.Type => new GridLength(88),
-        AssetGalleryColumn.Format => new GridLength(150),
+        AssetGalleryColumn.Format => new GridLength(110),
         AssetGalleryColumn.Size => new GridLength(76),
-        AssetGalleryColumn.Dimensions => new GridLength(104),
+        AssetGalleryColumn.Dimensions => new GridLength(96),
         AssetGalleryColumn.Frames => new GridLength(68),
         AssetGalleryColumn.Duration => new GridLength(80),
-        AssetGalleryColumn.Source => new GridLength(140),
+        AssetGalleryColumn.Source => new GridLength(124),
         _ => throw new ArgumentOutOfRangeException(nameof(column), column, "Not a Details column.")
     };
 
