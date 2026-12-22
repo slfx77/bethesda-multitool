@@ -47,6 +47,10 @@ namespace BethesdaMultitool;
 ///     reference animation and wind, the sky and clouds and the water are drawn at this time instead of the live
 ///     clocks, as a pinned capture draws them. Null on every other frame.
 /// </param>
+/// <param name="PinnedShadowPrime">
+///     This pinned frame is the readback's prime frame: it renders every sun-shadow cascade at the pinned time and
+///     records no readback, so the next pinned frame samples shadows drawn at that time. False on every other frame.
+/// </param>
 /// <param name="HiddenCategories">
 ///     The view's hidden placed-object categories: the control's live set, which the body does not change.
 /// </param>
@@ -87,6 +91,7 @@ internal readonly record struct LiveFrameInputs(
     float? WindStrength,
     float WindClockSeconds,
     float? PinnedAnimationSeconds,
+    bool PinnedShadowPrime,
     IReadOnlyCollection<PlacedObjectCategory> HiddenCategories,
     float CompositionScaleX,
     float CompositionScaleY,

@@ -257,13 +257,19 @@ public sealed partial class WorldView3DControl
     ///         re-creates on an aspect change, so alternating live frames and captures is safe.
     ///     </para>
     /// </summary>
+    /// <param name="animationTimeSeconds">
+    ///     The capture's pinned clock, as the capture's own sky draw receives it; null keeps the live cloud scroll.
+    ///     Without it the reflected clouds stood wherever the live scroll had stopped, so two launches of one pinned
+    ///     capture reflected different clouds (R0 census, Dec 9: the New Vegas water poses).
+    /// </param>
     private bool TryRenderCaptureWaterReflection(
         Vortice.Direct3D12.ID3D12GraphicsCommandList cmd,
         Matrix4x4 viewProjSky,
         SceneSkyColorTransform sceneSkyTransform,
         GpuOffscreenSceneTarget12 target,
         FrameWorldContext world,
-        (Vector3 Right, Vector3 Up)? billboardBasis = null)
+        (Vector3 Right, Vector3 Up)? billboardBasis = null,
+        float? animationTimeSeconds = null)
     {
         if (!WaterReflectionActive || _water is null ||
             !TryEnsureWaterReflectionTarget(target.Width, target.Height) ||
@@ -288,6 +294,7 @@ public sealed partial class WorldView3DControl
             // integrates once per Render, so advancing here would drift the reflected clouds off
             // the sky's own.
             RenderSky(Matrix4x4.CreateScale(1f, 1f, -1f) * viewProjSky, Vector3.Zero, world, billboardBasis,
+                animationTimeSeconds: animationTimeSeconds,
                 skyColorTransform: sceneSkyTransform, advanceCloudScroll: false, waterReflection: true);
             // Bind only when THIS capture's copy actually recorded — a failed prepare would hand
             // water a never-written image.
@@ -911,7 +918,8 @@ public sealed partial class WorldView3DControl
                     // will overwrite the target with mirrored scene content anyway.
                     _captureWaterReflectionBound = !captureSceneMirrorPlanned &&
                                                    TryRenderCaptureWaterReflection(cmd, viewProjSky, sceneSkyTransform,
-                                                       target, captureInputs.World);
+                                                       target, captureInputs.World,
+                                                       animationTimeSeconds: animationTimeSeconds);
                 }
 
                 // As the live frame (FO76-CLIPMAP-DRAW design 4.1, R2-30): the grids stand in for the near terrain when

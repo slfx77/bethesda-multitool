@@ -10,11 +10,20 @@ namespace BethesdaMultitool;
 ///     depend on how long the launch ran. Eye adaptation keeps its live history, as in a pinned capture: the tonemap on
 ///     screen divides by a running adapted average, and a settled static view has converged. Ordinary frames are not
 ///     touched: with nothing armed every frame gets null and runs the live clocks.
+///     <para>
+///         Two frames are pinned, as a pinned capture primes before it reads back. The main pass samples the sun shadow
+///         map that the previous frame recorded last, and cascades the scene does not refresh every frame hold content
+///         from older frames, so a single pinned frame still showed the live clock's poses in its shadows (R0 census,
+///         Dec 9: the Goodsprings windmill blades lit in one launch and shadowed in the other). The first pinned frame
+///         is the prime frame (<see cref="TakePrime" />): it renders every cascade at the pinned time and records no
+///         readback. The second, still pinned, samples those cascades and is the frame read back.
+///     </para>
 /// </summary>
 internal sealed class ProfilerBackBufferClock
 {
     private GpuBackBufferReadback12? _request;
     private float _seconds;
+    private bool _primeTaken;
 
     /// <summary>The pinned time while a readback is armed with one; null otherwise.</summary>
     public float? PinnedSeconds => _request is null ? null : _seconds;
@@ -31,6 +40,7 @@ internal sealed class ProfilerBackBufferClock
 
         _request = request;
         _seconds = seconds;
+        _primeTaken = false;
     }
 
     /// <summary>
@@ -51,5 +61,21 @@ internal sealed class ProfilerBackBufferClock
         }
 
         return _seconds;
+    }
+
+    /// <summary>
+    ///     Whether the frame that starts now is the armed readback's prime frame: true once, for the first frame after
+    ///     <see cref="Arm" />, and false on every other frame and while nothing is armed. Call it after
+    ///     <see cref="ForNextFrame" /> for the same frame, which disarms the clock once the readback is recorded.
+    /// </summary>
+    public bool TakePrime()
+    {
+        if (_request is null || _primeTaken)
+        {
+            return false;
+        }
+
+        _primeTaken = true;
+        return true;
     }
 }

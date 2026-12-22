@@ -187,6 +187,33 @@ public sealed class CaptureShadowPrimingSourceContractTests
         Assert.DoesNotContain("buffer.Dispose(", compute, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    ///     The pinned live readback (R0 instrument 5) primes as a pinned capture does: its first pinned frame draws
+    ///     every sun-shadow cascade at the pinned time and records no readback, and the next pinned frame is the one
+    ///     read back.
+    /// </summary>
+    [Fact]
+    public void PinnedLiveReadbackPrimesEveryCascadeOneFrameBeforeItsCopy()
+    {
+        var clock = SourceContract.ReadAppSource("ProfilerBackBufferClock.cs");
+        SourceContract.AssertOrder(clock,
+            "public bool TakePrime()",
+            "if (_request is null || _primeTaken)",
+            "_primeTaken = true;");
+        var frame = SourceContract.ReadAppSource("WorldView3DControl.Frame.cs");
+        SourceContract.AssertOrder(frame,
+            "PinnedAnimationSeconds: _profilerBackBufferClock.ForNextFrame(_profilerBackBufferReadback),",
+            "PinnedShadowPrime: _profilerBackBufferClock.TakePrime(),");
+        SourceContract.AssertOrder(frame,
+            "if (inputs.PinnedShadowPrime)",
+            "RecordSunShadowPass(cmd, referenceRenderOrigin, inputs.CameraPosition, forceCurrentLadder: true);",
+            "RecordSunShadowPass(cmd, referenceRenderOrigin, inputs.CameraPosition);",
+            "var backBufferReadback = _profilerBackBufferReadback;",
+            "if (inputs.PinnedShadowPrime)",
+            "backBufferReadback = null;",
+            "TryRecordProfilerBackBufferCopy(backBufferReadback, recorder, backBuffer, surface, frameNumber)");
+    }
+
     private static string CaptureLoop()
     {
         return SourceContract.Extract(

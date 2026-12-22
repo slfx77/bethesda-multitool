@@ -54,6 +54,8 @@ public sealed class RendererProfilerPoseListTests
         Assert.Equal(("NVWastelandCloudy", 3f, 1.5f, 90f),
             (settlement.WeatherEditorId, settlement.GameDay, settlement.AnimationTimeSeconds,
                 settlement.CameraYawDegrees));
+        // Every pose capture starts from cleared adapted light, so two launches expose it alike.
+        Assert.All(read.Plan.Steps, static step => Assert.True(step.ClearAdaptedLightBeforeCapture));
         var skipped = Assert.Single(read.Skipped);
         Assert.Equal("fnv-i", skipped.PoseId);
         Assert.Contains("--capture-interior", skipped.Reason, StringComparison.Ordinal);

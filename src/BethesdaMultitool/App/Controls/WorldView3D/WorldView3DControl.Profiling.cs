@@ -853,7 +853,9 @@ public sealed partial class WorldView3DControl
     ///     Profiler hook: reads back the swap chain's back buffer of the NEXT live frame this control presents. That
     ///     frame records the copy in place of its final RENDER_TARGET to PRESENT transition, after the tonemap and every
     ///     LDR overlay, so the bytes are the presented image; a worker waits for the frame's fence. Ordinary frames see
-    ///     a null request and record exactly what they always did. UI thread only; one request at a time.
+    ///     a null request and record exactly what they always did. UI thread only; one request at a time. With a pinned
+    ///     clock the frame read back is the second one: the first primes the sun shadows at the pinned time
+    ///     (<see cref="ProfilerBackBufferClock" />).
     /// </summary>
     internal Task<GpuBackBufferReadbackResult> Profiler_ReadBackNextPresentedFrameAsync(
         float? pinnedAnimationSeconds = null)

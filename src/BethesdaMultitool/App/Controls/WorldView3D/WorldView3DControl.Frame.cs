@@ -615,6 +615,7 @@ public sealed partial class WorldView3DControl
             WindStrength: _windStrength,
             WindClockSeconds: _windClockSeconds,
             PinnedAnimationSeconds: _profilerBackBufferClock.ForNextFrame(_profilerBackBufferReadback),
+            PinnedShadowPrime: _profilerBackBufferClock.TakePrime(),
             HiddenCategories: _hiddenCategories,
             CompositionScaleX: RenderPanel.CompositionScaleX,
             CompositionScaleY: RenderPanel.CompositionScaleY,
@@ -2541,7 +2542,18 @@ public sealed partial class WorldView3DControl
             }
 
             segmentStarted = StartProfileTimestamp();
-            RecordSunShadowPass(cmd, referenceRenderOrigin, inputs.CameraPosition);
+            if (inputs.PinnedShadowPrime)
+            {
+                // The profiler's pinned readback primes: every cascade is drawn from this frame's pinned poses, so
+                // the next frame, the one read back, samples no shadow drawn at a live-clock time
+                // (ProfilerBackBufferClock).
+                RecordSunShadowPass(cmd, referenceRenderOrigin, inputs.CameraPosition, forceCurrentLadder: true);
+            }
+            else
+            {
+                RecordSunShadowPass(cmd, referenceRenderOrigin, inputs.CameraPosition);
+            }
+
             shadowMs = ElapsedMilliseconds(segmentStarted);
             _gpuTimestampProfiler12?.Write(cmd, GpuTimestampRegion.ShadowEnd);
         }
@@ -2655,6 +2667,12 @@ public sealed partial class WorldView3DControl
         // field read and the frame records exactly what it always did. When armed, the copy takes the place of
         // FinishBackBuffer's RENDER_TARGET to PRESENT transition, after the last draw into the back buffer.
         var backBufferReadback = _profilerBackBufferReadback;
+        if (inputs.PinnedShadowPrime)
+        {
+            // The pinned readback's prime frame presents as usual; the next pinned frame records the copy.
+            backBufferReadback = null;
+        }
+
         if (backBufferReadback is null ||
             !TryRecordProfilerBackBufferCopy(backBufferReadback, recorder, backBuffer, surface, frameNumber))
         {

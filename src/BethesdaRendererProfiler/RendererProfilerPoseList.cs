@@ -190,8 +190,12 @@ internal static class RendererProfilerPoseList
                         $"Pose '{id}' takes '{capture}', which neither game '{game}' nor the list gives an hour.");
                 }
 
+                // Every pose capture clears adapted light first, so its tonemap history starts unprimed and takes the
+                // frame's own average: the settled exposure, the same in every launch. Without the clear each capture
+                // stepped the previous pose's adaptation (another hour) by the wall-clock time since the last live
+                // frame, and two launches differed in every game (R0 census, Dec 9). The live viewer is unchanged.
                 steps.Add(new RendererProfilerScenarioStep($"{id}-{capture}", weather, hour, day, animationTime,
-                    camera, pitch, yaw));
+                    camera, pitch, yaw, ClearAdaptedLightBeforeCapture: true));
             }
         }
 
