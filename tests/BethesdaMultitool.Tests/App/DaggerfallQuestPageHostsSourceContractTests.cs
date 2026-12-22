@@ -112,8 +112,8 @@ public sealed class DaggerfallQuestPageHostsSourceContractTests
         Assert.DoesNotContain("record PendingRestore", details, StringComparison.Ordinal);
         Assert.Contains("DaggerfallQuestLinkPolicy.ForHost(DaggerfallQuestPageHostKind.Assets,",
             SourceContract.ReadAppSource("AssetBrowserTab.Preview.cs"), StringComparison.Ordinal);
-        Assert.Contains("AssetTreeView.ItemInvoked += AssetTreeView_ItemInvoked;",
-            SourceContract.ReadAppSource("AssetBrowserTab.xaml.cs"), StringComparison.Ordinal);
+        Assert.Contains("AssetTree.ItemInvoked += AssetTree_ItemInvoked;",
+            SourceContract.ReadAppSource("AssetBrowserTab.Tree.cs"), StringComparison.Ordinal);
         var reveal = SourceContract.Extract(SourceContract.ReadAppSource("AssetBrowserTab.Explore.cs"),
             "private bool RevealNode(AssetNode node)", "\n    }\n");
         SourceContract.AssertOrder(reveal, "if (ReferenceEquals(node, _previewNode))", "ShowQuestAgain(node);",

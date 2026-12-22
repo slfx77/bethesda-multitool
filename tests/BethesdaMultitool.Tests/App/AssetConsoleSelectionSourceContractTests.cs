@@ -76,16 +76,17 @@ public sealed class AssetConsoleSelectionSourceContractTests
     public void BothCommandsCallTheSharedShownRowsRule()
     {
         var export = SourceContract.ReadAppSource("AssetBrowserTab.Export.cs");
-        var selectAll = SourceContract.Extract(export, "private void SelectAllAssets_Click(", "\n    }\n");
+        var selectVisible = SourceContract.Extract(SourceContract.ReadAppSource("AssetBrowserTab.Results.cs"),
+            "private void ToggleVisibleFiles()", "\n    }\n");
         var selectConsole = SourceContract.Extract(export, "private async void SelectConsoleFiles_Click(", "\n    }\n");
 
-        Assert.Contains("ShownAssetFiles(selection)", selectAll, StringComparison.Ordinal);
+        Assert.Contains("ShownAssetFiles(selection)", selectVisible, StringComparison.Ordinal);
         Assert.Contains("checks.SelectConsoleFilesAsync(selection, ShownAssetFiles(selection))", selectConsole,
             StringComparison.Ordinal);
         Assert.Equal(1, SourceContract.CountOccurrences(export, "AssetGalleryProjection.Search("));
         Assert.Equal(1, SourceContract.CountOccurrences(export, "projection.Kinds.Admits("));
         var shown = SourceContract.Extract(export, "private IReadOnlyList<AssetNode>? ShownAssetFiles(", "\n    }\n");
-        SourceContract.AssertOrder(shown, "AssetGalleryFilter.Query", "return null;",
+        SourceContract.AssertOrder(shown, "_results.Query", "return null;",
             "AssetGalleryProjection.Search(", "selection.Checks.ContainsNode(node)");
     }
 
@@ -104,9 +105,9 @@ public sealed class AssetConsoleSelectionSourceContractTests
             "_waiting = false;");
         var check = SourceContract.Extract(checks, "private void Check(", "\n    }\n");
         SourceContract.AssertOrderIgnoringWhitespace(check, "AssetConsoleSelection.Pick(", "Checks.Clear(",
-            "Checks.Apply(", "TurnOnConsoleConversion(", "SetExtractionPage(true, false)");
+            "Checks.Apply(", "TurnOnConsoleConversion(", "SetExtractionPage(true)");
         SourceContract.AssertOrderIgnoringWhitespace(checks, "Checks.Clear(", "Checks.Apply(",
-            "TurnOnConsoleConversion(", "SetExtractionPage(true, false)");
+            "TurnOnConsoleConversion(", "SetExtractionPage(true)");
     }
 
     /// <summary>
@@ -218,7 +219,7 @@ public sealed class AssetConsoleSelectionSourceContractTests
     /// <summary>The Assets pane's export command row.</summary>
     private static XElement Commands() => XDocument.Parse(SourceContract.ReadAppSource("AssetBrowserTab.xaml"))
         .Descendants()
-        .Single(element => element.Name.LocalName == "StackPanel" &&
+        .Single(element => element.Name.LocalName == "WrapPanel" &&
                            (string?)element.Attribute(Xaml + "Name") == "AssetExportCommands");
 
     /// <summary>The one element of the given x:Name directly under <paramref name="owner" />.</summary>

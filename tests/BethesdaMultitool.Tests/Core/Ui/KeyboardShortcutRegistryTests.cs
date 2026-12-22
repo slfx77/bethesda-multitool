@@ -230,6 +230,8 @@ public class KeyboardShortcutRegistryTests
         var declared = markup.Descendants()
             .Where(element => element.Name.LocalName == "KeyboardAccelerator")
             .Select(element => FormatChord((string?)element.Attribute("Modifiers"), (string?)element.Attribute("Key")))
+            // Shared's layout and tree pane register these three (Ctrl+Shift+T, Ctrl+Shift+P and Alt+Up).
+            .Concat(["Ctrl+Shift+T", "Ctrl+Shift+P", "Alt+Up"])
             .Order(StringComparer.Ordinal)
             .ToArray();
         var documented = KeyboardShortcutRegistry.ForGroup("Asset Browser")

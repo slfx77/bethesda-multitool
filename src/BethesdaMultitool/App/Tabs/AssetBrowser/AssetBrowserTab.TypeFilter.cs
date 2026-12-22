@@ -1,7 +1,4 @@
 using BethesdaMultitool.Core.AssetBrowse;
-using BethesdaMultitool.Localization;
-using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
 using Slfx77.Multitool.Core.Browsing;
 using Slfx77.Multitool.WinUI.Localization;
 
@@ -32,7 +29,6 @@ namespace BethesdaMultitool;
 public sealed partial class AssetBrowserTab
 {
     private readonly BrowserTypeFilterSelection _assetTypes = new();
-    private readonly Dictionary<AssetNode, TreeViewNode> _treeNodes = new(ReferenceEqualityComparer.Instance);
     private AssetNodeKind[] _presentKinds = [];
     private AssetKindFilter _kindFilter = AssetKindFilter.All;
     private AssetTreeVisibility? _treeVisibility;
@@ -127,77 +123,23 @@ public sealed partial class AssetBrowserTab
     }
 
     /// <summary>
-    ///     Rebuilds only the folders whose visible child sequence changed, reusing the retained
-    ///     <see cref="TreeViewNode" /> instances so expansion survives a hide-and-show round trip, then
-    ///     re-selects the previously selected node if it is still visible.
+    ///     Recomputes what the tree shows and re-lists it. The tree pane keeps each folder's expansion and the selected
+    ///     row while the filter still shows it, silently, so the preview is not run again for the same file.
     /// </summary>
     private void ApplyTreeFilter()
     {
-        if (_session is not { } session || _treeNodes.Count == 0)
-        {
-            _treeVisibility = null;
-            UpdateTreeStatus();
-            return;
-        }
-
-        var visibility = _kindFilter.IsActive ? AssetTreeVisibility.Compute(session.Root, _kindFilter, actors: null) : null;
-        _treeVisibility = visibility;
-        var selected = AssetTreeView.SelectedNode?.Content as AssetNode;
-        foreach (var (node, treeNode) in _treeNodes.ToArray())
-        {
-            if (node.Kind != AssetNodeKind.Folder) continue;
-            if (treeNode.IsExpanded || treeNode.Children.Count > 0) PopulateTreeChildren(treeNode, node);
-            else treeNode.HasUnrealizedChildren = HasTreeChildren(node);
-        }
-
-        // Clearing a folder's children drops a selection inside it; restore it silently so the
-        // preview, which is independent of the tree, is not re-run for the same node.
-        if (selected is not null && (visibility?.IsVisible(selected) ?? true) &&
-            !ReferenceEquals(AssetTreeView.SelectedNode?.Content, selected) &&
-            _treeNodes.TryGetValue(selected, out var selectedTreeNode))
-        {
-            SelectTreeNodeSilently(selectedTreeNode);
-        }
-
-        UpdateTreeStatus();
-    }
-
-    /// <summary>Whether a folder's presented children already are exactly the visible ones, by reference.</summary>
-    /// <param name="children">The tree node's current children.</param>
-    /// <param name="visible">The computed visible children in builder order.</param>
-    private static bool SameChildren(IList<TreeViewNode> children, IReadOnlyList<AssetNode> visible)
-    {
-        if (children.Count != visible.Count) return false;
-        for (var i = 0; i < visible.Count; i++)
-        {
-            if (!ReferenceEquals(children[i].Content, visible[i])) return false;
-        }
-
-        return true;
+        _treeVisibility = _session is { } session && _assetsPresentationReady && _kindFilter.IsActive
+            ? AssetTreeVisibility.Compute(session.Root, _kindFilter, actors: null)
+            : null;
+        AssetTree.Refresh();
     }
 
     /// <summary>
-    ///     Shows the source label. The tree card counts nothing: the page's one status line under the results says the
-    ///     count (design-claude's shape of December 21), and the card's line says only that no source is open.
-    /// </summary>
-    private void UpdateTreeStatus()
-    {
-        if (_session is not { } session || CurrentAssetSelection is null)
-        {
-            return;
-        }
-
-        RuntimeLocalization.SetRaw(AssetTreeSourceText, TextBlock.TextProperty, session.SourceLabel);
-        AssetTreeStatusText.Visibility = Visibility.Collapsed;
-    }
-
-    /// <summary>
-    ///     Drops the per-source tree registry. The Shared selection keeps its options so the next source's
-    ///     refresh retains the decisions for the kinds it shares with this one.
+    ///     Forgets the source's kinds. The Shared selection keeps its options so the next source's refresh retains the
+    ///     decisions for the kinds it shares with this one.
     /// </summary>
     private void ClearTypeFilterSource()
     {
-        _treeNodes.Clear();
         _treeVisibility = null;
         _presentKinds = [];
     }

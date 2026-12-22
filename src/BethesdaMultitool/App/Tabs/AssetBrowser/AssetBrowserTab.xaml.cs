@@ -34,6 +34,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
     private Task _previewPlaybackPreparation = Task.CompletedTask;
 
     private readonly LazyTileCollection<AssetGalleryItem> _gallery;
+    private readonly AssetResultsToolbar _results;
     private readonly LatestOnlyJob _levelLoad = new();
     private Task _levelPreviewWork = Task.CompletedTask;
     private readonly LatestOnlyJob _meshLoad = new();
@@ -64,7 +65,9 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         // The gallery's items source makes a tile when the item view first reads its row (AssetBrowserTab.Gallery.cs).
         _gallery = new LazyTileCollection<AssetGalleryItem>(GalleryTile, MadeGalleryTile, static tile => tile.Node);
         InitializeComponent();
-        // The extraction page's owner takes the named controls, before the pane layout's collapse handler asks it.
+        // The bar over the results takes the gallery and the filters out of the markup's slot before anything uses them.
+        _results = new AssetResultsToolbar(AssetColumns, AssetGalleryHost, AssetFilters);
+        // The extraction page's owner takes the named controls, before the pane layout's page handler asks it.
         _extraction = CreateExtractionSettingsPane();
         // The Destination folder row and the results table with its progress bar, owned beside the page; the row's
         // kept folder is restored with the gallery's settings (InitializeGallery).
@@ -83,16 +86,14 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         var localization = MainWindow.Instance!.Localization;
         InitializeGallery(localization);
         InitializeTypeFilter(localization);
+        InitializeTree(localization);
         InitializePaneLayout(localization);
         // The image surface sits inside a Shared content slot; bind its captions explicitly rather
         // than waiting for the inherited context so they localize before the first load.
         ImagePreview.SetLocalization(localization);
-        AssetTreeView.SelectionChanged += AssetTreeView_SelectionChanged;
-        AssetTreeView.ItemInvoked += AssetTreeView_ItemInvoked;
         // ItemsView can consume the native double-tap before it reaches its containing gallery.
-        _galleryArchiveDoubleTap = AssetTreeView_DoubleTapped;
+        _galleryArchiveDoubleTap = Gallery_DoubleTapped;
         AssetGalleryView.ItemsView.AddHandler(UIElement.DoubleTappedEvent, _galleryArchiveDoubleTap, true);
-        AssetTreeView.Expanding += AssetTreeView_Expanding;
 
         _audioSession = new NativeMediaSession(NativeAudioPreview);
         _audioSession.Failed += AudioSession_Failed;
@@ -113,9 +114,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
     private void ClipEnd_Changed(NumberBox sender, NumberBoxValueChangedEventArgs args) => _extraction?.ChangeClipBoundary(sender, args, false);
     private void RecursiveArchives_Changed(object sender, RoutedEventArgs args) => _extraction?.RecursiveArchives_Changed(sender, args);
     private void ImageConversion_Changed(object sender, RoutedEventArgs args) => _extraction?.UpdateExportImageOptions();
-    private void ExtractionRail_Click(object sender, RoutedEventArgs args) => _extraction.SetExtractionPage(true, true);
-    private void PreviewRail_Click(object sender, RoutedEventArgs args) => _extraction.SetExtractionPage(false, true);
-    private void ExtractSelected_Click(object sender, RoutedEventArgs args) => _extraction.SetExtractionPage(true, false);
+    private void ExtractSelected_Click(object sender, RoutedEventArgs args) => _extraction.SetExtractionPage(true);
     private async void StartExtraction_Click(object sender, RoutedEventArgs args) => await ExportSelectedAsync();
     private void MeshConversion_Changed(object sender, RoutedEventArgs args) => _extraction?.MeshConversion_Changed(sender, args);
 
@@ -129,82 +128,6 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
 
         var folder = await picker.PickSingleFolderAsync();
         return folder?.Path;
-    }
-
-    /// <summary>
-    ///     Changes the tree's selection without changing gallery scope or preview focus; null empties it. It must be
-    ///     emptied before selected rows leave the tree: WinUI's tree keeps a removed node in its selection, and at the
-    ///     next selection change it releases that node and then reads it again (ViewModel::UpdateNodeSelection in
-    ///     Microsoft.UI.Xaml.Controls 3.2.3). Once this tab no longer holds the node that read is of freed memory, and
-    ///     the process ends with a heap error some seconds later. The outgoing node is held across the change for the
-    ///     same reason.
-    /// </summary>
-    /// <param name="treeNode">The row to select, or null for no selection.</param>
-    private void SelectTreeNodeSilently(TreeViewNode? treeNode)
-    {
-        var outgoing = AssetTreeView.SelectedNode;
-        if (ReferenceEquals(outgoing, treeNode)) return;
-        var mirroring = _mirroringTreeSelection;
-        _mirroringTreeSelection = true;
-        try { AssetTreeView.SelectedNode = treeNode; }
-        finally { _mirroringTreeSelection = mirroring; }
-        GC.KeepAlive(outgoing);
-    }
-
-    /// <summary>
-    ///     Attaches the filtered root. Native children are created when their parent opens.
-    /// </summary>
-    private void ShowTree(AssetBrowseSession session)
-    {
-        SelectTreeNodeSilently(null);
-        AssetTreeView.RootNodes.Clear();
-        _treeNodes.Clear();
-        var root = TreeNodeFor(session.Root);
-        AssetTreeView.RootNodes.Add(root);
-        if (OblivionPspModelFileSystem.ArchiveOf(session.FileSystem) is not null)
-        {
-            PopulateTreeChildren(root, session.Root);
-            root.IsExpanded = true;
-        }
-        UpdateTreeStatus();
-        UpdateArchiveOpenCommand();
-    }
-
-    /// <summary>
-    ///     Admits only current fixed-tree objects before changing gallery scope or preview focus. A
-    ///     selection the gallery or the type filter mirrors silently changes nothing else.
-    /// </summary>
-    private void AssetTreeView_SelectionChanged(TreeView sender, TreeViewSelectionChangedEventArgs args)
-    {
-        UpdateArchiveOpenCommand();
-        if (_mirroringTreeSelection || sender.SelectedNode?.Content is not AssetNode node || !IsCurrentAssetNode(node))
-        {
-            return;
-        }
-
-        // A row picked in the tree ends a reveal still waiting for its gallery order (RevealGalleryTile).
-        _galleryReveal = null;
-        // A file's own folder is the useful scope when a leaf is picked, so the gallery keeps
-        // showing its siblings rather than emptying; a plugin whose actors are listed, and each
-        // of those actors, shows the actors (AssetGalleryProjection.TryShowScope).
-        ShowGallery(node);
-        // A tree re-projection re-selects the node the preview already shows; do not decode it again.
-        if (ReferenceEquals(node, _previewNode)) return;
-        ShowLevel2D(node);
-        ShowPreview(node);
-    }
-
-    /// <summary>
-    ///     Invoking the item that is already the previewed node (a click, Enter or Space) raises no selection change:
-    ///     it shows that node's quest page again, so a page that ended on Busy is prepared again; every other preview
-    ///     is left as it is (<see cref="ShowQuestAgain" />).
-    /// </summary>
-    private void AssetTreeView_ItemInvoked(TreeView sender, TreeViewItemInvokedEventArgs args)
-    {
-        if (args.InvokedItem is TreeViewNode { Content: AssetNode node } && IsCurrentAssetNode(node))
-        {
-            ShowQuestAgain(node);
-        }
     }
 
     /// <summary>
@@ -560,7 +483,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         try
         {
             _extraction.BrowsedAsset = node;
-            if (_extraction.IsOpen || PreviewPanel.IsCollapsed) _extraction.SetExtractionPage(false, false);
+            if (_extraction.IsOpen || AssetColumns.IsPreviewCollapsed) _extraction.SetExtractionPage(false);
             if (!ReferenceEquals(node, _previewNode))
             {
                 ShowLevel2D(node);
@@ -569,7 +492,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
             var preparation = _previewPlaybackPreparation;
             await preparation;
             if (!ReferenceEquals(node, _previewNode) || !IsCurrentAssetNode(node) ||
-                !ReferenceEquals(preparation, _previewPlaybackPreparation) || PreviewPanel.IsCollapsed || _extraction.IsOpen) return;
+                !ReferenceEquals(preparation, _previewPlaybackPreparation) || AssetColumns.IsPreviewCollapsed || _extraction.IsOpen) return;
 
             if (_nativeVideoShown && _flic.CurrentVideoFormat is not null) _flic.Play();
             else if (AssetAudioSource.CanPlay(node) && _audioFailureVersion != _audioSelectionVersion) _audioSession.Play();
@@ -1008,7 +931,7 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
                 }
 
                 // The viewer observes no ancestor visibility; a collapsed preview pane keeps it paused.
-                viewer.SetPresentationActive(!_previewCollapsed);
+                viewer.SetPresentationActive(!AssetColumns.IsPreviewCollapsed);
                 AssetPreviewPlaceholder.Visibility = Visibility.Collapsed;
                 viewer.Visibility = Visibility.Visible;
                 _meshNifSource = prepared.Source;
@@ -1083,51 +1006,6 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         _viewCapture.Attach(viewer);
         _meshViewer = viewer;
         return viewer;
-    }
-
-    private TreeViewNode TreeNodeFor(AssetNode node)
-    {
-        if (_treeNodes.TryGetValue(node, out var existing)) return existing;
-        var item = new TreeViewNode { Content = node, HasUnrealizedChildren = HasTreeChildren(node) };
-        _treeNodes.Add(node, item);
-        return item;
-    }
-
-    private IReadOnlyList<AssetNode> TreeChildren(AssetNode node) =>
-        _treeVisibility?.VisibleChildren(node) ?? node.Children;
-
-    private bool HasTreeChildren(AssetNode node) => TreeChildren(node).Count > 0;
-
-    private void AssetTreeView_Expanding(TreeView sender, TreeViewExpandingEventArgs args)
-    {
-        if (!_disposed && args.Node.Content is AssetNode { Kind: AssetNodeKind.Folder } node &&
-            IsCurrentAssetNode(node))
-        {
-            PopulateTreeChildren(args.Node, node);
-        }
-    }
-
-    private void PopulateTreeChildren(TreeViewNode parent, AssetNode node)
-    {
-        var children = TreeChildren(node);
-        if (!SameChildren(parent.Children, children))
-        {
-            var expanded = parent.IsExpanded;
-            parent.Children.Clear();
-            foreach (var child in children) parent.Children.Add(TreeNodeFor(child));
-            if (expanded && children.Count > 0) parent.IsExpanded = true;
-        }
-        parent.HasUnrealizedChildren = false;
-    }
-
-    // A gallery selection or cross-pane link can reach a file before its containing folders have opened.
-    private TreeViewNode? FindTreePath(AssetNode node)
-    {
-        if (_treeVisibility?.IsVisible(node) == false) return null;
-        if (_treeNodes.TryGetValue(node, out var item) && (item.Parent is not null || node.Parent is null)) return item;
-        if (node.Parent is not { } parent || FindTreePath(parent) is not { } parentItem) return null;
-        PopulateTreeChildren(parentItem, parent);
-        return _treeNodes.GetValueOrDefault(node);
     }
 
     /// <summary>Revokes source admission immediately and serializes complete source retirement before another attachment.</summary>
@@ -1239,19 +1117,13 @@ public sealed partial class AssetBrowserTab : UserControl, IDisposable, IAsyncDi
         HideMusicExport();
         HideMesh();
         ClearPreview();
-        SelectTreeNodeSilently(null);
+        AssetTree.Unbind();
         ClearTypeFilterSource();
-        AssetTreeView.RootNodes.Clear();
-        OpenSelectedArchiveButton.IsEnabled = false;
         // The source is gone: so is its way back, until Explore names the next one (ExploreTab.ShowLevels), so Up
         // one level never shows the previous opening's state while the next one runs.
         _levelHolding = null;
         UpdateUpOneLevel();
-        RuntimeLocalization.SetRaw(AssetTreeSourceText, TextBlock.TextProperty, string.Empty);
-        RuntimeLocalization.SetText(AssetTreeStatusText, "AssetTree_NoSource.Text");
-        AssetTreeStatusText.Visibility = Visibility.Visible;
-        AssetGalleryStatusText.Text = string.Empty;
-        ToolTipService.SetToolTip(AssetGalleryStatusText, null);
+        _results.ShowStatus(string.Empty, string.Empty, string.Empty);
         try
         {
             // The decoded movie session owns the FLC's source lease, so it retires before that lease below.

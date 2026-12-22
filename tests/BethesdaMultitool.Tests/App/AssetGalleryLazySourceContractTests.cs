@@ -117,7 +117,9 @@ public sealed class AssetGalleryLazySourceContractTests
             gallery, StringComparison.Ordinal);
         var status = SourceContract.Extract(gallery, "private void UpdateGalleryStatus()", "\n    }\n");
         SourceContract.AssertOrder(status, "AssetResultsStatus.Count(language, _gallery.Count, projection.Items.Count)",
-            "peer.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);");
+            "_results.ShowStatus(");
+        Assert.Contains("peer.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);",
+            SourceContract.ReadAppSource("AssetResultsToolbar.cs"), StringComparison.Ordinal);
         SourceContract.AssertContainsIgnoringWhitespace(
             "\"[AssetBrowser] Gallery order made ({0}): {1:N0} row(s); {2:F1} ms to start, \""
             + " + \"{3:F1} ms off the UI thread, {4:F1} ms to publish. Off the UI thread: {5:F1} ms index, "

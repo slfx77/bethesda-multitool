@@ -40,7 +40,6 @@ public sealed partial class AssetBrowserTab
             flic: () => _flic,
             meshViewer: () => _meshViewer,
             nativeDocument: () => _nativeDocument,
-            previewCollapsed: () => _previewCollapsed,
             showExtractionPreview: ShowExtractionPreview,
             showBrowsedPreview: ShowBrowsedPreview)
         {
@@ -53,14 +52,8 @@ public sealed partial class AssetBrowserTab
             AudioSettings = AudioSettings,
             VideoSettings = VideoSettings,
             MeshSettings = MeshSettings,
-            PreviewPanel = PreviewPanel,
-            AssetSidebarTitle = AssetSidebarTitle,
-            PreviewSurfaces = PreviewSurfaces,
-            PreviewSurfaceRow = PreviewSurfaceRow,
-            ExtractionSettingsRow = ExtractionSettingsRow,
-            ExtractionSettings = ExtractionSettings,
-            PreviewRailButton = PreviewRailButton,
-            ExtractionRailButton = ExtractionRailButton,
+            Layout = AssetColumns,
+            ExtractionPage = ExtractionPage,
             ClipRange = ClipRange,
             ClipStart = ClipStart,
             ClipEnd = ClipEnd,
@@ -191,7 +184,7 @@ public sealed partial class AssetBrowserTab
     }
 
     /// <summary>
-    ///     The files Select all and Select console files act on while the search box or the type filter narrows the
+    ///     The files Select visible and Select console files act on while the search box or the type filter narrows the
     ///     gallery: only the files it shows (the owner's choice of December 7, "Only the items the search and filters
     ///     show"), in listing order. A shown folder is left out, since checking it would check every file inside it.
     ///     One rule for both commands, so they cannot drift.
@@ -200,7 +193,7 @@ public sealed partial class AssetBrowserTab
     /// <returns>The shown files, or null while neither narrows the gallery: the commands then act on the whole source.</returns>
     private IReadOnlyList<AssetNode>? ShownAssetFiles(AssetTreeSelection selection)
     {
-        var query = AssetGalleryFilter.Query;
+        var query = _results.Query;
         if (_galleryProjection is not { } projection ||
             (string.IsNullOrWhiteSpace(query) && !projection.Kinds.IsActive))
         {
@@ -219,16 +212,6 @@ public sealed partial class AssetBrowserTab
             .ToArray();
     }
 
-    /// <summary>Checks the files in the current listing without changing preview focus.</summary>
-    private void SelectAllAssets_Click(object sender, RoutedEventArgs args)
-    {
-        if (CurrentAssetSelection is not { } selection || _galleryProjection is not { } projection) return;
-        var shown = ShownAssetFiles(selection) ?? projection.VisibleItems;
-        var changes = shown.Where(node => node.IsExtractable && selection.Checks.ContainsNode(node))
-            .Select(node => new AssetCheckChange<AssetNode>(node, true));
-        selection.Checks.Apply(selection.Snapshot, changes);
-    }
-
     private void SelectGalleryFolderContents()
     {
         if (CurrentAssetSelection is { } selection && _galleryProjection is { Actors: null, Folder: { } folder })
@@ -238,7 +221,7 @@ public sealed partial class AssetBrowserTab
     }
 
     /// <summary>
-    ///     Select console files: hands the files Select all would act on (<see cref="ShownAssetFiles" />) to
+    ///     Select console files: hands the files Select visible would act on (<see cref="ShownAssetFiles" />) to
     ///     <see cref="AssetConsoleChecks" />, which waits for the source's header census and then checks exactly the
     ///     console models and DDX textures among them.
     /// </summary>

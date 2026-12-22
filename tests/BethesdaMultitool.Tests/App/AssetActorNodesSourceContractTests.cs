@@ -12,13 +12,12 @@ public sealed class AssetActorNodesSourceContractTests
         Assert.DoesNotContain("SetActorSource", explore, StringComparison.Ordinal);
         Assert.DoesNotContain("ActorsRequested", explore, StringComparison.Ordinal);
 
-        var tree = SourceContract.ReadAppSource("AssetBrowserTab.xaml.cs");
-        Assert.Contains("_treeVisibility?.VisibleChildren(node) ?? node.Children", tree, StringComparison.Ordinal);
+        var tree = SourceContract.ReadAppSource("AssetTreeSource.cs");
+        Assert.Contains("VisibleChildren(node) ?? node.Children", tree, StringComparison.Ordinal);
         var admission = SourceContract.ReadAppSource("AssetBrowserTab.Selection.cs");
         Assert.Contains("selection.ContainsCurrentNode(selection.Checks.Snapshot, node);", admission,
             StringComparison.Ordinal);
-        Assert.DoesNotContain("||", SourceContract.Extract(admission, "private bool IsCurrentAssetNode(",
-            "/// <summary>Initializes"), StringComparison.Ordinal);
+        Assert.DoesNotContain("||", SourceContract.Extract(admission, "private bool IsCurrentAssetNode(", ";\n"), StringComparison.Ordinal);
 
         var gallery = SourceContract.ReadAppSource("AssetBrowserTab.Gallery.cs");
         Assert.Contains("projection.TryShowScope(node, actors: null)", gallery, StringComparison.Ordinal);

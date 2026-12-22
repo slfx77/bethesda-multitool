@@ -49,1026 +49,830 @@
           <ContentControl x:Name="WorldViewerSlot" Grid.Row="1" Visibility="Collapsed" IsTabStop="False"
                           HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
                           AutomationProperties.AutomationId="Explore.Maps.World" />
-          <!--  Three columns: the asset tree, the gallery and the preview pane. The side columns are
-                Shared CollapsiblePanels (card, title, accessible collapse strip); PanelWidthClamp
-                shrinks them toward their minima on a narrow window. The docked panes and section rail need
-                780 DIPs (180 + 1 + 240 + 1 + 320 + 38); below the docking threshold the tree opens as a flyout. Ctrl+Shift+T / Ctrl+Shift+P
-                toggle the side panes while focus is inside this grid; Ctrl+Shift+M opens the previewed
-                file's map in the Map Viewer; Alt+Up is Up one level. Alt+Left (BrowserLayout's accelerator)
-                returns to the quest page a place or movie link left.  -->
-          <Grid x:Name="AssetColumns" Grid.Row="1">
-            <Grid.KeyboardAccelerators>
-              <KeyboardAccelerator Key="Up" Modifiers="Menu" ScopeOwner="{x:Bind AssetColumns}"
-                                   Invoked="UpOneLevel_Invoked" />
-              <KeyboardAccelerator Key="T" Modifiers="Control,Shift" ScopeOwner="{x:Bind AssetColumns}" Invoked="ToggleTreePane_Invoked" />
-              <KeyboardAccelerator Key="P" Modifiers="Control,Shift" ScopeOwner="{x:Bind AssetColumns}" Invoked="TogglePreviewPane_Invoked" />
+          <!--  The asset tree, the gallery and the preview pane on Shared's columns: their widths, their collapsed state,
+                the narrow window, the page tabs (Preview, Extraction settings), Ctrl+Shift+T and Ctrl+Shift+P are the
+                layout's (AssetBrowserTab.Layout.cs). Alt+Up is the tree pane's, for the whole layout; Ctrl+Shift+M opens
+                the previewed file's map in the Map Viewer; Alt+Left (BrowserLayout's accelerator) returns to the quest
+                page a place or movie link left.  -->
+          <layout:AssetBrowserLayout x:Name="AssetColumns" Grid.Row="1" UseExploreLayout="True">
+            <layout:AssetBrowserLayout.KeyboardAccelerators>
               <KeyboardAccelerator Key="M" Modifiers="Control,Shift" ScopeOwner="{x:Bind AssetColumns}" Invoked="OpenInMaps_Invoked" />
-            </Grid.KeyboardAccelerators>
-            <Grid.ColumnDefinitions>
-              <ColumnDefinition x:Name="TreeColumn" Width="220" MinWidth="180" />
-              <ColumnDefinition x:Name="TreeGapColumn" Width="1" />
-              <ColumnDefinition x:Name="GalleryColumn" Width="*" MinWidth="240" />
-              <ColumnDefinition Width="1" />
-              <ColumnDefinition x:Name="PreviewColumn" Width="420" MinWidth="320" />
-              <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <Grid.RowDefinitions>
-              <RowDefinition Height="Auto" />
-              <RowDefinition Height="*" />
-              <RowDefinition Height="Auto" />
-            </Grid.RowDefinitions>
-            <browsing:BrowserLocationBar x:Name="GalleryLocation" Grid.Row="0" Grid.ColumnSpan="6"
-                                         InlineSelection="True" Margin="0,0,0,4" />
-
-            <!--  Column 0: the asset tree, inside a Shared collapsible panel that supplies the card.  -->
-            <layout:CollapsiblePanel x:Name="TreePanel" Grid.Row="1" Grid.Column="0">
-              <layout:CollapsiblePanel.PanelContent>
-                <Grid x:Name="AssetTreeContent">
-                  <Grid.RowDefinitions>
-                    <RowDefinition Height="*" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                  </Grid.RowDefinitions>
-                  <!--  A double-click on a container (an archive, a disc or floppy image, an installer set's header)
-                        opens it as the Open archive button below does; Up one level returns to the folder.  -->
-                  <TreeView
-                    x:Name="AssetTreeView"
-                    Grid.Row="0"
-                    live:RuntimeLocalization.Uid="Assets_Tree"
-                    SelectionMode="Single"
-                    DoubleTapped="AssetTreeView_DoubleTapped"
-                    VerticalAlignment="Stretch">
-                    <!--  Without a template a TreeViewNode presents Content.ToString(), which for an
-                          AssetNode is its type name; the label a person needs is the node's Name.  -->
-                    <TreeView.ItemTemplate>
-                      <DataTemplate>
-                        <!--  A plugin's actors (plan slice A9) have no export check: IsCheckable is false for them.  -->
-                        <Grid ColumnSpacing="8" VerticalAlignment="Center" AutomationProperties.Name="{Binding Content.Name}">
-                          <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="16" />
-                            <ColumnDefinition Width="*" />
-                          </Grid.ColumnDefinitions>
-                          <CheckBox IsThreeState="True" shared:CheckBoxState.Value="{Binding Content.IsChecked, Mode=OneWay}"
-                                    Tag="{Binding Content}" Loaded="AssetCheckBox_Loaded" Click="AssetCheckBox_Click"
-                                    IsEnabled="{Binding Content.IsCheckable}" AutomationProperties.Name="{Binding Content.Name}"
-                                    Padding="0" MinWidth="0" VerticalAlignment="Center" />
-                          <FontIcon Grid.Column="1" Glyph="{Binding Content.DisplayGlyph}" FontSize="14"
-                                    FontFamily="{ThemeResource SymbolThemeFontFamily}"
-                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                    VerticalAlignment="Center" />
-                          <TextBlock Grid.Column="2" Text="{Binding Content.Name}" VerticalAlignment="Center"
-                                     TextLineBounds="Tight" FontSize="12" TextTrimming="CharacterEllipsis" />
-                        </Grid>
-                      </DataTemplate>
-                    </TreeView.ItemTemplate>
-                  </TreeView>
-
-                  <StackPanel Grid.Row="1" Margin="8" Spacing="2">
-                    <TextBlock x:Name="AssetTreeSourceText" TextTrimming="CharacterEllipsis"
-                               ToolTipService.ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"
-                               Style="{StaticResource TabSubtitleStyle}" />
-                    <TextBlock x:Name="AssetTreeStatusText" TextTrimming="CharacterEllipsis"
-                               ToolTipService.ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"
-                               Style="{StaticResource TabSubtitleStyle}" live:RuntimeLocalization.Uid="AssetTree_NoSource" />
-                  </StackPanel>
-
-                  <!--  The two buttons' labels are TextBlocks that end in an ellipsis where a large text size does not
-                        fit the pane (a Button's own content neither trims nor wraps); the full label is the button's
-                        accessible name (the .AutomationProperties.Name keys).  -->
-                  <Button x:Name="OpenSelectedArchiveButton"
-                          Grid.Row="2"
-                          Margin="8,0,8,8"
-                          HorizontalAlignment="Stretch"
-                          live:RuntimeLocalization.Uid="Assets_OpenArchive"
-                          IsEnabled="False"
-                          Click="OpenSelectedArchive_Click">
-                    <TextBlock live:RuntimeLocalization.Uid="Assets_OpenArchiveLabel"
-                               TextTrimming="CharacterEllipsis" />
-                  </Button>
-
-                  <!--  Up one level (Alt+Up): from the folder the gallery shows, its parent folder in the tree; at the
-                        tree's root inside a container opened from a folder's tree, that folder with the container
-                        selected; disabled at the root of what was opened (the app opens no folder above it). Shown
-                        while a tree is shown or a way back exists (ExploreLevels.Offer, UpdateUpOneLevel); its help
-                        text names where it goes, or why it is disabled.  -->
-                  <Button x:Name="UpOneLevelButton"
-                          Grid.Row="3"
-                          Margin="8,0,8,8"
-                          HorizontalAlignment="Stretch"
-                          Visibility="Collapsed"
-                          IsEnabled="False"
-                          live:RuntimeLocalization.Uid="Assets_UpOneLevel"
-                          AutomationProperties.AutomationId="Assets.UpOneLevel"
-                          Click="UpOneLevel_Click">
-                    <TextBlock live:RuntimeLocalization.Uid="Assets_UpOneLevelLabel"
-                               TextTrimming="CharacterEllipsis" />
-                  </Button>
-                </Grid>
-              </layout:CollapsiblePanel.PanelContent>
-            </layout:CollapsiblePanel>
-
-            <ctk:GridSplitter x:Name="TreeSplitter" Grid.Row="1" Grid.Column="1"
-                              Style="{StaticResource ExploreColumnSplitterStyle}"
-                              AutomationProperties.AutomationId="Assets.TreeSplitter"
-                              live:RuntimeLocalization.Uid="Assets_ResizeTree" />
-
-            <!--  Column 2: the gallery. Shared retains the native layouts, search and per-mode scrolling.  -->
-            <Border x:Name="GalleryCard" Grid.Row="1" Grid.Column="2" Style="{StaticResource MultitoolCardBorderStyle}"
-                    BorderThickness="0,1,0,1" CornerRadius="0" Padding="8">
-              <Grid x:Name="AssetGalleryHost" RowSpacing="4">
-                <Grid.RowDefinitions>
-                  <RowDefinition Height="Auto" />
-                  <RowDefinition Height="*" />
-                  <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
-                <browsing:BrowserFilterToolbar x:Name="AssetGalleryFilter"
-                      AutomationProperties.AutomationId="Assets.Images.Filter">
-                  <browsing:BrowserFilterToolbar.LeadingCommand>
-                    <ToggleButton x:Name="FileTreeToggle" VerticalAlignment="Center" Height="32"
-                                  IsChecked="True" MinWidth="0" Padding="8,0" Click="FileTreeToggle_Click"
-                                  live:RuntimeLocalization.Uid="AssetGallery_ToggleTree"
-                                  AutomationProperties.AutomationId="Assets.Tree.Toggle">
-                      <FontIcon Glyph="&#xE8B7;" FontSize="16" />
-                    </ToggleButton>
-                  </browsing:BrowserFilterToolbar.LeadingCommand>
-                  <browsing:BrowserFilterToolbar.Filters>
-                    <StackPanel Spacing="8" MinWidth="208" MaxWidth="400">
-                      <!--  Shared asset-type visibility filter; BMT supplies the kinds and counts and owns the predicate.
-                            The kinds are the whole source's, the counts the listing's (AssetKindCensus.Scoped).  -->
-                      <browsing:BrowserTypeFilterControl x:Name="AssetTypeFilters" />
-                      <TextBlock x:Name="AssetTypeScopeText" TextWrapping="Wrap"
-                          Style="{StaticResource CaptionTextBlockStyle}"
-                          Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                          live:RuntimeLocalization.Uid="AssetTypeFilter_Scope"
-                          AutomationProperties.AutomationId="Assets.Types.Scope" />
-                      <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
-                      <Button x:Name="ClearThumbnailCacheButton" HorizontalAlignment="Stretch"
-                          Click="ClearThumbnailCache_Click"
-                          live:RuntimeLocalization.Uid="AssetGallery_ClearThumbnailCache"
-                          AutomationProperties.AutomationId="Assets.Images.ClearThumbnailCache" />
-                      <TextBlock x:Name="ThumbnailCacheStatusText" TextWrapping="Wrap"
-                          IsTextSelectionEnabled="True" AutomationProperties.LiveSetting="Polite"
-                          AutomationProperties.AutomationId="Assets.Images.ThumbnailCacheStatus" />
-                    </StackPanel>
-                  </browsing:BrowserFilterToolbar.Filters>
-                  <browsing:BrowserFilterToolbar.TrailingCommand>
-                    <DropDownButton VerticalAlignment="Center" Height="32" MinHeight="0" MinWidth="0" Padding="8,0"
-                                    live:RuntimeLocalization.Uid="AssetGallery_Sort"
-                                    AutomationProperties.AutomationId="Assets.Gallery.Sort">
-                      <FontIcon Glyph="&#xE8CB;" FontSize="16" />
-                      <DropDownButton.Flyout>
-                        <MenuFlyout Opening="GallerySortMenu_Opening" />
-                      </DropDownButton.Flyout>
-                    </DropDownButton>
-                  </browsing:BrowserFilterToolbar.TrailingCommand>
-                </browsing:BrowserFilterToolbar>
-                <!--  Details: the List mode is an Explorer-style table. The header and the row template hold one cell
-                      per AssetGalleryColumn, each tagged with its column id. AssetGalleryTable places them for the
-                      columns the source can fill, mounts Shared's FileTableBehavior for resizing, fitting and the
-                      cell Copy, and owns the sort, so the buttons carry no SortProperty. RequestsThumbnailsInList
-                      lets List rows load what the Dimensions, Frames and Duration cells show. The header's side
-                      margins equal the item view's padding plus a row container's margin, so header and cells
-                      share their column edges.  -->
-                <browsing:ThumbnailGallery x:Name="AssetGalleryView" Grid.Row="1"
-                    RequestsThumbnailsInList="True"
-                    RevealUncheckedCheckForSelection="False"
-                    live:RuntimeLocalization.Uid="AssetGallery_View"
-                    AutomationProperties.AutomationId="Assets.Images.Gallery">
-                  <browsing:ThumbnailGallery.ListHeader>
-                    <Grid x:Name="AssetDetailsHeader" Style="{StaticResource ColumnHeaderGridStyle}" Margin="10,0,10,4"
-                          AutomationProperties.AutomationId="Assets.Details.Header">
-                      <Button Tag="name" Style="{StaticResource SortableColumnHeaderButtonStyle}"
-                              HorizontalAlignment="Left" HorizontalContentAlignment="Left" Margin="0,0,4,0"
-                              Padding="4" CornerRadius="4" MinWidth="0" MinHeight="0"
-                              live:RuntimeLocalization.Uid="AssetDetails_SortName"
-                              AutomationProperties.AutomationId="Assets.Details.Sort.Name">
-                        <StackPanel Orientation="Horizontal" Spacing="4">
-                          <TextBlock live:RuntimeLocalization.Uid="AssetDetails_Name" FontWeight="SemiBold" />
-                          <FontIcon FontSize="10" Visibility="Collapsed" />
-                        </StackPanel>
-                      </Button>
-                      <Button Tag="type" Style="{StaticResource SortableColumnHeaderButtonStyle}"
-                              HorizontalAlignment="Left" HorizontalContentAlignment="Left" Margin="0,0,4,0"
-                              Padding="4" CornerRadius="4" MinWidth="0" MinHeight="0"
-                              live:RuntimeLocalization.Uid="AssetDetails_SortType"
-                              AutomationProperties.AutomationId="Assets.Details.Sort.Type">
-                        <StackPanel Orientation="Horizontal" Spacing="4">
-                          <TextBlock live:RuntimeLocalization.Uid="AssetDetails_Type" FontWeight="SemiBold" />
-                          <FontIcon FontSize="10" Visibility="Collapsed" />
-                        </StackPanel>
-                      </Button>
-                      <Button Tag="size" Style="{StaticResource SortableColumnHeaderButtonStyle}"
-                              HorizontalAlignment="Right" HorizontalContentAlignment="Right" Margin="0,0,4,0"
-                              Padding="4" CornerRadius="4" MinWidth="0" MinHeight="0"
-                              live:RuntimeLocalization.Uid="AssetDetails_SortSize"
-                              AutomationProperties.AutomationId="Assets.Details.Sort.Size">
-                        <StackPanel Orientation="Horizontal" Spacing="4">
-                          <TextBlock live:RuntimeLocalization.Uid="AssetDetails_Size" FontWeight="SemiBold" />
-                          <FontIcon FontSize="10" Visibility="Collapsed" />
-                        </StackPanel>
-                      </Button>
-                      <Button Tag="folder" Style="{StaticResource SortableColumnHeaderButtonStyle}"
-                              HorizontalAlignment="Left" HorizontalContentAlignment="Left" Margin="0,0,4,0"
-                              Padding="4" CornerRadius="4" MinWidth="0" MinHeight="0"
-                              live:RuntimeLocalization.Uid="AssetDetails_SortFolder"
-                              AutomationProperties.AutomationId="Assets.Details.Sort.Folder">
-                        <StackPanel Orientation="Horizontal" Spacing="4">
-                          <TextBlock live:RuntimeLocalization.Uid="AssetDetails_Folder" FontWeight="SemiBold" />
-                          <FontIcon FontSize="10" Visibility="Collapsed" />
-                        </StackPanel>
-                      </Button>
-                      <Button Tag="modified" Style="{StaticResource SortableColumnHeaderButtonStyle}"
-                              HorizontalAlignment="Left" HorizontalContentAlignment="Left" Margin="0,0,4,0"
-                              Padding="4" CornerRadius="4" MinWidth="0" MinHeight="0"
-                              live:RuntimeLocalization.Uid="AssetDetails_SortModified"
-                              AutomationProperties.AutomationId="Assets.Details.Sort.Modified">
-                        <StackPanel Orientation="Horizontal" Spacing="4">
-                          <TextBlock live:RuntimeLocalization.Uid="AssetDetails_Modified" FontWeight="SemiBold" />
-                          <FontIcon FontSize="10" Visibility="Collapsed" />
-                        </StackPanel>
-                      </Button>
-                      <Button Tag="format" Style="{StaticResource SortableColumnHeaderButtonStyle}"
-                              HorizontalAlignment="Left" HorizontalContentAlignment="Left" Margin="0,0,4,0"
-                              Padding="4" CornerRadius="4" MinWidth="0" MinHeight="0"
-                              live:RuntimeLocalization.Uid="AssetDetails_SortFormat"
-                              AutomationProperties.AutomationId="Assets.Details.Sort.Format">
-                        <StackPanel Orientation="Horizontal" Spacing="4">
-                          <TextBlock live:RuntimeLocalization.Uid="AssetDetails_Format" FontWeight="SemiBold" />
-                          <FontIcon FontSize="10" Visibility="Collapsed" />
-                        </StackPanel>
-                      </Button>
-                      <Button Tag="dimensions" Style="{StaticResource SortableColumnHeaderButtonStyle}"
-                              HorizontalAlignment="Left" HorizontalContentAlignment="Left" Margin="0,0,4,0"
-                              Padding="4" CornerRadius="4" MinWidth="0" MinHeight="0"
-                              live:RuntimeLocalization.Uid="AssetDetails_SortDimensions"
-                              AutomationProperties.AutomationId="Assets.Details.Sort.Dimensions">
-                        <StackPanel Orientation="Horizontal" Spacing="4">
-                          <TextBlock live:RuntimeLocalization.Uid="AssetDetails_Dimensions" FontWeight="SemiBold" />
-                          <FontIcon FontSize="10" Visibility="Collapsed" />
-                        </StackPanel>
-                      </Button>
-                      <Button Tag="frames" Style="{StaticResource SortableColumnHeaderButtonStyle}"
-                              HorizontalAlignment="Right" HorizontalContentAlignment="Right" Margin="0,0,4,0"
-                              Padding="4" CornerRadius="4" MinWidth="0" MinHeight="0"
-                              live:RuntimeLocalization.Uid="AssetDetails_SortFrames"
-                              AutomationProperties.AutomationId="Assets.Details.Sort.Frames">
-                        <StackPanel Orientation="Horizontal" Spacing="4">
-                          <TextBlock live:RuntimeLocalization.Uid="AssetDetails_Frames" FontWeight="SemiBold" />
-                          <FontIcon FontSize="10" Visibility="Collapsed" />
-                        </StackPanel>
-                      </Button>
-                      <Button Tag="duration" Style="{StaticResource SortableColumnHeaderButtonStyle}"
-                              HorizontalAlignment="Right" HorizontalContentAlignment="Right" Margin="0,0,4,0"
-                              Padding="4" CornerRadius="4" MinWidth="0" MinHeight="0"
-                              live:RuntimeLocalization.Uid="AssetDetails_SortDuration"
-                              AutomationProperties.AutomationId="Assets.Details.Sort.Duration">
-                        <StackPanel Orientation="Horizontal" Spacing="4">
-                          <TextBlock live:RuntimeLocalization.Uid="AssetDetails_Duration" FontWeight="SemiBold" />
-                          <FontIcon FontSize="10" Visibility="Collapsed" />
-                        </StackPanel>
-                      </Button>
-                      <Button Tag="source" Style="{StaticResource SortableColumnHeaderButtonStyle}"
-                              HorizontalAlignment="Left" HorizontalContentAlignment="Left" Margin="0,0,4,0"
-                              Padding="4" CornerRadius="4" MinWidth="0" MinHeight="0"
-                              live:RuntimeLocalization.Uid="AssetDetails_SortSource"
-                              AutomationProperties.AutomationId="Assets.Details.Sort.Source">
-                        <StackPanel Orientation="Horizontal" Spacing="4">
-                          <TextBlock live:RuntimeLocalization.Uid="AssetDetails_Source" FontWeight="SemiBold" />
-                          <FontIcon FontSize="10" Visibility="Collapsed" />
-                        </StackPanel>
-                      </Button>
-                    </Grid>
-                  </browsing:ThumbnailGallery.ListHeader>
-                  <browsing:ThumbnailGallery.ListItemTemplate>
-                    <DataTemplate x:DataType="local:AssetGalleryItem">
-                      <!--  The cells are this grid's direct children in AssetGalleryColumn order. The name cell comes
-                            first, and the name is its first child, because the table's cell Copy reads the first
-                            text among the children spanning the pointer's column. The grid has no columns of its
-                            own: AssetGalleryTable gives it the header's when it loads (DetailsRow_Loaded), because
-                            the item view can notify a new or re-templated container before this grid is its root.  -->
-                      <Grid Padding="8,4" MinHeight="32" tables:FileTableBehavior.IsRow="True" Loaded="DetailsRow_Loaded">
-                        <Grid Tag="name" ColumnSpacing="6" Margin="0,0,8,0">
-                          <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="20" />
-                            <ColumnDefinition Width="*" />
-                          </Grid.ColumnDefinitions>
-                          <TextBlock Grid.Column="2" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                                     browsing:FileNameLabel.Source="{x:Bind DisplayName, Mode=OneWay}"
-                                     AutomationProperties.Name="{x:Bind DisplayName, Mode=OneWay}"
-                                     ToolTipService.ToolTip="{x:Bind DisplayName, Mode=OneWay}" />
-                          <CheckBox Grid.Column="0" Width="32" MinWidth="0" Padding="0" VerticalAlignment="Center"
-                                    shared:CheckBoxState.Value="{x:Bind ExportCheckState, Mode=OneWay}"
-                                    Visibility="{x:Bind CheckVisibility, Mode=OneWay}"
-                                    Loaded="DetailsCheck_Loaded" Click="DetailsCheck_Click"
-                                    AutomationProperties.AutomationId="Assets.Details.Check"
-                                    AutomationProperties.Name="{x:Bind DisplayName, Mode=OneWay}"
-                                    AutomationProperties.HelpText="{x:Bind PresentationMetadata, Mode=OneWay}" />
-                          <FontIcon Grid.Column="1" FontSize="14" Glyph="{x:Bind PlaceholderGlyph, Mode=OneWay}"
-                                    Visibility="{x:Bind PlaceholderVisibility, Mode=OneWay}"
-                                    Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
-                          <Image Grid.Column="1" Width="20" Height="20" Stretch="Uniform"
-                                 Source="{x:Bind Thumbnail, Mode=OneWay}" />
-                        </Grid>
-                        <TextBlock Tag="folder" VerticalAlignment="Center" Margin="4,0,4,0"
-                                   TextTrimming="CharacterEllipsis"
-                                   Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                   Text="{x:Bind FolderText, Mode=OneWay}"
-                                   ToolTipService.ToolTip="{x:Bind FolderText, Mode=OneWay}" />
-                        <TextBlock Tag="modified" VerticalAlignment="Center" Margin="4,0,4,0"
-                                   TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                   Text="{x:Bind ModifiedText, Mode=OneWay}" />
-                        <TextBlock Tag="type" VerticalAlignment="Center" Margin="0,0,8,0"
-                                   TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                   Text="{x:Bind TypeText, Mode=OneWay}" />
-                        <TextBlock Tag="format" VerticalAlignment="Center" Margin="4,0,4,0"
-                                   TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                   Text="{x:Bind FormatText, Mode=OneWay}" />
-                        <TextBlock Tag="size" VerticalAlignment="Center" Margin="0,0,8,0" TextAlignment="Right"
-                                   TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                   Text="{x:Bind SizeText, Mode=OneWay}" />
-                        <TextBlock Tag="dimensions" VerticalAlignment="Center" Margin="4,0,4,0"
-                                   TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                   Text="{x:Bind DimensionsText, Mode=OneWay}" />
-                        <TextBlock Tag="frames" VerticalAlignment="Center" Margin="0,0,8,0" TextAlignment="Right"
-                                   TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                   Text="{x:Bind FramesText, Mode=OneWay}" />
-                        <TextBlock Tag="duration" VerticalAlignment="Center" Margin="0,0,8,0" TextAlignment="Right"
-                                   TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                   Text="{x:Bind DurationText, Mode=OneWay}" />
-                        <TextBlock Tag="source" VerticalAlignment="Center" Margin="4,0,4,0"
-                                   TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                                   Text="{x:Bind SourceText, Mode=OneWay}"
-                                   ToolTipService.ToolTip="{x:Bind SourcePath, Mode=OneWay}" />
+            </layout:AssetBrowserLayout.KeyboardAccelerators>
+            <layout:AssetBrowserLayout.LocationBar>
+              <browsing:BrowserLocationBar x:Name="GalleryLocation" />
+            </layout:AssetBrowserLayout.LocationBar>
+            <!--  Every file and folder with its three-state export check, the place and its count, Open archive and Up one
+                  level. A double-click on a container (an archive, a disc or floppy image, an installer set's header)
+                  opens it as Open archive does; Up one level returns to the folder.  -->
+            <layout:AssetBrowserLayout.TreeContent>
+              <browsing:AssetTreePane x:Name="AssetTree" live:RuntimeLocalization.Uid="Assets_Tree"
+                                      AutomationProperties.AutomationId="Assets.Tree" />
+            </layout:AssetBrowserLayout.TreeContent>
+            <!--  Markup only names these two; AssetResultsToolbar takes them into the Filters button and under the bar.  -->
+            <layout:AssetBrowserLayout.GalleryContent>
+              <Grid>
+                <StackPanel x:Name="AssetFilters" Spacing="8" MinWidth="208" MaxWidth="400">
+                  <!--  Shared asset-type visibility filter; BMT supplies the kinds and counts and owns the predicate.
+                        The kinds are the whole source's, the counts the listing's (AssetKindCensus.Scoped).  -->
+                  <browsing:BrowserTypeFilterControl x:Name="AssetTypeFilters" />
+                  <TextBlock x:Name="AssetTypeScopeText" TextWrapping="Wrap"
+                      Style="{StaticResource CaptionTextBlockStyle}"
+                      Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                      live:RuntimeLocalization.Uid="AssetTypeFilter_Scope"
+                      AutomationProperties.AutomationId="Assets.Types.Scope" />
+                  <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+                  <Button x:Name="ClearThumbnailCacheButton" HorizontalAlignment="Stretch"
+                      Click="ClearThumbnailCache_Click"
+                      live:RuntimeLocalization.Uid="AssetGallery_ClearThumbnailCache"
+                      AutomationProperties.AutomationId="Assets.Images.ClearThumbnailCache" />
+                  <TextBlock x:Name="ThumbnailCacheStatusText" TextWrapping="Wrap"
+                      IsTextSelectionEnabled="True" AutomationProperties.LiveSetting="Polite"
+                      AutomationProperties.AutomationId="Assets.Images.ThumbnailCacheStatus" />
+                </StackPanel>
+                <Grid x:Name="AssetGalleryHost">
+                  <!--  Details: the List mode is an Explorer-style table. The header and the row template hold one cell
+                        per AssetGalleryColumn, each tagged with its column id. AssetGalleryTable places them for the
+                        columns the source can fill, mounts Shared's FileTableBehavior for resizing, fitting and the
+                        cell Copy, and owns the sort, so the buttons carry no SortProperty. RequestsThumbnailsInList
+                        lets List rows load what the Dimensions, Frames and Duration cells show. The header is Shared's
+                        table header, which the gallery lines up with the rows.  -->
+                  <browsing:ThumbnailGallery x:Name="AssetGalleryView"
+                      RequestsThumbnailsInList="True"
+                      RevealUncheckedCheckForSelection="False"
+                      live:RuntimeLocalization.Uid="AssetGallery_View"
+                      AutomationProperties.AutomationId="Assets.Images.Gallery">
+                    <browsing:ThumbnailGallery.ListHeader>
+                      <Grid x:Name="AssetDetailsHeader" Style="{StaticResource MultitoolColumnHeaderGridStyle}"
+                            AutomationProperties.AutomationId="Assets.Details.Header">
+                        <Button Tag="name" Style="{StaticResource MultitoolSortableColumnHeaderButtonStyle}"
+                                Padding="4,0"
+                                live:RuntimeLocalization.Uid="AssetDetails_SortName"
+                                AutomationProperties.AutomationId="Assets.Details.Sort.Name">
+                          <StackPanel Orientation="Horizontal" Spacing="4">
+                            <TextBlock live:RuntimeLocalization.Uid="AssetDetails_Name" FontWeight="SemiBold" />
+                            <FontIcon FontSize="10" Visibility="Collapsed" />
+                          </StackPanel>
+                        </Button>
+                        <Button Tag="type" Style="{StaticResource MultitoolSortableColumnHeaderButtonStyle}"
+                                Padding="4,0"
+                                live:RuntimeLocalization.Uid="AssetDetails_SortType"
+                                AutomationProperties.AutomationId="Assets.Details.Sort.Type">
+                          <StackPanel Orientation="Horizontal" Spacing="4">
+                            <TextBlock live:RuntimeLocalization.Uid="AssetDetails_Type" FontWeight="SemiBold" />
+                            <FontIcon FontSize="10" Visibility="Collapsed" />
+                          </StackPanel>
+                        </Button>
+                        <Button Tag="size" Style="{StaticResource MultitoolSortableColumnHeaderButtonStyle}"
+                                HorizontalContentAlignment="Right" Padding="4,0"
+                                live:RuntimeLocalization.Uid="AssetDetails_SortSize"
+                                AutomationProperties.AutomationId="Assets.Details.Sort.Size">
+                          <StackPanel Orientation="Horizontal" Spacing="4">
+                            <TextBlock live:RuntimeLocalization.Uid="AssetDetails_Size" FontWeight="SemiBold" />
+                            <FontIcon FontSize="10" Visibility="Collapsed" />
+                          </StackPanel>
+                        </Button>
+                        <Button Tag="folder" Style="{StaticResource MultitoolSortableColumnHeaderButtonStyle}"
+                                Padding="4,0"
+                                live:RuntimeLocalization.Uid="AssetDetails_SortFolder"
+                                AutomationProperties.AutomationId="Assets.Details.Sort.Folder">
+                          <StackPanel Orientation="Horizontal" Spacing="4">
+                            <TextBlock live:RuntimeLocalization.Uid="AssetDetails_Folder" FontWeight="SemiBold" />
+                            <FontIcon FontSize="10" Visibility="Collapsed" />
+                          </StackPanel>
+                        </Button>
+                        <Button Tag="modified" Style="{StaticResource MultitoolSortableColumnHeaderButtonStyle}"
+                                Padding="4,0"
+                                live:RuntimeLocalization.Uid="AssetDetails_SortModified"
+                                AutomationProperties.AutomationId="Assets.Details.Sort.Modified">
+                          <StackPanel Orientation="Horizontal" Spacing="4">
+                            <TextBlock live:RuntimeLocalization.Uid="AssetDetails_Modified" FontWeight="SemiBold" />
+                            <FontIcon FontSize="10" Visibility="Collapsed" />
+                          </StackPanel>
+                        </Button>
+                        <Button Tag="format" Style="{StaticResource MultitoolSortableColumnHeaderButtonStyle}"
+                                Padding="4,0"
+                                live:RuntimeLocalization.Uid="AssetDetails_SortFormat"
+                                AutomationProperties.AutomationId="Assets.Details.Sort.Format">
+                          <StackPanel Orientation="Horizontal" Spacing="4">
+                            <TextBlock live:RuntimeLocalization.Uid="AssetDetails_Format" FontWeight="SemiBold" />
+                            <FontIcon FontSize="10" Visibility="Collapsed" />
+                          </StackPanel>
+                        </Button>
+                        <Button Tag="dimensions" Style="{StaticResource MultitoolSortableColumnHeaderButtonStyle}"
+                                Padding="4,0"
+                                live:RuntimeLocalization.Uid="AssetDetails_SortDimensions"
+                                AutomationProperties.AutomationId="Assets.Details.Sort.Dimensions">
+                          <StackPanel Orientation="Horizontal" Spacing="4">
+                            <TextBlock live:RuntimeLocalization.Uid="AssetDetails_Dimensions" FontWeight="SemiBold" />
+                            <FontIcon FontSize="10" Visibility="Collapsed" />
+                          </StackPanel>
+                        </Button>
+                        <Button Tag="frames" Style="{StaticResource MultitoolSortableColumnHeaderButtonStyle}"
+                                HorizontalContentAlignment="Right" Padding="4,0"
+                                live:RuntimeLocalization.Uid="AssetDetails_SortFrames"
+                                AutomationProperties.AutomationId="Assets.Details.Sort.Frames">
+                          <StackPanel Orientation="Horizontal" Spacing="4">
+                            <TextBlock live:RuntimeLocalization.Uid="AssetDetails_Frames" FontWeight="SemiBold" />
+                            <FontIcon FontSize="10" Visibility="Collapsed" />
+                          </StackPanel>
+                        </Button>
+                        <Button Tag="duration" Style="{StaticResource MultitoolSortableColumnHeaderButtonStyle}"
+                                HorizontalContentAlignment="Right" Padding="4,0"
+                                live:RuntimeLocalization.Uid="AssetDetails_SortDuration"
+                                AutomationProperties.AutomationId="Assets.Details.Sort.Duration">
+                          <StackPanel Orientation="Horizontal" Spacing="4">
+                            <TextBlock live:RuntimeLocalization.Uid="AssetDetails_Duration" FontWeight="SemiBold" />
+                            <FontIcon FontSize="10" Visibility="Collapsed" />
+                          </StackPanel>
+                        </Button>
+                        <Button Tag="source" Style="{StaticResource MultitoolSortableColumnHeaderButtonStyle}"
+                                Padding="4,0"
+                                live:RuntimeLocalization.Uid="AssetDetails_SortSource"
+                                AutomationProperties.AutomationId="Assets.Details.Sort.Source">
+                          <StackPanel Orientation="Horizontal" Spacing="4">
+                            <TextBlock live:RuntimeLocalization.Uid="AssetDetails_Source" FontWeight="SemiBold" />
+                            <FontIcon FontSize="10" Visibility="Collapsed" />
+                          </StackPanel>
+                        </Button>
                       </Grid>
-                    </DataTemplate>
-                  </browsing:ThumbnailGallery.ListItemTemplate>
-                </browsing:ThumbnailGallery>
-                <!--  Include subfolders: a folder lists its subfolders' files after its own (on by default, remembered
-                      with the view mode; AssetGalleryProjection.Recursive). The box shows only for a scope with a
-                      subfolder (AssetGalleryRecursion.AppliesTo, UpdateRecursiveBox). The count is on the command row's
-                      status line.  -->
-                <CheckBox x:Name="GalleryRecursiveCheck" Grid.Row="2" Margin="0,4,0,0" IsChecked="True" MinWidth="0"
-                          VerticalAlignment="Center" Visibility="Collapsed" Click="GalleryRecursive_Click"
-                          live:RuntimeLocalization.Uid="AssetGallery_Recursive"
-                          AutomationProperties.AutomationId="Assets.Images.Recursive" />
-              </Grid>
-            </Border>
-
-            <ctk:GridSplitter x:Name="PreviewSplitter" Grid.Row="1" Grid.Column="3"
-                              Style="{StaticResource ExploreInspectorSplitterStyle}"
-                              AutomationProperties.AutomationId="Assets.PreviewSplitter"
-                              live:RuntimeLocalization.Uid="Assets_ResizePreview" />
-
-            <!--  Column 4: the preview pane. One row-0 surface is visible at a time; the transport rows
-                  and the status line sit below it.  -->
-            <layout:CollapsiblePanel x:Name="PreviewPanel" Grid.Row="1" Grid.Column="4">
-              <layout:CollapsiblePanel.HeaderContent>
-                <TextBlock x:Name="AssetSidebarTitle" Margin="8,4" VerticalAlignment="Center"
-                           Style="{StaticResource BodyStrongTextBlockStyle}" />
-              </layout:CollapsiblePanel.HeaderContent>
-              <layout:CollapsiblePanel.PanelContent>
-                <Grid>
-                  <Grid.RowDefinitions>
-                    <RowDefinition x:Name="PreviewSurfaceRow" Height="*" />
-                    <RowDefinition x:Name="ExtractionSettingsRow" Height="0" />
-                  </Grid.RowDefinitions>
-                  <Grid x:Name="PreviewSurfaces" Padding="8">
-                  <Grid.RowDefinitions>
-                    <RowDefinition Height="*" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                  </Grid.RowDefinitions>
-
-                  <TextBlock x:Name="AssetPreviewPlaceholder" Grid.Row="0" TextWrapping="Wrap"
-                             Style="{StaticResource EmptyTabPlaceholderStyle}"
-                             live:RuntimeLocalization.Uid="AssetPreview_Empty" />
-
-                  <!--  A file that opens in the Map Viewer (an entry of the installed game's world or, outside an installed
-                        game, a file the classic 2D map pane opens, but for an Arena level, which keeps its 3D preview and
-                        the compact button below) is not rendered here: this card names it and opens it
-                        there (AssetMapCommand). It reads nothing; the button is disabled, with the reason as its help
-                        text, for an entry that offers no view.  -->
-                  <StackPanel x:Name="AssetMapCard" Grid.Row="0" Visibility="Collapsed" MaxWidth="480"
-                              HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12"
-                              AutomationProperties.AutomationId="Assets.MapCard">
-                    <TextBlock x:Name="AssetMapCardTitle" TextWrapping="Wrap"
-                               Style="{StaticResource SubtitleTextBlockStyle}"
-                               AutomationProperties.HeadingLevel="Level3"
-                               AutomationProperties.AutomationId="Assets.MapCard.Title" />
-                    <TextBlock x:Name="AssetMapCardText" TextWrapping="Wrap"
-                               AutomationProperties.AutomationId="Assets.MapCard.Text" />
-                    <Button x:Name="AssetOpenInMapsButton" Style="{StaticResource AccentButtonStyle}"
-                            live:RuntimeLocalization.Uid="AssetPreview_OpenInMaps"
-                            Click="OpenInMaps_Click"
-                            AutomationProperties.AutomationId="Assets.OpenInMaps" />
-                  </StackPanel>
-
-                  <!--  A Daggerfall quest's .QBN or .QRC: the quest page (DaggerfallQuestPageHost), created on first use.  -->
-                  <ContentControl x:Name="QuestPreviewSlot" Grid.Row="0" Visibility="Collapsed" IsTabStop="False"
-                                  HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
-                                  AutomationProperties.AutomationId="Assets.Quest" />
-
-                  <!--  A Fallout .MSG message file (FalloutMessagePreviewSource): its entries as a table, number, speech
-                        file and text, in file order, every copy of a repeated number included. "Filter lines" keeps the
-                        rows whose number, speech file or text holds what is typed; the count beside it says how many
-                        rows are shown. The box is emptied for each file shown.  -->
-                  <Grid x:Name="FalloutMessagesPanel" Grid.Row="0" Visibility="Collapsed" RowSpacing="8"
-                        AutomationProperties.AutomationId="Assets.Messages">
-                    <Grid.RowDefinitions>
-                      <RowDefinition Height="Auto" />
-                      <RowDefinition Height="Auto" />
-                      <RowDefinition Height="*" />
-                    </Grid.RowDefinitions>
-                    <Grid Grid.Row="0" ColumnSpacing="12">
-                      <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                      </Grid.ColumnDefinitions>
-                      <TextBox x:Name="FalloutMessagesFilter" Grid.Column="0"
-                               live:RuntimeLocalization.Uid="AssetPreview_Messages_Filter"
-                               TextChanged="FalloutMessagesFilter_TextChanged"
-                               AutomationProperties.AutomationId="Assets.Messages.Filter" />
-                      <TextBlock x:Name="FalloutMessagesCount" Grid.Column="1" VerticalAlignment="Bottom"
-                                 Margin="0,0,0,6" Style="{StaticResource TabSubtitleStyle}"
-                                 AutomationProperties.LiveSetting="Polite"
-                                 AutomationProperties.AutomationId="Assets.Messages.Count" />
-                    </Grid>
-                    <Grid Grid.Row="1" Style="{StaticResource ColumnHeaderGridStyle}" Margin="0" Padding="16,4,12,4"
-                          ColumnSpacing="8">
-                      <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="88" />
-                        <ColumnDefinition Width="80" />
-                        <ColumnDefinition Width="*" />
-                      </Grid.ColumnDefinitions>
-                      <TextBlock Grid.Column="0" FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level3"
-                                 live:RuntimeLocalization.Uid="AssetPreview_Messages_Number" />
-                      <TextBlock Grid.Column="1" FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level3"
-                                 live:RuntimeLocalization.Uid="AssetPreview_Messages_Speech" />
-                      <TextBlock Grid.Column="2" FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level3"
-                                 live:RuntimeLocalization.Uid="AssetPreview_Messages_Text" />
-                    </Grid>
-                    <ListView x:Name="FalloutMessagesList" Grid.Row="2" SelectionMode="None"
-                              live:RuntimeLocalization.Uid="AssetPreview_Messages_List"
-                              AutomationProperties.AutomationId="Assets.Messages.List">
-                      <ListView.ItemTemplate>
-                        <DataTemplate>
-                          <Grid ColumnSpacing="8" Padding="0,4">
+                    </browsing:ThumbnailGallery.ListHeader>
+                    <browsing:ThumbnailGallery.ListItemTemplate>
+                      <DataTemplate x:DataType="local:AssetGalleryItem">
+                        <!--  The cells are this grid's direct children in AssetGalleryColumn order. The name cell comes
+                              first, and the name is its first child, because the table's cell Copy reads the first
+                              text among the children spanning the pointer's column. The grid has no columns of its
+                              own: AssetGalleryTable gives it the header's when it loads (DetailsRow_Loaded), because
+                              the item view can notify a new or re-templated container before this grid is its root.  -->
+                        <Grid Padding="8,4" MinHeight="32" tables:FileTableBehavior.IsRow="True" Loaded="DetailsRow_Loaded">
+                          <Grid Tag="name" ColumnSpacing="6" Margin="0,0,8,0">
                             <Grid.ColumnDefinitions>
-                              <ColumnDefinition Width="88" />
-                              <ColumnDefinition Width="80" />
+                              <ColumnDefinition Width="Auto" />
+                              <ColumnDefinition Width="20" />
                               <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="{Binding Number}" TextWrapping="Wrap" />
-                            <TextBlock Grid.Column="1" DataContextChanged="FalloutSpeech_DataContextChanged"
-                                       TextWrapping="Wrap"
-                                       Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                            <TextBlock Grid.Column="2" Text="{Binding Text}" TextWrapping="Wrap"
-                                       IsTextSelectionEnabled="True" />
+                            <TextBlock Grid.Column="2" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                       browsing:FileNameLabel.Source="{x:Bind DisplayName, Mode=OneWay}"
+                                       AutomationProperties.Name="{x:Bind DisplayName, Mode=OneWay}"
+                                       ToolTipService.ToolTip="{x:Bind DisplayName, Mode=OneWay}" />
+                            <CheckBox Grid.Column="0" Width="32" MinWidth="0" Padding="0" VerticalAlignment="Center"
+                                      shared:CheckBoxState.Value="{x:Bind ExportCheckState, Mode=OneWay}"
+                                      Visibility="{x:Bind CheckVisibility, Mode=OneWay}"
+                                      Loaded="DetailsCheck_Loaded" Click="DetailsCheck_Click"
+                                      AutomationProperties.AutomationId="Assets.Details.Check"
+                                      AutomationProperties.Name="{x:Bind DisplayName, Mode=OneWay}"
+                                      AutomationProperties.HelpText="{x:Bind PresentationMetadata, Mode=OneWay}" />
+                            <FontIcon Grid.Column="1" FontSize="14" Glyph="{x:Bind PlaceholderGlyph, Mode=OneWay}"
+                                      Visibility="{x:Bind PlaceholderVisibility, Mode=OneWay}"
+                                      Foreground="{ThemeResource TextFillColorTertiaryBrush}" />
+                            <Image Grid.Column="1" Width="20" Height="20" Stretch="Uniform"
+                                   Source="{x:Bind Thumbnail, Mode=OneWay}" />
+                          </Grid>
+                          <TextBlock Tag="folder" VerticalAlignment="Center" Margin="4,0,4,0"
+                                     TextTrimming="CharacterEllipsis"
+                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                     Text="{x:Bind FolderText, Mode=OneWay}"
+                                     ToolTipService.ToolTip="{x:Bind FolderText, Mode=OneWay}" />
+                          <TextBlock Tag="modified" VerticalAlignment="Center" Margin="4,0,4,0"
+                                     TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                     Text="{x:Bind ModifiedText, Mode=OneWay}" />
+                          <TextBlock Tag="type" VerticalAlignment="Center" Margin="0,0,8,0"
+                                     TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                     Text="{x:Bind TypeText, Mode=OneWay}" />
+                          <TextBlock Tag="format" VerticalAlignment="Center" Margin="4,0,4,0"
+                                     TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                     Text="{x:Bind FormatText, Mode=OneWay}" />
+                          <TextBlock Tag="size" VerticalAlignment="Center" Margin="0,0,8,0" TextAlignment="Right"
+                                     TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                     Text="{x:Bind SizeText, Mode=OneWay}" />
+                          <TextBlock Tag="dimensions" VerticalAlignment="Center" Margin="4,0,4,0"
+                                     TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                     Text="{x:Bind DimensionsText, Mode=OneWay}" />
+                          <TextBlock Tag="frames" VerticalAlignment="Center" Margin="0,0,8,0" TextAlignment="Right"
+                                     TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                     Text="{x:Bind FramesText, Mode=OneWay}" />
+                          <TextBlock Tag="duration" VerticalAlignment="Center" Margin="0,0,8,0" TextAlignment="Right"
+                                     TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                     Text="{x:Bind DurationText, Mode=OneWay}" />
+                          <TextBlock Tag="source" VerticalAlignment="Center" Margin="4,0,4,0"
+                                     TextTrimming="CharacterEllipsis" Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                     Text="{x:Bind SourceText, Mode=OneWay}"
+                                     ToolTipService.ToolTip="{x:Bind SourcePath, Mode=OneWay}" />
+                        </Grid>
+                      </DataTemplate>
+                    </browsing:ThumbnailGallery.ListItemTemplate>
+                  </browsing:ThumbnailGallery>
+                </Grid>
+              </Grid>
+            </layout:AssetBrowserLayout.GalleryContent>
+            <!--  One row-0 surface is visible at a time; the transport rows and the status line sit below it.  -->
+            <layout:AssetBrowserLayout.PreviewContent>
+                <Grid x:Name="PreviewSurfaces" Padding="8">
+                <Grid.RowDefinitions>
+                  <RowDefinition Height="*" />
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <TextBlock x:Name="AssetPreviewPlaceholder" Grid.Row="0" TextWrapping="Wrap"
+                           Style="{StaticResource EmptyTabPlaceholderStyle}"
+                           live:RuntimeLocalization.Uid="AssetPreview_Empty" />
+
+                <!--  A file that opens in the Map Viewer (an entry of the installed game's world or, outside an installed
+                      game, a file the classic 2D map pane opens, but for an Arena level, which keeps its 3D preview and
+                      the compact button below) is not rendered here: this card names it and opens it
+                      there (AssetMapCommand). It reads nothing; the button is disabled, with the reason as its help
+                      text, for an entry that offers no view.  -->
+                <StackPanel x:Name="AssetMapCard" Grid.Row="0" Visibility="Collapsed" MaxWidth="480"
+                            HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12"
+                            AutomationProperties.AutomationId="Assets.MapCard">
+                  <TextBlock x:Name="AssetMapCardTitle" TextWrapping="Wrap"
+                             Style="{StaticResource SubtitleTextBlockStyle}"
+                             AutomationProperties.HeadingLevel="Level3"
+                             AutomationProperties.AutomationId="Assets.MapCard.Title" />
+                  <TextBlock x:Name="AssetMapCardText" TextWrapping="Wrap"
+                             AutomationProperties.AutomationId="Assets.MapCard.Text" />
+                  <Button x:Name="AssetOpenInMapsButton" Style="{StaticResource AccentButtonStyle}"
+                          live:RuntimeLocalization.Uid="AssetPreview_OpenInMaps"
+                          Click="OpenInMaps_Click"
+                          AutomationProperties.AutomationId="Assets.OpenInMaps" />
+                </StackPanel>
+
+                <!--  A Daggerfall quest's .QBN or .QRC: the quest page (DaggerfallQuestPageHost), created on first use.  -->
+                <ContentControl x:Name="QuestPreviewSlot" Grid.Row="0" Visibility="Collapsed" IsTabStop="False"
+                                HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"
+                                AutomationProperties.AutomationId="Assets.Quest" />
+
+                <!--  A Fallout .MSG message file (FalloutMessagePreviewSource): its entries as a table, number, speech
+                      file and text, in file order, every copy of a repeated number included. "Filter lines" keeps the
+                      rows whose number, speech file or text holds what is typed; the count beside it says how many
+                      rows are shown. The box is emptied for each file shown.  -->
+                <Grid x:Name="FalloutMessagesPanel" Grid.Row="0" Visibility="Collapsed" RowSpacing="8"
+                      AutomationProperties.AutomationId="Assets.Messages">
+                  <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                  </Grid.RowDefinitions>
+                  <Grid Grid.Row="0" ColumnSpacing="12">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBox x:Name="FalloutMessagesFilter" Grid.Column="0"
+                             live:RuntimeLocalization.Uid="AssetPreview_Messages_Filter"
+                             TextChanged="FalloutMessagesFilter_TextChanged"
+                             AutomationProperties.AutomationId="Assets.Messages.Filter" />
+                    <TextBlock x:Name="FalloutMessagesCount" Grid.Column="1" VerticalAlignment="Bottom"
+                               Margin="0,0,0,6" Style="{StaticResource TabSubtitleStyle}"
+                               AutomationProperties.LiveSetting="Polite"
+                               AutomationProperties.AutomationId="Assets.Messages.Count" />
+                  </Grid>
+                  <Grid Grid.Row="1" Style="{StaticResource ColumnHeaderGridStyle}" Margin="0" Padding="16,4,12,4"
+                        ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="88" />
+                      <ColumnDefinition Width="80" />
+                      <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level3"
+                               live:RuntimeLocalization.Uid="AssetPreview_Messages_Number" />
+                    <TextBlock Grid.Column="1" FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level3"
+                               live:RuntimeLocalization.Uid="AssetPreview_Messages_Speech" />
+                    <TextBlock Grid.Column="2" FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level3"
+                               live:RuntimeLocalization.Uid="AssetPreview_Messages_Text" />
+                  </Grid>
+                  <ListView x:Name="FalloutMessagesList" Grid.Row="2" SelectionMode="None"
+                            live:RuntimeLocalization.Uid="AssetPreview_Messages_List"
+                            AutomationProperties.AutomationId="Assets.Messages.List">
+                    <ListView.ItemTemplate>
+                      <DataTemplate>
+                        <Grid ColumnSpacing="8" Padding="0,4">
+                          <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="88" />
+                            <ColumnDefinition Width="80" />
+                            <ColumnDefinition Width="*" />
+                          </Grid.ColumnDefinitions>
+                          <TextBlock Grid.Column="0" Text="{Binding Number}" TextWrapping="Wrap" />
+                          <TextBlock Grid.Column="1" DataContextChanged="FalloutSpeech_DataContextChanged"
+                                     TextWrapping="Wrap"
+                                     Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                          <TextBlock Grid.Column="2" Text="{Binding Text}" TextWrapping="Wrap"
+                                     IsTextSelectionEnabled="True" />
+                        </Grid>
+                      </DataTemplate>
+                    </ListView.ItemTemplate>
+                  </ListView>
+                </Grid>
+
+                <!--  A Fallout .INT script (FalloutScriptPreviewSource): its statement listing as export scripts writes
+                      it, written with the game of the install the source is or lies in, and cut at 2,000 lines. A
+                      Fallout script with no install around it is not listed; the placeholder says that the file does
+                      not say its game. In the app's code face (AppCodeFontFamily). Its branch and diagnostic
+                      highlights are built in code, in the listing's own theme (AssetBrowserTab.FalloutText.cs).  -->
+                <ScrollViewer x:Name="FalloutScriptListingScroll" Grid.Row="0" Visibility="Collapsed"
+                              HorizontalScrollMode="Enabled" HorizontalScrollBarVisibility="Auto"
+                              VerticalScrollMode="Enabled" VerticalScrollBarVisibility="Auto">
+                  <TextBlock x:Name="FalloutScriptListingText" FontFamily="{StaticResource AppCodeFontFamily}"
+                             FontSize="12" TextWrapping="NoWrap" IsTextSelectionEnabled="True" IsTabStop="True"
+                             ActualThemeChanged="FalloutScriptListingText_ActualThemeChanged"
+                             live:RuntimeLocalization.Uid="AssetPreview_ScriptListing"
+                             AutomationProperties.AutomationId="Assets.ScriptListing" />
+                </ScrollViewer>
+
+                <!--  A compiled Papyrus script (.pex, AssetPapyrusPreview): the stated line (where it was read from, or
+                      why it was not), its decompiled source, read-only, in the app's code face, and Open Papyrus view,
+                      which shows the same view in the Papyrus window with its Source and VM listing tabs
+                      (PapyrusScriptDialog). AcceptsReturn is set here, before code sets the text: a TextBox that is
+                      still single-line when its Text is set keeps only the first line.  -->
+                <Grid x:Name="PapyrusPanel" Grid.Row="0" Visibility="Collapsed" RowSpacing="8"
+                      AutomationProperties.AutomationId="Assets.Papyrus">
+                  <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                  </Grid.RowDefinitions>
+                  <TextBlock x:Name="PapyrusStatusText" Grid.Row="0" TextWrapping="Wrap" IsTextSelectionEnabled="True"
+                             Style="{StaticResource TabSubtitleStyle}"
+                             AutomationProperties.LiveSetting="Polite"
+                             AutomationProperties.AutomationId="Assets.Papyrus.Status" />
+                  <TextBox x:Name="PapyrusSourceText" Grid.Row="1" AcceptsReturn="True" IsReadOnly="True"
+                           TextWrapping="NoWrap" FontFamily="{StaticResource AppCodeFontFamily}" FontSize="12"
+                           ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                           ScrollViewer.VerticalScrollBarVisibility="Auto"
+                           live:RuntimeLocalization.Uid="AssetPreview_PapyrusSource"
+                           AutomationProperties.AutomationId="Assets.Papyrus.Source" />
+                  <Button x:Name="OpenPapyrusButton" Grid.Row="2" IsEnabled="False"
+                          live:RuntimeLocalization.Uid="AssetPreview_OpenPapyrus"
+                          Click="OpenPapyrus_Click"
+                          AutomationProperties.AutomationId="Assets.Papyrus.Open" />
+                </Grid>
+
+                <!--  Full-size picture surface. Pixel-perfect integer fit by default; the control's
+                      own zoom row is the toggle.  -->
+                <images:ImagePreviewControl x:Name="ImagePreview" Grid.Row="0" Visibility="Collapsed"
+                                            FilteringEnabled="False"
+                                            SizeChanged="ImagePreview_SizeChanged"
+                                            AutomationProperties.AutomationId="Assets.Image.Preview" />
+
+                <!--  The one native 3D document preview (AssetNativeDocumentPreview): Shadowkey's pack slots, with
+                      their slot list and frame and skin boxes. A level is no longer rendered here: it shows the map
+                      card above. Notes and diagnostics go to the log, never to this panel (the Diagnostics page names
+                      the log file).  -->
+                <Grid x:Name="NativeDocumentPanel" Grid.Row="0" Visibility="Collapsed" RowSpacing="8">
+                  <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                  </Grid.RowDefinitions>
+                  <ListView x:Name="ShadowkeySlots" Grid.Row="0" MaxHeight="170"
+                            SelectionMode="Single" SelectionChanged="ShadowkeySlots_SelectionChanged"
+                            live:RuntimeLocalization.Uid="Shadowkey_Slots"
+                            AutomationProperties.AutomationId="Assets.Shadowkey.Slots">
+                    <ListView.ItemTemplate>
+                      <DataTemplate>
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                          <TextBlock Text="{Binding Index}" MinWidth="36" />
+                          <TextBlock Text="{Binding FileName}" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                      </DataTemplate>
+                    </ListView.ItemTemplate>
+                  </ListView>
+                  <ctk:WrapPanel x:Name="ShadowkeyOptions" Grid.Row="1" Orientation="Horizontal" HorizontalSpacing="12"
+                                 VerticalSpacing="8">
+                    <CheckBox x:Name="ShadowkeyStillFrame" IsEnabled="False" Visibility="Collapsed"
+                              live:RuntimeLocalization.Uid="Shadowkey_StillFrame"
+                              Click="ShadowkeyStillFrame_Click"
+                              AutomationProperties.AutomationId="Assets.Shadowkey.StillFrame" />
+                    <NumberBox x:Name="ShadowkeyFrame" Minimum="0" Maximum="0" Value="0" SmallChange="1"
+                               IsEnabled="False" SpinButtonPlacementMode="Inline" Width="150"
+                               live:RuntimeLocalization.Uid="Shadowkey_Frame"
+                               ValueChanged="ShadowkeyOption_ValueChanged"
+                               AutomationProperties.AutomationId="Assets.Shadowkey.Frame" />
+                    <NumberBox x:Name="ShadowkeySkin" Minimum="0" Maximum="0" Value="0" SmallChange="1"
+                               IsEnabled="False" SpinButtonPlacementMode="Inline" Width="150"
+                               live:RuntimeLocalization.Uid="Shadowkey_Skin"
+                               ValueChanged="ShadowkeyOption_ValueChanged"
+                               AutomationProperties.AutomationId="Assets.Shadowkey.Skin" />
+                  </ctk:WrapPanel>
+                  <native:NativeScenePreview x:Name="NativeDocumentView" Grid.Row="2" MinHeight="240"
+                                             AutomationPrefix="Assets.NativeDocument" />
+                  <TextBlock x:Name="NativeDocumentStatus" Grid.Row="3" TextWrapping="Wrap"
+                             live:RuntimeLocalization.Uid="NativeDocument_Status"
+                             AutomationProperties.LiveSetting="Polite"
+                             AutomationProperties.AutomationId="Assets.NativeDocument.Status" />
+                </Grid>
+
+                <!--  Sky backdrop. A classic sky is a flat scrolling image, not geometry, so it sits
+                      BEHIND the 3D surface rather than going through the native NIF sky pass.  -->
+                <Image
+                  x:Name="SkyBackdropImage"
+                  Grid.Row="0"
+                  Stretch="UniformToFill"
+                  Visibility="Collapsed" />
+
+                <!--  Mesh preview. x:Load="False" keeps this SECOND GPU surface uncreated until a mesh
+                      is actually selected; creating it eagerly is the top resource risk in this tab.  -->
+                <local:BethesdaSceneViewerControl
+                  x:Name="MeshSceneViewer"
+                  x:Load="False"
+                  Grid.Row="0" />
+
+                <!--  Native video surface. Every movie (FLC/CEL, VID, Smacker, Bink, Interplay MVE) plays
+                      through Shared's decoded bridge and the stock transport. Stretch-aligned so its
+                      ActualWidth/Height are the pane; Shared sizes the pixel-perfect presenter box inside it.  -->
+                <playback:NativeMediaPreview
+                  x:Name="NativeVideoPreview"
+                  Grid.Row="0"
+                  HorizontalAlignment="Stretch"
+                  VerticalAlignment="Stretch"
+                  IsAudioOnly="False"
+                  Visibility="Collapsed"
+                  AutomationProperties.AutomationId="Assets.Video.Playback" />
+
+                <StackPanel x:Name="NativeAudioPanel" Grid.Row="1" Margin="0,8,0,0"
+                            Spacing="4" Visibility="Collapsed">
+                  <playback:NativeMediaPreview x:Name="NativeAudioPreview" IsAudioOnly="True"
+                                               ShowAudioWaveform="True" Volume="0.8"
+                                               AutomationProperties.AutomationId="Assets.Audio.Playback" />
+                  <TextBlock x:Name="NativeAudioStatus" TextWrapping="Wrap"
+                             AutomationProperties.AutomationId="Assets.Audio.Status"
+                             Style="{StaticResource TabSubtitleStyle}" />
+                  <!--  A Daggerfall song's exports (AssetMusicSource, slice S2): its .mid and its General MIDI render
+                        with the loop count (owner decision D2), shown once the song is read; a song without a loop
+                        point shows why it has no count instead. Their progress and outcome go to the pane's export
+                        status below, which a new selection does not hide.  -->
+                  <StackPanel x:Name="MusicExportPanel" Spacing="4" Visibility="Collapsed">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                      <NumberBox x:Name="MusicLoopPasses" Minimum="1" Maximum="1000" Value="1" SmallChange="1"
+                                 SpinButtonPlacementMode="Inline" Width="150"
+                                 ValueChanged="MusicLoopPasses_ValueChanged"
+                                 live:RuntimeLocalization.Uid="AssetMusic_LoopPasses"
+                                 AutomationProperties.AutomationId="Assets.Music.LoopPasses" />
+                      <Button x:Name="ExportMusicMidiButton" VerticalAlignment="Bottom"
+                              live:RuntimeLocalization.Uid="AssetMusic_ExportMidi" Click="ExportMusicMidi_Click"
+                              AutomationProperties.AutomationId="Assets.Music.ExportMidi" />
+                      <Button x:Name="ExportMusicWavButton" VerticalAlignment="Bottom"
+                              live:RuntimeLocalization.Uid="AssetMusic_ExportWav" Click="ExportMusicWav_Click"
+                              AutomationProperties.AutomationId="Assets.Music.ExportWav" />
+                    </StackPanel>
+                    <TextBlock x:Name="MusicLoopNote" TextWrapping="Wrap" Visibility="Collapsed"
+                               Style="{StaticResource TabSubtitleStyle}"
+                               AutomationProperties.AutomationId="Assets.Music.LoopNote" />
+                  </StackPanel>
+                </StackPanel>
+
+                <!--  Frame selector for multi-frame pictures (six-direction FRM, TEXTURE sets). The toggle lays
+                      every frame out at once in equal cells (SpriteSheetLayout) and flows again with the pane.
+                      Play animates the current frame's sequence (SpriteAnimation) on one canvas.  -->
+                <StackPanel Grid.Row="1" Spacing="8">
+                  <StackPanel x:Name="ImagePalettePanel" Margin="0,8,0,0" Spacing="4" Visibility="Collapsed">
+                    <ComboBox x:Name="ImagePalette" HorizontalAlignment="Stretch"
+                              live:RuntimeLocalization.Uid="AssetPreview_Palette"
+                              SelectionChanged="ImagePalette_SelectionChanged"
+                              AutomationProperties.AutomationId="Assets.Image.Palette" />
+                    <TextBlock x:Name="ImagePaletteSourceText" TextWrapping="Wrap"
+                               Style="{StaticResource TabSubtitleStyle}"
+                               AutomationProperties.LiveSetting="Polite" />
+                  </StackPanel>
+                  <!--  What index 0 of a Daggerfall TEXTURE frame is in the game (SpriteIndexZeroText).  -->
+                  <TextBlock x:Name="ImageIndexZeroText" Margin="0,8,0,0" TextWrapping="Wrap" Visibility="Collapsed"
+                             Style="{StaticResource TabSubtitleStyle}"
+                             AutomationProperties.AutomationId="Assets.Image.IndexZero" />
+                <StackPanel x:Name="ImageFramePanel" Margin="0,8,0,0"
+                            Orientation="Horizontal" Spacing="8" Visibility="Collapsed">
+                  <NumberBox x:Name="ImageFrame" Minimum="0" Maximum="0" Value="0" SmallChange="1"
+                             SpinButtonPlacementMode="Inline" Width="150"
+                             live:RuntimeLocalization.Uid="AssetPreview_Frame"
+                             ValueChanged="ImageFrame_ValueChanged"
+                             AutomationProperties.AutomationId="Assets.Image.Frame" />
+                  <ToggleButton x:Name="ImagePlayToggle" VerticalAlignment="Bottom" Visibility="Collapsed"
+                                live:RuntimeLocalization.Uid="AssetPreview_SpritePlay"
+                                Checked="ImagePlayToggle_Changed" Unchecked="ImagePlayToggle_Changed"
+                                AutomationProperties.AutomationId="Assets.Image.Play" />
+                  <ToggleButton x:Name="ImageSheetToggle" VerticalAlignment="Bottom"
+                                live:RuntimeLocalization.Uid="AssetPreview_SpriteSheet"
+                                Checked="ImageSheetToggle_Changed" Unchecked="ImageSheetToggle_Changed"
+                                AutomationProperties.AutomationId="Assets.Image.SpriteSheet" />
+                </StackPanel>
+
+                  <!--  Model details (AssetModelDetailsPanel), closed until opened: shown under a NIF's 3D preview once
+                        its scene is published, never for a mesh recovered from a memory dump. The model's form,
+                        blocks, versions and size; its block types; the texture sources the preview read, each named
+                        inside the opened source, the whole list in the tooltip; and texture sources of the person's
+                        choosing, which reload the preview only (tiles keep the automatic sources) and last while the
+                        source is open.  -->
+                  <Expander x:Name="ModelDetails" Margin="0,8,0,0" Visibility="Collapsed" IsExpanded="False"
+                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                            live:RuntimeLocalization.Uid="AssetModel_Details"
+                            AutomationProperties.AutomationId="Assets.Model.Details">
+                    <StackPanel Spacing="8">
+                      <TextBlock x:Name="ModelInfoText" TextWrapping="Wrap" IsTextSelectionEnabled="True"
+                                 AutomationProperties.AutomationId="Assets.Model.Info" />
+                      <TextBlock FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level4"
+                                 live:RuntimeLocalization.Uid="AssetModel_BlockTypes" />
+                      <ScrollViewer MaxHeight="160" VerticalScrollMode="Enabled" VerticalScrollBarVisibility="Auto">
+                        <TextBlock x:Name="ModelBlockTypesText" TextWrapping="Wrap" IsTextSelectionEnabled="True"
+                                   AutomationProperties.AutomationId="Assets.Model.BlockTypes" />
+                      </ScrollViewer>
+                      <TextBlock x:Name="ModelTextureSourcesText" TextWrapping="Wrap" MaxLines="2"
+                                 TextTrimming="CharacterEllipsis"
+                                 AutomationProperties.AutomationId="Assets.Model.TextureSources" />
+                      <TextBox x:Name="TextureOverrideBox"
+                               live:RuntimeLocalization.Uid="AssetModel_TextureOverride"
+                               AutomationProperties.AutomationId="Assets.Model.TextureOverride" />
+                      <ctk:WrapPanel Orientation="Horizontal" HorizontalSpacing="8" VerticalSpacing="8">
+                        <Button x:Name="TextureArchiveButton" live:RuntimeLocalization.Uid="AssetModel_TextureArchive"
+                                Click="TextureArchive_Click"
+                                AutomationProperties.AutomationId="Assets.Model.TextureOverride.Archive" />
+                        <Button x:Name="TextureFolderButton" live:RuntimeLocalization.Uid="AssetModel_TextureFolder"
+                                Click="TextureFolder_Click"
+                                AutomationProperties.AutomationId="Assets.Model.TextureOverride.Folder" />
+                        <Button x:Name="TextureApplyButton" Style="{StaticResource AccentButtonStyle}"
+                                live:RuntimeLocalization.Uid="AssetModel_TextureApply"
+                                Click="TextureApply_Click"
+                                AutomationProperties.AutomationId="Assets.Model.TextureOverride.Apply" />
+                        <Button x:Name="TextureClearButton" live:RuntimeLocalization.Uid="AssetModel_TextureClear"
+                                Click="TextureClear_Click"
+                                AutomationProperties.AutomationId="Assets.Model.TextureOverride.Clear" />
+                      </ctk:WrapPanel>
+                      <TextBlock x:Name="ModelStatusText" TextWrapping="Wrap"
+                                 Style="{StaticResource TabSubtitleStyle}"
+                                 AutomationProperties.LiveSetting="Polite"
+                                 AutomationProperties.AutomationId="Assets.Model.Status" />
+                    </StackPanel>
+                  </Expander>
+
+                  <!--  Save pictures (AssetViewCapture), closed until opened: shown while the 3D viewer shows a scene
+                        (models, classic levels and actors alike). The shared render pane's Capture section saves the
+                        view as it is drawn, its reason standing in place of the button until the viewer has drawn
+                        it; the viewer keeps its own camera commands, so the pane has no Camera section. Its Output
+                        section, a NIF's only (never a mesh recovered from a memory dump), saves sprite pictures
+                        from the views chosen there through the pane's export slot.  -->
+                  <Expander x:Name="RenderPictures" Margin="0,8,0,0" Visibility="Collapsed" IsExpanded="False"
+                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                            live:RuntimeLocalization.Uid="AssetPreview_RenderPictures"
+                            AutomationProperties.AutomationId="Assets.Render.Expander">
+                    <rendering:SceneRenderPane x:Name="AssetRenderPane" AutomationPrefix="Assets.Render">
+                      <rendering:SceneRenderPane.Capture>
+                        <Button x:Name="SaveViewButton" HorizontalAlignment="Stretch"
+                                live:RuntimeLocalization.Uid="AssetPreview_SaveView"
+                                Click="SaveView_Click"
+                                AutomationProperties.AutomationId="Assets.SaveView" />
+                      </rendering:SceneRenderPane.Capture>
+                      <rendering:SceneRenderPane.Output>
+                        <StackPanel x:Name="SpritePictures" Spacing="8" Visibility="Collapsed"
+                                    AutomationProperties.AutomationId="Assets.Sprites">
+                          <ComboBox x:Name="SpriteViews" SelectedIndex="0" HorizontalAlignment="Stretch"
+                                    live:RuntimeLocalization.Uid="AssetModel_SpriteViews"
+                                    AutomationProperties.AutomationId="Assets.Sprites.Views">
+                            <ComboBoxItem Tag="Front" live:RuntimeLocalization.Uid="AssetModel_SpriteFront" />
+                            <ComboBoxItem Tag="FrontBackLeftRight" live:RuntimeLocalization.Uid="AssetModel_SpriteSides" />
+                            <ComboBoxItem Tag="Isometric" live:RuntimeLocalization.Uid="AssetModel_SpriteIsometric" />
+                            <ComboBoxItem Tag="Trimetric" live:RuntimeLocalization.Uid="AssetModel_SpriteTrimetric" />
+                          </ComboBox>
+                          <!--  A Slider's header is not in the shared localization vocabulary: the label above it
+                                carries the header text (AssetViewCapture.ShowLabels) and names the slider.  -->
+                          <TextBlock x:Name="SpriteElevationLabel" />
+                          <Grid ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                              <ColumnDefinition Width="*" />
+                              <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Slider x:Name="SpriteElevation" Minimum="-90" Maximum="90" Value="0" StepFrequency="1"
+                                    AutomationProperties.LabeledBy="{x:Bind SpriteElevationLabel}"
+                                    ValueChanged="SpriteElevation_ValueChanged"
+                                    AutomationProperties.AutomationId="Assets.Sprites.Elevation" />
+                            <TextBlock x:Name="SpriteElevationText" Grid.Column="1" MinWidth="32"
+                                       VerticalAlignment="Center" TextAlignment="Right"
+                                       AutomationProperties.AutomationId="Assets.Sprites.Elevation.Value" />
+                          </Grid>
+                          <NumberBox x:Name="SpriteSize" Minimum="64" Maximum="4096" Value="512" SmallChange="64"
+                                     LargeChange="256" SpinButtonPlacementMode="Inline"
+                                     live:RuntimeLocalization.Uid="AssetModel_SpriteSize"
+                                     AutomationProperties.AutomationId="Assets.Sprites.Size" />
+                          <Button x:Name="SaveSpritesButton" HorizontalAlignment="Stretch"
+                                  live:RuntimeLocalization.Uid="AssetModel_SpriteSave"
+                                  Click="SaveSprites_Click"
+                                  AutomationProperties.AutomationId="Assets.Sprites.Save" />
+                          <TextBlock x:Name="SpriteStatusText" TextWrapping="Wrap"
+                                     Style="{StaticResource TabSubtitleStyle}"
+                                     AutomationProperties.LiveSetting="Polite"
+                                     AutomationProperties.AutomationId="Assets.Sprites.Status" />
+                        </StackPanel>
+                      </rendering:SceneRenderPane.Output>
+                    </rendering:SceneRenderPane>
+                  </Expander>
+
+                </StackPanel>
+
+                <!--  The status line, and beside it the compact Open in Map Viewer button for an Arena .MIF level or
+                      .RMD wilderness block opened outside an installed game, which keeps its 3D preview instead of
+                      the map card (the owner's decision of 2026-10-28; AssetPreviewRouting.KeepsArenaLevelPreview).  -->
+                <Grid Grid.Row="2" Margin="0,8,0,0" ColumnSpacing="8">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                  </Grid.ColumnDefinitions>
+                  <Button x:Name="AssetPreviewViewOffset" Grid.Column="3" Visibility="Collapsed"
+                          VerticalAlignment="Center" live:RuntimeLocalization.Uid="Button_GoToOffset"
+                          Click="ViewPreviewOffset_Click" AutomationProperties.AutomationId="Assets.ViewOffset" />
+                  <TextBlock
+                    x:Name="AssetPreviewStatusText"
+                    Grid.Column="0"
+                    VerticalAlignment="Center"
+                    TextWrapping="Wrap"
+                    Style="{StaticResource TabSubtitleStyle}"
+                    AutomationProperties.LiveSetting="Polite"
+                    live:RuntimeLocalization.Uid="AssetPreview_Status" />
+                  <Button
+                    x:Name="AssetPreviewOpenInMapsButton"
+                    Grid.Column="1"
+                    Visibility="Collapsed"
+                    VerticalAlignment="Center"
+                    live:RuntimeLocalization.Uid="AssetPreview_OpenInMapsCompact"
+                    Click="OpenInMaps_Click"
+                    AutomationProperties.AutomationId="Assets.PreviewOpenInMaps" />
+                  <!--  Where the game's blocks place a Daggerfall model (DF-MODEL-PLACEMENTS): the detail behind the
+                        status line's placement words, reachable by keyboard as Dialogue's "About this list" is; shown
+                        only beside a placement line; its tooltip, help text and flyout text are set from code  -->
+                  <Button
+                    x:Name="AssetPreviewPlacementInfo"
+                    Grid.Column="2"
+                    Visibility="Collapsed"
+                    VerticalAlignment="Center"
+                    Style="{StaticResource SubtleButtonStyle}"
+                    Padding="4,2,4,2" MinWidth="24" MinHeight="24"
+                    live:RuntimeLocalization.Uid="AssetPreview_PlacementInfo"
+                    AutomationProperties.AutomationId="Assets.PreviewPlacementInfo">
+                    <FontIcon Glyph="&#xE946;" FontSize="12"
+                              Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <Button.Flyout>
+                      <Flyout>
+                        <TextBlock
+                          x:Name="AssetPreviewPlacementDetail"
+                          MaxWidth="360"
+                          TextWrapping="Wrap"
+                          AutomationProperties.AutomationId="Assets.PreviewPlacementDetail" />
+                      </Flyout>
+                    </Button.Flyout>
+                  </Button>
+                </Grid>
+              </Grid>
+            </layout:AssetBrowserLayout.PreviewContent>
+            <layout:AssetBrowserLayout.RailPages>
+              <layout:PanelRailPage x:Name="ExtractionPage" CaptionKey="AssetExtract_Settings" Glyph="&#xEDE1;"
+                                    AutomationId="Assets.ExtractionRail">
+                <Grid x:Name="ExtractionSettings">
+                  <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                  <ScrollViewer VerticalScrollBarVisibility="Auto">
+                  <StackPanel Padding="8" Spacing="8">
+                    <!-- The kept destination folder; the folder picker opens only while none is kept. -->
+                    <StackPanel Spacing="4">
+                      <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" live:RuntimeLocalization.Uid="AssetExtract_Destination"/>
+                      <Grid ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="*"/>
+                          <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="ExtractionDestinationText" VerticalAlignment="Center" IsTextSelectionEnabled="True"
+                                   TextTrimming="CharacterEllipsis" AutomationProperties.AutomationId="Assets.Extract.Destination"/>
+                        <Button x:Name="ChangeDestinationButton" Grid.Column="1" Click="ChangeDestination_Click"
+                                live:RuntimeLocalization.Uid="AssetExtract_ChangeDestination"
+                                AutomationProperties.AutomationId="Assets.Extract.ChangeDestination"/>
+                      </Grid>
+                    </StackPanel>
+                    <Expander x:Name="ArchiveSettings" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                              IsExpanded="True" live:RuntimeLocalization.Uid="AssetExtract_ArchiveSettings">
+                      <CheckBox x:Name="RecursiveArchives" IsChecked="False" Checked="RecursiveArchives_Changed"
+                                Unchecked="RecursiveArchives_Changed" live:RuntimeLocalization.Uid="AssetExtract_RecursiveArchives"/>
+                    </Expander>
+                    <Expander x:Name="TextureSettings" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" IsExpanded="True" live:RuntimeLocalization.Uid="AssetExtract_TextureSettings">
+                      <StackPanel Spacing="6">
+                        <CheckBox x:Name="ConvertTextures" Checked="ImageConversion_Changed" Unchecked="ImageConversion_Changed" IsChecked="False" live:RuntimeLocalization.Uid="AssetExtract_ConvertTextures"/>
+                        <ComboBox x:Name="TextureOutput" SelectedIndex="0" HorizontalAlignment="Stretch" IsEnabled="{Binding IsChecked, ElementName=ConvertTextures}" live:RuntimeLocalization.Uid="AssetExtract_TextureOutput">
+                          <ComboBoxItem live:RuntimeLocalization.Uid="AssetBrowserTab_DDS"/>
+                          <ComboBoxItem live:RuntimeLocalization.Uid="AssetExtract_PNGhighestmiponly"/>
+                        </ComboBox>
+                        <CheckBox x:Name="SaveAtlas" IsEnabled="{Binding IsChecked, ElementName=ConvertTextures}" IsChecked="False" live:RuntimeLocalization.Uid="AssetExtract_SaveAtlas"/>
+                        <CheckBox x:Name="SaveMips" IsChecked="False" live:RuntimeLocalization.Uid="AssetExtract_SaveMips"/>
+                      </StackPanel>
+                    </Expander>
+                    <Expander x:Name="BitmapSettings" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" IsExpanded="True" live:RuntimeLocalization.Uid="AssetExtract_BitmapSettings">
+                      <StackPanel Spacing="6">
+                        <CheckBox x:Name="ConvertBitmaps" IsChecked="False" live:RuntimeLocalization.Uid="AssetExtract_ConvertBitmaps"/>
+                        <ComboBox x:Name="BitmapOutput" SelectedIndex="0" HorizontalAlignment="Stretch" IsEnabled="{Binding IsChecked, ElementName=ConvertBitmaps}" live:RuntimeLocalization.Uid="AssetExtract_BitmapOutput">
+                          <ComboBoxItem live:RuntimeLocalization.Uid="AssetBrowserTab_PNG"/>
+                          <ComboBoxItem live:RuntimeLocalization.Uid="AssetBrowserTab_DDS_2"/>
+                        </ComboBox>
+                        <ComboBox x:Name="BitmapFrames" SelectedIndex="0" HorizontalAlignment="Stretch" IsEnabled="{Binding IsChecked, ElementName=ConvertBitmaps}" live:RuntimeLocalization.Uid="AssetExtract_BitmapFrames">
+                          <ComboBoxItem live:RuntimeLocalization.Uid="AssetExtract_Individualimages"/>
+                          <ComboBoxItem live:RuntimeLocalization.Uid="AssetExtract_Spritesheet"/>
+                        </ComboBox>
+                        <ComboBox x:Name="BitmapPalette" SelectedIndex="0" HorizontalAlignment="Stretch" IsEnabled="{Binding IsChecked, ElementName=ConvertBitmaps}" live:RuntimeLocalization.Uid="AssetExtract_BitmapPalette">
+                          <ComboBoxItem live:RuntimeLocalization.Uid="AssetExtract_Automaticgamedefault"/>
+                          <ComboBoxItem live:RuntimeLocalization.Uid="AssetExtract_Allapplicablepalettes"/>
+                        </ComboBox>
+                      </StackPanel>
+                    </Expander>
+                    <Expander x:Name="AudioSettings" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" IsExpanded="True" live:RuntimeLocalization.Uid="AssetExtract_AudioSettings">
+                      <StackPanel Spacing="6">
+                        <CheckBox x:Name="ConvertAudio" IsChecked="False" live:RuntimeLocalization.Uid="AssetExtract_ConvertAudio"/>
+                        <ComboBox x:Name="AudioOutput" SelectedIndex="0" HorizontalAlignment="Stretch" IsEnabled="{Binding IsChecked, ElementName=ConvertAudio}" live:RuntimeLocalization.Uid="AssetExtract_AudioOutput">
+                          <ComboBoxItem live:RuntimeLocalization.Uid="AssetBrowserTab_WAV"/>
+                          <ComboBoxItem live:RuntimeLocalization.Uid="AssetBrowserTab_MP3"/>
+                          <ComboBoxItem live:RuntimeLocalization.Uid="AssetBrowserTab_FLAC"/>
+                        </ComboBox>
+                        <CheckBox x:Name="SequenceMidi" IsEnabled="{Binding IsChecked, ElementName=ConvertAudio}" IsChecked="False" live:RuntimeLocalization.Uid="AssetExtract_SequenceMidi"/>
+                      </StackPanel>
+                    </Expander>
+                    <Expander x:Name="VideoSettings" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" IsExpanded="True" live:RuntimeLocalization.Uid="AssetExtract_VideoSettings">
+                      <StackPanel Spacing="6">
+                        <CheckBox x:Name="ConvertVideo" IsChecked="False" live:RuntimeLocalization.Uid="AssetExtract_ConvertVideo"/>
+                        <ComboBox x:Name="VideoOutput" SelectedIndex="0" HorizontalAlignment="Stretch" IsEnabled="{Binding IsChecked, ElementName=ConvertVideo}" live:RuntimeLocalization.Uid="AssetExtract_VideoOutput">
+                          <ComboBoxItem live:RuntimeLocalization.Uid="AssetBrowserTab_MP4"/>
+                        </ComboBox>
+                        <CheckBox x:Name="FlicGif" IsEnabled="{Binding IsChecked, ElementName=ConvertVideo}" IsChecked="False" live:RuntimeLocalization.Uid="AssetExtract_FlicGif"/>
+                        <StackPanel x:Name="ClipRange" Spacing="2" Visibility="Collapsed">
+                          <Grid x:Name="ClipTimeline" Height="32" SizeChanged="ClipTimeline_SizeChanged" Margin="8,0">
+                            <Border Height="4" CornerRadius="2" Background="{ThemeResource ControlStrongFillColorDefaultBrush}"/>
+                            <Canvas>
+                              <Border x:Name="ClipSelectionBand" Height="4" Canvas.Top="14" Background="{ThemeResource AccentFillColorDefaultBrush}"/>
+                              <Thumb x:Name="ClipStartHandle" IsEnabled="{Binding IsChecked, ElementName=ConvertVideo}" Width="14" Height="24" Canvas.Top="4" DragDelta="ClipHandle_DragDelta" live:RuntimeLocalization.Uid="AssetExtract_ClipStartHandle"/>
+                              <Thumb x:Name="ClipEndHandle" IsEnabled="{Binding IsChecked, ElementName=ConvertVideo}" Width="14" Height="24" Canvas.Top="4" DragDelta="ClipHandle_DragDelta" live:RuntimeLocalization.Uid="AssetExtract_ClipEndHandle"/>
+                            </Canvas>
+                          </Grid>
+                          <Grid ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                              <ColumnDefinition/>
+                              <ColumnDefinition/>
+                            </Grid.ColumnDefinitions>
+                            <NumberBox x:Name="ClipStart" IsEnabled="{Binding IsChecked, ElementName=ConvertVideo}" Minimum="0" SmallChange="0.01" ValueChanged="ClipStart_Changed" live:RuntimeLocalization.Uid="AssetExtract_ClipStart"/>
+                            <NumberBox x:Name="ClipEnd" IsEnabled="{Binding IsChecked, ElementName=ConvertVideo}" Grid.Column="1" Minimum="0" SmallChange="0.01" ValueChanged="ClipEnd_Changed" live:RuntimeLocalization.Uid="AssetExtract_ClipEnd"/>
+                          </Grid>
+                        </StackPanel>
+                      </StackPanel>
+                    </Expander>
+                    <Expander x:Name="MeshSettings" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" IsExpanded="True" live:RuntimeLocalization.Uid="AssetExtract_MeshSettings">
+                      <StackPanel Spacing="6">
+                        <CheckBox x:Name="ConvertMeshes" Checked="MeshConversion_Changed" Unchecked="MeshConversion_Changed" IsChecked="False" live:RuntimeLocalization.Uid="AssetExtract_ConvertMeshes"/>
+                        <ComboBox x:Name="MeshOutput" SelectedIndex="0" HorizontalAlignment="Stretch" IsEnabled="{Binding IsChecked, ElementName=ConvertMeshes}" live:RuntimeLocalization.Uid="AssetExtract_MeshOutput">
+                          <ComboBoxItem live:RuntimeLocalization.Uid="AssetBrowserTab_GlTFGlb"/>
+                          <ComboBoxItem live:RuntimeLocalization.Uid="AssetBrowserTab_BlenderBlend"/>
+                        </ComboBox>
+                        <CheckBox x:Name="PcMeshes" IsChecked="False" live:RuntimeLocalization.Uid="AssetExtract_PcMeshes"/>
+                      </StackPanel>
+                    </Expander>
+                    <CheckBox x:Name="AssetExportOverwrite" live:RuntimeLocalization.Uid="AssetExport_ConfirmOverwrite"/>
+                    <CheckBox x:Name="ExtractIntoOneFolder" IsChecked="False" live:RuntimeLocalization.Uid="AssetExtract_OneFolder"
+                              AutomationProperties.AutomationId="Assets.Extract.OneFolder"/>
+                    <CheckBox x:Name="VerboseExtraction" live:RuntimeLocalization.Uid="AssetExtract_VerboseExtraction"/>
+
+                    <!-- One row per checked file from the start; a row's state and outcome change in place, so they bind
+                         one way. A row shows its state (Waiting, Working) or its outcome, never both, in the same place. -->
+                    <ListView x:Name="ExtractionProgressTable" Visibility="Collapsed" Height="200" SelectionMode="None" live:RuntimeLocalization.Uid="AssetExtract_ExtractionProgressTable"
+                              AutomationProperties.AutomationId="Assets.Extract.Results">
+                      <ListView.ItemTemplate>
+                        <DataTemplate x:DataType="local:ExtractionRow">
+                          <Grid ColumnSpacing="8" Padding="2" AutomationProperties.Name="{x:Bind AccessibleName, Mode=OneWay}">
+                            <Grid.ColumnDefinitions>
+                              <ColumnDefinition Width="*"/>
+                              <ColumnDefinition Width="2*"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="{x:Bind VirtualPath}" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind VirtualPath}"/>
+                            <TextBlock Grid.Column="1" Text="{x:Bind StateText, Mode=OneWay}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
+                            <TextBlock Grid.Column="1" Text="{x:Bind Detail, Mode=OneWay}" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
                           </Grid>
                         </DataTemplate>
                       </ListView.ItemTemplate>
                     </ListView>
-                  </Grid>
-
-                  <!--  A Fallout .INT script (FalloutScriptPreviewSource): its statement listing as export scripts writes
-                        it, written with the game of the install the source is or lies in, and cut at 2,000 lines. A
-                        Fallout script with no install around it is not listed; the placeholder says that the file does
-                        not say its game. In the app's code face (AppCodeFontFamily). Its branch and diagnostic
-                        highlights are built in code, in the listing's own theme (AssetBrowserTab.FalloutText.cs).  -->
-                  <ScrollViewer x:Name="FalloutScriptListingScroll" Grid.Row="0" Visibility="Collapsed"
-                                HorizontalScrollMode="Enabled" HorizontalScrollBarVisibility="Auto"
-                                VerticalScrollMode="Enabled" VerticalScrollBarVisibility="Auto">
-                    <TextBlock x:Name="FalloutScriptListingText" FontFamily="{StaticResource AppCodeFontFamily}"
-                               FontSize="12" TextWrapping="NoWrap" IsTextSelectionEnabled="True" IsTabStop="True"
-                               ActualThemeChanged="FalloutScriptListingText_ActualThemeChanged"
-                               live:RuntimeLocalization.Uid="AssetPreview_ScriptListing"
-                               AutomationProperties.AutomationId="Assets.ScriptListing" />
+                  </StackPanel>
                   </ScrollViewer>
-
-                  <!--  A compiled Papyrus script (.pex, AssetPapyrusPreview): the stated line (where it was read from, or
-                        why it was not), its decompiled source, read-only, in the app's code face, and Open Papyrus view,
-                        which shows the same view in the Papyrus window with its Source and VM listing tabs
-                        (PapyrusScriptDialog). AcceptsReturn is set here, before code sets the text: a TextBox that is
-                        still single-line when its Text is set keeps only the first line.  -->
-                  <Grid x:Name="PapyrusPanel" Grid.Row="0" Visibility="Collapsed" RowSpacing="8"
-                        AutomationProperties.AutomationId="Assets.Papyrus">
-                    <Grid.RowDefinitions>
-                      <RowDefinition Height="Auto" />
-                      <RowDefinition Height="*" />
-                      <RowDefinition Height="Auto" />
-                    </Grid.RowDefinitions>
-                    <TextBlock x:Name="PapyrusStatusText" Grid.Row="0" TextWrapping="Wrap" IsTextSelectionEnabled="True"
-                               Style="{StaticResource TabSubtitleStyle}"
-                               AutomationProperties.LiveSetting="Polite"
-                               AutomationProperties.AutomationId="Assets.Papyrus.Status" />
-                    <TextBox x:Name="PapyrusSourceText" Grid.Row="1" AcceptsReturn="True" IsReadOnly="True"
-                             TextWrapping="NoWrap" FontFamily="{StaticResource AppCodeFontFamily}" FontSize="12"
-                             ScrollViewer.HorizontalScrollBarVisibility="Auto"
-                             ScrollViewer.VerticalScrollBarVisibility="Auto"
-                             live:RuntimeLocalization.Uid="AssetPreview_PapyrusSource"
-                             AutomationProperties.AutomationId="Assets.Papyrus.Source" />
-                    <Button x:Name="OpenPapyrusButton" Grid.Row="2" IsEnabled="False"
-                            live:RuntimeLocalization.Uid="AssetPreview_OpenPapyrus"
-                            Click="OpenPapyrus_Click"
-                            AutomationProperties.AutomationId="Assets.Papyrus.Open" />
-                  </Grid>
-
-                  <!--  Full-size picture surface. Pixel-perfect integer fit by default; the control's
-                        own zoom row is the toggle.  -->
-                  <images:ImagePreviewControl x:Name="ImagePreview" Grid.Row="0" Visibility="Collapsed"
-                                              FilteringEnabled="False"
-                                              SizeChanged="ImagePreview_SizeChanged"
-                                              AutomationProperties.AutomationId="Assets.Image.Preview" />
-
-                  <!--  The one native 3D document preview (AssetNativeDocumentPreview): Shadowkey's pack slots, with
-                        their slot list and frame and skin boxes. A level is no longer rendered here: it shows the map
-                        card above. Notes and diagnostics go to the log, never to this panel (the Diagnostics page names
-                        the log file).  -->
-                  <Grid x:Name="NativeDocumentPanel" Grid.Row="0" Visibility="Collapsed" RowSpacing="8">
-                    <Grid.RowDefinitions>
-                      <RowDefinition Height="Auto" />
-                      <RowDefinition Height="Auto" />
-                      <RowDefinition Height="*" />
-                      <RowDefinition Height="Auto" />
-                    </Grid.RowDefinitions>
-                    <ListView x:Name="ShadowkeySlots" Grid.Row="0" MaxHeight="170"
-                              SelectionMode="Single" SelectionChanged="ShadowkeySlots_SelectionChanged"
-                              live:RuntimeLocalization.Uid="Shadowkey_Slots"
-                              AutomationProperties.AutomationId="Assets.Shadowkey.Slots">
-                      <ListView.ItemTemplate>
-                        <DataTemplate>
-                          <StackPanel Orientation="Horizontal" Spacing="10">
-                            <TextBlock Text="{Binding Index}" MinWidth="36" />
-                            <TextBlock Text="{Binding FileName}" TextTrimming="CharacterEllipsis" />
-                          </StackPanel>
-                        </DataTemplate>
-                      </ListView.ItemTemplate>
-                    </ListView>
-                    <ctk:WrapPanel x:Name="ShadowkeyOptions" Grid.Row="1" Orientation="Horizontal" HorizontalSpacing="12"
-                                   VerticalSpacing="8">
-                      <CheckBox x:Name="ShadowkeyStillFrame" IsEnabled="False" Visibility="Collapsed"
-                                live:RuntimeLocalization.Uid="Shadowkey_StillFrame"
-                                Click="ShadowkeyStillFrame_Click"
-                                AutomationProperties.AutomationId="Assets.Shadowkey.StillFrame" />
-                      <NumberBox x:Name="ShadowkeyFrame" Minimum="0" Maximum="0" Value="0" SmallChange="1"
-                                 IsEnabled="False" SpinButtonPlacementMode="Inline" Width="150"
-                                 live:RuntimeLocalization.Uid="Shadowkey_Frame"
-                                 ValueChanged="ShadowkeyOption_ValueChanged"
-                                 AutomationProperties.AutomationId="Assets.Shadowkey.Frame" />
-                      <NumberBox x:Name="ShadowkeySkin" Minimum="0" Maximum="0" Value="0" SmallChange="1"
-                                 IsEnabled="False" SpinButtonPlacementMode="Inline" Width="150"
-                                 live:RuntimeLocalization.Uid="Shadowkey_Skin"
-                                 ValueChanged="ShadowkeyOption_ValueChanged"
-                                 AutomationProperties.AutomationId="Assets.Shadowkey.Skin" />
-                    </ctk:WrapPanel>
-                    <native:NativeScenePreview x:Name="NativeDocumentView" Grid.Row="2" MinHeight="240"
-                                               AutomationPrefix="Assets.NativeDocument" />
-                    <TextBlock x:Name="NativeDocumentStatus" Grid.Row="3" TextWrapping="Wrap"
-                               live:RuntimeLocalization.Uid="NativeDocument_Status"
-                               AutomationProperties.LiveSetting="Polite"
-                               AutomationProperties.AutomationId="Assets.NativeDocument.Status" />
-                  </Grid>
-
-                  <!--  Sky backdrop. A classic sky is a flat scrolling image, not geometry, so it sits
-                        BEHIND the 3D surface rather than going through the native NIF sky pass.  -->
-                  <Image
-                    x:Name="SkyBackdropImage"
-                    Grid.Row="0"
-                    Stretch="UniformToFill"
-                    Visibility="Collapsed" />
-
-                  <!--  Mesh preview. x:Load="False" keeps this SECOND GPU surface uncreated until a mesh
-                        is actually selected; creating it eagerly is the top resource risk in this tab.  -->
-                  <local:BethesdaSceneViewerControl
-                    x:Name="MeshSceneViewer"
-                    x:Load="False"
-                    Grid.Row="0" />
-
-                  <!--  Native video surface. Every movie (FLC/CEL, VID, Smacker, Bink, Interplay MVE) plays
-                        through Shared's decoded bridge and the stock transport. Stretch-aligned so its
-                        ActualWidth/Height are the pane; Shared sizes the pixel-perfect presenter box inside it.  -->
-                  <playback:NativeMediaPreview
-                    x:Name="NativeVideoPreview"
-                    Grid.Row="0"
-                    HorizontalAlignment="Stretch"
-                    VerticalAlignment="Stretch"
-                    IsAudioOnly="False"
-                    Visibility="Collapsed"
-                    AutomationProperties.AutomationId="Assets.Video.Playback" />
-
-                  <StackPanel x:Name="NativeAudioPanel" Grid.Row="1" Margin="0,8,0,0"
-                              Spacing="4" Visibility="Collapsed">
-                    <playback:NativeMediaPreview x:Name="NativeAudioPreview" IsAudioOnly="True"
-                                                 ShowAudioWaveform="True" Volume="0.8"
-                                                 AutomationProperties.AutomationId="Assets.Audio.Playback" />
-                    <TextBlock x:Name="NativeAudioStatus" TextWrapping="Wrap"
-                               AutomationProperties.AutomationId="Assets.Audio.Status"
-                               Style="{StaticResource TabSubtitleStyle}" />
-                    <!--  A Daggerfall song's exports (AssetMusicSource, slice S2): its .mid and its General MIDI render
-                          with the loop count (owner decision D2), shown once the song is read; a song without a loop
-                          point shows why it has no count instead. Their progress and outcome go to the pane's export
-                          status below, which a new selection does not hide.  -->
-                    <StackPanel x:Name="MusicExportPanel" Spacing="4" Visibility="Collapsed">
-                      <StackPanel Orientation="Horizontal" Spacing="8">
-                        <NumberBox x:Name="MusicLoopPasses" Minimum="1" Maximum="1000" Value="1" SmallChange="1"
-                                   SpinButtonPlacementMode="Inline" Width="150"
-                                   ValueChanged="MusicLoopPasses_ValueChanged"
-                                   live:RuntimeLocalization.Uid="AssetMusic_LoopPasses"
-                                   AutomationProperties.AutomationId="Assets.Music.LoopPasses" />
-                        <Button x:Name="ExportMusicMidiButton" VerticalAlignment="Bottom"
-                                live:RuntimeLocalization.Uid="AssetMusic_ExportMidi" Click="ExportMusicMidi_Click"
-                                AutomationProperties.AutomationId="Assets.Music.ExportMidi" />
-                        <Button x:Name="ExportMusicWavButton" VerticalAlignment="Bottom"
-                                live:RuntimeLocalization.Uid="AssetMusic_ExportWav" Click="ExportMusicWav_Click"
-                                AutomationProperties.AutomationId="Assets.Music.ExportWav" />
-                      </StackPanel>
-                      <TextBlock x:Name="MusicLoopNote" TextWrapping="Wrap" Visibility="Collapsed"
-                                 Style="{StaticResource TabSubtitleStyle}"
-                                 AutomationProperties.AutomationId="Assets.Music.LoopNote" />
+                    <!-- The result line stays beside the buttons: inside the scrolling settings it was out of view. -->
+                    <StackPanel Grid.Row="1" Margin="8" Spacing="6">
+                      <ProgressBar x:Name="AssetExtractionProgress" Visibility="Collapsed" Minimum="0" Maximum="100"
+                                   live:RuntimeLocalization.Uid="AssetExtract_Progress"
+                                   AutomationProperties.AutomationId="Assets.Extract.Progress"/>
+                      <TextBlock x:Name="AssetExportStatus" Visibility="Collapsed" IsTextSelectionEnabled="True" TextWrapping="Wrap"/>
+                      <ctk:WrapPanel HorizontalSpacing="8" VerticalSpacing="4">
+                        <Button x:Name="StartExtraction" Click="StartExtraction_Click" live:RuntimeLocalization.Uid="AssetExtract_StartExtraction"/>
+                        <Button x:Name="CancelAssetExportButton" live:RuntimeLocalization.Uid="AssetExport_Cancel" Click="CancelAssetExport_Click" IsEnabled="False"/>
+                      </ctk:WrapPanel>
                     </StackPanel>
-                  </StackPanel>
-
-                  <!--  Frame selector for multi-frame pictures (six-direction FRM, TEXTURE sets). The toggle lays
-                        every frame out at once in equal cells (SpriteSheetLayout) and flows again with the pane.
-                        Play animates the current frame's sequence (SpriteAnimation) on one canvas.  -->
-                  <StackPanel Grid.Row="1" Spacing="8">
-                    <StackPanel x:Name="ImagePalettePanel" Margin="0,8,0,0" Spacing="4" Visibility="Collapsed">
-                      <ComboBox x:Name="ImagePalette" HorizontalAlignment="Stretch"
-                                live:RuntimeLocalization.Uid="AssetPreview_Palette"
-                                SelectionChanged="ImagePalette_SelectionChanged"
-                                AutomationProperties.AutomationId="Assets.Image.Palette" />
-                      <TextBlock x:Name="ImagePaletteSourceText" TextWrapping="Wrap"
-                                 Style="{StaticResource TabSubtitleStyle}"
-                                 AutomationProperties.LiveSetting="Polite" />
-                    </StackPanel>
-                    <!--  What index 0 of a Daggerfall TEXTURE frame is in the game (SpriteIndexZeroText).  -->
-                    <TextBlock x:Name="ImageIndexZeroText" Margin="0,8,0,0" TextWrapping="Wrap" Visibility="Collapsed"
-                               Style="{StaticResource TabSubtitleStyle}"
-                               AutomationProperties.AutomationId="Assets.Image.IndexZero" />
-                  <StackPanel x:Name="ImageFramePanel" Margin="0,8,0,0"
-                              Orientation="Horizontal" Spacing="8" Visibility="Collapsed">
-                    <NumberBox x:Name="ImageFrame" Minimum="0" Maximum="0" Value="0" SmallChange="1"
-                               SpinButtonPlacementMode="Inline" Width="150"
-                               live:RuntimeLocalization.Uid="AssetPreview_Frame"
-                               ValueChanged="ImageFrame_ValueChanged"
-                               AutomationProperties.AutomationId="Assets.Image.Frame" />
-                    <ToggleButton x:Name="ImagePlayToggle" VerticalAlignment="Bottom" Visibility="Collapsed"
-                                  live:RuntimeLocalization.Uid="AssetPreview_SpritePlay"
-                                  Checked="ImagePlayToggle_Changed" Unchecked="ImagePlayToggle_Changed"
-                                  AutomationProperties.AutomationId="Assets.Image.Play" />
-                    <ToggleButton x:Name="ImageSheetToggle" VerticalAlignment="Bottom"
-                                  live:RuntimeLocalization.Uid="AssetPreview_SpriteSheet"
-                                  Checked="ImageSheetToggle_Changed" Unchecked="ImageSheetToggle_Changed"
-                                  AutomationProperties.AutomationId="Assets.Image.SpriteSheet" />
-                  </StackPanel>
-
-                    <!--  Model details (AssetModelDetailsPanel), closed until opened: shown under a NIF's 3D preview once
-                          its scene is published, never for a mesh recovered from a memory dump. The model's form,
-                          blocks, versions and size; its block types; the texture sources the preview read, each named
-                          inside the opened source, the whole list in the tooltip; and texture sources of the person's
-                          choosing, which reload the preview only (tiles keep the automatic sources) and last while the
-                          source is open.  -->
-                    <Expander x:Name="ModelDetails" Margin="0,8,0,0" Visibility="Collapsed" IsExpanded="False"
-                              HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                              live:RuntimeLocalization.Uid="AssetModel_Details"
-                              AutomationProperties.AutomationId="Assets.Model.Details">
-                      <StackPanel Spacing="8">
-                        <TextBlock x:Name="ModelInfoText" TextWrapping="Wrap" IsTextSelectionEnabled="True"
-                                   AutomationProperties.AutomationId="Assets.Model.Info" />
-                        <TextBlock FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level4"
-                                   live:RuntimeLocalization.Uid="AssetModel_BlockTypes" />
-                        <ScrollViewer MaxHeight="160" VerticalScrollMode="Enabled" VerticalScrollBarVisibility="Auto">
-                          <TextBlock x:Name="ModelBlockTypesText" TextWrapping="Wrap" IsTextSelectionEnabled="True"
-                                     AutomationProperties.AutomationId="Assets.Model.BlockTypes" />
-                        </ScrollViewer>
-                        <TextBlock x:Name="ModelTextureSourcesText" TextWrapping="Wrap" MaxLines="2"
-                                   TextTrimming="CharacterEllipsis"
-                                   AutomationProperties.AutomationId="Assets.Model.TextureSources" />
-                        <TextBox x:Name="TextureOverrideBox"
-                                 live:RuntimeLocalization.Uid="AssetModel_TextureOverride"
-                                 AutomationProperties.AutomationId="Assets.Model.TextureOverride" />
-                        <ctk:WrapPanel Orientation="Horizontal" HorizontalSpacing="8" VerticalSpacing="8">
-                          <Button x:Name="TextureArchiveButton" live:RuntimeLocalization.Uid="AssetModel_TextureArchive"
-                                  Click="TextureArchive_Click"
-                                  AutomationProperties.AutomationId="Assets.Model.TextureOverride.Archive" />
-                          <Button x:Name="TextureFolderButton" live:RuntimeLocalization.Uid="AssetModel_TextureFolder"
-                                  Click="TextureFolder_Click"
-                                  AutomationProperties.AutomationId="Assets.Model.TextureOverride.Folder" />
-                          <Button x:Name="TextureApplyButton" Style="{StaticResource AccentButtonStyle}"
-                                  live:RuntimeLocalization.Uid="AssetModel_TextureApply"
-                                  Click="TextureApply_Click"
-                                  AutomationProperties.AutomationId="Assets.Model.TextureOverride.Apply" />
-                          <Button x:Name="TextureClearButton" live:RuntimeLocalization.Uid="AssetModel_TextureClear"
-                                  Click="TextureClear_Click"
-                                  AutomationProperties.AutomationId="Assets.Model.TextureOverride.Clear" />
-                        </ctk:WrapPanel>
-                        <TextBlock x:Name="ModelStatusText" TextWrapping="Wrap"
-                                   Style="{StaticResource TabSubtitleStyle}"
-                                   AutomationProperties.LiveSetting="Polite"
-                                   AutomationProperties.AutomationId="Assets.Model.Status" />
-                      </StackPanel>
-                    </Expander>
-
-                    <!--  Save pictures (AssetViewCapture), closed until opened: shown while the 3D viewer shows a scene
-                          (models, classic levels and actors alike). The shared render pane's Capture section saves the
-                          view as it is drawn, its reason standing in place of the button until the viewer has drawn
-                          it; the viewer keeps its own camera commands, so the pane has no Camera section. Its Output
-                          section, a NIF's only (never a mesh recovered from a memory dump), saves sprite pictures
-                          from the views chosen there through the pane's export slot.  -->
-                    <Expander x:Name="RenderPictures" Margin="0,8,0,0" Visibility="Collapsed" IsExpanded="False"
-                              HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                              live:RuntimeLocalization.Uid="AssetPreview_RenderPictures"
-                              AutomationProperties.AutomationId="Assets.Render.Expander">
-                      <rendering:SceneRenderPane x:Name="AssetRenderPane" AutomationPrefix="Assets.Render">
-                        <rendering:SceneRenderPane.Capture>
-                          <Button x:Name="SaveViewButton" HorizontalAlignment="Stretch"
-                                  live:RuntimeLocalization.Uid="AssetPreview_SaveView"
-                                  Click="SaveView_Click"
-                                  AutomationProperties.AutomationId="Assets.SaveView" />
-                        </rendering:SceneRenderPane.Capture>
-                        <rendering:SceneRenderPane.Output>
-                          <StackPanel x:Name="SpritePictures" Spacing="8" Visibility="Collapsed"
-                                      AutomationProperties.AutomationId="Assets.Sprites">
-                            <ComboBox x:Name="SpriteViews" SelectedIndex="0" HorizontalAlignment="Stretch"
-                                      live:RuntimeLocalization.Uid="AssetModel_SpriteViews"
-                                      AutomationProperties.AutomationId="Assets.Sprites.Views">
-                              <ComboBoxItem Tag="Front" live:RuntimeLocalization.Uid="AssetModel_SpriteFront" />
-                              <ComboBoxItem Tag="FrontBackLeftRight" live:RuntimeLocalization.Uid="AssetModel_SpriteSides" />
-                              <ComboBoxItem Tag="Isometric" live:RuntimeLocalization.Uid="AssetModel_SpriteIsometric" />
-                              <ComboBoxItem Tag="Trimetric" live:RuntimeLocalization.Uid="AssetModel_SpriteTrimetric" />
-                            </ComboBox>
-                            <!--  A Slider's header is not in the shared localization vocabulary: the label above it
-                                  carries the header text (AssetViewCapture.ShowLabels) and names the slider.  -->
-                            <TextBlock x:Name="SpriteElevationLabel" />
-                            <Grid ColumnSpacing="8">
-                              <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                              </Grid.ColumnDefinitions>
-                              <Slider x:Name="SpriteElevation" Minimum="-90" Maximum="90" Value="0" StepFrequency="1"
-                                      AutomationProperties.LabeledBy="{x:Bind SpriteElevationLabel}"
-                                      ValueChanged="SpriteElevation_ValueChanged"
-                                      AutomationProperties.AutomationId="Assets.Sprites.Elevation" />
-                              <TextBlock x:Name="SpriteElevationText" Grid.Column="1" MinWidth="32"
-                                         VerticalAlignment="Center" TextAlignment="Right"
-                                         AutomationProperties.AutomationId="Assets.Sprites.Elevation.Value" />
-                            </Grid>
-                            <NumberBox x:Name="SpriteSize" Minimum="64" Maximum="4096" Value="512" SmallChange="64"
-                                       LargeChange="256" SpinButtonPlacementMode="Inline"
-                                       live:RuntimeLocalization.Uid="AssetModel_SpriteSize"
-                                       AutomationProperties.AutomationId="Assets.Sprites.Size" />
-                            <Button x:Name="SaveSpritesButton" HorizontalAlignment="Stretch"
-                                    live:RuntimeLocalization.Uid="AssetModel_SpriteSave"
-                                    Click="SaveSprites_Click"
-                                    AutomationProperties.AutomationId="Assets.Sprites.Save" />
-                            <TextBlock x:Name="SpriteStatusText" TextWrapping="Wrap"
-                                       Style="{StaticResource TabSubtitleStyle}"
-                                       AutomationProperties.LiveSetting="Polite"
-                                       AutomationProperties.AutomationId="Assets.Sprites.Status" />
-                          </StackPanel>
-                        </rendering:SceneRenderPane.Output>
-                      </rendering:SceneRenderPane>
-                    </Expander>
-
-                  </StackPanel>
-
-                  <!--  The status line, and beside it the compact Open in Map Viewer button for an Arena .MIF level or
-                        .RMD wilderness block opened outside an installed game, which keeps its 3D preview instead of
-                        the map card (the owner's decision of 2026-10-28; AssetPreviewRouting.KeepsArenaLevelPreview).  -->
-                  <Grid Grid.Row="2" Margin="0,8,0,0" ColumnSpacing="8">
-                    <Grid.ColumnDefinitions>
-                      <ColumnDefinition Width="*" />
-                      <ColumnDefinition Width="Auto" />
-                      <ColumnDefinition Width="Auto" />
-                      <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <Button x:Name="AssetPreviewViewOffset" Grid.Column="3" Visibility="Collapsed"
-                            VerticalAlignment="Center" live:RuntimeLocalization.Uid="Button_GoToOffset"
-                            Click="ViewPreviewOffset_Click" AutomationProperties.AutomationId="Assets.ViewOffset" />
-                    <TextBlock
-                      x:Name="AssetPreviewStatusText"
-                      Grid.Column="0"
-                      VerticalAlignment="Center"
-                      TextWrapping="Wrap"
-                      Style="{StaticResource TabSubtitleStyle}"
-                      AutomationProperties.LiveSetting="Polite"
-                      live:RuntimeLocalization.Uid="AssetPreview_Status" />
-                    <Button
-                      x:Name="AssetPreviewOpenInMapsButton"
-                      Grid.Column="1"
-                      Visibility="Collapsed"
-                      VerticalAlignment="Center"
-                      live:RuntimeLocalization.Uid="AssetPreview_OpenInMapsCompact"
-                      Click="OpenInMaps_Click"
-                      AutomationProperties.AutomationId="Assets.PreviewOpenInMaps" />
-                    <!--  Where the game's blocks place a Daggerfall model (DF-MODEL-PLACEMENTS): the detail behind the
-                          status line's placement words, reachable by keyboard as Dialogue's "About this list" is; shown
-                          only beside a placement line; its tooltip, help text and flyout text are set from code  -->
-                    <Button
-                      x:Name="AssetPreviewPlacementInfo"
-                      Grid.Column="2"
-                      Visibility="Collapsed"
-                      VerticalAlignment="Center"
-                      Style="{StaticResource SubtleButtonStyle}"
-                      Padding="4,2,4,2" MinWidth="24" MinHeight="24"
-                      live:RuntimeLocalization.Uid="AssetPreview_PlacementInfo"
-                      AutomationProperties.AutomationId="Assets.PreviewPlacementInfo">
-                      <FontIcon Glyph="&#xE946;" FontSize="12"
-                                Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                      <Button.Flyout>
-                        <Flyout>
-                          <TextBlock
-                            x:Name="AssetPreviewPlacementDetail"
-                            MaxWidth="360"
-                            TextWrapping="Wrap"
-                            AutomationProperties.AutomationId="Assets.PreviewPlacementDetail" />
-                        </Flyout>
-                      </Button.Flyout>
-                    </Button>
-                  </Grid>
                 </Grid>
-                  <Grid x:Name="ExtractionSettings" Grid.Row="1" Visibility="Collapsed">
-                    <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                    <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <StackPanel Padding="8" Spacing="8">
-                      <!-- The kept destination folder; the folder picker opens only while none is kept. -->
-                      <StackPanel Spacing="4">
-                        <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" live:RuntimeLocalization.Uid="AssetExtract_Destination"/>
-                        <Grid ColumnSpacing="8">
-                          <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                          </Grid.ColumnDefinitions>
-                          <TextBlock x:Name="ExtractionDestinationText" VerticalAlignment="Center" IsTextSelectionEnabled="True"
-                                     TextTrimming="CharacterEllipsis" AutomationProperties.AutomationId="Assets.Extract.Destination"/>
-                          <Button x:Name="ChangeDestinationButton" Grid.Column="1" Click="ChangeDestination_Click"
-                                  live:RuntimeLocalization.Uid="AssetExtract_ChangeDestination"
-                                  AutomationProperties.AutomationId="Assets.Extract.ChangeDestination"/>
-                        </Grid>
-                      </StackPanel>
-                      <Expander x:Name="ArchiveSettings" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                                IsExpanded="True" live:RuntimeLocalization.Uid="AssetExtract_ArchiveSettings">
-                        <CheckBox x:Name="RecursiveArchives" IsChecked="False" Checked="RecursiveArchives_Changed"
-                                  Unchecked="RecursiveArchives_Changed" live:RuntimeLocalization.Uid="AssetExtract_RecursiveArchives"/>
-                      </Expander>
-                      <Expander x:Name="TextureSettings" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" IsExpanded="True" live:RuntimeLocalization.Uid="AssetExtract_TextureSettings">
-                        <StackPanel Spacing="6">
-                          <CheckBox x:Name="ConvertTextures" Checked="ImageConversion_Changed" Unchecked="ImageConversion_Changed" IsChecked="False" live:RuntimeLocalization.Uid="AssetExtract_ConvertTextures"/>
-                          <ComboBox x:Name="TextureOutput" SelectedIndex="0" HorizontalAlignment="Stretch" IsEnabled="{Binding IsChecked, ElementName=ConvertTextures}" live:RuntimeLocalization.Uid="AssetExtract_TextureOutput">
-                            <ComboBoxItem live:RuntimeLocalization.Uid="AssetBrowserTab_DDS"/>
-                            <ComboBoxItem live:RuntimeLocalization.Uid="AssetExtract_PNGhighestmiponly"/>
-                          </ComboBox>
-                          <CheckBox x:Name="SaveAtlas" IsEnabled="{Binding IsChecked, ElementName=ConvertTextures}" IsChecked="False" live:RuntimeLocalization.Uid="AssetExtract_SaveAtlas"/>
-                          <CheckBox x:Name="SaveMips" IsChecked="False" live:RuntimeLocalization.Uid="AssetExtract_SaveMips"/>
-                        </StackPanel>
-                      </Expander>
-                      <Expander x:Name="BitmapSettings" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" IsExpanded="True" live:RuntimeLocalization.Uid="AssetExtract_BitmapSettings">
-                        <StackPanel Spacing="6">
-                          <CheckBox x:Name="ConvertBitmaps" IsChecked="False" live:RuntimeLocalization.Uid="AssetExtract_ConvertBitmaps"/>
-                          <ComboBox x:Name="BitmapOutput" SelectedIndex="0" HorizontalAlignment="Stretch" IsEnabled="{Binding IsChecked, ElementName=ConvertBitmaps}" live:RuntimeLocalization.Uid="AssetExtract_BitmapOutput">
-                            <ComboBoxItem live:RuntimeLocalization.Uid="AssetBrowserTab_PNG"/>
-                            <ComboBoxItem live:RuntimeLocalization.Uid="AssetBrowserTab_DDS_2"/>
-                          </ComboBox>
-                          <ComboBox x:Name="BitmapFrames" SelectedIndex="0" HorizontalAlignment="Stretch" IsEnabled="{Binding IsChecked, ElementName=ConvertBitmaps}" live:RuntimeLocalization.Uid="AssetExtract_BitmapFrames">
-                            <ComboBoxItem live:RuntimeLocalization.Uid="AssetExtract_Individualimages"/>
-                            <ComboBoxItem live:RuntimeLocalization.Uid="AssetExtract_Spritesheet"/>
-                          </ComboBox>
-                          <ComboBox x:Name="BitmapPalette" SelectedIndex="0" HorizontalAlignment="Stretch" IsEnabled="{Binding IsChecked, ElementName=ConvertBitmaps}" live:RuntimeLocalization.Uid="AssetExtract_BitmapPalette">
-                            <ComboBoxItem live:RuntimeLocalization.Uid="AssetExtract_Automaticgamedefault"/>
-                            <ComboBoxItem live:RuntimeLocalization.Uid="AssetExtract_Allapplicablepalettes"/>
-                          </ComboBox>
-                        </StackPanel>
-                      </Expander>
-                      <Expander x:Name="AudioSettings" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" IsExpanded="True" live:RuntimeLocalization.Uid="AssetExtract_AudioSettings">
-                        <StackPanel Spacing="6">
-                          <CheckBox x:Name="ConvertAudio" IsChecked="False" live:RuntimeLocalization.Uid="AssetExtract_ConvertAudio"/>
-                          <ComboBox x:Name="AudioOutput" SelectedIndex="0" HorizontalAlignment="Stretch" IsEnabled="{Binding IsChecked, ElementName=ConvertAudio}" live:RuntimeLocalization.Uid="AssetExtract_AudioOutput">
-                            <ComboBoxItem live:RuntimeLocalization.Uid="AssetBrowserTab_WAV"/>
-                            <ComboBoxItem live:RuntimeLocalization.Uid="AssetBrowserTab_MP3"/>
-                            <ComboBoxItem live:RuntimeLocalization.Uid="AssetBrowserTab_FLAC"/>
-                          </ComboBox>
-                          <CheckBox x:Name="SequenceMidi" IsEnabled="{Binding IsChecked, ElementName=ConvertAudio}" IsChecked="False" live:RuntimeLocalization.Uid="AssetExtract_SequenceMidi"/>
-                        </StackPanel>
-                      </Expander>
-                      <Expander x:Name="VideoSettings" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" IsExpanded="True" live:RuntimeLocalization.Uid="AssetExtract_VideoSettings">
-                        <StackPanel Spacing="6">
-                          <CheckBox x:Name="ConvertVideo" IsChecked="False" live:RuntimeLocalization.Uid="AssetExtract_ConvertVideo"/>
-                          <ComboBox x:Name="VideoOutput" SelectedIndex="0" HorizontalAlignment="Stretch" IsEnabled="{Binding IsChecked, ElementName=ConvertVideo}" live:RuntimeLocalization.Uid="AssetExtract_VideoOutput">
-                            <ComboBoxItem live:RuntimeLocalization.Uid="AssetBrowserTab_MP4"/>
-                          </ComboBox>
-                          <CheckBox x:Name="FlicGif" IsEnabled="{Binding IsChecked, ElementName=ConvertVideo}" IsChecked="False" live:RuntimeLocalization.Uid="AssetExtract_FlicGif"/>
-                          <StackPanel x:Name="ClipRange" Spacing="2" Visibility="Collapsed">
-                            <Grid x:Name="ClipTimeline" Height="32" SizeChanged="ClipTimeline_SizeChanged" Margin="8,0">
-                              <Border Height="4" CornerRadius="2" Background="{ThemeResource ControlStrongFillColorDefaultBrush}"/>
-                              <Canvas>
-                                <Border x:Name="ClipSelectionBand" Height="4" Canvas.Top="14" Background="{ThemeResource AccentFillColorDefaultBrush}"/>
-                                <Thumb x:Name="ClipStartHandle" IsEnabled="{Binding IsChecked, ElementName=ConvertVideo}" Width="14" Height="24" Canvas.Top="4" DragDelta="ClipHandle_DragDelta" live:RuntimeLocalization.Uid="AssetExtract_ClipStartHandle"/>
-                                <Thumb x:Name="ClipEndHandle" IsEnabled="{Binding IsChecked, ElementName=ConvertVideo}" Width="14" Height="24" Canvas.Top="4" DragDelta="ClipHandle_DragDelta" live:RuntimeLocalization.Uid="AssetExtract_ClipEndHandle"/>
-                              </Canvas>
-                            </Grid>
-                            <Grid ColumnSpacing="8">
-                              <Grid.ColumnDefinitions>
-                                <ColumnDefinition/>
-                                <ColumnDefinition/>
-                              </Grid.ColumnDefinitions>
-                              <NumberBox x:Name="ClipStart" IsEnabled="{Binding IsChecked, ElementName=ConvertVideo}" Minimum="0" SmallChange="0.01" ValueChanged="ClipStart_Changed" live:RuntimeLocalization.Uid="AssetExtract_ClipStart"/>
-                              <NumberBox x:Name="ClipEnd" IsEnabled="{Binding IsChecked, ElementName=ConvertVideo}" Grid.Column="1" Minimum="0" SmallChange="0.01" ValueChanged="ClipEnd_Changed" live:RuntimeLocalization.Uid="AssetExtract_ClipEnd"/>
-                            </Grid>
-                          </StackPanel>
-                        </StackPanel>
-                      </Expander>
-                      <Expander x:Name="MeshSettings" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" IsExpanded="True" live:RuntimeLocalization.Uid="AssetExtract_MeshSettings">
-                        <StackPanel Spacing="6">
-                          <CheckBox x:Name="ConvertMeshes" Checked="MeshConversion_Changed" Unchecked="MeshConversion_Changed" IsChecked="False" live:RuntimeLocalization.Uid="AssetExtract_ConvertMeshes"/>
-                          <ComboBox x:Name="MeshOutput" SelectedIndex="0" HorizontalAlignment="Stretch" IsEnabled="{Binding IsChecked, ElementName=ConvertMeshes}" live:RuntimeLocalization.Uid="AssetExtract_MeshOutput">
-                            <ComboBoxItem live:RuntimeLocalization.Uid="AssetBrowserTab_GlTFGlb"/>
-                            <ComboBoxItem live:RuntimeLocalization.Uid="AssetBrowserTab_BlenderBlend"/>
-                          </ComboBox>
-                          <CheckBox x:Name="PcMeshes" IsChecked="False" live:RuntimeLocalization.Uid="AssetExtract_PcMeshes"/>
-                        </StackPanel>
-                      </Expander>
-                      <CheckBox x:Name="AssetExportOverwrite" live:RuntimeLocalization.Uid="AssetExport_ConfirmOverwrite"/>
-                      <CheckBox x:Name="ExtractIntoOneFolder" IsChecked="False" live:RuntimeLocalization.Uid="AssetExtract_OneFolder"
-                                AutomationProperties.AutomationId="Assets.Extract.OneFolder"/>
-                      <CheckBox x:Name="VerboseExtraction" live:RuntimeLocalization.Uid="AssetExtract_VerboseExtraction"/>
-
-                      <!-- One row per checked file from the start; a row's state and outcome change in place, so they bind
-                           one way. A row shows its state (Waiting, Working) or its outcome, never both, in the same place. -->
-                      <ListView x:Name="ExtractionProgressTable" Visibility="Collapsed" Height="200" SelectionMode="None" live:RuntimeLocalization.Uid="AssetExtract_ExtractionProgressTable"
-                                AutomationProperties.AutomationId="Assets.Extract.Results">
-                        <ListView.ItemTemplate>
-                          <DataTemplate x:DataType="local:ExtractionRow">
-                            <Grid ColumnSpacing="8" Padding="2" AutomationProperties.Name="{x:Bind AccessibleName, Mode=OneWay}">
-                              <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="2*"/>
-                              </Grid.ColumnDefinitions>
-                              <TextBlock Text="{x:Bind VirtualPath}" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind VirtualPath}"/>
-                              <TextBlock Grid.Column="1" Text="{x:Bind StateText, Mode=OneWay}" Foreground="{ThemeResource TextFillColorSecondaryBrush}"/>
-                              <TextBlock Grid.Column="1" Text="{x:Bind Detail, Mode=OneWay}" TextWrapping="Wrap" IsTextSelectionEnabled="True"/>
-                            </Grid>
-                          </DataTemplate>
-                        </ListView.ItemTemplate>
-                      </ListView>
-                    </StackPanel>
-                    </ScrollViewer>
-                      <!-- The result line stays beside the buttons: inside the scrolling settings it was out of view. -->
-                      <StackPanel Grid.Row="1" Margin="8" Spacing="6">
-                        <ProgressBar x:Name="AssetExtractionProgress" Visibility="Collapsed" Minimum="0" Maximum="100"
-                                     live:RuntimeLocalization.Uid="AssetExtract_Progress"
-                                     AutomationProperties.AutomationId="Assets.Extract.Progress"/>
-                        <TextBlock x:Name="AssetExportStatus" Visibility="Collapsed" IsTextSelectionEnabled="True" TextWrapping="Wrap"/>
-                        <ctk:WrapPanel HorizontalSpacing="8" VerticalSpacing="4">
-                          <Button x:Name="StartExtraction" Click="StartExtraction_Click" live:RuntimeLocalization.Uid="AssetExtract_StartExtraction"/>
-                          <Button x:Name="CancelAssetExportButton" live:RuntimeLocalization.Uid="AssetExport_Cancel" Click="CancelAssetExport_Click" IsEnabled="False"/>
-                        </ctk:WrapPanel>
-                      </StackPanel>
-                  </Grid>
-                </Grid>
-              </layout:CollapsiblePanel.PanelContent>
-            </layout:CollapsiblePanel>
-
-            <Border x:Name="AssetPanelRail" Width="38" Grid.Row="1" Grid.Column="5" Padding="0,4,0,0" CornerRadius="0,8,8,0" Style="{StaticResource CollapsedPanelStripStyle}">
-              <StackPanel Spacing="4">
-                <ToggleButton CornerRadius="0" BorderThickness="0" Background="Transparent" HorizontalAlignment="Stretch" x:Name="PreviewRailButton" IsChecked="True" Click="PreviewRail_Click" MinHeight="36" Height="36" Padding="0" MinWidth="0" live:RuntimeLocalization.Uid="Assets_PreviewRail"><FontIcon Glyph="&#xE890;" FontSize="16"/></ToggleButton>
-                <ToggleButton CornerRadius="0" BorderThickness="0" Background="Transparent" HorizontalAlignment="Stretch" x:Name="ExtractionRailButton" Click="ExtractionRail_Click" MinHeight="36" Height="36" Padding="0" MinWidth="0" live:RuntimeLocalization.Uid="Assets_ExtractionRail"><FontIcon Glyph="&#xEDE1;" FontSize="16"/></ToggleButton>
-              </StackPanel>
-            </Border>
-
-            <!--  The page's one status line at the left end of the command row (design-claude's shape of December 21,
-                  after the AB3 board's footer): the list's count, what is checked, the console census in short
-                  (AssetResultsStatus), on one line trimmed to the room the commands leave; its tooltip says it whole.
-                  The row spans the side strip's column too, so its right end lines up with the location bar's.
-                  A polite live region: UpdateGalleryStatus raises one LiveRegionChanged per change of its text. Work in
-                  progress (the census reading headers) goes to the window's status line, never here.  -->
-            <Grid Grid.Row="2" Grid.ColumnSpan="6" Margin="0,8,0,0" ColumnSpacing="12">
-              <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-              </Grid.ColumnDefinitions>
-              <TextBlock
-                x:Name="AssetGalleryStatusText"
-                AutomationProperties.AutomationId="Assets.Images.Status"
-                AutomationProperties.LiveSetting="Polite"
-                VerticalAlignment="Center"
-                TextWrapping="NoWrap"
-                TextTrimming="CharacterEllipsis"
-                Style="{StaticResource TabSubtitleStyle}"
-                Text="" />
-              <!--  A StackPanel, not a WrapPanel: the Auto column gives it all the width it asks for, so it never wraps, and with the
-                    toolkit WrapPanel the last command ended about 9 DIP short of the right edge (design-claude, December 21).  -->
-              <StackPanel x:Name="AssetExportCommands" Grid.Column="1" Orientation="Horizontal" Spacing="8">
-                <Button live:RuntimeLocalization.Uid="AssetExport_SelectAll" Click="SelectAllAssets_Click" AutomationProperties.AutomationId="Assets.SelectAll" />
+              </layout:PanelRailPage>
+            </layout:AssetBrowserLayout.RailPages>
+            <layout:AssetBrowserLayout.BottomCommands>
+              <ctk:WrapPanel x:Name="AssetExportCommands" Orientation="Horizontal" HorizontalSpacing="8" VerticalSpacing="8">
                 <Button live:RuntimeLocalization.Uid="AssetExport_SelectNone" Click="ClearAssetSelection_Click" AutomationProperties.AutomationId="Assets.SelectNone" />
                 <!--  Shown only while the source's columns include Format, until its census finds nothing in console form
                       (AssetConsoleChecks).  -->
                 <Button x:Name="SelectConsoleButton" Visibility="Collapsed" live:RuntimeLocalization.Uid="AssetExport_SelectConsole" Click="SelectConsoleFiles_Click" AutomationProperties.AutomationId="Assets.SelectConsole" />
                 <Button x:Name="ExtractSelectedButton" IsEnabled="False" Style="{StaticResource AccentButtonStyle}" live:RuntimeLocalization.Uid="AssetExport_Original" Click="ExtractSelected_Click" AutomationProperties.AutomationId="Assets.Extract" />
-              </StackPanel>
-            </Grid>
-          </Grid>
+              </ctk:WrapPanel>
+            </layout:AssetBrowserLayout.BottomCommands>
+          </layout:AssetBrowserLayout>
   </Grid>
 </UserControl>

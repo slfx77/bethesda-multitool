@@ -357,14 +357,14 @@ function Open-OblivionMobileAtlas {
     $expand = Get-OwnedPattern $explore ([System.Windows.Automation.ExpandCollapsePattern]::Pattern)
     if ($expand.Current.ExpandCollapseState -ne [System.Windows.Automation.ExpandCollapseState]::Expanded) { $expand.Expand() }
     (Get-OwnedPattern (Wait-OwnedId 'Explore.assets') ([System.Windows.Automation.SelectionItemPattern]::Pattern)).Select()
-    foreach ($panel in @('Assets.TreePanel', 'Assets.PreviewPanel')) {
+    foreach ($panel in @('Assets.PreviewPanel')) {
         $button = Find-OwnedControl ([System.Windows.Automation.AutomationElement]::AutomationIdProperty) "$panel.Expand"
         if ($null -ne $button -and -not $button.Current.IsOffscreen) {
             (Get-OwnedPattern $button ([System.Windows.Automation.InvokePattern]::Pattern)).Invoke()
         }
         $null = Wait-OwnedId "$panel.Collapse"
     }
-    $tree = Wait-OwnedId 'AssetTreeView'
+    $tree = Wait-OwnedId 'Assets.Tree'
     $root = Wait-OwnedState 'supplied archive root' {
         Find-AtlasItem $tree ([IO.Path]::GetFileName($inputPath)) ([System.Windows.Automation.ControlType]::TreeItem)
     }
@@ -384,8 +384,12 @@ function Open-OblivionMobileAtlas {
     if ($sheet.Current.ToggleState -ne [System.Windows.Automation.ToggleState]::Off) { $sheet.Toggle() }
     if ($range.Current.Value -ne 0) { $range.SetValue(0) }
     $null = Wait-OwnedState 'atlas first frame is 42x48 with 50 frames' { Test-AtlasPreview }
-    (Get-OwnedPattern (Wait-OwnedId 'Assets.TreePanel.Collapse') ([System.Windows.Automation.InvokePattern]::Pattern)).Invoke()
-    $null = Wait-OwnedId 'Assets.TreePanel.Expand'
+    # The first button over the results shows and hides the tree.
+    (Get-OwnedPattern (Wait-OwnedId 'Assets.Tree.Toggle') ([System.Windows.Automation.InvokePattern]::Pattern)).Invoke()
+    $null = Wait-OwnedState 'asset tree hidden' {
+        $hidden = Find-OwnedControl ([System.Windows.Automation.AutomationElement]::AutomationIdProperty) 'Assets.Tree'
+        $null -eq $hidden -or $hidden.Current.IsOffscreen
+    }
     $null = Wait-OwnedState 'atlas image retained after tree collapse' { Test-AtlasPreview }
     Write-Host 'Atlas presentation reached: oh_empguard.cml; 50 frames; frame 0 bitmap 42x48. No rendered-image parity claim.'
 }

@@ -19,29 +19,13 @@ public sealed class AssetGalleryRecursionMarkupSourceContractTests
     private static readonly string[] BoxSuffixes = [".Content"];
 
     [Fact]
-    public void NarrowSortAndGalleryChecksFollowTheNativeRows()
+    public void GalleryChecksFollowTheNativeRows()
     {
         var document = XDocument.Parse(SourceContract.ReadAppSource("AssetBrowserTab.xaml"));
-        var sort = Assert.Single(document.Descendants(), element =>
-            Attribute(element, "AutomationProperties.AutomationId") == "Assets.Gallery.Sort");
-        Assert.Equal("Center", Attribute(sort, "VerticalAlignment"));
-        Assert.Equal("32", Attribute(sort, "Height"));
-        var filters = Named(document, "AssetGalleryFilter");
-        var tree = Named(document, "FileTreeToggle");
-        Assert.Equal("BrowserFilterToolbar.TrailingCommand", sort.Parent!.Name.LocalName);
-        Assert.Equal("BrowserFilterToolbar.LeadingCommand", tree.Parent!.Name.LocalName);
-        Assert.Same(filters, sort.Parent.Parent);
-        Assert.Same(filters, tree.Parent.Parent);
-
         var gallery = Named(document, "AssetGalleryView");
         var location = Named(document, "GalleryLocation");
         Assert.Same(Named(document, "AssetGalleryHost"), gallery.Parent);
-        Assert.Same(gallery.Parent, filters.Parent);
-        Assert.Same(Named(document, "AssetColumns"), location.Parent);
-        Assert.Equal("0", Attribute(location, "Grid.Row"));
-        Assert.Equal("6", Attribute(location, "Grid.ColumnSpan"));
-        Assert.Equal("True", Attribute(location, "InlineSelection"));
-        Assert.Equal("1", Attribute(gallery, "Grid.Row"));
+        Assert.Equal("AssetBrowserLayout.LocationBar", location.Parent!.Name.LocalName);
         Assert.Equal("False", Attribute(gallery, "RevealUncheckedCheckForSelection"));
 
         var detailsCheck = Assert.Single(gallery.Descendants(), element =>
@@ -53,51 +37,30 @@ public sealed class AssetGalleryRecursionMarkupSourceContractTests
     }
 
     /// <summary>
-    ///     The box sits under the results, at row 2 of the gallery host, and the count is no longer beside it: the count
-    ///     is the first part of the page's one status line at the left end of the command row, one line trimmed to the
-    ///     room the commands leave (design-claude's shape of December 21; build 19's look had found the count squeezed
-    ///     to five short lines beside the box). The box starts checked (the owner asked for on by default), is named
-    ///     through its Uid and carries its AutomationId and Click handler; it starts collapsed until a scope with a
-    ///     subfolder is shown. Near misses: a box in the Filters flyout (hidden behind a button), a count that wraps,
-    ///     a box that starts unchecked, and a box with no accessible name.
+    ///     Shared's results view holds the search, the filters, Include subfolders, the sort and the line under the
+    ///     results; the page's toolbar gives them BMT's names and ids. Include subfolders starts checked (the owner asked
+    ///     for on by default) and is disabled, never hidden, where a folder has no subfolder, so the row does not move.
+    ///     Near misses: a second box in the markup, a box that starts unchecked, one that comes and goes.
     /// </summary>
     [Fact]
-    public void TheBoxSitsUnderTheResultsAndTheCountOnTheCommandRow()
+    public void TheBoxAndTheStatusLineAreTheSharedResultsViews()
     {
         var document = XDocument.Parse(SourceContract.ReadAppSource("AssetBrowserTab.xaml"));
-        var box = Named(document, "GalleryRecursiveCheck");
-        var status = Named(document, "AssetGalleryStatusText");
-        var commands = Named(document, "AssetExportCommands");
-        var host = box.Parent!;
-        var row = status.Parent!;
+        Assert.DoesNotContain(document.Descendants(), element =>
+            Attribute(element, "RuntimeLocalization.Uid") == "AssetGallery_Recursive");
+        Assert.Equal("AssetBrowserLayout.BottomCommands", Named(document, "AssetExportCommands").Parent!.Name.LocalName);
 
-        Assert.Equal("CheckBox", box.Name.LocalName);
-        Assert.Equal("2", Attribute(box, "Grid.Row"));
-        Assert.Equal("AssetGalleryHost", (string?)host.Attribute(Xaml + "Name"));
-        Assert.Equal("Grid", row.Name.LocalName);
-        // The row spans the side strip's column like the location bar, so the two right ends line up (design-claude, 7e20).
-        Assert.Equal("6", Attribute(row, "Grid.ColumnSpan"));
-        Assert.Same(row, commands.Parent);
-        // A StackPanel lays out exactly what it measures, so the last command meets the row's right end (design-claude, ab4b).
-        Assert.Equal("StackPanel", commands.Name.LocalName);
-        Assert.Equal(new[] { status, commands }, row.Elements().Where(element =>
-            !element.Name.LocalName.Contains('.', StringComparison.Ordinal)).ToArray());
-        Assert.Null(Attribute(status, "Grid.Column"));
-        Assert.Equal("1", Attribute(commands, "Grid.Column"));
-        Assert.Equal("NoWrap", Attribute(status, "TextWrapping"));
-        Assert.Equal("CharacterEllipsis", Attribute(status, "TextTrimming"));
-        Assert.Null(Attribute(box, "Grid.Column"));
-        Assert.Equal("True", Attribute(box, "IsChecked"));
-        // Hidden until a scope with a subfolder is shown (AssetGalleryRecursion.AppliesTo).
-        Assert.Equal("Collapsed", Attribute(box, "Visibility"));
-        Assert.Equal("GalleryRecursive_Click", Attribute(box, "Click"));
-        Assert.Equal("AssetGallery_Recursive", Attribute(box, "RuntimeLocalization.Uid"));
-        Assert.Equal("Assets.Images.Recursive", Attribute(box, "AutomationProperties.AutomationId"));
-        Assert.Equal("Assets.Images.Status", Attribute(status, "AutomationProperties.AutomationId"));
-        // A polite live region: the gallery raises one LiveRegionChanged per change of the count text.
-        Assert.Equal("Polite", Attribute(status, "AutomationProperties.LiveSetting"));
-        Assert.DoesNotContain(box.Ancestors(), element => element.Name.LocalName.EndsWith(".Filters",
-            StringComparison.Ordinal));
+        var toolbar = SourceContract.ReadAppSource("AssetResultsToolbar.cs");
+        foreach (var id in new[] { "Assets.Images.Recursive", "Assets.Images.Status", "Assets.Gallery.Sort", "Browser.Search" })
+        {
+            Assert.Contains($", \"{id}\");", toolbar, StringComparison.Ordinal);
+        }
+
+        Assert.Contains("View.Recursive.IsChecked = true;", toolbar, StringComparison.Ordinal);
+        var update = SourceContract.Extract(SourceContract.ReadAppSource("AssetBrowserTab.Gallery.cs"),
+            "private void UpdateRecursiveBox()", "\n    }\n");
+        Assert.Contains("_results.View.Recursive.IsEnabled =", update, StringComparison.Ordinal);
+        Assert.DoesNotContain("Visibility", update, StringComparison.Ordinal);
 
         Assert.Equal(BoxSuffixes, EnglishResources.All.Keys
             .Where(key => key.StartsWith("AssetGallery_Recursive.", StringComparison.Ordinal))

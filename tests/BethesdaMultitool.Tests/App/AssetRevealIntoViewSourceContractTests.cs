@@ -18,12 +18,10 @@ namespace BethesdaMultitool.Tests.App;
 public sealed class AssetRevealIntoViewSourceContractTests
 {
     /// <summary>
-    ///     Every way in reaches RevealNode, which asks for the tile after the gallery's folder and for the row after
-    ///     the row's folders are expanded and the row is selected. The row's wait is bounded: three looks 100 ms
-    ///     apart, the first after the reveal's own handler, each ended by another selection in the tree, another
-    ///     opening or the tab's closing; a look that finds no container has the tree's own row list scroll to the row
-    ///     and lays it out. Near misses: a row asked for before its folders were expanded or before it was selected, an
-    ///     unbounded wait, a look that ignores a newer selection, and a way in that sets the selection itself.
+    ///     Every way in reaches RevealNode, which asks for the tile after the gallery's folder and then for the tree's
+    ///     row: Shared's pane expands its folders, selects it silently and brings it into view once it is laid out
+    ///     (tested there). Near misses: a row asked for before the gallery shows its folder, and a way in that sets the
+    ///     selection itself.
     /// </summary>
     [Fact]
     public void RevealNode_BringsTheTreeRowIntoViewOnceItIsLaidOut()
@@ -31,28 +29,7 @@ public sealed class AssetRevealIntoViewSourceContractTests
         var explore = SourceContract.ReadAppSource("AssetBrowserTab.Explore.cs");
         var reveal = SourceContract.Extract(explore, "private bool RevealNode(AssetNode node)", "\n    }\n");
         SourceContract.AssertOrder(reveal, "ShowGallery(node);", "RevealGalleryTile(node);",
-            "SelectVisibleTreeNode(node);", "if (ReferenceEquals(node, _previewNode))", "ShowPreview(node);");
-        var select = SourceContract.Extract(explore, "private void SelectVisibleTreeNode(AssetNode node)", "\n    }\n");
-        SourceContract.AssertOrder(select, "FindTreePath(node)", "ancestor.IsExpanded = true;",
-            "SelectTreeNodeSilently(treeNode);", "_ = BringTreeRowIntoViewAsync(treeNode);");
-
-        var bring = SourceContract.Extract(explore,
-            "private async Task BringTreeRowIntoViewAsync(TreeViewNode treeNode)", "\n    }\n");
-        SourceContract.AssertOrder(bring, "var generation = _sourceGeneration;", "await Task.Yield();",
-            "for (var attempt = 0; attempt < RevealRowAttempts; attempt++)", "generation != _sourceGeneration",
-            "!ReferenceEquals(AssetTreeView.SelectedNode, treeNode)", "RealizedTreeRow(treeNode) is { } row",
-            "row.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = true });",
-            "await Task.Delay(RevealRowRetryMs);",
-            "catch (Exception failure) when (failure is not OutOfMemoryException)");
-        Assert.DoesNotContain("while (", bring, StringComparison.Ordinal);
-        Assert.Contains("private const int RevealRowAttempts = 3;", explore, StringComparison.Ordinal);
-        Assert.Contains("private const int RevealRowRetryMs = 100;", explore, StringComparison.Ordinal);
-
-        var realized = SourceContract.Extract(explore, "private UIElement? RealizedTreeRow(TreeViewNode treeNode)",
-            "\n    }\n");
-        SourceContract.AssertOrder(realized, "AssetTreeView.ContainerFromNode(treeNode) is UIElement realized",
-            "return realized;", "AssetTreeRowList() is not { } list", "list.ScrollIntoView(treeNode);",
-            "AssetTreeView.UpdateLayout();", "return AssetTreeView.ContainerFromNode(treeNode) as UIElement;");
+            "AssetTree.Reveal(node);", "if (ReferenceEquals(node, _previewNode))", "ShowPreview(node);");
 
         var archives = SourceContract.ReadAppSource("AssetBrowserTab.Archives.cs");
         var revealAfterOpening = SourceContract.Extract(archives, "internal async Task<bool> RevealNodeAsync(",
@@ -111,9 +88,9 @@ public sealed class AssetRevealIntoViewSourceContractTests
         SourceContract.AssertOrder(SourceContract.Extract(gallery, "private void ClearGallerySource()", "\n    }\n"),
             "ReleaseGalleryTiles();", "_galleryReveal = null;");
 
-        var picked = SourceContract.Extract(SourceContract.ReadAppSource("AssetBrowserTab.xaml.cs"),
-            "private void AssetTreeView_SelectionChanged(", "\n    }\n");
-        SourceContract.AssertOrder(picked, "if (_mirroringTreeSelection ||", "_galleryReveal = null;",
+        var picked = SourceContract.Extract(SourceContract.ReadAppSource("AssetBrowserTab.Tree.cs"),
+            "private void AssetTree_SelectionChanged(", "\n    }\n");
+        SourceContract.AssertOrder(picked, "!IsCurrentAssetNode(node)", "_galleryReveal = null;",
             "ShowGallery(node);");
     }
 

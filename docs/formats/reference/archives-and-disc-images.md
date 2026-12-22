@@ -158,7 +158,8 @@ Two plugins' archives keep the name order between them, whatever the load order 
 #     .bin tracks, the Arena installer's other volumes (ARENA.H2 to ARENA.H8, ARENA.1 to ARENA.8) and ARENA.TDS, and any
 #     other .hdr are plain files. The container then IS the source (search, the type filter, previews, thumbnails and
 #     export as in any archive). The way back is Up one level (`3b034c85a`; the Back button "Back to {0}" before it,
-#     whose folder name did not fit a 180 DIP tree): the asset tree pane's button under Open archive, and Alt+Up. It
+#     whose folder name did not fit a 180 DIP tree): the asset tree pane's button under Open archive, the location bar's, and Alt+Up (the
+#     pane is Shared's AssetTreePane since December 22, 2026; ArchiveReturnSourceContractTests pins what it asks). It
 #     goes up from the folder the gallery shows (a plugin listing its actors is its own level; the tree's selection
 #     decides only before the gallery shows a folder, so with Include subfolders on a tile from a subfolder does not
 #     move it): to the parent folder in the tree; at the root of a container opened from a folder's tree, to that
@@ -167,9 +168,7 @@ Two plugins' archives keep the name order between them, whatever the load order 
 #     no tooltip). The app opens no folder above what was opened (with Include subfolders on a parent lists everything
 #     under it, and above a game's folder the resolver places the same Data folder again). It stays shown while a way
 #     back exists even when the container's tree is not shown. Its tooltip names where it goes ("Up to Data (Alt+Up)").
-#     The decisions are ExploreLevels.Offer (ExploreLevelsTests, default suite; the button, Alt+Up and its row in the F1
-#     list are pinned by ArchiveReturnSourceContractTests). The label fits the tree's 180 DIP minimum up to 150 % text
-#     size and ends in an ellipsis beyond (TextTrimming on its TextBlock, as Open archive's). Looked at in the app
+#     The decisions are ExploreLevels.Offer (ExploreLevelsTests, default suite). Looked at in the app
 #     window on November 20, 2026 by a UI Automation look on a program's Data folder: the button's name, its disabled
 #     state with "Already at the top of what was opened" at the root, "Up to Data (Alt+Up)" and "Up to meshes (Alt+Up)"
 #     below it, the selection after each step and no at-the-top text while a container opens, all as stated; after

@@ -91,11 +91,11 @@ public sealed class AssetExtractionDestinationSourceContractTests
         var initialize = SourceContract.Extract(gallery,
             "private async Task InitializeGallerySettingsAsync(LocalizationController localization)", "\n    }\n");
         SourceContract.AssertOrder(initialize, "_extractionDestination.Connect(target);",
-            "await AssetGalleryFilter.InitializeAsync(", "await RestoreRecursionAsync(store, recursionRevision);",
+            "await _results.InitializeViewsAsync(", "await RestoreRecursionAsync(store, recursionRevision);",
             "await _extractionDestination.RestoreAsync(store);", "GallerySettingsFailed(this, failure);");
         var dispose = SourceContract.Extract(gallery, "private async Task DisposeGalleryAsync()", "\n    }\n");
         SourceContract.AssertOrder(dispose, "await _galleryInitialization;", "await _extractionDestination.Tail;",
-            "await AssetGalleryFilter.DisposeAsync();");
+            "await _results.DisposeAsync();");
 
         var row = SourceContract.ReadAppSource("AssetExtractionDestinationRow.cs");
         var restore = SourceContract.Extract(row, "internal async Task RestoreAsync(WorkflowSettingsStore store)",

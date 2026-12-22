@@ -2449,7 +2449,6 @@ Type: {2}
   <data name="Shadowkey_Frame.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Shadowkey frame, zero-based</value></data>
   <data name="AssetGallery_View.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Assets listed for the selected folder</value></data>
   <data name="LoadOrder_ChoosePrimaryPlugin" xml:space="preserve"><value>Select a primary plugin</value></data>
-  <data name="Assets_ResizePreview.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Resize the preview panel</value></data>
   <data name="WindowResources_CloseBlocked.Text" xml:space="preserve"><value>Preview cleanup failed. Window kept open. See log.</value></data>
   <data name="Shadowkey_Preparing" xml:space="preserve"><value>Preparing slot {0}...</value></data>
   <data name="AssetGallery_Bytes" xml:space="preserve"><value>{0:N0} bytes</value></data>
@@ -2487,7 +2486,6 @@ Type: {2}
   <data name="LoadOrder_AddFiles" xml:space="preserve"><value>Add Files...</value></data>
   <data name="AssetKind_Audio" xml:space="preserve"><value>Audio</value></data>
   <data name="LoadOrder_SubtitleCsv" xml:space="preserve"><value>Subtitles CSV (provides dialogue text, speaker, quest names for memory dumps):</value></data>
-  <data name="Assets_ResizeTree.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Resize the asset tree panel</value></data>
   <data name="LoadOrder_Title" xml:space="preserve"><value>Load Order</value></data>
   <data name="LoadOrder_ExploreIntro" xml:space="preserve"><value>Choose the primary plugin and any supplementary files. Files later in the list override records from earlier files.</value></data>
   <data name="LoadOrder_LegacyIntro" xml:space="preserve"><value>Files later in the list override earlier files. For Fallout 3/New Vegas plugins, the primary file is placed before its dependents. Missing masters stay unresolved. The resulting order is shown in the status and reports.</value></data>
@@ -2515,13 +2513,11 @@ Type: {2}
   <data name="Shadowkey_Slots.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Shadowkey model pack slots</value></data>
   <data name="AssetPreview_Frame.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Preview frame, zero-based</value></data>
   <data name="AssetGallery_KindAndBytes" xml:space="preserve"><value>{0}; {1:N0} bytes</value></data>
-  <data name="AssetGallery_KindAndSize" xml:space="preserve"><value>{0}; {1}</value></data>
   <data name="AssetKind_Sprite" xml:space="preserve"><value>Sprite</value></data>
   <data name="HelpShortcuts.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Keyboard shortcuts</value></data>
   <data name="AssetGallery_KindFramesAndBytes" xml:space="preserve"><value>{0}; {1:N0} × {2:N0} pixels; {3:N0} frames; {4:N0} bytes</value></data>
   <data name="AssetGallery_CacheClearing" xml:space="preserve"><value>Clearing thumbnail cache...</value></data>
   <data name="AssetKind_Text" xml:space="preserve"><value>Text</value></data>
-  <data name="Assets_TreePanel" xml:space="preserve"><value>Asset tree</value></data>
   <data name="Shadowkey_Frame.Header" xml:space="preserve"><value>Frame (zero-based)</value></data>
   <data name="LoadOrder_Apply" xml:space="preserve"><value>Apply</value></data>
   <data name="LoadOrder_ChooseSupplementaryPlugin" xml:space="preserve"><value>Select a plugin to add</value></data>
@@ -2534,10 +2530,7 @@ Type: {2}
   <data name="AssetGallery_ClearThumbnailCache.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Clear cached thumbnails and movie posters. Open previews stay visible; browsing rebuilds the cache.</value></data>
   <data name="AssetPreview_Empty.Text" xml:space="preserve"><value>Select an asset to preview it.</value></data>
   <data name="Shadowkey_WholeNumbers" xml:space="preserve"><value>Choose whole-number frame and skin indices.</value></data>
-  <data name="Assets_PreviewPanel" xml:space="preserve"><value>Preview</value></data>
   <data name="AssetTypeFilter_TreeStatus" xml:space="preserve"><value>{0}&#10;{1:N0} of {2:N0} files match the type filter</value></data>
-  <data name="AssetTree_FileCount" xml:space="preserve"><value>{0}&#10;{1:N0} files</value></data>
-  <data name="AssetTree_OneFile" xml:space="preserve"><value>{0}&#10;1 file</value></data>
   <data name="Shadowkey_Opening" xml:space="preserve"><value>Opening model pack: {0}</value></data>
   <data name="ShadowkeyNative_CloseBlocked.Text" xml:space="preserve"><value>Preview cleanup failed. Window kept open. See log.</value></data>
   <data name="AssetKind_Plugin" xml:space="preserve"><value>Plugin</value></data>
@@ -2545,8 +2538,6 @@ Type: {2}
   <data name="AssetKind_Raw" xml:space="preserve"><value>Other</value></data>
   <data name="Shadowkey_Skin.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Shadowkey alternative skin, zero-based</value></data>
   <data name="AssetGallery_Counts" xml:space="preserve"><value>{0:N0} of {1:N0} file(s) shown; {2:N0} excluded by the type filter</value></data>
-  <data name="Assets_OpenArchive.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Open archive</value></data>
-  <data name="Assets_OpenArchiveLabel.Text" xml:space="preserve"><value>Open archive</value></data>
   <data name="AssetKind_Video" xml:space="preserve"><value>Video</value></data>
   <data name="AssetTypeFilter_Scope.Text" xml:space="preserve"><value>Counts are for what the open folder or plugin lists. Hiding a type also hides it in the tree.</value></data>
   <data name="AssetGallery_CopyName" xml:space="preserve"><value>Copy file name</value></data>
@@ -2622,10 +2613,6 @@ Type: {2}
   <data name="AssetPreview_OpenPapyrus.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Show the source and the VM listing in a window</value></data>
   <data name="AssetPreview_ReadingPapyrus" xml:space="preserve"><value>Reading {0}…</value></data>
   <data name="AssetPreview_PapyrusUnread" xml:space="preserve"><value>no layer of this source holds a readable copy within {0:N0} bytes</value></data>
-  <data name="AssetGallery_Sort.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Sort assets</value></data>
-  <data name="AssetGallery_Sort.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Sort assets</value></data>
-  <data name="AssetGallery_ToggleTree.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Toggle file tree</value></data>
-  <data name="AssetGallery_ToggleTree.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Toggle file tree</value></data>
   <data name="AssetGallery_Ascending" xml:space="preserve"><value>Ascending</value></data>
   <data name="AssetGallery_Descending" xml:space="preserve"><value>Descending</value></data>
   <data name="AssetDetails_Name.Text" xml:space="preserve"><value>Name</value></data>
@@ -3149,10 +3136,6 @@ Creature type: {3}</value></data>
   <data name="Assets_QuestReturn.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Return to the quest page that opened this view (Alt+Left).</value></data>
   <data name="Assets_QuestReturnNamed" xml:space="preserve"><value>Back to quest {0}</value></data>
   <data name="Assets_QuestReturnNamedName" xml:space="preserve"><value>Back to the quest page of {0}</value></data>
-  <data name="Assets_UpOneLevel.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Up one level</value></data>
-  <data name="Assets_UpOneLevelLabel.Text" xml:space="preserve"><value>Up one level</value></data>
-  <data name="Assets_UpOneLevelTip" xml:space="preserve"><value>Up to {0} (Alt+Up)</value></data>
-  <data name="Assets_UpOneLevelAtTop" xml:space="preserve"><value>Already at the top of what was opened</value></data>
   <data name="AssetMusic_LoopPasses.Header" xml:space="preserve"><value>Loop passes</value></data>
   <data name="AssetMusic_LoopPasses.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Loop passes for the song's exports</value></data>
   <data name="AssetMusic_LoopPasses.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Passes of the loop the exports play; 1 is once through.</value></data>
@@ -5808,14 +5791,9 @@ Creature type: {3}</value></data>
   <data name="AssetExtract_ArchiveSettings.Header" xml:space="preserve"><value>Archive Settings</value></data>
   <data name="AssetExtract_RecursiveArchives.Content" xml:space="preserve"><value>Recursively extract archives</value></data>
   <data name="AssetExtract_RecursiveArchives.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Extract members into a folder named for each archive. Conversion settings apply to files inside nested archives.</value></data>
-  <data name="AssetTree_NoSource.Text" xml:space="preserve"><value>No source opened.</value></data>
   <data name="Assets_Tree.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Asset tree</value></data>
   <data name="Assets_MapViewerPrompt.Text" xml:space="preserve"><value>Select a map file in Assets to view it.</value></data>
   <data name="Assets_MapViewerNoSource.Text" xml:space="preserve"><value>Open a source to view its maps.</value></data>
-  <data name="Assets_PreviewRail.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Preview</value></data>
-  <data name="Assets_PreviewRail.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Preview</value></data>
-  <data name="Assets_ExtractionRail.[using:Microsoft.UI.Xaml.Automation]AutomationProperties.Name" xml:space="preserve"><value>Extraction settings</value></data>
-  <data name="Assets_ExtractionRail.[using:Microsoft.UI.Xaml.Controls]ToolTipService.ToolTip" xml:space="preserve"><value>Extraction settings</value></data>
   <data name="AssetStatus_Items" xml:space="preserve"><value>{0:N0} items</value></data>
   <data name="AssetStatus_OneItem" xml:space="preserve"><value>1 item</value></data>
   <data name="AssetStatus_ShownOfItems" xml:space="preserve"><value>{0:N0} of {1:N0} items</value></data>

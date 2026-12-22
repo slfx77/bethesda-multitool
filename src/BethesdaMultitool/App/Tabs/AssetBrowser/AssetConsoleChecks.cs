@@ -142,7 +142,7 @@ internal sealed class AssetConsoleChecks
         var snapshot = selection.Checks.Snapshot;
         var checkable = rows.Where(selection.Checks.ContainsNode).ToArray();
         var picked = AssetConsoleSelection.Pick(checkable, census);
-        // Select all only adds checks; this command replaces them, so earlier checks of other files are gone.
+        // Select visible keeps the other files' checks; this command replaces them, so earlier checks of other files are gone.
         selection.Checks.Clear(snapshot);
         var meshesTurnedOff = false;
         if (picked.Picks.Count > 0)
@@ -150,7 +150,7 @@ internal sealed class AssetConsoleChecks
             selection.Checks.Apply(snapshot,
                 picked.Picks.Select(node => new AssetCheckChange<AssetNode>(node, true)).ToArray());
             meshesTurnedOff = _extraction.TurnOnConsoleConversion(picked.AnyNif, picked.AnyDdx);
-            _extraction.SetExtractionPage(true, false);
+            _extraction.SetExtractionPage(true);
         }
 
         var summary = AssetConsoleCensusSummary.Of(census, checkable);

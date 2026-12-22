@@ -9,8 +9,8 @@ namespace BethesdaMultitool;
 
 /// <summary>
 ///     Opens physical archive leaves through the workspace's existing source replacement workflow: the Open archive
-///     button, or a double-click on its tree row, Details row or thumbnail. Explore keeps the way back to the folder; the pane's Up one
-///     level button follows <see cref="ExploreLevels.Offer" /> (<see cref="ArchiveReturnRequested" />).
+///     button, or a double-click on its tree row, Details row or thumbnail. Explore keeps the way back to the folder; Up one
+///     level follows <see cref="ExploreLevels.Offer" /> (<see cref="ArchiveReturnRequested" />).
 /// </summary>
 public sealed partial class AssetBrowserTab
 {
@@ -28,61 +28,56 @@ public sealed partial class AssetBrowserTab
     /// </summary>
     internal event Action? ArchiveReturnRequested;
 
-    /// <summary>Admits only the exact selected node from the currently attached source.</summary>
-    /// <returns>The physical request, or null when no supported current archive is selected.</returns>
-    private AssetArchiveOpenRequest? CurrentArchiveOpenRequest() =>
-        CurrentAssetSelection is { } selection && _sourceSnapshot is { } snapshot &&
-        AssetTreeView.SelectedNode?.Content is AssetNode node
+    /// <summary>What opening a node of the current source as a container would ask Explore for; nothing is opened.</summary>
+    /// <param name="node">The node.</param>
+    /// <returns>The physical request, or null when the node is no archive this source can open now.</returns>
+    private AssetArchiveOpenRequest? ArchiveOpenRequest(AssetNode node) =>
+        ArchiveOpenRequested is not null && CurrentAssetSelection is { } selection && _sourceSnapshot is { } snapshot
             ? AssetArchiveOpenRequest.TryCreate(selection, snapshot, node)
             : null;
 
-    /// <summary>
-    ///     Refreshes the explicit command without opening or copying an archive payload, and Up one level, whose
-    ///     fallback level (before the gallery shows a folder) is the selection's.
-    /// </summary>
-    private void UpdateArchiveOpenCommand()
+    /// <summary>Asks Explore to open a container, checked against the current source at this moment.</summary>
+    /// <param name="node">The activated node.</param>
+    /// <returns>Whether the request was made.</returns>
+    private bool TryOpenArchive(AssetNode node)
     {
-        OpenSelectedArchiveButton.IsEnabled =
-            ArchiveOpenRequested is not null && CurrentArchiveOpenRequest() is not null;
-        UpdateUpOneLevel();
-    }
+        if (!IsCurrentAssetNode(node) || ArchiveOpenRequest(node) is not { } request)
+        {
+            return false;
+        }
 
-    /// <summary>Revalidates the source at invocation and delegates replacement to its existing owner.</summary>
-    /// <param name="sender">The explicit archive-open button.</param>
-    /// <param name="args">The native invocation.</param>
-    private void OpenSelectedArchive_Click(object sender, RoutedEventArgs args)
-    {
-        if (CurrentArchiveOpenRequest() is not { } request) return;
         ArchiveOpenRequested?.Invoke(request);
+        return true;
     }
 
-    /// <summary>
-    ///     Activates the exact tapped node in the tree or either gallery layout.
-    /// </summary>
-    /// <param name="sender">The asset tree or the gallery item view.</param>
-    /// <param name="args">The double tap, marked handled when a container opens.</param>
-    private void AssetTreeView_DoubleTapped(object sender, DoubleTappedRoutedEventArgs args)
+    /// <summary>Plays an activated sound or movie in the preview.</summary>
+    /// <param name="node">The activated node.</param>
+    /// <returns>Whether the node is one the preview plays.</returns>
+    private bool TryPlayActivated(AssetNode node)
     {
-        if (CurrentAssetSelection is not { } selection || _sourceSnapshot is not { } snapshot ||
-            TappedAssetNode(args.OriginalSource) is not { } node || !IsCurrentAssetNode(node))
+        if (!IsCurrentAssetNode(node) || _sourceSnapshot is not { } snapshot ||
+            (!AssetAudioSource.CanPlay(node) && ClassicVideoRouting.Select(snapshot, node) != ClassicVideoRoute.Native))
+        {
+            return false;
+        }
+
+        _ = PlayAssetPreviewAsync(node);
+        return true;
+    }
+
+    /// <summary>Activates the exact tapped node of either gallery layout; the tree pane reports its own rows.</summary>
+    /// <param name="sender">The gallery item view.</param>
+    /// <param name="args">The double tap, marked handled when the node opened or plays.</param>
+    private void Gallery_DoubleTapped(object sender, DoubleTappedRoutedEventArgs args)
+    {
+        if (TappedAssetNode(args.OriginalSource) is not { } node || !IsCurrentAssetNode(node))
         {
             return;
         }
 
-        if (node.Kind == AssetNodeKind.Folder && ReferenceEquals(sender, AssetGalleryView.ItemsView))
-        {
-            args.Handled = RevealNode(node);
-        }
-        else if (ArchiveOpenRequested is not null && AssetArchiveOpenRequest.TryCreate(selection, snapshot, node) is { } request)
-        {
-            args.Handled = true;
-            ArchiveOpenRequested.Invoke(request);
-        }
-        else if (AssetAudioSource.CanPlay(node) || ClassicVideoRouting.Select(snapshot, node) == ClassicVideoRoute.Native)
-        {
-            args.Handled = true;
-            _ = PlayAssetPreviewAsync(node);
-        }
+        args.Handled = node.Kind == AssetNodeKind.Folder
+            ? RevealNode(node)
+            : TryOpenArchive(node) || TryPlayActivated(node);
     }
 
     /// <summary>Opens the focused gallery folder without consuming Enter on its export check.</summary>
@@ -96,27 +91,22 @@ public sealed partial class AssetBrowserTab
     }
 
     /// <summary>
-    ///     Resolves a tap against a realized tree row or the gallery's own item container. The gallery's export
-    ///     check and unoccupied space in either view have no archive command.
+    ///     Resolves a tap against the gallery's own item container. The gallery's export check and unoccupied space
+    ///     have no archive command.
     /// </summary>
     /// <param name="originalSource">The element the tap landed on.</param>
     /// <returns>The original node, or null for an export check, stale tile or empty space.</returns>
     private AssetNode? TappedAssetNode(object? originalSource)
     {
         for (var element = originalSource as DependencyObject;
-             element is not null && !ReferenceEquals(element, AssetColumns);
+             element is not null && !ReferenceEquals(element, AssetGalleryView.ItemsView);
              element = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(element))
         {
             if (element is CheckBox) return null;
-            if (element is TreeViewItem row)
-            {
-                return AssetTreeView.NodeFromContainer(row)?.Content as AssetNode;
-            }
             if (element is GridViewItem container && AssetGalleryView.ItemsView.ItemFromContainer(container) is AssetGalleryItem tile)
             {
                 return IsCurrentGalleryTile(tile) ? tile.Node : null;
             }
-            if (ReferenceEquals(element, AssetGalleryView.ItemsView)) break;
         }
 
         return null;
@@ -151,7 +141,7 @@ public sealed partial class AssetBrowserTab
             return ExploreLevels.Offer(null, null, _levelHolding);
         }
 
-        var selected = AssetTreeView.SelectedNode?.Content is AssetNode node && IsCurrentAssetNode(node)
+        var selected = AssetTree.SelectedNode is AssetNode node && IsCurrentAssetNode(node)
             ? node
             : null;
         var level = _galleryProjection?.Folder ?? ExploreLevels.Level(session.Root, selected);
@@ -159,9 +149,8 @@ public sealed partial class AssetBrowserTab
     }
 
     /// <summary>
-    ///     Shows Up one level while a tree is shown or a way back exists, enabled when a level is above. The help text
-    ///     names where it goes, or, disabled, why (a disabled WinUI button shows no tooltip: the reason reaches UI
-    ///     Automation and screen readers only).
+    ///     Refreshes both Up one level buttons: the tree pane's, which decides its own offer from the listed folder and
+    ///     the way back out of the current container, and the location bar's.
     /// </summary>
     private void UpdateUpOneLevel()
     {
@@ -172,24 +161,8 @@ public sealed partial class AssetBrowserTab
 
         var offer = CurrentLevelOffer();
         UpdateGalleryLocation(offer?.UpEnabled == true, offer?.UpName);
-        UpOneLevelButton.Visibility = offer is null ? Visibility.Collapsed : Visibility.Visible;
-        UpOneLevelButton.IsEnabled = offer is { UpEnabled: true };
-        if (offer is { UpName: { } place })
-        {
-            RuntimeLocalization.Set(UpOneLevelButton, ToolTipService.ToolTipProperty, "Assets_UpOneLevelTip", place);
-            RuntimeLocalization.Set(UpOneLevelButton, AutomationProperties.HelpTextProperty, "Assets_UpOneLevelTip",
-                place);
-            return;
-        }
-
-        RuntimeLocalization.SetRaw(UpOneLevelButton, ToolTipService.ToolTipProperty, null);
-        if (offer is null)
-        {
-            RuntimeLocalization.SetRaw(UpOneLevelButton, AutomationProperties.HelpTextProperty, null);
-            return;
-        }
-
-        RuntimeLocalization.Set(UpOneLevelButton, AutomationProperties.HelpTextProperty, "Assets_UpOneLevelAtTop");
+        AssetTree.ContainerExitName = _levelHolding?.BackName;
+        AssetTree.RefreshCommands();
     }
 
     private void UpdateGalleryLocation(bool canGoUp, string? upName)
@@ -200,7 +173,8 @@ public sealed partial class AssetBrowserTab
         GalleryLocation.Location = folder?.VirtualPath is { Length: > 0 } path ? path : folder?.Name ?? "";
         GalleryLocation.CanGoUp = canGoUp;
         GalleryLocation.UpDestination = upName;
-        GalleryLocation.SelectFolderContentsVisible = folder is not null;
+        // Select all, beside Select visible: everything in the folder shown, with what the search and the filter hide.
+        _results.View.SelectFolder.IsEnabled = folder is not null;
     }
 
     /// <summary>
@@ -239,17 +213,6 @@ public sealed partial class AssetBrowserTab
         CurrentAssetSelection is { IsPrepared: true } selection
             ? selection.CaptureArchiveReturnChecks(selection.Snapshot)
             : [];
-
-    /// <summary>The Up one level button.</summary>
-    /// <param name="sender">The button.</param>
-    /// <param name="args">The click.</param>
-    private void UpOneLevel_Click(object sender, RoutedEventArgs args) => GoUpOneLevel();
-
-    /// <summary>Alt+Up while focus is inside the asset columns: Up one level, handled only when it acted.</summary>
-    /// <param name="sender">The accelerator.</param>
-    /// <param name="args">The invocation.</param>
-    private void UpOneLevel_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args) =>
-        args.Handled = GoUpOneLevel();
 
     /// <summary>
     ///     Up one level, decided again at the moment it acts: selects the parent folder, or asks Explore to leave the

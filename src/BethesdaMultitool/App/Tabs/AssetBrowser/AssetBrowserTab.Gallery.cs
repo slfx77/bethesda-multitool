@@ -77,7 +77,7 @@ public sealed partial class AssetBrowserTab
         _galleryLanguage.Changed += GalleryLanguageChanged;
         GalleryLocation.Initialize(localization);
         GalleryLocation.UpRequested += (_, _) => GoUpOneLevel();
-        GalleryLocation.SelectFolderContentsRequested += (_, _) => SelectGalleryFolderContents();
+        InitializeResultsToolbar(localization);
         // Use the same responsive file cards as the other Explore galleries. Details keeps the
         // Bethesda column schema and both views share the same lazy source and check state.
         AssetGalleryView.UseExploreTiles();
@@ -89,8 +89,6 @@ public sealed partial class AssetBrowserTab
         AssetGalleryView.ItemsView.KeyDown += GalleryFolderKeyDown;
         _thumbnailViewport = new AssetGalleryThumbnailViewport(AssetGalleryView, GalleryThumbnailRequested);
         AssetGalleryView.ThumbnailScaleChanged += GalleryThumbnailScaleChanged;
-        AssetGalleryFilter.SearchChanged += GallerySearchChanged;
-        AssetGalleryFilter.SettingsFailed += GallerySettingsFailed;
         _galleryTable = new AssetGalleryTable(AssetGalleryHost, AssetDetailsHeader, AssetGalleryView);
         _galleryTable.SortChanged += GallerySortChanged;
         _galleryTable.SettingsFailed += GallerySettingsFailed;
@@ -142,7 +140,7 @@ public sealed partial class AssetBrowserTab
             _extractionDestination.Connect(target);
         }
 
-        try { await AssetGalleryFilter.InitializeAsync(AssetGalleryView, localization, settings); }
+        try { await _results.InitializeViewsAsync(AssetGalleryView, settings); }
         catch (Exception failure) { GallerySettingsFailed(this, failure); }
         if (store is null || _galleryTable is not { } table)
         {
@@ -181,7 +179,7 @@ public sealed partial class AssetBrowserTab
         var selection = _selection!;
         RefreshKindOptions(selection);
         _treeVisibility = _kindFilter.IsActive ? AssetTreeVisibility.Compute(selection.Session.Root, _kindFilter, actors: null) : null;
-        _galleryProjection = new AssetGalleryProjection(selection, AssetGalleryFilter.Query, _kindFilter,
+        _galleryProjection = new AssetGalleryProjection(selection, _results.Query, _kindFilter,
             _galleryRecursive, deferLargeSearch: true, treeVisibility: _treeVisibility,
             includeFolders: AssetTypeFilters.IncludeFolders);
         _sourceColumns = selection.SourceColumns;
@@ -222,29 +220,13 @@ public sealed partial class AssetBrowserTab
     }
 
     /// <summary>
-    ///     Shows Include subfolders only where it changes what is listed: a folder scope with a folder child
-    ///     (AssetGalleryRecursion.AppliesTo). Its value is kept while it is hidden. A box that had keyboard focus when
-    ///     it collapses hands it to the gallery's item view, so focus stays on something visible.
+    ///     Enables Include subfolders only where it changes what is listed: a folder scope with a folder child
+    ///     (AssetGalleryRecursion.AppliesTo). It keeps its place and its value, so nothing on the row moves.
     /// </summary>
     private void UpdateRecursiveBox()
     {
-        if (_galleryProjection is { } projection && AssetGalleryRecursion.AppliesTo(projection.Folder))
-        {
-            GalleryRecursiveCheck.Visibility = Visibility.Visible;
-            return;
-        }
-
-        if (GalleryRecursiveCheck.Visibility == Visibility.Collapsed)
-        {
-            return;
-        }
-
-        var focused = GalleryRecursiveCheck.FocusState != FocusState.Unfocused;
-        GalleryRecursiveCheck.Visibility = Visibility.Collapsed;
-        if (focused && !_disposed)
-        {
-            _ = AssetGalleryView.ItemsView.Focus(FocusState.Programmatic);
-        }
+        _results.View.Recursive.IsEnabled = _galleryProjection is { } projection &&
+                                            AssetGalleryRecursion.AppliesTo(projection.Folder);
     }
 
     /// <summary>
@@ -358,7 +340,7 @@ public sealed partial class AssetBrowserTab
         }
 
         var timer = Stopwatch.StartNew();
-        var query = AssetGalleryFilter.Query;
+        var query = _results.Query;
         var searches = !string.Equals(query, projection.Query, StringComparison.Ordinal);
         var sort = _galleryTable?.Sort ?? AssetGallerySort.None;
         var kind = searches ? "search" : "sort";
@@ -686,9 +668,9 @@ public sealed partial class AssetBrowserTab
     }
 
     /// <summary>Admits search changes without changing actual tree-owned previews or export selection.</summary>
-    /// <param name="sender">The retained shared toolbar.</param>
+    /// <param name="sender">The search box.</param>
     /// <param name="args">The native query change.</param>
-    private void GallerySearchChanged(object? sender, EventArgs args)
+    private void GallerySearchChanged(object sender, TextChangedEventArgs args)
     {
         if (CurrentAssetSelection is null || _galleryProjection is null)
         {
@@ -722,7 +704,7 @@ public sealed partial class AssetBrowserTab
     /// <param name="recursive">Whether a folder lists its subfolders' files after its own.</param>
     private void SetGalleryRecursive(bool recursive)
     {
-        GalleryRecursiveCheck.IsChecked = recursive;
+        _results.View.Recursive.IsChecked = recursive;
         if (_galleryRecursive == recursive)
         {
             return;
@@ -820,10 +802,10 @@ public sealed partial class AssetBrowserTab
     {
         if (_updatingGallery || CurrentAssetSelection is null || AssetGalleryView.ItemsView.SelectedItem is not AssetGalleryItem item ||
             _galleryProjection?.TryFocus(item.Node) != true) return;
-        // Mirror selection without entering the folder. Even a filtered-out tree row must
-        // retire the previous file's Open command and preview.
-        SelectTreeNodeSilently(FindTreePath(item.Node));
-        UpdateArchiveOpenCommand();
+        // Mirror selection without entering the folder. The tree and the gallery share one type filter, so a listed
+        // file has a tree row.
+        AssetTree.MirrorSelection(item.Node);
+        UpdateUpOneLevel();
 
         if (ReferenceEquals(item.Node, _previewNode)) return;
         ShowLevel2D(item.Node);
@@ -970,14 +952,6 @@ public sealed partial class AssetBrowserTab
         SynchronizeGallery();
     }
 
-    private void GallerySortMenu_Opening(object sender, object args)
-    {
-        if (sender is MenuFlyout menu && _galleryTable is { } table)
-        {
-            table.PopulateSortMenu(menu);
-        }
-    }
-
     /// <summary>
     ///     Gives a Details row the current columns when its template root enters the item view, before it is first shown.
     ///     The table's phase-zero placement misses a container the gallery has just created or re-templated: that
@@ -1027,12 +1001,12 @@ public sealed partial class AssetBrowserTab
     }
 
     /// <summary>
-    ///     Displays the page's one status line (<see cref="AssetResultsStatus" />): the listing's count (the folder's
-    ///     files, with its subfolders' while they are included), what is checked, and the console census in short; the
-    ///     tooltip says it whole. Preview messages live in the preview pane, work in progress on the window's status
+    ///     Displays the line under the results (<see cref="AssetResultsStatus" />): the listing's count (the folder's
+    ///     files, with its subfolders' while they are included) and the console census in short, then what is checked at
+    ///     its end; the tooltip says it whole. Preview messages live in the preview pane, work in progress on the window's status
     ///     line. The shown count is what the LIST shows (the published order), so the count and the list never disagree
     ///     while a request runs off the UI thread: during the empty wait after a scope change it reads 0 of the listing.
-    ///     The text is a polite live region (the markup's LiveSetting): a change is announced once, when the text
+    ///     The text is a polite live region (AssetResultsToolbar): a change is announced once, when the text
     ///     changes, which for a large listing is when a request's order is published, never per keystroke.
     /// </summary>
     private void UpdateGalleryStatus()
@@ -1043,19 +1017,10 @@ public sealed partial class AssetBrowserTab
             : null;
         var checkedPart = AssetResultsStatus.Checked(language, _extraction.CheckedCount, _extraction.CheckedBytes);
         var settings = _gallerySettingsFailed ? language.GetString("AssetGallery_SettingsFailed") : null;
-        var text = AssetResultsStatus.Line([count, checkedPart, _consoleChecks?.ShortStatus(language), settings]);
-        var tip = AssetResultsStatus.ToolTip([count, checkedPart, _consoleChecks?.WholeStatus(language), settings]);
-        ToolTipService.SetToolTip(AssetGalleryStatusText, tip.Length == 0 ? null : tip);
-        if (string.Equals(AssetGalleryStatusText.Text, text, StringComparison.Ordinal))
-        {
-            return;
-        }
-
-        AssetGalleryStatusText.Text = text;
-        // A TextBlock's text change raises no live region event by itself.
-        var peer = FrameworkElementAutomationPeer.FromElement(AssetGalleryStatusText) ??
-                   FrameworkElementAutomationPeer.CreatePeerForElement(AssetGalleryStatusText);
-        peer.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+        _results.ShowStatus(
+            AssetResultsStatus.Line([count, _consoleChecks?.ShortStatus(language), settings]), checkedPart ?? string.Empty,
+            AssetResultsStatus.ToolTip([count, checkedPart, _consoleChecks?.WholeStatus(language), settings]));
+        RefreshVisibleCheck();
     }
 
     /// <summary>Puts the checked count and size on the status line once the extraction page has counted the change.</summary>
@@ -1147,8 +1112,8 @@ public sealed partial class AssetBrowserTab
         AssetGalleryView.ItemsView.SelectionChanged -= GallerySelectionChanged;
         AssetGalleryView.ItemsView.KeyDown -= GalleryFolderKeyDown;
         AssetGalleryView.ItemsView.RemoveHandler(UIElement.DoubleTappedEvent, _galleryArchiveDoubleTap);
-        AssetGalleryFilter.SearchChanged -= GallerySearchChanged;
-        AssetGalleryFilter.SettingsFailed -= GallerySettingsFailed;
+        _results.View.Search.TextChanged -= GallerySearchChanged;
+        _results.SettingsFailed -= GallerySettingsFailed;
         // Closing the tab stops a header census still reading; it publishes nothing.
         if (_consoleFormats is { } consoleFormats)
         {
@@ -1171,7 +1136,7 @@ public sealed partial class AssetBrowserTab
             // The kept destination folder's last write; it never faults.
             await _extractionDestination.Tail;
 
-            await AssetGalleryFilter.DisposeAsync();
+            await _results.DisposeAsync();
         }
         finally
         {

@@ -30,21 +30,19 @@ public sealed class ExploreShellMarkupSourceContractTests
             (string?)element.Attribute("Key") == "O");
     }
 
+    /// <summary>
+    ///     Shared's layout owns the panes, their widths and the page tabs; the page only names its settings store and
+    ///     follows the open page. Near miss: a second owner of the widths left in the page.
+    /// </summary>
     [Fact]
-    public void FilesTree_UserExpansionReevaluatesPlacementBeforeOpeningTheOverlay()
+    public void Files_TakesItsPanesFromTheSharedLayout()
     {
         var source = SourceContract.ReadAppSource("AssetBrowserTab.Layout.cs");
-        var toggle = SourceContract.Extract(source, "private void ToggleFileTree()", "\n    }\n");
-        Assert.Contains("TreePanel.SetCollapsed(!TreePanel.IsCollapsed)", toggle, StringComparison.Ordinal);
-
-        var changed = SourceContract.Extract(source, "private void TreePanel_CollapsedChanged(", "\n    }\n");
-        SourceContract.AssertOrder(changed, "_updatingTreePlacement", "_paneLayout.WithTreeCollapsed(",
-            "if (_applyingPaneLayout) return;", "_openTreeAfterPlacement = !TreePanel.IsCollapsed;",
-            "DispatcherQueue.TryEnqueue(UpdateTreeAfterUserToggle)");
-
-        var deferred = SourceContract.Extract(source, "private void UpdateTreeAfterUserToggle()", "\n    }\n");
-        SourceContract.AssertOrder(deferred, "UpdateTreePlacement();", "ApplyPreviewWidth();",
-            "openTree && _treeIsOverlay && !_paneLayout.TreeCollapsed", "ShowCompactFileTree();");
+        Assert.Contains("AssetColumns.Initialize(localization,", source, StringComparison.Ordinal);
+        Assert.Contains("_extraction.PageChanged()", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("SetCollapsed(", source, StringComparison.Ordinal);
+        var assets = XDocument.Parse(SourceContract.ReadAppSource("AssetBrowserTab.xaml"));
+        Assert.DoesNotContain(assets.Descendants(), element => element.Name.LocalName is "CollapsiblePanel" or "GridSplitter");
     }
 
     /// <summary>A shell change between Data and Maps during the scan must win over the opening tab.</summary>
@@ -87,9 +85,9 @@ public sealed class ExploreShellMarkupSourceContractTests
         var document = XDocument.Parse(SourceContract.ReadAppSource("AssetBrowserTab.xaml"));
         XNamespace xaml = "http://schemas.microsoft.com/winfx/2006/xaml";
         var names = document.Descendants().Select(element => (string?)element.Attribute(xaml + "Name")).ToHashSet();
-        foreach (var name in new[] { "WorkspaceMapPane", "Level2dMap", "AssetColumns", "AssetTreeView",
+        foreach (var name in new[] { "WorkspaceMapPane", "Level2dMap", "AssetColumns", "AssetTree",
                      "AssetGalleryView", "ImagePreview", "NativeAudioPreview", "NativeVideoPreview",
-                     "NativeDocumentView", "MeshSceneViewer", "ClearThumbnailCacheButton", "OpenSelectedArchiveButton",
+                     "NativeDocumentView", "MeshSceneViewer", "ClearThumbnailCacheButton", "ExtractionPage",
                      "ExtractionSettings", "ArchiveSettings", "RecursiveArchives", "AssetExportOverwrite", "ExtractionProgressTable", "ClipTimeline",
                      "ExtractionDestinationText", "ExtractIntoOneFolder" })
         {

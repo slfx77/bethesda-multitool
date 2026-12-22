@@ -1,9 +1,9 @@
 using BethesdaMultitool.Core.AssetBrowse;
 using Microsoft.UI.Xaml;
-using BethesdaMultitool.Localization;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Slfx77.Multitool.Core.Browsing;
+using Slfx77.Multitool.WinUI.Layout;
 
 namespace BethesdaMultitool;
 
@@ -29,14 +29,12 @@ internal sealed class AssetExtractionSettingsPane
     private readonly HashSet<AssetNode> _checkedAssets = [];
     private long _checkedBytes;
     private readonly int[] _categoryCounts = new int[Enum.GetValues<ExtractionCategory>().Length];
-    private bool _extractionOpen;
     private bool _changingRange;
     private AssetNode? _clipNode;
     private AssetNode? _browsedAsset;
     private AssetNode? _rangeNode;
     private AssetNode? _settingsImage;
     private IReadOnlyList<string>? _exportPaletteChoices;
-    private bool? _titleIsExtraction;
 
     private readonly Func<AssetTreeSelection?> _selection;
     private readonly Func<CancellationTokenSource?> _exportCancellation;
@@ -45,7 +43,6 @@ internal sealed class AssetExtractionSettingsPane
     private readonly Func<AssetFlicPreview> _flic;
     private readonly Func<BethesdaSceneViewerControl?> _meshViewer;
     private readonly Func<AssetNativeDocumentPreview?> _nativeDocument;
-    private readonly Func<bool> _previewCollapsed;
     private readonly Action<AssetNode> _showExtractionPreview;
     private readonly Action<AssetNode> _showBrowsedPreview;
 
@@ -57,7 +54,6 @@ internal sealed class AssetExtractionSettingsPane
     /// <param name="flic">The pane's movie preview, read when the page asks; the pane makes it after the page.</param>
     /// <param name="meshViewer">The pane's 3D viewer, or null until a model realizes it.</param>
     /// <param name="nativeDocument">The pane's native document preview, or null until it is configured.</param>
-    /// <param name="previewCollapsed">Whether the preview panel is collapsed, as the pane last recorded it.</param>
     /// <param name="showExtractionPreview">Starts the checked clip's or image's 2D load, then previews it.</param>
     /// <param name="showBrowsedPreview">Starts the browsed asset's 2D load, then previews it.</param>
     /// <exception cref="ArgumentNullException">An argument is null.</exception>
@@ -65,7 +61,7 @@ internal sealed class AssetExtractionSettingsPane
         Func<CancellationTokenSource?> exportCancellation, Func<AssetNode?> previewNode,
         Func<AssetImagePreview?> imagePreview, Func<AssetFlicPreview> flic,
         Func<BethesdaSceneViewerControl?> meshViewer, Func<AssetNativeDocumentPreview?> nativeDocument,
-        Func<bool> previewCollapsed, Action<AssetNode> showExtractionPreview, Action<AssetNode> showBrowsedPreview)
+        Action<AssetNode> showExtractionPreview, Action<AssetNode> showBrowsedPreview)
     {
         ArgumentNullException.ThrowIfNull(selection);
         ArgumentNullException.ThrowIfNull(exportCancellation);
@@ -74,7 +70,6 @@ internal sealed class AssetExtractionSettingsPane
         ArgumentNullException.ThrowIfNull(flic);
         ArgumentNullException.ThrowIfNull(meshViewer);
         ArgumentNullException.ThrowIfNull(nativeDocument);
-        ArgumentNullException.ThrowIfNull(previewCollapsed);
         ArgumentNullException.ThrowIfNull(showExtractionPreview);
         ArgumentNullException.ThrowIfNull(showBrowsedPreview);
         _selection = selection;
@@ -84,13 +79,12 @@ internal sealed class AssetExtractionSettingsPane
         _flic = flic;
         _meshViewer = meshViewer;
         _nativeDocument = nativeDocument;
-        _previewCollapsed = previewCollapsed;
         _showExtractionPreview = showExtractionPreview;
         _showBrowsedPreview = showBrowsedPreview;
     }
 
-    /// <summary>Whether the sidebar shows the extraction settings page, else the preview.</summary>
-    internal bool IsOpen => _extractionOpen;
+    /// <summary>Whether the preview pane's open page is Extraction settings, else Preview; kept while it is collapsed.</summary>
+    internal bool IsOpen => ReferenceEquals(Layout.OpenRailPage, ExtractionPage);
 
     /// <summary>The single checked movie whose clip range the page edits, or null.</summary>
     internal AssetNode? ClipNode => _clipNode;
@@ -132,14 +126,8 @@ internal sealed class AssetExtractionSettingsPane
     internal required Expander AudioSettings { get; init; }
     internal required Expander VideoSettings { get; init; }
     internal required Expander MeshSettings { get; init; }
-    internal required Slfx77.Multitool.WinUI.Layout.CollapsiblePanel PreviewPanel { get; init; }
-    internal required TextBlock AssetSidebarTitle { get; init; }
-    internal required Grid PreviewSurfaces { get; init; }
-    internal required RowDefinition PreviewSurfaceRow { get; init; }
-    internal required RowDefinition ExtractionSettingsRow { get; init; }
-    internal required Grid ExtractionSettings { get; init; }
-    internal required ToggleButton PreviewRailButton { get; init; }
-    internal required ToggleButton ExtractionRailButton { get; init; }
+    internal required AssetBrowserLayout Layout { get; init; }
+    internal required PanelRailPage ExtractionPage { get; init; }
     internal required StackPanel ClipRange { get; init; }
     internal required NumberBox ClipStart { get; init; }
     internal required NumberBox ClipEnd { get; init; }
@@ -203,7 +191,7 @@ internal sealed class AssetExtractionSettingsPane
         _settingsImage = single is not null && AssetExtractionOptions.Category(single) is ExtractionCategory.Bitmap or ExtractionCategory.Texture
             ? single : null;
         var required = _clipNode ?? _settingsImage;
-        if (_extractionOpen && !PreviewPanel.IsCollapsed && required is not null && !ReferenceEquals(_previewNode(), required))
+        if (IsOpen && !Layout.IsPreviewCollapsed && required is not null && !ReferenceEquals(_previewNode(), required))
         {
             _showExtractionPreview(required);
         }
@@ -214,21 +202,12 @@ internal sealed class AssetExtractionSettingsPane
 
     internal void UpdateExtractionPanels()
     {
-        if (_titleIsExtraction != _extractionOpen)
-        {
-            _titleIsExtraction = _extractionOpen;
-            RuntimeLocalization.Set(AssetSidebarTitle, TextBlock.TextProperty, _extractionOpen ? "AssetExtract_Settings" : "Assets_PreviewPanel");
-        }
-        var showMovie = _extractionOpen && _clipNode is not null && ReferenceEquals(_clipNode, _previewNode());
-        var showPreview = !_extractionOpen || showMovie;
-        PreviewSurfaces.Visibility = showPreview ? Visibility.Visible : Visibility.Collapsed;
-        PreviewSurfaceRow.Height = showPreview ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
-        ExtractionSettingsRow.Height = _extractionOpen ? new GridLength(1.15, GridUnitType.Star) : new GridLength(0);
-        ExtractionSettings.Visibility = _extractionOpen ? Visibility.Visible : Visibility.Collapsed;
-        PreviewRailButton.IsChecked = !PreviewPanel.IsCollapsed && !_extractionOpen;
-        ExtractionRailButton.IsChecked = !PreviewPanel.IsCollapsed && _extractionOpen;
-        _meshViewer()?.SetPresentationActive(!_previewCollapsed() && !_extractionOpen);
-        _nativeDocument()?.SetCollapsed(_previewCollapsed() || _extractionOpen);
+        // The movie being trimmed stays above the settings, so its clip range sits under the playing picture.
+        var showMovie = IsOpen && _clipNode is not null && ReferenceEquals(_clipNode, _previewNode());
+        Layout.ShowPreviewWithPage(showMovie);
+        var hidden = Layout.IsPreviewCollapsed || IsOpen;
+        _meshViewer()?.SetPresentationActive(!hidden);
+        _nativeDocument()?.SetCollapsed(hidden);
         if (!showMovie || _flic()?.CurrentDuration is not { TotalSeconds: > 0 } duration)
         {
             ClipRange.Visibility = Visibility.Collapsed;
@@ -304,15 +283,21 @@ internal sealed class AssetExtractionSettingsPane
         if (BitmapPalette.SelectedIndex < 0) BitmapPalette.SelectedIndex = 0;
     }
 
-    internal void SetExtractionPage(bool extraction, bool toggle)
+    /// <summary>Opens the preview pane on one of its two pages; <see cref="PageChanged" /> follows when that changes it.</summary>
+    /// <param name="extraction">True for Extraction settings, false for Preview.</param>
+    internal void SetExtractionPage(bool extraction) => Layout.ShowRailPage(extraction ? ExtractionPage : Layout.PreviewPage);
+
+    /// <summary>
+    ///     The open page or the pane's collapsed state changed, by a tab, a shortcut or this page: Preview returns to
+    ///     the browsed file after an extraction setting previewed another, and the settings follow.
+    /// </summary>
+    internal void PageChanged()
     {
-        var collapse = toggle && _extractionOpen == extraction && !PreviewPanel.IsCollapsed;
-        _extractionOpen = extraction;
-        PreviewPanel.SetCollapsed(collapse);
-        if (!extraction && !collapse && _browsedAsset is { } browsed && !ReferenceEquals(_previewNode(), browsed))
+        if (!IsOpen && !Layout.IsPreviewCollapsed && _browsedAsset is { } browsed && !ReferenceEquals(_previewNode(), browsed))
         {
             _showBrowsedPreview(browsed);
         }
+
         UpdateExtractionSelection();
     }
 

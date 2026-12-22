@@ -294,8 +294,8 @@ public sealed class AssetMapNavigationSourceContractTests
         // Each pair is two statements of the handler's own block: a condition around the load would indent it or part
         // it from the preview.
         Assert.Contains("\n        ShowLevel2D(node);\n        ShowPreview(node);",
-            SourceContract.Extract(SourceContract.ReadAppSource("AssetBrowserTab.xaml.cs"),
-                "private void AssetTreeView_SelectionChanged(", "\n    }\n"), StringComparison.Ordinal);
+            SourceContract.Extract(SourceContract.ReadAppSource("AssetBrowserTab.Tree.cs"),
+                "private void AssetTree_SelectionChanged(", "\n    }\n"), StringComparison.Ordinal);
         Assert.Contains("\n        ShowLevel2D(item.Node);\n        ShowPreview(item.Node);",
             SourceContract.Extract(SourceContract.ReadAppSource("AssetBrowserTab.Gallery.cs"),
                 "private void GallerySelectionChanged(", "\n    }\n"), StringComparison.Ordinal);
@@ -317,14 +317,14 @@ public sealed class AssetMapNavigationSourceContractTests
             SourceContract.Extract(pane, "internal void UpdateExtractionSelection()", "\n    }\n"),
             StringComparison.Ordinal);
         Assert.Contains("\n        {\n            _showBrowsedPreview(browsed);\n        }\n",
-            SourceContract.Extract(pane, "internal void SetExtractionPage(bool extraction, bool toggle)", "\n    }\n"),
+            SourceContract.Extract(pane, "internal void PageChanged()", "\n    }\n"),
             StringComparison.Ordinal);
         // The pane names neither the load nor the preview, and the tab hands it the two methods and nothing else that
         // previews.
         Assert.Contains("internal sealed class AssetExtractionSettingsPane", pane, StringComparison.Ordinal);
         Assert.DoesNotContain("partial class", pane, StringComparison.Ordinal);
         Assert.DoesNotContain("ShowLevel2D", pane, StringComparison.Ordinal);
-        Assert.DoesNotContain("ShowPreview", pane, StringComparison.Ordinal);
+        Assert.DoesNotContain("ShowPreview(", pane, StringComparison.Ordinal);
         var create = SourceContract.Extract(SourceContract.ReadAppSource("AssetBrowserTab.Export.cs"),
             "private AssetExtractionSettingsPane CreateExtractionSettingsPane()", "\n    }\n");
         SourceContract.AssertOrder(create, "showExtractionPreview: ShowExtractionPreview,",

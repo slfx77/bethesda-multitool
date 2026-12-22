@@ -17,31 +17,27 @@ public sealed class ArchiveReturnSourceContractTests
     private static readonly XNamespace Xaml = "http://schemas.microsoft.com/winfx/2006/xaml";
 
     /// <summary>
-    ///     The tree takes a double-click; Up one level is a collapsed, disabled, named button, and Alt+Up is its
-    ///     accelerator, listed for F1. The near misses: the old Back button left beside it, an accelerator with no
-    ///     registry row.
+    ///     Shared's tree pane owns the double-click, Open archive, Up one level and Alt+Up (tested there); the page
+    ///     answers its requests, gives Alt+Up its scope and lists the shortcut for F1. The near misses: an Alt+Up of the
+    ///     page's own or of the location bar beside the pane's (two levels per press), and a pane whose requests nobody
+    ///     answers.
     /// </summary>
     [Fact]
-    public void Markup_HasTheDoubleClickAndUpOneLevel()
+    public void TreePane_OwnsTheDoubleClickAndUpOneLevel()
     {
         var document = XDocument.Parse(SourceContract.ReadAppSource("AssetBrowserTab.xaml"));
-        var tree = Assert.Single(document.Descendants(), element =>
-            (string?)element.Attribute(Xaml + "Name") == "AssetTreeView");
-        Assert.Equal("AssetTreeView_DoubleTapped", (string?)tree.Attribute("DoubleTapped"));
-
-        var up = Assert.Single(document.Descendants(), element =>
-            (string?)element.Attribute(Xaml + "Name") == "UpOneLevelButton");
-        Assert.Equal("Button", up.Name.LocalName);
-        Assert.Equal("Assets.UpOneLevel", (string?)up.Attribute("AutomationProperties.AutomationId"));
-        Assert.Equal("Collapsed", (string?)up.Attribute("Visibility"));
-        Assert.Equal("UpOneLevel_Click", (string?)up.Attribute("Click"));
+        Assert.Single(document.Descendants(), element => element.Name.LocalName == "AssetTreePane" &&
+                                                         (string?)element.Attribute(Xaml + "Name") == "AssetTree");
         Assert.DoesNotContain(document.Descendants(), element =>
-            (string?)element.Attribute(Xaml + "Name") == "ArchiveReturnButton");
-
-        var accelerator = Assert.Single(document.Descendants(), element =>
             element.Name.LocalName == "KeyboardAccelerator" && (string?)element.Attribute("Key") == "Up");
-        Assert.Equal("Menu", (string?)accelerator.Attribute("Modifiers"));
-        Assert.Equal("UpOneLevel_Invoked", (string?)accelerator.Attribute("Invoked"));
+        Assert.DoesNotContain("GalleryLocation.AcceleratorScope", SourceContract.ReadAppSource("AssetBrowserTab.Gallery.cs"),
+            StringComparison.Ordinal);
+
+        var connect = SourceContract.Extract(SourceContract.ReadAppSource("AssetBrowserTab.Tree.cs"),
+            "private void InitializeTree(", "\n    }\n");
+        SourceContract.AssertOrder(connect, "AssetTree.Initialize(", "AssetTree.AcceleratorScope = AssetColumns;",
+            "AssetTree.OpenRequested += AssetTree_OpenRequested;", "AssetTree.ItemActivated += AssetTree_ItemActivated;",
+            "AssetTree.UpRequested += (_, args) => args.Handled = GoUpOneLevel();");
         Assert.Single(KeyboardShortcutRegistry.ForGroup("Asset Browser"), s => s.Keys == "Alt+Up");
     }
 
@@ -69,8 +65,8 @@ public sealed class ArchiveReturnSourceContractTests
         SourceContract.AssertOrder(gallery, "ItemsView.KeyDown += GalleryFolderKeyDown;",
             "ItemsView.KeyDown -= GalleryFolderKeyDown;");
         var selection = SourceContract.Extract(gallery, "private void GallerySelectionChanged(", "\n    }\n");
-        SourceContract.AssertOrder(selection, "TryFocus(item.Node)", "SelectTreeNodeSilently(FindTreePath(item.Node));",
-            "UpdateArchiveOpenCommand();", "ShowPreview(item.Node);");
+        SourceContract.AssertOrder(selection, "TryFocus(item.Node)", "AssetTree.MirrorSelection(item.Node);",
+            "UpdateUpOneLevel();", "ShowPreview(item.Node);");
         Assert.DoesNotContain("RevealNode(", selection, StringComparison.Ordinal);
         var enter = SourceContract.Extract(SourceContract.ReadAppSource("AssetBrowserTab.Archives.cs"),
             "private void GalleryFolderKeyDown(", "\n    }\n");
@@ -88,24 +84,30 @@ public sealed class ArchiveReturnSourceContractTests
     {
         var archives = SourceContract.ReadAppSource("AssetBrowserTab.Archives.cs");
 
-        var doubleTap = SourceContract.Extract(archives, "private void AssetTreeView_DoubleTapped(", "\n    }\n");
+        var doubleTap = SourceContract.Extract(archives, "private void Gallery_DoubleTapped(", "\n    }\n");
         SourceContract.AssertOrder(doubleTap, "TappedAssetNode(args.OriginalSource)", "!IsCurrentAssetNode(node)",
-            "RevealNode(node)", "AssetArchiveOpenRequest.TryCreate(selection, snapshot, node)",
-            "ArchiveOpenRequested.Invoke(request);", "PlayAssetPreviewAsync(node)");
+            "RevealNode(node)", "TryOpenArchive(node) || TryPlayActivated(node)");
         var tapped = SourceContract.Extract(archives, "private AssetNode? TappedAssetNode(",
             "\n    }\n");
         Assert.DoesNotContain("SelectedNode", doubleTap, StringComparison.Ordinal);
         Assert.DoesNotContain("SelectedNode", tapped, StringComparison.Ordinal);
         SourceContract.AssertOrder(tapped, "VisualTreeHelper.GetParent(", "if (element is CheckBox)",
-            "AssetTreeView.NodeFromContainer(row)", "ItemsView.ItemFromContainer(container)", "IsCurrentGalleryTile(tile)");
+            "ItemsView.ItemFromContainer(container)", "IsCurrentGalleryTile(tile)");
+        var tree = SourceContract.ReadAppSource("AssetBrowserTab.Tree.cs");
+        Assert.Contains("args.Node is AssetNode node && TryOpenArchive(node)", tree, StringComparison.Ordinal);
+        Assert.Contains("args.Node is AssetNode node && TryPlayActivated(node)", tree, StringComparison.Ordinal);
+        SourceContract.AssertOrder(SourceContract.Extract(archives, "private bool TryOpenArchive(", "\n    }\n"),
+            "!IsCurrentAssetNode(node)", "ArchiveOpenRequest(node) is not { } request",
+            "ArchiveOpenRequested?.Invoke(request);");
+        Assert.Contains("AssetArchiveOpenRequest.TryCreate(selection, snapshot, node)", archives, StringComparison.Ordinal);
+        SourceContract.AssertOrder(SourceContract.Extract(archives, "private bool TryPlayActivated(", "\n    }\n"),
+            "!IsCurrentAssetNode(node)", "PlayAssetPreviewAsync(node)");
         var browser = SourceContract.ReadAppSource("AssetBrowserTab.xaml.cs");
-        SourceContract.AssertOrderIgnoringWhitespace(browser, "_galleryArchiveDoubleTap = AssetTreeView_DoubleTapped;",
+        SourceContract.AssertOrderIgnoringWhitespace(browser, "_galleryArchiveDoubleTap = Gallery_DoubleTapped;",
             "ItemsView.AddHandler(UIElement.DoubleTappedEvent, _galleryArchiveDoubleTap, true);");
         var play = SourceContract.Extract(browser, "private async Task PlayAssetPreviewAsync(", "\n    }\n");
         SourceContract.AssertOrder(play, "await preparation", "ReferenceEquals(node, _previewNode)", "IsCurrentAssetNode(node)",
             "ReferenceEquals(preparation, _previewPlaybackPreparation)", "_flic.Play()", "_audioSession.Play()");
-        var click = SourceContract.Extract(archives, "private void OpenSelectedArchive_Click(", "\n    }\n");
-        SourceContract.AssertOrder(click, "CurrentArchiveOpenRequest()", "ArchiveOpenRequested?.Invoke(request);");
     }
 
     /// <summary>

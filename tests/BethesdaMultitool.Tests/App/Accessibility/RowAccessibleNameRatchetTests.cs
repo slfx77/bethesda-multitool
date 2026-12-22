@@ -83,8 +83,6 @@ public sealed class RowAccessibleNameRatchetTests
         // AssetExtractionProgressSourceContractTests.
         new("Tabs/AssetBrowser/AssetBrowserTab.xaml", "ExtractionProgressTable", "ExtractionRow",
             RowNameMeans.TemplateText, "", "{x:Bind AccessibleName, Mode=OneWay}", RowTemplate.Xaml),
-        new("Tabs/AssetBrowser/AssetBrowserTab.xaml", "AssetTreeView", "AssetNode", RowNameMeans.TemplateText,
-            "", "{Binding Content.Name}", RowTemplate.Xaml),
         new("Tabs/AssetBrowser/AssetBrowserTab.xaml", "ShadowkeySlots", "ShadowkeyModelPackEntry",
             RowNameMeans.ToStringHelper, "src/BethesdaMultitool/Core/Formats/Travels/Shadowkey/ShadowkeyModelPack.cs",
             "RowAccessibleName.Columns(Index.ToString(CultureInfo.InvariantCulture), FileName)", RowTemplate.Xaml),

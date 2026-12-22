@@ -55,12 +55,10 @@ internal sealed class AssetGalleryItem : ThumbnailItem<AssetNode>, IDisposable
 
     /// <summary>The exact original node retained by both native layouts.</summary>
     internal AssetNode Node => Reference;
-    /// <summary>
-    ///     The tile's one line under the name: what the asset is and its abbreviated size on disk
-    ///     (<see cref="AssetGalleryCells.TileCaption" />), fitted to the tile.
-    /// </summary>
-    public override string Caption => Node.Kind == AssetNodeKind.Folder
-        ? KindLabel : AssetGalleryCells.TileCaption(KindLabel, Node.Size, _catalog);
+    /// <summary>The start of the tile's line under the name: what the asset is.</summary>
+    public override string Caption => KindLabel;
+    /// <summary>The end of the same line: the abbreviated size on disk, empty for a folder.</summary>
+    public override string Detail => SizeText;
     /// <summary>
     ///     The caption where width is no limit (the compact row and the tooltip): a file's is <see cref="FileCaption" />,
     ///     anything else's is the tile's.
@@ -177,6 +175,7 @@ internal sealed class AssetGalleryItem : ThumbnailItem<AssetNode>, IDisposable
         _catalog = catalog;
         RefreshMetadata(catalog);
         NotifyColumns(CatalogColumns);
+        OnPropertyChanged(nameof(Detail));
     }
 
     /// <summary>Shows what the source's header census found for this file; the UI thread's census presenter calls it.</summary>

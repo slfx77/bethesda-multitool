@@ -6,6 +6,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Slfx77.Multitool.Core.Browsing;
 using Slfx77.Multitool.Core.Settings;
 using Slfx77.Multitool.WinUI.Browsing;
 using Slfx77.Multitool.WinUI.Tables;
@@ -46,6 +47,7 @@ internal sealed class AssetGalleryTable : IAsyncDisposable
 
     private readonly Grid _header;
     private readonly Dictionary<AssetGalleryColumn, (Button Button, FontIcon Glyph)> _headers = [];
+    private readonly ThumbnailGallery _gallery;
     private readonly Grid _host;
     private readonly ListViewBase _items;
     private readonly Dictionary<AssetGalleryColumn, GridLength> _widths = [];
@@ -67,6 +69,7 @@ internal sealed class AssetGalleryTable : IAsyncDisposable
         ArgumentNullException.ThrowIfNull(host);
         ArgumentNullException.ThrowIfNull(header);
         ArgumentNullException.ThrowIfNull(gallery);
+        _gallery = gallery;
         _host = host;
         _header = header;
         _items = gallery.ItemsView;
@@ -94,6 +97,8 @@ internal sealed class AssetGalleryTable : IAsyncDisposable
 
         ShowColumns(AssetGalleryColumns.Always);
         _items.ContainerContentChanging += Items_ContainerContentChanging;
+        gallery.ViewModeChanged += Gallery_ViewModeChanged;
+        ApplyRowStyle();
         FileTableBehavior.SetHeader(host, header);
         FileTableBehavior.SetItemsView(host, _items);
         FileTableBehavior.SetIsEnabled(host, true);
@@ -120,6 +125,7 @@ internal sealed class AssetGalleryTable : IAsyncDisposable
                 button.Click -= Header_Click;
             }
 
+            _gallery.ViewModeChanged -= Gallery_ViewModeChanged;
             _items.ContainerContentChanging -= Items_ContainerContentChanging;
             FileTableBehavior.SetIsEnabled(_host, false);
             SortChanged = null;
@@ -129,6 +135,20 @@ internal sealed class AssetGalleryTable : IAsyncDisposable
         if (_saves is { } saves)
         {
             await saves.Tail;
+        }
+    }
+
+    /// <summary>Gives the rows Shared's table look again after the gallery applied its card containers.</summary>
+    /// <param name="sender">The gallery.</param>
+    /// <param name="args">Unused.</param>
+    private void Gallery_ViewModeChanged(object? sender, EventArgs args) => ApplyRowStyle();
+
+    /// <summary>Uses Shared's table rows (no gaps, one highlight across the row) while the gallery shows Details.</summary>
+    private void ApplyRowStyle()
+    {
+        if (_gallery.ViewMode == BrowserViewMode.List)
+        {
+            _items.ItemContainerStyle = (Style)Application.Current.Resources["WorkspaceRowContainerStyle"];
         }
     }
 

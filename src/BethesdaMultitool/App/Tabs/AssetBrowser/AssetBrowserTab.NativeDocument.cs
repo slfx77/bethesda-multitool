@@ -38,7 +38,7 @@ public sealed partial class AssetBrowserTab
         NativeResourcesRetired = false;
         _window = window;
         _nativeDocument = new AssetNativeDocumentPreview(NativeDocumentView, graphics, window,
-            () => _disposed || _sourceClosing, _nativeDocumentActive, _previewCollapsed);
+            () => _disposed || _sourceClosing, _nativeDocumentActive, AssetColumns.IsPreviewCollapsed);
         _nativeDocument.PresentationFailed += NativeDocumentPresentationFailed;
     }
 

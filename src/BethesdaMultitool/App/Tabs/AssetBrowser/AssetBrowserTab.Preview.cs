@@ -77,7 +77,6 @@ public sealed partial class AssetBrowserTab
     private bool _updatingImageFrame;
     private bool _updatingImagePalette;
     private string? _imagePaletteSource;
-    private bool _mirroringTreeSelection;
     private AssetNode? _previewNode;
     private AssetMapTarget? _previewMapTarget;
     private bool _mapCardShown;
@@ -112,7 +111,7 @@ public sealed partial class AssetBrowserTab
     private void ShowPreview(AssetNode node, bool forExtraction = false)
     {
         if (!forExtraction) _extraction.BrowsedAsset = node;
-        if (_extraction.IsOpen && !PreviewPanel.IsCollapsed && (_extraction.ClipNode ?? _extraction.SettingsImage) is { } required && node != required)
+        if (_extraction.IsOpen && !AssetColumns.IsPreviewCollapsed && (_extraction.ClipNode ?? _extraction.SettingsImage) is { } required && node != required)
             return;
         // Retire the previous model and its animation work before the next asynchronous preparation.
         HideMesh();
