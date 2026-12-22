@@ -44,9 +44,15 @@ internal sealed class MapWaterLook
 
     private readonly ConcurrentDictionary<string, byte> _noted = new(StringComparer.Ordinal);
 
+    private readonly ConcurrentDictionary<(string Noise, WaterSurfaceParams Surface), FalloutRippleMap?> _ripples = new();
+
+    private readonly Func<string, DecodedTexture?>? _loadTexture;
+
     private MapWaterLook(BethesdaGame game, ZenithSky sky, MorrowindSeaSurface? sea, string? notDrawnReason,
-        bool opaque)
+        bool opaque, Func<string, DecodedTexture?>? loadTexture, MapWaterClouds? clouds)
     {
+        _loadTexture = loadTexture;
+        Clouds = clouds;
         Game = game;
         Sky = sky;
         MorrowindSea = sea;
@@ -73,15 +79,24 @@ internal sealed class MapWaterLook
     /// <summary>Null when the map draws this world's water; otherwise the reason the map shows where it would be.</summary>
     internal string? NotDrawnReason { get; }
 
-    /// <summary>Whether the water hides the ground under it (the Heightmap layer; <see cref="AsOpaque" />).</summary>
+    /// <summary>
+    ///     Whether the water hides the ground under it (the Heightmap layer; <see cref="AsOpaque" />). It is then one flat
+    ///     color a water, the clouds at their average and no ripples: any pattern there reads as height.
+    /// </summary>
     internal bool Opaque { get; }
+
+    /// <summary>The weather's clouds Fallout 3's and New Vegas's water mirrors; null when it mirrors a bare sky.</summary>
+    internal MapWaterClouds? Clouds { get; }
 
     /// <summary>
     ///     The look for <paramref name="game" />. Morrowind needs <paramref name="sea" />; without it the sea is not
-    ///     drawn and <paramref name="seaReason" /> says why.
+    ///     drawn and <paramref name="seaReason" /> says why. <paramref name="loadTexture" /> reads the noise texture behind
+    ///     Fallout 3's and New Vegas's ripples (without it their water is flat) and <paramref name="clouds" /> are what
+    ///     it mirrors.
     /// </summary>
     internal static MapWaterLook Create(BethesdaGame game, ZenithSky sky, MorrowindSeaSurface? sea = null,
-        string? seaReason = null, bool opaque = false)
+        string? seaReason = null, bool opaque = false, Func<string, DecodedTexture?>? loadTexture = null,
+        MapWaterClouds? clouds = null)
     {
         string? reason = null;
         if (!ZenithWater.IsRead(game))
@@ -93,7 +108,8 @@ internal sealed class MapWaterLook
             reason = seaReason ?? "Morrowind sea not drawn: its settings or frame did not load.";
         }
 
-        return new MapWaterLook(game, sky, game == BethesdaGame.Morrowind ? sea : null, reason, opaque);
+        return new MapWaterLook(game, sky, game == BethesdaGame.Morrowind ? sea : null, reason, opaque,
+            opaque ? null : loadTexture, clouds);
     }
 
     /// <summary>
@@ -126,15 +142,19 @@ internal sealed class MapWaterLook
         }
 
         var sky = UnlitSky;
+        MapWaterClouds? clouds = null;
         if (gameLighting &&
             MapDaylightResolver.TryResolveAtmosphere(data, worldspace, hour, chosenWeather, out var atmosphere, out _))
         {
             sky = ZenithSky.FromAtmosphere(atmosphere, 1f, skyEnabled: true, lit: true);
+            clouds = MapWaterClouds.TryCreate(game,
+                MapDaylightResolver.ResolveWeather(data, worldspace, chosenWeather), hour,
+                MapDaylightResolver.ResolveTiming(data, worldspace), loadTexture);
         }
 
         if (game != BethesdaGame.Morrowind)
         {
-            return Create(game, sky, opaque: opaque);
+            return Create(game, sky, opaque: opaque, loadTexture: loadTexture, clouds: clouds);
         }
 
         var sea = MorrowindSeaSurface.TryCreate(data.MorrowindWater,
@@ -147,9 +167,11 @@ internal sealed class MapWaterLook
     ///     The water tile of one gridded exterior cell, <paramref name="pixelsPerCell" /> square, row 0 north,
     ///     premultiplied RGBA; null where it draws no water. Which cells have water is the catalog's has-water rule
     ///     (<see cref="WorldRenderCache.GetWaterHeight" />); Morrowind's sea lies under every cell, land or none.
+    ///     <paramref name="cloudStrength" /> is how much of the clouds' pattern shows, null as the resolution has it
+    ///     (<see cref="MapWaterClouds.StrengthAt" />); 0 is the flat color a zoomed-out map shows.
     /// </summary>
     internal byte[]? BuildCellTile(CellRecord cell, WorldRenderCache cache, float? defaultWaterHeight,
-        int pixelsPerCell)
+        int pixelsPerCell, float? cloudStrength = null)
     {
         ArgumentNullException.ThrowIfNull(cell);
         ArgumentNullException.ThrowIfNull(cache);
@@ -161,7 +183,8 @@ internal sealed class MapWaterLook
 
         return MorrowindSea is { } sea
             ? BuildSeaTile(sea, cell, cache, gx, gy, pixelsPerCell)
-            : BuildWaterTile(cell, cache, defaultWaterHeight, pixelsPerCell);
+            : BuildWaterTile(cell, cache, defaultWaterHeight, pixelsPerCell,
+                Opaque ? 0f : cloudStrength ?? MapWaterClouds.StrengthAt(pixelsPerCell));
     }
 
     /// <summary>
@@ -282,7 +305,7 @@ internal sealed class MapWaterLook
     }
 
     private byte[]? BuildWaterTile(CellRecord cell, WorldRenderCache cache, float? defaultWaterHeight,
-        int pixelsPerCell)
+        int pixelsPerCell, float cloudStrength)
     {
         if (cache.GetWaterHeight(cell, defaultWaterHeight) is not { } waterHeight ||
             waterHeight is not (> -1e6f and < 1e6f))
@@ -315,20 +338,77 @@ internal sealed class MapWaterLook
             return null;
         }
 
-        var game = Game;
-        var sky = Sky;
-        ZenithWaterAtSample shade = Seen((_, _, depth) =>
-            ZenithWater.TryForGame(game, depth, appearance, sky, out var pixel) ? pixel : DryPixel);
+        var size = surface?.CellWorldSize ??
+                   (cell.CellWorldSize > 0f ? cell.CellWorldSize : GameProfiles.CellWorldSizeOrDefault(Game));
+        var samplesPerSide = surface is null ? 1 : TopDownWaterField.SamplesPerPixelSide(surface.Edge, pixelsPerCell);
+        var shade = Seen(WaterShader(appearance, cell.GridX.GetValueOrDefault() * size,
+            cell.GridY.GetValueOrDefault() * size, size / (pixelsPerCell * samplesPerSide), cloudStrength));
         if (surface is null)
         {
-            var size = cell.CellWorldSize > 0f ? cell.CellWorldSize : GameProfiles.CellWorldSizeOrDefault(Game);
-            return Render(OpenWater(size, pixelsPerCell, 1), null, shade);
+            return Render(OpenWater(size, pixelsPerCell, samplesPerSide), null, shade);
         }
 
-        var input = new TopDownWaterCellInput(waterHeight, surface.CellWorldSize, pixelsPerCell,
-            TopDownWaterField.SamplesPerPixelSide(surface.Edge, pixelsPerCell), surface.HiddenQuadrants,
+        var input = new TopDownWaterCellInput(waterHeight, size, pixelsPerCell, samplesPerSide, surface.HiddenQuadrants,
             terrain.MinHeight, tie);
         return Render(input, surface.TryHeightAt, shade);
+    }
+
+    /// <summary>
+    ///     The game's formula at each sample of a cell whose south-west corner is at (<paramref name="originX" />,
+    ///     <paramref name="originY" />), with Fallout 3's and New Vegas's ripples and mirrored clouds at the sample's
+    ///     world point, filtered to the sample spacing: far out the ripples average to flat water, close in each shows.
+    /// </summary>
+    private ZenithWaterAtSample WaterShader(WaterAppearance appearance, float originX, float originY,
+        float unitsPerSample, float cloudStrength)
+    {
+        var game = Game;
+        var sky = Sky;
+        var clouds = Clouds;
+        var ripples = RipplesOf(appearance);
+        if (ripples is null && clouds is null)
+        {
+            return (_, _, depth) =>
+                ZenithWater.TryForGame(game, depth, appearance, sky, out var pixel) ? pixel : DryPixel;
+        }
+
+        var level = ripples?.LevelFor(unitsPerSample) ?? 0f;
+        return (x, y, depth) =>
+        {
+            var ripple = ripples?.PerturbationAt(originX + x, originY + y, level) ?? Vector3.Zero;
+            var seen = sky;
+            if (clouds is not null)
+            {
+                var normal = Vector3.Normalize(ripple + Vector3.UnitZ);
+                seen = sky with
+                {
+                    SkyZenith = clouds.Over(sky.SkyZenith, originX + x, originY + y, new Vector2(normal.X, normal.Y),
+                        unitsPerSample, cloudStrength)
+                };
+            }
+
+            return ZenithWater.TryForGame(game, depth, appearance, seen, out var pixel, ripple) ? pixel : DryPixel;
+        };
+    }
+
+    /// <summary>The ripples of a Fallout 3 or New Vegas WATR, composed once per texture and parameters; null: flat.</summary>
+    private FalloutRippleMap? RipplesOf(WaterAppearance appearance)
+    {
+        if (Game is not (BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas) || _loadTexture is not { } load ||
+            appearance.NoiseTexture is not { Length: > 0 } noise)
+        {
+            return null;
+        }
+
+        return _ripples.GetOrAdd((noise, appearance.Surface), key =>
+        {
+            var map = FalloutRippleMap.TryCreate(load(key.Noise), key.Surface);
+            if (map is null)
+            {
+                NoteOnce($"{Game} water drawn without ripples: {key.Noise} did not load.");
+            }
+
+            return map;
+        });
     }
 
     private ZenithWaterAtSample SeaShader(MorrowindSeaSurface sea, int gx, int gy, int samplesPerSide,

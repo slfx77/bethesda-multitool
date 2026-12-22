@@ -85,7 +85,7 @@ public sealed class WorldMapWeatherAndLabelsSourceContractTests
             SourceContract.ReadAppSource("WorldMapControl.ViewControls.cs"), StringComparison.Ordinal);
         Assert.Contains("private bool _showMarkerLabels = true;",
             SourceContract.ReadAppSource("WorldMapControl.xaml.cs"), StringComparison.Ordinal);
-        Assert.Contains("showMarkerLabels: _showMarkerLabels);",
+        Assert.Contains("showMarkerLabels: _showMarkerLabels,",
             SourceContract.ReadAppSource("WorldMapControl.Drawing.cs"), StringComparison.Ordinal);
 
         // Both marker kinds: the plugin games' labels and Morrowind's location names.

@@ -8,6 +8,7 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering.Scene;
 using BethesdaMultitool.Core.Games;
 using Microsoft.Graphics.Canvas;
 using Microsoft.Graphics.Canvas.Brushes;
+using Microsoft.Graphics.Canvas.Effects;
 using Microsoft.Graphics.Canvas.Geometry;
 using Microsoft.Graphics.Canvas.Text;
 using Microsoft.UI;
@@ -16,6 +17,7 @@ using Windows.UI;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 using BethesdaMultitool.Core.Formats.Esm.Models.World;
 using BethesdaMultitool.Core.WorldData;
+using BethesdaMultitool.Core.WorldData.Water;
 
 namespace BethesdaMultitool;
 
@@ -74,7 +76,8 @@ internal static class WorldMapOverviewRenderer
         float openSeaPeriod = 0f,
         Vector2 openSeaOrigin = default,
         WorldMapBakedImages? bakedImages = null,
-        bool showMarkerLabels = true)
+        bool showMarkerLabels = true,
+        CanvasBitmap? worldFlatWaterBitmap = null)
     {
         var transform = WorldMapViewportHelper.GetViewTransform(zoom, panOffset);
         ds.Transform = transform;
@@ -185,7 +188,18 @@ internal static class WorldMapOverviewRenderer
                 var src = worldWaterBitmap.SizeInPixels;
                 var waterInterp = WorldMapTerrainTileRenderer.ChooseInterpolation(
                     ppc, cellWorldSize * Math.Max(zoom, 1e-6f), preferQuality: true);
-                ds.DrawImage(worldWaterBitmap,
+                // Zoomed out, the mirrored clouds fade to their average color.
+                var clouds = worldFlatWaterBitmap is null ? 1f : MapWaterClouds.StrengthAt(cellWorldSize * zoom);
+                using var fade = clouds is > 0f and < 1f
+                    ? new ArithmeticCompositeEffect
+                    {
+                        Source1 = worldWaterBitmap, Source1Amount = clouds,
+                        Source2 = worldFlatWaterBitmap, Source2Amount = 1f - clouds, MultiplyAmount = 0f
+                    }
+                    : null;
+                ICanvasImage worldWater = clouds > 0f ? worldWaterBitmap : worldFlatWaterBitmap!;
+                if (fade is not null) worldWater = fade;
+                ds.DrawImage(worldWater,
                     new Rect(worldWaterMinX * cellWorldSize, -(worldWaterMaxY + 1) * cellWorldSize,
                         worldWaterPixelWidth * pixelScale, worldWaterPixelHeight * pixelScale),
                     new Rect(0, 0, src.Width, src.Height),

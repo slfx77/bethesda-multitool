@@ -438,6 +438,9 @@ public sealed partial class WorldMapControl : UserControl, IDisposable
     // is a draw-time redraw — the zoomed-out counterpart of the per-cell _layerWaterCellBitmaps. Suppressed
     // when the rendered-models overlay is active (that path supplies height-correct water).
     private CanvasBitmap? _worldWaterBitmap;
+
+    // The same water with its clouds at their average, which the map fades to when zoomed out; null when it mirrors none.
+    private CanvasBitmap? _worldFlatWaterBitmap;
     private bool _worldWaterBuilding;
     private int _worldWaterMinX, _worldWaterMaxY, _worldWaterPixelWidth, _worldWaterPixelHeight;
     private int _worldWaterVersion;
@@ -976,6 +979,8 @@ public sealed partial class WorldMapControl : UserControl, IDisposable
         {
             _worldWaterBitmap?.Dispose();
             _worldWaterBitmap = null;
+            _worldFlatWaterBitmap?.Dispose();
+            _worldFlatWaterBitmap = null;
             _worldWaterWorldspaceFormId = null;
             _worldWaterVersion++;
             // The water look holds the world's data and Morrowind's sea frame: rebuilt on next use.

@@ -53,7 +53,8 @@ public readonly record struct ZenithSky(
 
 /// <summary>
 ///     Water seen straight down, ported from BMT's 3D water shaders with the view vector, the reflected vector and a
-///     flat normal all +Z (map-0.md section 0: a flat normal gives the area mean of the body and Fresnel terms) and
+///     flat normal all +Z (map-0.md section 0: a flat normal gives the area mean of the body and Fresnel terms; Fallout 3
+///     and New Vegas take their ripples too, <see cref="FalloutRippleMap" />) and
 ///     the depth d = water height minus the drawn ground under the pixel (the slant and vertical columns are equal
 ///     straight down). Owner decision of December 2: water seen from above follows each game's default settings,
 ///     reflections on, so the reflection is the sky's zenith colour at the chosen hour, plus the sun's specular when
@@ -67,9 +68,6 @@ public readonly record struct ZenithSky(
 /// </summary>
 public static class ZenithWater
 {
-    // The fixed sky glint at N = +Z: pow(saturate(dot((N.x, N.z), (-0.57, 0.82))), 100) = 0.82^100 (:285).
-    private static readonly float FalloutSkyGlint = MathF.Pow(0.82f, 100f);
-
     /// <summary>
     ///     Whether the water of <paramref name="game" /> is read well enough to draw. Owner decision of December 2:
     ///     Fallout 4, Fallout 76 and Starfield draw no water in the 2D map until their water is read from the
@@ -99,7 +97,7 @@ public static class ZenithWater
     ///     texel: <see cref="Morrowind" />) and every game <see cref="IsRead" /> refuses.
     /// </summary>
     public static bool TryForGame(BethesdaGame game, float depth, WaterAppearance water, in ZenithSky sky,
-        out ZenithWaterPixel pixel)
+        out ZenithWaterPixel pixel, Vector3 ripple = default)
     {
         ArgumentNullException.ThrowIfNull(water);
         switch (game)
@@ -108,7 +106,7 @@ public static class ZenithWater
                 pixel = Oblivion(depth, water, sky);
                 return true;
             case BethesdaGame.Fallout3 or BethesdaGame.FalloutNewVegas:
-                pixel = FalloutClassic(depth, water, sky);
+                pixel = FalloutClassic(depth, water, sky, ripple);
                 return true;
             case BethesdaGame.Skyrim:
                 pixel = Skyrim(depth, water, sky);
@@ -195,12 +193,17 @@ public static class ZenithWater
     ///     Fallout 3 and New Vegas, water_fnv.frag.hlsl on its depth path. With a sky the reflection is WATER000's
     ///     <c>lerp(ReflectionColor, sky zenith, Reflectivity) * max(0.1 * ReflectionHDRMult, 1)</c> (:253-274, the
     ///     multiplier the 3D shader leaves out); without, WATER003's bare ReflectionColor (:269-274).
+    ///     <paramref name="ripple" /> is the noise tile's stored normal (<see cref="FalloutRippleMap" />), zero for flat
+    ///     water: scaled by the depth feather and added to +Z it tilts the normal the body light, the Fresnel term and
+    ///     the glints take. The reflected sky stays the zenith's: a ripple moves a parallel view's sky lookup by under a
+    ///     twentieth of a radian (water_common.hlsli, SampleSkyReflection).
     /// </summary>
-    public static ZenithWaterPixel FalloutClassic(float depth, WaterAppearance water, in ZenithSky sky)
+    public static ZenithWaterPixel FalloutClassic(float depth, WaterAppearance water, in ZenithSky sky,
+        Vector3 ripple = default)
     {
         ArgumentNullException.ThrowIfNull(water);
         var hdrScale = MathF.Max(0.1f * water.Surface.ReflectionHdrMult, 1f);
-        return FalloutClassicCore(depth, water, sky, hdrScale);
+        return FalloutClassicCore(depth, water, sky, hdrScale, ripple);
     }
 
     /// <summary>
@@ -216,7 +219,7 @@ public static class ZenithWater
         var optics = SkyrimWaterOpticsConstants.Project(BethesdaGame.Skyrim, true, water.SkyrimOptics);
         if (!optics.IsEnabled)
         {
-            return FalloutClassicCore(depth, water, sky, 1f);
+            return FalloutClassicCore(depth, water, sky, 1f, Vector3.Zero);
         }
 
         var surface = water.Surface;
@@ -231,13 +234,13 @@ public static class ZenithWater
         var fresneled = Saturate(Saturate(surface.FresnelAmount) * Saturate(d / fogFar));
         var reflection = Reflection(water, sky, 1f);
         // DepthControl.Specular scales the specular by 1 + DC.w * (depth fraction - 1) (hlsli:19-24, :287-289).
-        var specular = FalloutSpecular(sky, surface.Shininess) *
+        var specular = FalloutSpecular(sky, surface.Shininess, Vector3.UnitZ) *
                        (1f + optics.DepthControl.W * (depthFraction - 1f));
         return Composite(body, reflection, specular, fresneled, fogWeight);
     }
 
     private static ZenithWaterPixel FalloutClassicCore(float depth, WaterAppearance water, in ZenithSky sky,
-        float hdrScale)
+        float hdrScale, Vector3 ripple)
     {
         var surface = water.Surface;
         var d = MathF.Max(depth, 0f);
@@ -255,12 +258,15 @@ public static class ZenithWater
 
         var depthT = Saturate((columns - start) / (end - start)); // :159
         var sun = Direction(sky.SunToLight);
-        // Body light: WATER003's key direction with SunDir.y scaled by four (:243), against N = +Z (:244).
+        var normal = Vector3.Normalize(ripple * depthT + Vector3.UnitZ); // n3 = pert * depthT + (0, 0, 1)
+        // Body light: WATER003's key direction with SunDir.y scaled by four (:243), against N (:244).
         var bodyLight = Direction(new Vector3(sun.X, 4f * sun.Y, sun.Z));
-        var body = Vector3.Lerp(Color(water.Shallow), Color(water.Deep), lane) * Saturate(bodyLight.Z); // :242-244
+        var body = Vector3.Lerp(Color(water.Shallow), Color(water.Deep), lane) *
+                   Saturate(Vector3.Dot(normal, bodyLight)); // :242-244
         var reflection = Reflection(water, sky, hdrScale);
-        var fresneled = Saturate(Saturate(surface.FresnelAmount) * lane); // F = F0 at N.V = 1, :280-281
-        var specular = FalloutSpecular(sky, surface.Shininess);
+        var f0 = Saturate(surface.FresnelAmount);
+        var fresneled = Saturate((f0 + (1f - f0) * MathF.Pow(1f - Saturate(normal.Z), 5f)) * lane); // :280-281
+        var specular = FalloutSpecular(sky, surface.Shininess, normal);
         var aboveFog = 1f - Saturate(fogFar * (1f - lane) / MathF.Max(fogFar - fogNear, 1e-3f)); // :301
         var fogWeight = Saturate(depthT * aboveFog * Saturate(surface.AboveWaterFogAmount)); // :302
         if (fogFar - fogNear <= 1f)
@@ -292,16 +298,18 @@ public static class ZenithWater
     }
 
     // Sun glint plus the fixed sky glint, times the sun colour and max(SunIntensity, 0) (:50, :67, :284-286);
-    // R = +Z straight down, so dot(R, sunDir) is the sun's height.
-    private static Vector3 FalloutSpecular(in ZenithSky sky, float shininess)
+    // R = reflect(-V, N) with V = +Z: +Z over flat water, so dot(R, sunDir) is then the sun's height.
+    private static Vector3 FalloutSpecular(in ZenithSky sky, float shininess, Vector3 normal)
     {
         if (!sky.Lit)
         {
             return Vector3.Zero;
         }
 
-        var sun = MathF.Pow(Saturate(Direction(sky.SunToLight).Z), MathF.Max(shininess, 1f));
-        return (sun + FalloutSkyGlint) * sky.SunColor * MathF.Max(sky.SunIntensity, 0f);
+        var reflected = 2f * normal.Z * normal - Vector3.UnitZ;
+        var sun = MathF.Pow(Saturate(Vector3.Dot(reflected, Direction(sky.SunToLight))), MathF.Max(shininess, 1f));
+        var glint = MathF.Pow(Saturate(-0.57f * normal.X + 0.82f * normal.Z), 100f);
+        return (sun + glint) * sky.SunColor * MathF.Max(sky.SunIntensity, 0f);
     }
 
     // pow(saturate(dot(R, sunDir)), max(power, 1)) * sunColor * gate (Oblivion :229, :239).

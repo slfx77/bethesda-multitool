@@ -51,7 +51,7 @@ public sealed class WorldMapWaterSourceContractTests
         // whole-image mask written into grids without a CELL (the old gap spill).
         var aggregate = SourceContract.Extract(layers, "internal static LayerBitmap? RenderWorldWaterAggregate(",
             "internal static int NormalizeTexturePixelsPerCell(");
-        Assert.Contains("water.BuildCellTile(cell, cache, defaultWaterHeight, HmGridSize)", aggregate,
+        Assert.Contains("water.BuildCellTile(cell, cache, defaultWaterHeight, HmGridSize, cloudStrength)", aggregate,
             StringComparison.Ordinal);
         Assert.Contains("water.BuildOpenSeaTile(job.Gx, job.Gy, HmGridSize)", aggregate, StringComparison.Ordinal);
         Assert.DoesNotContain("ComputeHeightmapData", aggregate, StringComparison.Ordinal);
@@ -142,6 +142,24 @@ public sealed class WorldMapWaterSourceContractTests
             StringComparison.Ordinal);
         Assert.Equal(3, export.Split("WaterLookFor(req.LightingEnabled, req.LightingHour, req.LightingWeather, req.Layer)")
             .Length);
+    }
+
+    /// <summary>
+    ///     Zoomed out, the world water fades from its mirrored clouds to their average color (owner decision of December
+    ///     22). Near miss: drawing the one bitmap over the other, which darkens every see-through shore.
+    /// </summary>
+    [Fact]
+    public void TheWorldWaterFadesToItsFlatColorAsTheMapZoomsOut()
+    {
+        var bitmaps = SourceContract.ReadAppSource("WorldMapControl.Bitmaps.cs");
+        Assert.Contains("water is { Clouds: not null, Opaque: false }", bitmaps, StringComparison.Ordinal);
+        Assert.Contains("RenderWorldWaterAggregate(cells, defaultWaterHeight, cache, water, 0f)", bitmaps,
+            StringComparison.Ordinal);
+        var overview = SourceContract.ReadAppSource("WorldMapOverviewRenderer.cs");
+        Assert.Contains("MapWaterClouds.StrengthAt(cellWorldSize * zoom)", overview, StringComparison.Ordinal);
+        Assert.Contains("Source1 = worldWaterBitmap, Source1Amount = clouds,", overview, StringComparison.Ordinal);
+        Assert.Contains("Source2 = worldFlatWaterBitmap, Source2Amount = 1f - clouds, MultiplyAmount = 0f", overview,
+            StringComparison.Ordinal);
     }
 
     [Fact]

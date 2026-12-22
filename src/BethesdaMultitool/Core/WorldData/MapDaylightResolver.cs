@@ -98,10 +98,7 @@ internal static class MapDaylightResolver
         }
 
         var settings = data.GameSettingsByEditorId;
-        var timing = AtmosphereState.ClimateTiming.FromClimateData(climate?.Timing) with
-        {
-            DaytimeColorExtensionHours = GmstFloat(settings, "fDaytimeColorExtension")
-        };
+        var timing = TimingOf(data, climate);
         atmosphere = AtmosphereState.Resolve(hour, weather, timing, true, game,
             GmstFloat(settings, "fSunXExtreme"), GmstFloat(settings, "fSunYExtreme"),
             GmstFloat(settings, "fSunAlphaTransTime"), GmstFloat(settings, "fSunZExtreme"));
@@ -114,6 +111,22 @@ internal static class MapDaylightResolver
 
         unlitReason = null;
         return true;
+    }
+
+    /// <summary>The sunrise and sunset hours over <paramref name="worldspace" />, as its atmosphere is resolved with.</summary>
+    internal static AtmosphereState.ClimateTiming ResolveTiming(WorldViewData data, WorldspaceRecord? worldspace)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        return TimingOf(data,
+            ResolveClimate(data.Game, worldspace, data.Worldspaces, data.ClimatesByFormId, data.WeathersByFormId));
+    }
+
+    private static AtmosphereState.ClimateTiming TimingOf(WorldViewData data, ClimateRecord? climate)
+    {
+        return AtmosphereState.ClimateTiming.FromClimateData(climate?.Timing) with
+        {
+            DaytimeColorExtensionHours = GmstFloat(data.GameSettingsByEditorId, "fDaytimeColorExtension")
+        };
     }
 
     /// <summary>

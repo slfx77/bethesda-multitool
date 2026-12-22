@@ -168,7 +168,8 @@ public sealed partial class WorldMapControl
                 openSeaPeriod: openSea?.Period ?? 0f,
                 openSeaOrigin: openSea?.Origin ?? default,
                 bakedImages: ActiveBakedMap,
-                showMarkerLabels: _showMarkerLabels);
+                showMarkerLabels: _showMarkerLabels,
+                worldFlatWaterBitmap: worldWaterBmp is null ? null : _worldFlatWaterBitmap);
 
             if (_showNavMesh)
             {

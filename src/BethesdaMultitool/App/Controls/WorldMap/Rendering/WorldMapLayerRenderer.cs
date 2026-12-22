@@ -1083,11 +1083,11 @@ internal static class WorldMapLayerRenderer
     ///     are the drawn terrain and the hidden cells whose water the engine keeps; Morrowind's sea covers every grid
     ///     of the cells' rectangle, those without a CELL or a LAND included
     ///     (<see cref="MapWaterLook.BuildOpenSeaTile" />).
-    ///     Null when no water is drawn.
+    ///     Null when no water is drawn. <paramref name="cloudStrength" /> as <see cref="MapWaterLook.BuildCellTile" />.
     /// </summary>
     internal static LayerBitmap? RenderWorldWaterAggregate(
         List<CellRecord> cellSource, float? defaultWaterHeight,
-        WorldRenderCache? cache = null, MapWaterLook? water = null)
+        WorldRenderCache? cache = null, MapWaterLook? water = null, float? cloudStrength = null)
     {
         if (cache is null || water is null || water.NotDrawnReason is not null)
         {
@@ -1157,7 +1157,7 @@ internal static class WorldMapLayerRenderer
             job =>
             {
                 var tile = job.Cell is { } cell
-                    ? water.BuildCellTile(cell, cache, defaultWaterHeight, HmGridSize)
+                    ? water.BuildCellTile(cell, cache, defaultWaterHeight, HmGridSize, cloudStrength)
                     : water.BuildOpenSeaTile(job.Gx, job.Gy, HmGridSize);
                 if (tile is null)
                 {

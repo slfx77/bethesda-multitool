@@ -74,9 +74,13 @@ public sealed partial class WorldMapControl
     {
         try
         {
-            var bmp = await Task.Run(() =>
-                    WorldMapLayerRenderer.RenderWorldWaterAggregate(cells, defaultWaterHeight, cache, water))
-                .ConfigureAwait(false);
+            // Water that mirrors clouds is built twice, with them and flat: the map fades from one to the other as it
+            // zooms out (MapWaterClouds.StrengthAt).
+            var (bmp, flat) = await Task.Run(() =>
+                (WorldMapLayerRenderer.RenderWorldWaterAggregate(cells, defaultWaterHeight, cache, water),
+                    water is { Clouds: not null, Opaque: false }
+                        ? WorldMapLayerRenderer.RenderWorldWaterAggregate(cells, defaultWaterHeight, cache, water, 0f)
+                        : null)).ConfigureAwait(false);
             // The applier runs CanvasBitmap.CreateFromBytes on the UI thread; a Win2D device-lost
             // throw inside a TryEnqueue callback is otherwise an unhandled UI-thread exception
             // (process death). Same swallow-and-log semantics as LogUiThreadFault's other callers.
@@ -84,7 +88,7 @@ public sealed partial class WorldMapControl
             {
                 try
                 {
-                    ApplyWorldWaterResult(bmp, version, worldspaceFormId);
+                    ApplyWorldWaterResult(bmp, flat, version, worldspaceFormId);
                 }
                 catch (Exception applyEx)
                 {
@@ -100,7 +104,8 @@ public sealed partial class WorldMapControl
         }
     }
 
-    private void ApplyWorldWaterResult(WorldMapLayerRenderer.LayerBitmap? bmp, int version, uint? worldspaceFormId)
+    private void ApplyWorldWaterResult(WorldMapLayerRenderer.LayerBitmap? bmp, WorldMapLayerRenderer.LayerBitmap? flat,
+        int version, uint? worldspaceFormId)
     {
         _worldWaterBuilding = false;
         if (version != _worldWaterVersion)
@@ -111,9 +116,10 @@ public sealed partial class WorldMapControl
             return;
         }
 
-
         _worldWaterBitmap?.Dispose();
         _worldWaterBitmap = null;
+        _worldFlatWaterBitmap?.Dispose();
+        _worldFlatWaterBitmap = null;
         if (bmp is { } b)
         {
             _worldWaterBitmap = CanvasBitmap.CreateFromBytes(
@@ -123,6 +129,13 @@ public sealed partial class WorldMapControl
             _worldWaterMaxY = b.MaxCellY;
             _worldWaterPixelWidth = b.Width;
             _worldWaterPixelHeight = b.Height;
+        }
+
+        if (flat is { } f)
+        {
+            _worldFlatWaterBitmap = CanvasBitmap.CreateFromBytes(
+                MapCanvas, f.Pixels, f.Width, f.Height,
+                Windows.Graphics.DirectX.DirectXPixelFormat.R8G8B8A8UIntNormalized);
         }
 
         _worldWaterWorldspaceFormId = worldspaceFormId;

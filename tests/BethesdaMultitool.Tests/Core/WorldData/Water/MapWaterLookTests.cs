@@ -246,7 +246,7 @@ public sealed class MapWaterLookTests
         var world = new WorldspaceRecord { FormId = WorldFormId, DefaultWaterHeight = 0f, WaterFormId = WaterFormId };
         var record = new WaterRecord
         {
-            FormId = WaterFormId, Opacity = 75, VisualProperties = new Dictionary<string, object?>
+            FormId = WaterFormId, Opacity = 75, NoiseTexture = @"water\ripples.dds", VisualProperties = new Dictionary<string, object?>
             {
                 ["ShallowColor"] = 0x996633u, ["DeepColor"] = 0x663300u, ["ReflectionColor"] = 0x666666u
             }
