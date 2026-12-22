@@ -43,6 +43,29 @@ public sealed class AssetSelectionRevalidationEpochTests
         Assert.Equal(CurrentKey(session, AssetPath), changed);
     }
 
+    /// <summary>
+    ///     The keys of several models in view are each reused: one model's key does not push out another's until a
+    ///     generation has filled twice over. One slot per hash recomputed both keys of a shared slot on every lookup.
+    /// </summary>
+    [Fact]
+    public void MeshKeysOfSeveralModelsAreEachReused()
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var files = new Files();
+        var archive = files.Archive("packed", BothPaths, PackedPayload, token);
+        using var session = new AssetSelectionSession(AssetSourcePlan.FromPaths([archive]), new ManualClock(), token);
+        var keys = new MeshAdmissionKeys(generationCapacity: 1);
+
+        var first = keys.Get(session, AssetPath, AssetPath);
+        var other = keys.Get(session, OtherPath, OtherPath);
+        Assert.NotEqual(first, other);
+        for (var lookup = 0; lookup < 3; lookup++)
+        {
+            Assert.Same(first, keys.Get(session, AssetPath, AssetPath));
+            Assert.Same(other, keys.Get(session, OtherPath, OtherPath));
+        }
+    }
+
     /// <summary>Repeated appearance variants reuse an unchanged observation's digest without delaying revalidation.</summary>
     [Fact]
     public void RecentStatDigestIsReusedOnlyWhileItsProbeIsCurrent()
