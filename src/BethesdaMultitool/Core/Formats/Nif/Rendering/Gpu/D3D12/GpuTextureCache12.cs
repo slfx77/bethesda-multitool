@@ -498,6 +498,13 @@ internal sealed unsafe class GpuTextureCache12 : ITrackableResource, IDisposable
         return _resolver?.IsStarfieldNoDrawMaterial(materialPath) == true;
     }
 
+    /// <summary>See <see cref="NifGpuTextureResolver.PinStarfieldMaterialDatabase" />; null when this cache has no resolver.</summary>
+    /// <returns>The pin to dispose when the operation ends, or null.</returns>
+    internal IDisposable? PinStarfieldMaterialDatabase()
+    {
+        return _resolver?.PinStarfieldMaterialDatabase();
+    }
+
     public void ResetFrameStats(double frameBudgetScale = 1.0)
     {
         FrameCompressedUploads = 0;

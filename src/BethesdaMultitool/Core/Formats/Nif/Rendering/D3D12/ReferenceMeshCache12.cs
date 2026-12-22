@@ -2216,6 +2216,9 @@ internal sealed class ReferenceMeshCache12 : IDisposable, ISubmissionParticipant
         ArgumentNullException.ThrowIfNull(geometryArena);
         ArgumentNullException.ThrowIfNull(deletionQueue);
         ArgumentNullException.ThrowIfNull(textureCache);
+        // Starfield asks its material database about every submesh of the upload: one database for the upload, so the
+        // render thread does not check every mount once per submesh (0.65 ms each over 91 mounts, December 22, 2026).
+        using var materialDatabase = textureCache.PinStarfieldMaterialDatabase();
         GpuTextureCache12.Entry ResolveTexture(string path, bool isNormalMap = false)
         {
             Core.Formats.Dds.DecodedTexture? generated = null;

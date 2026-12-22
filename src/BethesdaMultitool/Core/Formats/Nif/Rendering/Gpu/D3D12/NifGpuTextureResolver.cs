@@ -332,6 +332,16 @@ internal sealed class NifGpuTextureResolver : IDisposable
     }
 
     /// <summary>
+    ///     Holds one Starfield material database for the calling thread's operation, so its lookups do not check every
+    ///     mount each time. See <see cref="MaterialTexturePathResolver.PinMaterialDatabase" />.
+    /// </summary>
+    /// <returns>The pin to dispose when the operation ends; null without sources or inside an enclosing pin.</returns>
+    internal IDisposable? PinStarfieldMaterialDatabase()
+    {
+        return _sources.Count == 0 ? null : MaterialTexturePathResolver.PinMaterialDatabase(_sources);
+    }
+
+    /// <summary>
     ///     True when a role-qualified Starfield normal request names a material with no authored
     ///     normal slot. That is a legitimate flat-normal fallback, not a missing archive asset. A
     ///     slot that names a texture which then fails to load returns false so the real asset failure
