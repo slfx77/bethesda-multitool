@@ -3,7 +3,10 @@ using BethesdaMultitool.Core.Formats.Esm.Models.Records.World;
 using BethesdaMultitool.Core.Formats.Esm.Models.World;
 using BethesdaMultitool.Core.Formats.Esm.Parsing;
 using BethesdaMultitool.Core.Formats.Esm.Records;
+using BethesdaMultitool.Core.Formats.Nif.Rendering.NpcAssembly;
+using BethesdaMultitool.Core.Resources;
 using BethesdaMultitool.Core.Semantic.LoadOrder;
+using BethesdaMultitool.Core.WorldData;
 using BethesdaMultitool.Tests.Helpers;
 using Xunit;
 
@@ -109,5 +112,19 @@ public sealed class LoadOrderPersistentPlacementTests
             .Where(static placed => placed.OriginCellFormId == 0x000846EA).ToList();
         Assert.Equal([("ACHR", 1112), ("ACRE", 480), ("REFR", 4468)],
             moved.GroupBy(static placed => placed.RecordType).Select(static group => (group.Key, group.Count())).Order());
+
+        // The 3D view's mesh cache holds everything the Mojave can draw at once: the same independent read finds 1,079
+        // different people and creatures there, more than twice the slack the cache keeps for what is not counted.
+        var actors = new WorldActorCatalog(NpcAppearanceResolver.Build(order, view.Index,
+            TestContext.Current.CancellationToken));
+        var cache = WorldMapOverlayBuilder.BuildCaptureCache(view.Records, mojave, actors);
+        var drawn = mojave.Cells.SelectMany(cell => cache.GetPlacementList(cell)).Select(static placed => placed.MeshId)
+            .Distinct().Count();
+        var people = mojave.Cells.SelectMany(static cell => cell.PlacedObjects)
+            .Select(placed => actors.Resolve(placed)?.CacheKey).OfType<string>().Distinct().Count();
+        Assert.Equal(1079, people);
+        Assert.InRange(ReferenceMeshCapacityPlanner.Plan(WorldMeshKeyCount.Count(cache, mojave.Cells)), drawn,
+            ReferenceMeshCapacityPlanner.CeilingCapacity);
+        Assert.InRange(WorldMeshKeyCount.Count(cache, mojave.Cells), drawn, int.MaxValue);
     }
 }
