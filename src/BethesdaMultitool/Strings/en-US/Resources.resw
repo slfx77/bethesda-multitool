@@ -5279,7 +5279,7 @@ Creature type: {3}</value></data>
   <data name="ClassicSave_Field_Willpower" xml:space="preserve"><value>Willpower</value></data>
   <data name="ClassicSave_Field_World" xml:space="preserve"><value>World</value></data>
   <data name="ClassicSave_Field_Wounds" xml:space="preserve"><value>Wounds</value></data>
-  <data name="Cli_SaveCommand_Create_command_Help" xml:space="preserve"><value>Inspect classic game saves and Oblivion, Fallout 3, New Vegas, Skyrim and Fallout 4 saves</value></data>
+  <data name="Cli_SaveCommand_Create_command_Help" xml:space="preserve"><value>Inspect classic and Travels game saves and Oblivion, Oblivion Remastered, Fallout 3, New Vegas, Skyrim, Fallout 4 and Starfield saves</value></data>
   <data name="Cli_SaveCommand_Create_infoCommand_Help" xml:space="preserve"><value>Show save file header, statistics, and metadata</value></data>
   <data name="Cli_SaveCommand_Create_Description_Help" xml:space="preserve"><value>Path to save file</value></data>
   <data name="Cli_SaveCommand_Create_changesCommand_Help" xml:space="preserve"><value>Show changed form summary</value></data>
@@ -5292,8 +5292,8 @@ Creature type: {3}</value></data>
   <data name="Cli_SaveCommand_Create_Description_Help_4" xml:space="preserve"><value>Path to directory of .fxs files</value></data>
   <data name="Cli_SaveCommand_Create_statsCommand_Help" xml:space="preserve"><value>Show gameplay statistics from Misc Stats (Global Data Type 0)</value></data>
   <data name="Cli_SaveCommand_Create_Description_Help_5" xml:space="preserve"><value>Path to save file</value></data>
-  <data name="Cli_SaveDecodeCommand_CreateDecodeCommand_decodeCommand_Help" xml:space="preserve"><value>Show the fields of classic, Oblivion, Skyrim and Fallout 4 saves, or report Fallout 3/New Vegas changed-form decode coverage</value></data>
-  <data name="Cli_SaveDecodeCommand_CreateDecodeCommand_Description_Help" xml:space="preserve"><value>Path to a save file or a classic save slot</value></data>
+  <data name="Cli_SaveDecodeCommand_CreateDecodeCommand_decodeCommand_Help" xml:space="preserve"><value>Show the fields of classic, Travels, Oblivion, Oblivion Remastered, Skyrim and Fallout 4 saves, the header and plugins of Starfield saves, or report Fallout 3/New Vegas changed-form decode coverage</value></data>
+  <data name="Cli_SaveDecodeCommand_CreateDecodeCommand_Description_Help" xml:space="preserve"><value>Path to a save file, a classic save slot, or a PSP save folder (the one that holds OB.SAV and PARAM.SFO)</value></data>
   <data name="Cli_SaveDecodeCommand_CreateStfsInfoCommand_stfsInfoCommand_Help" xml:space="preserve"><value>Show STFS container structure and extraction diagnostics</value></data>
   <data name="Cli_SaveDecodeCommand_CreateStfsInfoCommand_Description_Help" xml:space="preserve"><value>Path to .fxs save file</value></data>
   <data name="Cli_SaveReportCommand_CreateHexdumpCommand_hexdumpCommand_Help" xml:space="preserve"><value>Hex-dump global data or changed form raw bytes</value></data>
@@ -5302,7 +5302,7 @@ Creature type: {3}</value></data>
   <data name="Cli_SaveReportCommand_CreateHexdumpCommand_formOpt_Help" xml:space="preserve"><value>Changed form RefID to dump (e.g., 0x000014 for player)</value></data>
   <data name="Cli_SaveReportCommand_CreateHexdumpCommand_decodeOpt_Help" xml:space="preserve"><value>Also show decoded fields</value></data>
   <data name="Cli_SaveReportCommand_CreateReportsCommand_reportsCommand_Help" xml:space="preserve"><value>Generate save file reports (CSV + TXT) for reconciliation</value></data>
-  <data name="Cli_SaveReportCommand_CreateReportsCommand_Description_Help" xml:space="preserve"><value>Path to a save file or a classic save slot</value></data>
+  <data name="Cli_SaveReportCommand_CreateReportsCommand_Description_Help" xml:space="preserve"><value>Path to a save file, a classic save slot, or a PSP save folder (the one that holds OB.SAV and PARAM.SFO)</value></data>
   <data name="Cli_SaveReportCommand_CreateReportsCommand_esmOpt_Help" xml:space="preserve"><value>ESM/DMP file for name resolution enrichment</value></data>
   <data name="Cli_SaveReportCommand_CreateReportsCommand_outputOpt_Help" xml:space="preserve"><value>Output directory (default: ./save_reports/)</value></data>
   <data name="Cli_SceneCommand_Create_command_Help" xml:space="preserve"><value>Inspect and convert 3D scenes (placed meshes) through the shared model workflow</value></data>

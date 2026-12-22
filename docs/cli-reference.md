@@ -38,7 +38,7 @@ BethesdaMultitool dump.dmp -o output -t ddx xma nif
 | `repack` | `<source> <output>` | Convert an Xbox 360 Fallout: New Vegas installation to PC format. Every category runs unless one is named: naming categories (--bsa, --esm true, --bsa-files) runs only those, and naming one false (--music false) skips it. |
 | `rtti` | `<input> <addresses>` | Resolve C++ class names from vtable addresses via MSVC RTTI |
 | [`runtime`](#runtime) |  | Capture actual game behavior through a local runtime bridge |
-| [`save`](#save) |  | Inspect classic game saves and Oblivion, Fallout 3, New Vegas, Skyrim and Fallout 4 saves |
+| [`save`](#save) |  | Inspect classic and Travels game saves and Oblivion, Oblivion Remastered, Fallout 3, New Vegas, Skyrim, Fallout 4 and Starfield saves |
 | [`dmp`](#dmp) |  | Minidump analysis, diagnostics, and memory inspection |
 | [`render`](#render) | `<path>` | Render NIF models to PNG sprites |
 | `generate-actor-thumbnails` | `<game-install>` | Generate actor thumbnails from a game installation. Redguard uses authored actor rest meshes. Daggerfall, Fallout and Fallout 2 use original creature sprites. |
@@ -197,7 +197,7 @@ Capture actual game behavior through a local runtime bridge
 
 ## save
 
-Inspect classic game saves and Oblivion, Fallout 3, New Vegas, Skyrim and Fallout 4 saves
+Inspect classic and Travels game saves and Oblivion, Oblivion Remastered, Fallout 3, New Vegas, Skyrim, Fallout 4 and Starfield saves
 
 | Command | Arguments | Description |
 | --- | --- | --- |
@@ -207,7 +207,7 @@ Inspect classic game saves and Oblivion, Fallout 3, New Vegas, Skyrim and Fallou
 | `save batch` | `<input>` | Parse all save files in a directory |
 | `save hexdump` | `<input>` | Hex-dump global data or changed form raw bytes |
 | `save stats` | `<input>` | Show gameplay statistics from Misc Stats (Global Data Type 0) |
-| `save decode` | `<input>` | Show the fields of classic, Oblivion, Skyrim and Fallout 4 saves, or report Fallout 3/New Vegas changed-form decode coverage |
+| `save decode` | `<input>` | Show the fields of classic, Travels, Oblivion, Oblivion Remastered, Skyrim and Fallout 4 saves, the header and plugins of Starfield saves, or report Fallout 3/New Vegas changed-form decode coverage |
 | `save stfs-info` | `<input>` | Show STFS container structure and extraction diagnostics |
 | `save report (reports)` | `<input>` | Generate save file reports (CSV + TXT) for reconciliation |
 
