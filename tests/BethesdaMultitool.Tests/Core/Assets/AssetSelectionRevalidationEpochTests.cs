@@ -8,7 +8,8 @@ namespace BethesdaMultitool.Tests.Core.Assets;
 ///     Pins the revalidation epoch behind <see cref="AssetProbeFreshness.Recent" /> probes on a manual clock. Inside one
 ///     epoch a repeated probe is answered without a stat and each mount is checked once; a finished read drops the probe
 ///     of its own path; a failed check of a mount the epoch trusted ends the epoch; a change on disk is seen once the
-///     epoch is over. Current probes, reads and keys built from them still see every change at once.
+///     epoch is over. Current probes, reads and keys built from them still see every change at once. A later epoch keeps
+///     the probe of a path whose mounts still answer the same, and takes it afresh after any change.
 /// </summary>
 public sealed class AssetSelectionRevalidationEpochTests
 {
@@ -57,10 +58,10 @@ public sealed class AssetSelectionRevalidationEpochTests
         for (var variant = 0; variant < 128; variant++)
             Assert.Same(before, session.StatIdentity(AssetPath, AssetProbeFreshness.Recent));
 
+        // The next epoch confirms the unchanged observation and keeps its probe, and with it the digest.
         clock.Advance(AssetSelectionSession.RevalidationEpochLength);
         var refreshed = session.StatIdentity(AssetPath, AssetProbeFreshness.Recent);
-        Assert.NotSame(before, refreshed);
-        Assert.Equal(before, refreshed);
+        Assert.Same(before, refreshed);
 
         files.Loose(AssetPath, LooseOverride);
         Assert.Same(refreshed, session.StatIdentity(AssetPath, AssetProbeFreshness.Recent));
@@ -367,6 +368,162 @@ public sealed class AssetSelectionRevalidationEpochTests
         session.Dispose();
 
         Assert.Throws<ObjectDisposedException>(() => session.Probe(AssetPath, AssetProbeFreshness.Recent, token));
+    }
+
+    /// <summary>
+    ///     A later epoch returns the probe it already has while the mounts answer the same. A loose override that
+    ///     arrives, changes or goes is seen by the first recent probe of the next epoch, which is taken afresh.
+    /// </summary>
+    [Fact]
+    public void UnchangedProbeIsKeptAcrossEpochsAndRetakenAfterALooseChange()
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var files = new Files();
+        var archive = files.Archive("packed", BothPaths, PackedPayload, token);
+        var clock = new ManualClock();
+        using var session = new AssetSelectionSession(LooseThenArchive(files.Root, archive), clock, token);
+
+        var first = session.Probe(AssetPath, AssetProbeFreshness.Recent, token);
+        for (var epoch = 0; epoch < 3; epoch++)
+        {
+            clock.Advance(AssetSelectionSession.RevalidationEpochLength);
+            Assert.Same(first, session.Probe(AssetPath, AssetProbeFreshness.Recent, token));
+            Assert.Equal(session.Probe(AssetPath, token).Candidates.ToArray(), first.Candidates.ToArray());
+        }
+
+        var loose = files.Loose(AssetPath, LooseOverride);
+        clock.Advance(AssetSelectionSession.RevalidationEpochLength);
+        var overridden = session.Probe(AssetPath, AssetProbeFreshness.Recent, token);
+        Assert.NotSame(first, overridden);
+        Assert.Equal(loose, overridden.Selected?.SourcePath);
+        Assert.Equal(2, overridden.Candidates.Length);
+        clock.Advance(AssetSelectionSession.RevalidationEpochLength);
+        Assert.Same(overridden, session.Probe(AssetPath, AssetProbeFreshness.Recent, token));
+
+        File.WriteAllBytes(loose, PackedPayload);
+        clock.Advance(AssetSelectionSession.RevalidationEpochLength);
+        var rewritten = session.Probe(AssetPath, AssetProbeFreshness.Recent, token);
+        Assert.NotSame(overridden, rewritten);
+        Assert.Equal(PackedPayload.Length, rewritten.Selected?.SourceLength);
+        Assert.Equal(session.Probe(AssetPath, token).Candidates.ToArray(), rewritten.Candidates.ToArray());
+
+        File.Delete(loose);
+        clock.Advance(AssetSelectionSession.RevalidationEpochLength);
+        var restored = session.Probe(AssetPath, AssetProbeFreshness.Recent, token);
+        Assert.NotSame(rewritten, restored);
+        Assert.Equal(archive, restored.Selected?.SourcePath);
+        Assert.Equal(first.Candidates.ToArray(), restored.Candidates.ToArray());
+        Assert.Equal(session.StatIdentity(AssetPath), session.StatIdentity(AssetPath, AssetProbeFreshness.Recent));
+    }
+
+    /// <summary>
+    ///     A kept probe still has every archive checked in the new epoch: a changed archive is reported by the first
+    ///     recent probe of the same path after the epoch, and the report is not kept once the archive is back.
+    /// </summary>
+    [Fact]
+    public void KeptProbeStillChecksItsArchiveInEachEpoch()
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var files = new Files();
+        var archive = files.Archive("packed", BothPaths, PackedPayload, token);
+        var written = File.GetLastWriteTimeUtc(archive);
+        var clock = new ManualClock();
+        using var session = new AssetSelectionSession(AssetSourcePlan.FromPaths([archive]), clock, token);
+        var first = session.Probe(AssetPath, AssetProbeFreshness.Recent, token);
+        Assert.Empty(first.Attempts);
+
+        File.SetLastWriteTimeUtc(archive, written.AddHours(1));
+        Assert.Same(first, session.Probe(AssetPath, AssetProbeFreshness.Recent, token));
+        clock.Advance(AssetSelectionSession.RevalidationEpochLength);
+        var changed = session.Probe(AssetPath, AssetProbeFreshness.Recent, token);
+        Assert.Equal(AssetSelectionStatus.Unavailable, changed.Status);
+        Assert.StartsWith("source-unavailable:", Assert.Single(changed.Attempts).Status, StringComparison.Ordinal);
+        Assert.Equal(session.Probe(AssetPath, token).Attempts.ToArray(), changed.Attempts.ToArray());
+
+        File.SetLastWriteTimeUtc(archive, written);
+        clock.Advance(AssetSelectionSession.RevalidationEpochLength);
+        var back = session.Probe(AssetPath, AssetProbeFreshness.Recent, token);
+        Assert.Equal(AssetSelectionStatus.Selected, back.Status);
+        Assert.Empty(back.Attempts);
+        Assert.Equal(first.Candidates.ToArray(), back.Candidates.ToArray());
+    }
+
+    /// <summary>A kept probe of a path no mount holds sees a loose file arrive under a folder that did not exist.</summary>
+    [Fact]
+    public void KeptProbeOfAMissingPathSeesTheFileArrive()
+    {
+        const string absent = "meshes\\added\\crate.nif";
+        var token = TestContext.Current.CancellationToken;
+        using var files = new Files();
+        var archive = files.Archive("packed", BothPaths, PackedPayload, token);
+        var clock = new ManualClock();
+        using var session = new AssetSelectionSession(LooseThenArchive(files.Root, archive), clock, token);
+
+        var missing = session.Probe(absent, AssetProbeFreshness.Recent, token);
+        Assert.Equal(AssetSelectionStatus.Missing, missing.Status);
+        clock.Advance(AssetSelectionSession.RevalidationEpochLength);
+        Assert.Same(missing, session.Probe(absent, AssetProbeFreshness.Recent, token));
+
+        var loose = files.Loose(absent, LooseOverride);
+        clock.Advance(AssetSelectionSession.RevalidationEpochLength);
+        var found = session.Probe(absent, AssetProbeFreshness.Recent, token);
+        Assert.Equal(AssetSelectionStatus.Selected, found.Status);
+        Assert.Equal(loose, found.Selected?.SourcePath);
+    }
+
+    /// <summary>
+    ///     A finished read drops the kept probe of its path too: the next recent probe asks every mount, in the same
+    ///     epoch and with nothing changed on disk, and that fresh probe is the one later epochs keep.
+    /// </summary>
+    [Fact]
+    public void FinishedReadDropsTheKeptProbeOfItsPath()
+    {
+        var token = TestContext.Current.CancellationToken;
+        using var files = new Files();
+        var archive = files.Archive("packed", BothPaths, PackedPayload, token);
+        var clock = new ManualClock();
+        using var session = new AssetSelectionSession(LooseThenArchive(files.Root, archive), clock, token);
+        var before = session.Probe(AssetPath, AssetProbeFreshness.Recent, token);
+        var otherBefore = session.Probe(OtherPath, AssetProbeFreshness.Recent, token);
+
+        _ = session.Read(AssetPath, cancellationToken: token);
+        var after = session.Probe(AssetPath, AssetProbeFreshness.Recent, token);
+        Assert.NotSame(before, after);
+        Assert.Equal(before.Candidates.ToArray(), after.Candidates.ToArray());
+
+        clock.Advance(AssetSelectionSession.RevalidationEpochLength);
+        Assert.Same(after, session.Probe(AssetPath, AssetProbeFreshness.Recent, token));
+        Assert.Same(otherBefore, session.Probe(OtherPath, AssetProbeFreshness.Recent, token));
+    }
+
+    /// <summary>
+    ///     What is kept is bounded: a full generation turns over, a probe asked for since the turnover survives the
+    ///     next one, and a probe not asked for across two turnovers is gone.
+    /// </summary>
+    [Fact]
+    public void KeptProbesTurnOverInTwoGenerations()
+    {
+        static AssetSelectionReceipt Probe(string path) =>
+            new("policy", "plan", path, AssetSelectionStatus.Missing, [], null, []);
+
+        var kept = new CarriedRecentProbes(generationCapacity: 2);
+        var a = Probe("a");
+        var b = Probe("b");
+        kept.Keep(a);
+        kept.Keep(b);
+        kept.Keep(Probe("c"));
+        Assert.Same(a, kept.Find("a"));
+        Assert.Null(kept.Find("A"));
+
+        kept.Keep(Probe("d"));
+        Assert.Same(a, kept.Find("a"));
+        Assert.Null(kept.Find("b"));
+
+        var replaced = Probe("a");
+        kept.Keep(replaced);
+        Assert.Same(replaced, kept.Find("a"));
+        kept.Forget("a");
+        Assert.Null(kept.Find("a"));
     }
 
     private static AssetSourcePlan LooseThenArchive(string looseRoot, string archive) => new([

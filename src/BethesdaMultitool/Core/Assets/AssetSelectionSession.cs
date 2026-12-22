@@ -24,6 +24,14 @@ namespace BethesdaMultitool.Core.Assets;
 ///     valid ends the epoch.
 ///     </para>
 ///     <para>
+///     A new epoch does not ask the archives about a path again. An archive that passes its check has the plan's
+///     declared stat, so its entries for a path are the ones it gave before; asking all of them again cost the render
+///     thread about 30 microseconds and 4 KB for each visible model in each epoch over Fallout 4's 79 archives
+///     (measured December 22, 2026). The last probe of a path is kept (<see cref="CarriedRecentProbes" />), and a
+///     later epoch returns it once every archive has passed that epoch's check and every other mount, asked as
+///     before, gives the candidates the kept probe lists. Anything else takes the probe afresh.
+///     </para>
+///     <para>
 ///     A <see cref="AssetMountKind.MountedContainer" /> mount is read through the file system its container mounts
 ///     (<see cref="GameFileSystem.OpenArchive" />), opened by its layer on first use and owned by it. That mount's
 ///     winner for a path is the mount's one candidate, named by the winning layer's own label (an installer set's
@@ -50,6 +58,10 @@ internal sealed class AssetSelectionSession : IDisposable
     // A recent probe is immutable and reused inside its existing revalidation epoch. Weak keys
     // retain neither expired probes nor their digests after the epoch/read invalidation releases them.
     private readonly ConditionalWeakTable<AssetSelectionReceipt, string> _statIdentities = new();
+    private readonly CarriedRecentProbes _carried = new();
+    // What the mounts other than archives answer while a kept probe is confirmed; one per thread, cleared per use.
+    [ThreadStatic]
+    private static ImmutableArray<AssetCandidate>.Builder? t_liveCandidates;
     private long _sequence;
     private bool _disposed;
     private readonly ReaderWriterLockSlim _admission = new(LockRecursionPolicy.SupportsRecursion);
@@ -183,10 +195,77 @@ internal sealed class AssetSelectionSession : IDisposable
             startSequence = _sequence;
         }
 
+        if (_carried.Find(requested) is { } kept && StillAnswered(kept, epoch, cancellationToken))
+        {
+            epoch.Remember(requested, new RecentProbe(kept, startSequence));
+            return kept;
+        }
+
         var (normalized, candidates, attempts) = Find(requested, epoch, cancellationToken);
         var probe = CreateProbe(normalized, candidates, attempts);
-        epoch.Remember(normalized, new RecentProbe(probe, startSequence));
+        // Kept only when every mount answered and no read of the path finished since this probe started.
+        if (epoch.Remember(normalized, new RecentProbe(probe, startSequence)) && probe.Attempts.IsEmpty)
+        {
+            _carried.Keep(probe);
+        }
+
         return probe;
+    }
+
+    /// <summary>
+    ///     Whether <see cref="Find" /> in <paramref name="epoch" /> would list the candidates <paramref name="kept" />
+    ///     lists. Each archive is checked as Find checks it and its entries stand; every other mount is asked as Find
+    ///     asks it. A mount that fails answers false, and the caller's Find then reports the failure.
+    /// </summary>
+    /// <param name="kept">A probe without attempts, taken by this session.</param>
+    /// <param name="epoch">The live epoch.</param>
+    /// <param name="token">Cancels between mounts.</param>
+    /// <returns>True when the kept probe is what a fresh probe would report.</returns>
+    private bool StillAnswered(AssetSelectionReceipt kept, RevalidationEpoch epoch, CancellationToken token)
+    {
+        var expected = kept.Candidates;
+        var next = 0;
+        var live = t_liveCandidates ??= ImmutableArray.CreateBuilder<AssetCandidate>();
+        for (var i = 0; i < _layers.Length; i++)
+        {
+            token.ThrowIfCancellationRequested();
+            var layer = _layers[i];
+            live.Clear();
+            try
+            {
+                if (layer.IsArchive)
+                {
+                    layer.CheckArchive(i, epoch);
+                    while (next < expected.Length && expected[next].MountIndex == i)
+                    {
+                        next++;
+                    }
+
+                    continue;
+                }
+
+                layer.AppendCandidates(kept.RequestedPath, i, epoch, live);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or NotSupportedException)
+            {
+                return false;
+            }
+
+            for (var found = 0; found < live.Count; found++, next++)
+            {
+                if (next >= expected.Length || !expected[next].Equals(live[found]))
+                {
+                    return false;
+                }
+            }
+
+            if (next < expected.Length && expected[next].MountIndex == i)
+            {
+                return false;
+            }
+        }
+
+        return next == expected.Length;
     }
 
     /// <summary>The receipt a probe reports for what <see cref="Find" /> saw. A probe reads nothing, so it has no sequence.</summary>
@@ -288,6 +367,8 @@ internal sealed class AssetSelectionSession : IDisposable
             }
             _receipts.Enqueue(receipt);
             _last[path] = receipt;
+            // The read asked every mount itself: the next recent probe of the path does too.
+            _carried.Forget(path);
             // A recent probe of this path taken before this read may predate what the read saw, so drop it. The mark
             // also stops a probe that started before this receipt from being remembered over it later.
             var epoch = _revalidation.Latest;
@@ -479,9 +560,10 @@ internal sealed class AssetSelectionSession : IDisposable
                 static () => new ConcurrentDictionary<string, bool>(StringComparer.Ordinal));
 
         /// <summary>Remembers <paramref name="probe" /> unless an entry recorded at a later receipt sequence is present.</summary>
-        internal void Remember(string path, RecentProbe probe) =>
-            _ = Probes.AddOrUpdate(path, static (_, added) => added,
-                static (_, existing, added) => existing.Sequence > added.Sequence ? existing : added, probe);
+        /// <returns>True when <paramref name="probe" /> is now the remembered entry.</returns>
+        internal bool Remember(string path, RecentProbe probe) =>
+            ReferenceEquals(probe, Probes.AddOrUpdate(path, static (_, added) => added,
+                static (_, existing, added) => existing.Sequence > added.Sequence ? existing : added, probe));
     }
 
     /// <summary>
@@ -543,6 +625,14 @@ internal sealed class AssetSelectionSession : IDisposable
         private volatile IGameFileSystem? _files;
         internal AssetMountSnapshot Snapshot { get; } = new(mount.Path, mount.Kind, mount.Role, mount.Origin,
             mount.SourceLength, mount.SourceWriteTicks);
+
+        /// <summary>Whether the mount is an archive, whose entries for a path stand while it passes its check.</summary>
+        internal bool IsArchive => mount.Kind == AssetMountKind.Archive;
+
+        /// <summary>Checks the archive as <see cref="AppendCandidates" /> does before it asks for entries.</summary>
+        /// <param name="index">The mount's index.</param>
+        /// <param name="recent">The live epoch; a check passed earlier in it stands in for the stat.</param>
+        internal void CheckArchive(int index, RevalidationEpoch recent) => _ = Reader(index, recent);
 
         /// <summary>
         ///     The shared reader, checked against the plan's declared stat once the lease exists, and before a first
