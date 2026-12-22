@@ -822,12 +822,17 @@ public sealed partial class WorldView3DControl
 
         if (targetIndex < 0) return false;
 
+        // A yielded picker change frames the camera when it resumes. This call replaces it, so it frames instead: a
+        // camera nobody framed stands at the world's origin, below the ground.
+        var framesInsteadOfYieldedSelection = _yieldingWorldspaceGeneration is not null;
+        _yieldingWorldspaceGeneration = null;
         var selectionGeneration = BeginSceneSelection();
         _selectedInterior = null; // switching to an exterior worldspace leaves interior mode
         _suppressWorldspaceSelectionEvent = true;
         WorldspaceComboBox.SelectedIndex = targetIndex;
         _suppressWorldspaceSelectionEvent = false;
         TryBuildCellGrid();
+        if (framesInsteadOfYieldedSelection) ResetCameraToDataCentroid();
         RefreshAtmosphereForCurrentWorldspace();
         MarkSceneSelectionReady(selectionGeneration);
         HideStatus();

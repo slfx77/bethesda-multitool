@@ -35,6 +35,17 @@ public sealed class SceneLoadInstrumentationSourceContractTests
     }
 
     [Fact]
+    public void ASelectionThatReplacesAYieldedOneFramesTheCameraInItsPlace()
+    {
+        var ensure = SourceContract.Extract(SourceContract.ReadAppSource("WorldView3DControl.Cells.cs"),
+            "private bool EnsureActiveExteriorWorldspace(", "private bool EnsureActiveInteriorCell(");
+        SourceContract.AssertOrder(ensure,
+            "var framesInsteadOfYieldedSelection = _yieldingWorldspaceGeneration is not null;",
+            "_yieldingWorldspaceGeneration = null;", "BeginSceneSelection();", "TryBuildCellGrid();",
+            "if (framesInsteadOfYieldedSelection) ResetCameraToDataCentroid();");
+    }
+
+    [Fact]
     public void Control_StampsReadyAndFirstPresentedFramePerSceneSelection()
     {
         var profiling = SourceContract.ReadAppSource("WorldView3DControl.Profiling.cs");
