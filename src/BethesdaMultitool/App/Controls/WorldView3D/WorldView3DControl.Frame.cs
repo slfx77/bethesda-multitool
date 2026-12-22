@@ -1575,6 +1575,13 @@ public sealed partial class WorldView3DControl
         // frame. Precision holds: scene coordinates stay within ~2 grid cells of the origin, where
         // fp32 ULP ≈ 2.4e-4 world units (the z-fight case this path fixed sat at ~52k units).
         Vector3 sceneRenderOrigin = default;
+        // The grid origin of the camera's cell while the frame still draws at the previous one: batches for it are
+        // staged behind the published reference set, and the frame moves once they are complete
+        // (ReferenceRenderOriginHandover). Rebuilding every batch inside the frame that crossed the grid line
+        // stalled it. The stay ends half a cell past the line at the latest, and a jump beyond it takes the snapped
+        // origin in the same frame. A scene capture snaps its own origin and names no next one: a picture taken
+        // while this view stays behind is drawn at the snapped origin and builds its batches inside the capture.
+        Vector3? nextSceneRenderOrigin = null;
         if (projectionActive)
         {
             // Orthographic / isometric / trimetric: the shared OrthoViewProjBuilder owns the matrices.
@@ -1633,7 +1640,15 @@ public sealed partial class WorldView3DControl
             // the scene viewProj == the absolute one and CameraOrigin == 0, i.e. bit-identical to before.
             cameraRelative = CameraRelativeSceneRendering;
             viewProjAbsolute = _camera.GetViewMatrix() * proj;
-            sceneRenderOrigin = cameraRelative ? SnapToRenderOriginGrid(inputs.CameraPosition) : Vector3.Zero;
+            if (cameraRelative)
+            {
+                var snappedRenderOrigin = SnapToRenderOriginGrid(inputs.CameraPosition);
+                nextSceneRenderOrigin = snappedRenderOrigin;
+                sceneRenderOrigin = inputs.ShowReferences && _references is { } originReferences
+                    ? originReferences.ResolveRenderOrigin(
+                        snappedRenderOrigin, inputs.CameraPosition, RenderOriginGridSize)
+                    : snappedRenderOrigin;
+            }
             viewProjScene = cameraRelative
                 ? _camera.GetViewMatrixRelativeTo(sceneRenderOrigin) * proj
                 : viewProjAbsolute;
@@ -1964,7 +1979,8 @@ public sealed partial class WorldView3DControl
                             ? Vector3.Normalize(inputs.ProjectionFocus - orthoEye)
                             : inputs.CameraForward,
                         liveMemoryPolicy: _memoryDistanceAdaptationEnabled && !projectionActive,
-                        liveMemoryGrowthBlocked: LiveMemoryGrowthBlocked) ?? 0;
+                        liveMemoryGrowthBlocked: LiveMemoryGrowthBlocked,
+                        nextRenderOrigin: nextSceneRenderOrigin) ?? 0;
                 }
             }
             finally
@@ -1984,7 +2000,8 @@ public sealed partial class WorldView3DControl
                     ? Vector3.Normalize(inputs.ProjectionFocus - orthoEye)
                     : inputs.CameraForward,
                 liveMemoryPolicy: _memoryDistanceAdaptationEnabled && !projectionActive,
-                liveMemoryGrowthBlocked: LiveMemoryGrowthBlocked) ?? 0;
+                liveMemoryGrowthBlocked: LiveMemoryGrowthBlocked,
+                nextRenderOrigin: nextSceneRenderOrigin) ?? 0;
         }
 
         _gpuTimestampProfiler12?.Write(cmd, GpuTimestampRegion.ReferencesEnd);

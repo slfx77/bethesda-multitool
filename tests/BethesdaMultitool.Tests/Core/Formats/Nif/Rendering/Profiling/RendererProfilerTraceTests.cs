@@ -450,6 +450,7 @@ public sealed class RendererProfilerTraceTests
     [InlineData("refPublishedEnvelopeLeft")]
     [InlineData("refStagedBuildFinishedEarly")]
     [InlineData("refDiscardedBuildTrigger")]
+    [InlineData("refStagedBuildMismatch")]
     [InlineData("refPublishedBuildFrames")]
     [InlineData("refPublishedSlackLeft")]
     [InlineData("refPoseRefreshEstimateMs")]

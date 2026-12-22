@@ -188,7 +188,8 @@ internal sealed class WorldRenderStats
     /// <summary>The camera was outside the envelope of the published batches, so this frame had to publish.</summary>
     internal bool ReferencePublishedEnvelopeLeft { get; set; }
 
-    /// <summary>A staged build was completed unbudgeted because the published envelope was left.</summary>
+    /// <summary>A staged build was completed unbudgeted because the published envelope, or the render origin of the
+    /// published batches, was left.</summary>
     internal bool ReferenceStagedBuildFinishedEarly { get; set; }
 
     /// <summary>
@@ -203,6 +204,10 @@ internal sealed class WorldRenderStats
     /// <summary>Trigger (BatchReuseBlocker code) of the last staged build discarded inside this Render call;
     /// 0 = none.</summary>
     internal int ReferenceDiscardedBuildTrigger { get; set; }
+
+    /// <summary>Which key of the staged build this Render call found changed (StagedBuildMismatch code); 0 when no
+    /// build was staged or it could continue. A frame that reports one rebuilds every batch before it draws.</summary>
+    internal int ReferenceStagedBuildMismatch { get; set; }
 
     /// <summary>Frames the build published this frame advanced over (1 for a one-frame build); 0 = none.</summary>
     internal int ReferencePublishedBuildFrames { get; set; }
@@ -661,6 +666,7 @@ internal sealed class WorldRenderStats
         ReferenceStagedBuildFinishedEarly = false;
         ReferencePassAbandoned = false;
         ReferenceDiscardedBuildTrigger = 0;
+        ReferenceStagedBuildMismatch = 0;
         ReferencePublishedBuildFrames = 0;
         ReferencePublishedSlackLeft = 0;
         ReferencePoseRefreshEstimateMilliseconds = 0;
@@ -975,6 +981,7 @@ internal sealed class WorldRenderStats
             ReferenceStagedBuildFinishedEarly = ReferenceStagedBuildFinishedEarly,
             ReferencePassAbandoned = ReferencePassAbandoned,
             ReferenceDiscardedBuildTrigger = ReferenceDiscardedBuildTrigger,
+            ReferenceStagedBuildMismatch = ReferenceStagedBuildMismatch,
             ReferencePublishedBuildFrames = ReferencePublishedBuildFrames,
             ReferencePublishedSlackLeft = ReferencePublishedSlackLeft,
             ReferencePoseRefreshEstimateMilliseconds = ReferencePoseRefreshEstimateMilliseconds,

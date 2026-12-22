@@ -1337,7 +1337,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
 
     /// <summary>
     ///     Collects the placed decals that the frame drawn last by
-    ///     <see cref="Render(Matrix4x4, VisibilityCylinder, bool, Matrix4x4?, Vector3, CullCameraPose?, Vector3?, Vector3?, bool, bool, int)" />
+    ///     <see cref="Render(Matrix4x4, VisibilityCylinder, bool, Matrix4x4?, Vector3, CullCameraPose?, Vector3?, Vector3?, bool, bool, int, Vector3?)" />
     ///     shows.
     /// </summary>
     /// <param name="cylinder">What the viewer draws.</param>
@@ -1742,7 +1742,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
     /// <summary>
     ///     Sets the camera world-space right/up basis used to re-face SpeedTree leaf cards to the camera
     ///     in the leaf-billboard vertex shader. The host computes it from the inverse view matrix (the
-    ///     same source as <c>SkyBillboardRenderer12</c>) and calls this each frame before <see cref="Render(Matrix4x4, VisibilityCylinder, bool, Matrix4x4?, Vector3, CullCameraPose?, Vector3?, Vector3?, bool, bool, int)" />.
+    ///     same source as <c>SkyBillboardRenderer12</c>) and calls this each frame before <see cref="Render(Matrix4x4, VisibilityCylinder, bool, Matrix4x4?, Vector3, CullCameraPose?, Vector3?, Vector3?, bool, bool, int, Vector3?)" />.
     /// </summary>
     public void SetLeafBillboardBasis(Vector3 cameraRight, Vector3 cameraUp)
     {
@@ -1763,7 +1763,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
     ///     TallGrass still applies its recovered minimum magnitude);
     ///     <paramref name="timeSeconds" /> the animation clock; <paramref name="turbulence" /> is
     ///     the FO4 WTHR DATA byte 19 fraction. Call each frame before
-    ///     <see cref="Render(Matrix4x4, VisibilityCylinder, bool, Matrix4x4?, Vector3, CullCameraPose?, Vector3?, Vector3?, bool, bool, int)" />.
+    ///     <see cref="Render(Matrix4x4, VisibilityCylinder, bool, Matrix4x4?, Vector3, CullCameraPose?, Vector3?, Vector3?, bool, bool, int, Vector3?)" />.
     ///     <para>
     ///         LIVE-LOOP ONLY. Unlike the leaf billboard basis, this is not per-frame state a later frame
     ///         re-supplies: the rig INTEGRATES its oscillator clocks from the (strength, time) history it
@@ -2062,6 +2062,26 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         PoseRefresh = ReferenceBatchBuildPolicy.PoseRefreshTriggerCode
     }
 
+    /// <summary>Which key of a staged build no longer matches the frame: the first one in the order
+    /// <c>BatchBuildMatchesCurrent</c> tests them. Reported, like the reuse blocker, because a frame that drops a
+    /// staged build rebuilds every batch at once, and the blocker alone does not say which key changed.</summary>
+    internal enum StagedBuildMismatch
+    {
+        None = 0,
+        /// <summary>The state was not building into the staging set.</summary>
+        Target = 1,
+        /// <summary>Nothing is published for the staged build to replace.</summary>
+        NoPublishedBuild = 2,
+        /// <summary>A cull ran after the build started.</summary>
+        CullEpoch = 3,
+        Invalidation = 4,
+        RenderOrigin = 5,
+        StreamRouting = 6,
+        Widening = 7,
+        /// <summary>The mesh cache evicted or abandoned a mesh after the build started.</summary>
+        Eviction = 8
+    }
+
     internal enum BatchBuildPhase
     {
         None = 0,
@@ -2296,11 +2316,17 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
     /// <param name="liveMemoryPolicy">Opt-in for an interactive render; exact capture/export callers leave false.</param>
     /// <param name="liveMemoryGrowthBlocked">Watch hold for attributed mesh bytes; only effective for live policy.</param>
     /// <param name="maxMeshUploads">Per-pass cap on newly realized GPU meshes.</param>
+    /// <param name="nextRenderOrigin">
+    ///     The origin the caller moves to once batches are staged for it, when <paramref name="renderOrigin" /> came
+    ///     from <see cref="ResolveRenderOrigin" /> and is still the previous one. Batches built behind the published
+    ///     set are folded for this origin and publish in the first frame drawn at it. Null means this frame's origin.
+    /// </param>
     public int Render(
         Matrix4x4 viewProj, VisibilityCylinder cylinder, bool deferBlended, Matrix4x4? cullViewProj = null,
         Vector3 renderOrigin = default, CullCameraPose? cullCameraPose = null,
         Vector3? cameraPosition = null, Vector3? cameraForward = null,
-        bool liveMemoryPolicy = false, bool liveMemoryGrowthBlocked = false, int maxMeshUploads = int.MaxValue)
+        bool liveMemoryPolicy = false, bool liveMemoryGrowthBlocked = false, int maxMeshUploads = int.MaxValue,
+        Vector3? nextRenderOrigin = null)
     {
         if (_liveMemoryPolicy != liveMemoryPolicy)
         {
@@ -2567,6 +2593,10 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         // Sampled before LastStats.Reset() at the top of this method — see the note there for why
         // reading it here instead is a no-op that disables the debounce entirely.
         var streamingDrained = !streamingInFlightLastFrame;
+        // Batches staged behind the published set are folded for the origin the host moves to next
+        // (ReferenceRenderOriginHandover). A staged build folded for this frame's origin finishes and publishes
+        // here first.
+        var buildOrigin = nextRenderOrigin ?? renderOrigin;
         // A staged build indexes the live _cachedCullSurvivors / _cachedShadowOnlyCasters lists.
         // A bounds-only re-cull would clear those lists, change their epoch and restart a 100k+
         // sweep before it can ever publish. Hold ONLY the mesh-bounds generation while the cursor
@@ -2574,7 +2604,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         // a camera/filter/ring change still performs a fresh cull and invalidates the staged state.
         var stagedBuildPinsCullSnapshot = _batchBuildState is not null
                                           && BatchBuildMatchesCurrent(
-                                              _batchBuildState, renderOrigin, tolerant);
+                                              _batchBuildState, StagedBuildOrigin(renderOrigin, buildOrigin), tolerant);
         // C-2: a raised radius that keeps the count is a growth too; the growth generation makes it re-cull.
         var meshBoundsCurrent = (_cullCacheMeshRadiusCount == _meshLocalRadius.Count &&
                                  _cullCacheBoundsGrowthGeneration == _resolvedBoundsGrowthGeneration)
@@ -3147,12 +3177,25 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         // spread across frames while the complete published set keeps drawing. Every structural key
         // is checked independently: the first reported blocker may be soft even when a later gate
         // (origin, routing or eviction) also changed.
+        // While the host stays at the published origin, batches for its next origin are a refresh the published
+        // set can draw through. It decides only a frame nothing else blocks: every hard key below is still tested.
+        var originHandoverWanted = buildOrigin != renderOrigin;
         var refreshOnlyBlocker =
             reuseBlocker is BatchReuseBlocker.FrameCeiling or BatchReuseBlocker.MeshesMissing
             || meshBoundsOnlyCullRefresh
-            || poseRefreshDue;
+            || poseRefreshDue
+            || originHandoverWanted;
+        var stagedOrigin = StagedBuildOrigin(renderOrigin, buildOrigin);
+        var stagedBuildMismatch = _batchBuildState is null
+            ? StagedBuildMismatch.None
+            : ResolveStagedBuildMismatch(_batchBuildState, stagedOrigin, tolerant);
+        LastStats.ReferenceStagedBuildMismatch = (int)stagedBuildMismatch;
         var validStagedContinuation = _batchBuildState is not null
-                                      && BatchBuildMatchesCurrent(_batchBuildState, renderOrigin, tolerant);
+                                      && stagedBuildMismatch == StagedBuildMismatch.None;
+        // A staged build publishes only in a frame drawn at its origin, and the published set draws only at its own:
+        // a frame at another origin publishes before it draws, like a frame outside the published envelope.
+        var stagedForThisOrigin = validStagedContinuation && stagedOrigin == renderOrigin;
+        var publishedOriginLeft = _lastBuildValid && _lastBuildRenderOrigin != renderOrigin;
         var canBuildIncrementally = ReferenceBatchBuildPolicy.CanAmortize(
             streamingThrottled: throttled,
             refreshOnlyBlocker: refreshOnlyBlocker || validStagedContinuation,
@@ -3166,19 +3209,22 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                               || _lastBuildCullEpoch == _cullEpoch
                               || meshBoundsOnlyCullRefresh
                               || poseRefreshDue,
-            renderOriginMatches: _lastBuildRenderOrigin == renderOrigin,
+            renderOriginMatches: _lastBuildRenderOrigin == renderOrigin || stagedForThisOrigin,
             evictionGenerationMatches: _lastBuildEvictionGen == _meshCache.EvictionGeneration,
             streamRoutingMatches: _lastBuildStreamActive == _transparencyStreamActive);
         // A frame outside the published envelope publishes before it draws: by finishing the staged build of the
-        // newer cull whose envelope this frame's cull cache accepted, or synchronously.
+        // newer cull whose envelope this frame's cull cache accepted, or synchronously. So does a frame at another
+        // origin than the published set's, with the build staged for its origin.
         var buildMode = ReferenceBatchBuildPolicy.ResolveBuildMode(
-            canBuildIncrementally, publishedEnvelopeLeft, validStagedContinuation);
+            canBuildIncrementally, publishedEnvelopeLeft || publishedOriginLeft, stagedForThisOrigin);
+        // Only a frame that slices can stage the next origin's batches; any other keeps the published set as it is.
+        var originHandoverDue = originHandoverWanted && buildMode == ReferenceBatchBuildMode.Slice;
         var buildPublished = false;
         var incrementalAdvanced = false;
         var synchronousFallback = false;
         BatchBuildState? frameBuildState = null;
 
-        if (reuseBatches && !validStagedContinuation)
+        if (reuseBatches && !validStagedContinuation && !originHandoverDue)
         {
             // A completed publication is the only path that can make the gate reusable again. This is
             // defensive cleanup for a future policy change that might otherwise strand staging state.
@@ -3199,14 +3245,18 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                 var batchSliceStarted = Stopwatch.GetTimestamp();
                 incrementalAdvanced = true;
                 if (_batchBuildState is not null &&
-                    !BatchBuildMatchesCurrent(_batchBuildState, renderOrigin, tolerant))
+                    !BatchBuildMatchesCurrent(_batchBuildState, stagedOrigin, tolerant))
                 {
                     DiscardBatchBuild();
                 }
 
+                // A build started with nothing blocking reuse is the one for the host's next origin. Only a slice
+                // starts a build for another origin than this frame's; a finish-now frame has its own already.
                 _batchBuildState ??= StartBatchBuild(
-                    poseRefreshDue ? BatchReuseBlocker.PoseRefresh : reuseBlocker,
-                    renderOrigin,
+                    originHandoverDue && reuseBlocker == BatchReuseBlocker.None
+                        ? BatchReuseBlocker.RenderOrigin
+                        : poseRefreshDue ? BatchReuseBlocker.PoseRefresh : reuseBlocker,
+                    buildMode == ReferenceBatchBuildMode.Slice ? buildOrigin : renderOrigin,
                     tolerant,
                     frameCameraPosition,
                     frameCameraForward);
@@ -3230,6 +3280,8 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                 var stagedSeconds = Stopwatch.GetElapsedTime(frameBuildState.StartTimestamp).TotalSeconds;
                 var stagedFraction = BatchBuildProcessed(frameBuildState)
                                      / (double)Math.Max(BatchBuildTotal(frameBuildState), 1);
+                // A build for the host's next origin was complete before this frame and only waited for it.
+                var stagedWasComplete = frameBuildState.Phase == BatchBuildPhase.Complete;
                 var advance = AdvanceBatchBuild(
                     frameBuildState,
                     cmd,
@@ -3251,6 +3303,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                     // Logical eviction removes a mesh from visibility even while residency pins
                     // preserve its submitted uses. Rebuild a stable set before this frame draws.
                     synchronousFallback = true;
+                    LastStats.ReferenceStagedBuildMismatch = (int)StagedBuildMismatch.Eviction;
                     DiscardBatchBuild();
                     if (TryCompleteSynchronousBatchBuild(
                             reuseBlocker,
@@ -3284,9 +3337,16 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                         reuseBatches = false;
                     }
                 }
+                else if (advance == BatchBuildAdvanceResult.Complete
+                         && frameBuildState.RenderOrigin != renderOrigin)
+                {
+                    // Built for the origin the host moves to: ResolveRenderOrigin now reports it complete, the next
+                    // frame is drawn at that origin and publishes it. The published set draws this frame.
+                    reuseBatches = true;
+                }
                 else if (advance == BatchBuildAdvanceResult.Complete)
                 {
-                    var finishedEarly = buildMode == ReferenceBatchBuildMode.FinishNow;
+                    var finishedEarly = buildMode == ReferenceBatchBuildMode.FinishNow && !stagedWasComplete;
                     if (frameBuildState.Trigger == BatchReuseBlocker.PoseRefresh)
                     {
                         // A completion inside the budget measures the whole staged build. A finish-now completion
@@ -3571,19 +3631,85 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         };
     }
 
+    /// <summary>
+    ///     The render origin the host should draw this frame at: <paramref name="snappedOrigin" />, or the origin of
+    ///     the published batches while batches for the snapped one are being staged
+    ///     (<see cref="ReferenceRenderOriginHandover" />). The host passes the result to <c>Render</c> as
+    ///     <c>renderOrigin</c> and the snapped origin as <c>nextRenderOrigin</c>.
+    /// </summary>
+    internal Vector3 ResolveRenderOrigin(Vector3 snappedOrigin, Vector3 cameraPosition, float gridSize)
+    {
+        // An eviction since the publication, or since a staged build began, makes this frame rebuild every batch
+        // whatever its origin: such a frame takes the snapped origin, so the rebuild is not repeated for it.
+        var evictionGeneration = _meshCache.EvictionGeneration;
+        return ReferenceRenderOriginHandover.Resolve(
+            snappedOrigin,
+            cameraPosition,
+            gridSize,
+            publishedValid: BatchReuseEnabled && _lastBuildValid && _lastBuildEvictionGen == evictionGeneration,
+            _lastBuildRenderOrigin,
+            stagedComplete: _batchBuildState is { Phase: BatchBuildPhase.Complete } staged
+                            && staged.StartEvictionGeneration == evictionGeneration,
+            _batchBuildState?.RenderOrigin ?? default);
+    }
+
+    /// <summary>The origin the staged build is held to: its own while that is the origin the host moves to next,
+    /// otherwise this frame's.</summary>
+    private Vector3 StagedBuildOrigin(Vector3 renderOrigin, Vector3 buildOrigin) =>
+        _batchBuildState is { } state && state.RenderOrigin == buildOrigin ? buildOrigin : renderOrigin;
+
     private bool BatchBuildMatchesCurrent(
         BatchBuildState state,
         Vector3 renderOrigin,
         bool widened)
     {
-        return ReferenceEquals(state.Target, _stagingBatchSet)
-               && _lastBuildValid
-               && state.CullEpoch == _cullEpoch
-               && state.InvalidationGeneration == _batchInvalidationGeneration
-               && state.RenderOrigin == renderOrigin
-               && state.StreamActive == _transparencyStreamActive
-               && state.Widened == widened
-               && state.StartEvictionGeneration == _meshCache.EvictionGeneration;
+        return ResolveStagedBuildMismatch(state, renderOrigin, widened) == StagedBuildMismatch.None;
+    }
+
+    /// <summary>The first key of a staged build that no longer matches this frame; None when it may continue.</summary>
+    private StagedBuildMismatch ResolveStagedBuildMismatch(
+        BatchBuildState state,
+        Vector3 renderOrigin,
+        bool widened)
+    {
+        if (!ReferenceEquals(state.Target, _stagingBatchSet))
+        {
+            return StagedBuildMismatch.Target;
+        }
+
+        if (!_lastBuildValid)
+        {
+            return StagedBuildMismatch.NoPublishedBuild;
+        }
+
+        if (state.CullEpoch != _cullEpoch)
+        {
+            return StagedBuildMismatch.CullEpoch;
+        }
+
+        if (state.InvalidationGeneration != _batchInvalidationGeneration)
+        {
+            return StagedBuildMismatch.Invalidation;
+        }
+
+        if (state.RenderOrigin != renderOrigin)
+        {
+            return StagedBuildMismatch.RenderOrigin;
+        }
+
+        if (state.StreamActive != _transparencyStreamActive)
+        {
+            return StagedBuildMismatch.StreamRouting;
+        }
+
+        if (state.Widened != widened)
+        {
+            return StagedBuildMismatch.Widening;
+        }
+
+        return state.StartEvictionGeneration == _meshCache.EvictionGeneration
+            ? StagedBuildMismatch.None
+            : StagedBuildMismatch.Eviction;
     }
 
     private BatchBuildAdvanceResult AdvanceBatchBuild(
@@ -4816,7 +4942,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
 
     /// <summary>
     ///     3D-8: draws the blended (transparent) reference submeshes accumulated by the most recent
-    ///     <see cref="Render(Matrix4x4, VisibilityCylinder, bool, Matrix4x4?, Vector3, CullCameraPose?, Vector3?, Vector3?, bool, bool, int)" /> with <c>deferBlended: true</c>. Called AFTER the water pass so water
+    ///     <see cref="Render(Matrix4x4, VisibilityCylinder, bool, Matrix4x4?, Vector3, CullCameraPose?, Vector3?, Vector3?, bool, bool, int, Vector3?)" /> with <c>deferBlended: true</c>. Called AFTER the water pass so water
     ///     never paints over transparent meshes. The water pass rebinds <c>PerFrameCbv</c> to its own
     ///     uniforms (and may change topology), so this re-establishes the reference per-frame state
     ///     before issuing the blended draws. With a scene-depth SRV the host leaves the DSV unbound;
@@ -8049,7 +8175,7 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
 
     /// <summary>
     ///     Draws the depth-writing blend submeshes (effects-folder foliage the engine marks ZBuffer_Write,
-    ///     e.g. NVSeaPlant02) accumulated by the most recent <see cref="Render(Matrix4x4, VisibilityCylinder, bool, Matrix4x4?, Vector3, CullCameraPose?, Vector3?, Vector3?, bool, bool, int)" />.
+    ///     e.g. NVSeaPlant02) accumulated by the most recent <see cref="Render(Matrix4x4, VisibilityCylinder, bool, Matrix4x4?, Vector3, CullCameraPose?, Vector3?, Vector3?, bool, bool, int, Vector3?)" />.
     ///     Unlike <see cref="DrawBlended" /> these run INLINE — after the opaque batches but before the
     ///     water pass — with a depth-WRITING blend PSO, so the water surface occludes them from above
     ///     instead of them painting over it. Sorted back-to-front so overlapping cards blend correctly.

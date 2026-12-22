@@ -272,6 +272,7 @@ internal static class RendererProfilerTrace
         Add("refPublishedEnvelopeLeft", stats.ReferencePublishedEnvelopeLeft);
         Add("refStagedBuildFinishedEarly", stats.ReferenceStagedBuildFinishedEarly);
         Add("refDiscardedBuildTrigger", stats.ReferenceDiscardedBuildTrigger);
+        Add("refStagedBuildMismatch", stats.ReferenceStagedBuildMismatch);
         Add("refPublishedBuildFrames", stats.ReferencePublishedBuildFrames);
         Add("refPublishedSlackLeft", stats.ReferencePublishedSlackLeft);
         Add("refPoseRefreshEstimateMs", stats.ReferencePoseRefreshEstimateMilliseconds);
