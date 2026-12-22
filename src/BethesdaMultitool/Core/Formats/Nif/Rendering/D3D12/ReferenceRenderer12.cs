@@ -1033,7 +1033,8 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         foreach (var cell in EnumerateVisibleCells(
                      new VisibilityCylinder(new Vector3(cameraX, cameraY, cameraZ), scanRadius)))
         {
-            var placements = _renderCache.GetPlacementList(cell);
+            // The ranking reads no grass, so a cell baked without its grass stays that way.
+            var placements = _renderCache.GetPlacementListGrassOptional(cell);
             for (var i = 0; i < placements.Length; i++)
             {
                 var r = placements[i];
@@ -2990,8 +2991,10 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
                 _cullCellScratch.Add(cell);
             }
 
-            // Cells seen for the first time, before the partitions below, which hand out cells in fixed runs.
-            _renderCache.BuildMissingPlacementIndexes(_cullCellScratch, ParallelCullEnabled ? MaxCullPartitions : 1);
+            // Cells seen for the first time, and cells that came within the grass reach and were baked without
+            // their grass, before the partitions below, which hand out cells in fixed runs.
+            _renderCache.BuildMissingPlacementIndexes(
+                _cullCellScratch, ParallelCullEnabled ? MaxCullPartitions : 1, cullX, cullY, grassReachSquared);
 
             // The establishment is the turn-stutter spike: it re-tests every candidate in the visible
             // square (~217k at 16 cells) whenever the pose leaves the cached tolerance, and it is the
@@ -6004,8 +6007,14 @@ internal sealed partial class ReferenceRenderer12 : Abstractions.IReferenceRende
         var indexExisted = renderCache.HasPlacementIndex(cell);
         var reach = ((request.Radius + WorldGridConstants.CellSize) * SquareBroadphaseFactor) +
                     (request.Slack * ReferenceMemoryCensusPolicy12.RadialSlackFactor);
+        // The grass reach is the filter's own (IncludeInMemoryCensus), from the census origin: a cell with no grass
+        // within it may answer without its grass.
+        var grassReachSquared = GrassDistanceCullPolicy.ReachSquared(
+            in _grassDistanceEnvelope, request.Radius,
+            request.Slack * ReferenceMemoryCensusPolicy12.RadialSlackFactor);
         renderCache.QueryPlacementCandidates(
-            cell, request.Origin.X, request.Origin.Y, reach, null, 0f, destination, 0f);
+            cell, request.Origin.X, request.Origin.Y, reach, null, 0f, destination, 0f,
+            grassReachSquared: grassReachSquared);
         return indexExisted;
     }
 

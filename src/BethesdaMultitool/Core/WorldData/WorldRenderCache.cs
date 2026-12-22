@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Numerics;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.Esm.Models;
 using BethesdaMultitool.Core.Formats.Esm.Models.Records.Misc;
@@ -43,6 +44,14 @@ internal sealed class WorldRenderCache : ITrackableResource
 
     private readonly ConcurrentDictionary<CellRecord, RenderableReference[]> _placements =
         new(ReferenceEqualityComparer.Instance);
+
+    // A cell's list while its grass is left out (GetPlacementListGrassOptional). The full list replaces it, and the
+    // cell is then in _placements only.
+    private readonly ConcurrentDictionary<CellRecord, RenderableReference[]> _placementsWithoutGrass =
+        new(ReferenceEqualityComparer.Instance);
+
+    // GrassCellReach.OutsideCellMargin, kept with the game and grass records it was computed from.
+    private GrassMargin? _grassMargin;
 
     // Per mesh, the largest resolved-bounds terms over every installed placement index (C.4); merged at install.
     private readonly ConcurrentDictionary<uint, ReferencePlacementMeshGroup> _meshBoundsTerms = new();
@@ -284,7 +293,8 @@ internal sealed class WorldRenderCache : ITrackableResource
     ///     under a build race two threads construct, one installs, and only the installer counts.
     ///     Counting the loser would overstate the total by a whole product with nothing ever
     ///     subtracting it (these maps are append-only for the session, except the Fallout 4 cells
-    ///     with XCRI that <see cref="SetCombinedArt" /> removes through <see cref="TrackRemoved" />).
+    ///     with XCRI that <see cref="SetCombinedArt" /> removes through <see cref="TrackRemoved" />, and a
+    ///     list or index made without a cell's grass, which the one with its grass replaces the same way).
     /// </summary>
     private void TrackInstalled(long bytes)
     {
@@ -420,14 +430,142 @@ internal sealed class WorldRenderCache : ITrackableResource
             return GetCombinedArtPlacementList(cell);
         }
 
-        var built = BuildPlacementList(cell, out _);
-        if (_placements.TryAdd(cell, built))
+        // A cell baked without its grass is baked again in full, around the grass made here. Its list is then the
+        // one a first bake with the grass gives, entry for entry: two placements of one model in one bucket land in
+        // the order the sort leaves them, and that depends on every entry of the list (ReferencePlacementOrder). A
+        // cell that turns out to have no grass keeps the array it has, which holds what its full bake would.
+        RenderableReference[] built;
+        if (_placementsWithoutGrass.TryGetValue(cell, out var withoutGrass))
         {
-            TrackInstalled((long)built.Length * Unsafe.SizeOf<RenderableReference>());
+            var grass = BuildGrassPlacements(cell);
+            built = grass.Count == 0 ? withoutGrass : BuildPlacementList(cell, true, out _, grass);
+        }
+        else
+        {
+            built = BuildPlacementList(cell, true, out _);
+        }
+
+        if (!_placements.TryAdd(cell, built))
+        {
+            return _placements[cell];
+        }
+
+        TrackInstalled(PlacementBytes(built));
+        ReleaseListWithoutGrass(cell);
+        return built;
+    }
+
+    /// <summary>
+    ///     <see cref="GetPlacementList" /> for a caller that reads no grass, or none of this cell's: every other
+    ///     placement in the same order, and the cell's grass only when some caller has needed it before. Grass is by
+    ///     far the largest part of an exterior cell's list and of the time its bake takes (in Skyrim Special Edition
+    ///     583,000 of the placements of a 16-cell view, and 97% of the bake), and it is drawn only within the grass
+    ///     distance, so the cells beyond it are baked without it. What such a cell returns here holds every entry of
+    ///     its full list but the grass. Two placements of one model in one bucket may stand the other way round than
+    ///     in the full list (<see cref="ReferencePlacementOrder" />).
+    /// </summary>
+    /// <param name="cell">The cell.</param>
+    /// <returns>The cell's list, with or without its grass. It is never written after it is built.</returns>
+    internal RenderableReference[] GetPlacementListGrassOptional(CellRecord cell)
+    {
+        if (_placements.TryGetValue(cell, out var full))
+        {
+            return full;
+        }
+
+        if (!CanDeferGrass(cell))
+        {
+            return GetPlacementList(cell);
+        }
+
+        if (_placementsWithoutGrass.TryGetValue(cell, out var existing))
+        {
+            return existing;
+        }
+
+        var built = BuildPlacementList(cell, false, out _);
+        if (_placementsWithoutGrass.TryAdd(cell, built))
+        {
+            TrackInstalled(PlacementBytes(built));
+            // The full list may have been installed since the first look, after its installer looked for a list to
+            // release. Then this one is released here.
+            if (_placements.TryGetValue(cell, out full))
+            {
+                ReleaseListWithoutGrass(cell);
+                return full;
+            }
+
             return built;
         }
 
-        return _placements[cell];
+        if (_placements.TryGetValue(cell, out full))
+        {
+            return full;
+        }
+
+        return _placementsWithoutGrass.TryGetValue(cell, out existing) ? existing : GetPlacementList(cell);
+    }
+
+    /// <summary>
+    ///     Whether a query from this viewer needs the cell's grass baked: false only when no grass origin of the cell
+    ///     can lie within the grass reach (<see cref="GrassCellReach" />).
+    /// </summary>
+    /// <param name="cell">The cell.</param>
+    /// <param name="centerX">The viewer's X.</param>
+    /// <param name="centerY">The viewer's Y.</param>
+    /// <param name="grassReachSquared">The squared horizontal distance beyond which the caller rejects every grass
+    /// placement; positive infinity for a caller that reads all grass.</param>
+    /// <returns>Whether the cell's list must hold its grass.</returns>
+    internal bool WantsGrass(CellRecord cell, float centerX, float centerY, float grassReachSquared)
+    {
+        if (float.IsPositiveInfinity(grassReachSquared) || cell.GridX is not int gridX || cell.GridY is not int gridY)
+        {
+            return true;
+        }
+
+        var cellSize = cell.CellWorldSize > 0f ? cell.CellWorldSize : WorldGridConstants.CellSize;
+        return GrassCellReach.MayReach(
+            gridX, gridY, cellSize, GrassOutsideCellMargin(), centerX, centerY, grassReachSquared);
+    }
+
+    /// <summary>
+    ///     Whether the cell's bake has a grass scatter that can be left out: an exterior cell of a game whose grass
+    ///     ends at a distance, with the land texture and grass records present. A game that draws its grass at any
+    ///     distance (Fallout 4) bakes every cell in full, as does a Fallout 4 cell with XCRI, whose list installs
+    ///     under the art source's generation.
+    /// </summary>
+    private bool CanDeferGrass(CellRecord cell)
+    {
+        return cell.GridX is not null && cell.GridY is not null && !IsCombinedArtCell(cell) &&
+               LandTextureIndex is { Count: > 0 } && GrassIndex is { Count: > 0 } &&
+               GrassScatterProfile.ForGame(Game) is { Supported: true, DistanceEnvelope.Enabled: true };
+    }
+
+    private float GrassOutsideCellMargin()
+    {
+        var grasses = GrassIndex;
+        var game = Game;
+        var margin = Volatile.Read(ref _grassMargin);
+        if (margin is null || margin.Game != game || !ReferenceEquals(margin.Grasses, grasses))
+        {
+            margin = new GrassMargin(game, grasses, GrassCellReach.OutsideCellMargin(game, grasses));
+            Volatile.Write(ref _grassMargin, margin);
+        }
+
+        return margin.Value;
+    }
+
+    private void ReleaseListWithoutGrass(CellRecord cell)
+    {
+        if (_placementsWithoutGrass.TryRemove(cell, out var replaced))
+        {
+            TrackRemoved(PlacementBytes(replaced));
+        }
+    }
+
+    private static long PlacementBytes(RenderableReference[] placements)
+    {
+        return (long)placements.Length * Unsafe.SizeOf<RenderableReference>();
     }
 
     /// <summary>
@@ -545,7 +683,7 @@ internal sealed class WorldRenderCache : ITrackableResource
         while (true)
         {
             var generation = Interlocked.Read(ref _combinedArtGeneration);
-            var built = BuildPlacementList(cell, out var hiddenCenters);
+            var built = BuildPlacementList(cell, true, out var hiddenCenters);
             lock (_combinedArtLock)
             {
                 if (_placements.TryGetValue(cell, out var raced))
@@ -715,6 +853,14 @@ internal sealed class WorldRenderCache : ITrackableResource
     /// <returns>Whether the cell's index exists.</returns>
     internal bool HasPlacementIndex(CellRecord cell) => _placementSpatialIndexes.ContainsKey(cell);
 
+    /// <summary>Whether the cell's index exists and, where its grass is wanted, describes the list with its grass.</summary>
+    private bool HasPlacementIndex(CellRecord cell, bool wantGrass)
+    {
+        return _placementSpatialIndexes.TryGetValue(cell, out var index) &&
+               (!wantGrass || !CanDeferGrass(cell) ||
+                (_placements.TryGetValue(cell, out var full) && ReferenceEquals(index.Placements, full)));
+    }
+
     /// <summary>
     ///     Returns this cell's static-mesh references whose cached aggregate bucket bounds may
     ///     intersect the current reference visibility volume. The renderer still runs exact
@@ -723,6 +869,11 @@ internal sealed class WorldRenderCache : ITrackableResource
     ///     <para>
     ///         <paramref name="ringRadius" /> keeps buckets inside the sun-shadow caster ring even when
     ///         the frustum rejects them — see the <c>Query</c> overload it forwards to.
+    ///     </para>
+    ///     <para>
+    ///         <paramref name="grassReachSquared" /> is the squared horizontal distance from the center beyond which
+    ///         the caller rejects every grass placement. A cell with no grass within it may answer without its grass
+    ///         (<see cref="WantsGrass" />); nothing else is left out. Positive infinity always gives the grass.
     ///     </para>
     /// </summary>
     internal int QueryPlacementCandidates(
@@ -736,9 +887,10 @@ internal sealed class WorldRenderCache : ITrackableResource
         float ringRadius = 0f,
         Dictionary<uint, float>? resolvedLocalRadius = null,
         float maxResolvedLocalRadius = 0f,
-        ReferencePlacementQueryCounters? counters = null)
+        ReferencePlacementQueryCounters? counters = null,
+        float grassReachSquared = float.PositiveInfinity)
     {
-        var index = GetPlacementIndex(cell);
+        var index = GetPlacementIndex(cell, WantsGrass(cell, centerX, centerY, grassReachSquared));
         index.Query(centerX, centerY, radius, frustum, frustumMargin, destination, ringRadius, resolvedLocalRadius,
             maxResolvedLocalRadius, counters);
         return index.Count;
@@ -763,7 +915,8 @@ internal sealed class WorldRenderCache : ITrackableResource
     /// <param name="maxResolvedLocalRadius">The largest value that dictionary holds (or more).</param>
     /// <param name="counters">Optional counts of the resolved-bounds stage.</param>
     /// <param name="grassReachSquared">The squared horizontal distance beyond which the caller rejects every grass
-    /// placement (<c>GrassDistanceCullPolicy.ReachSquared</c>); positive infinity leaves no grass out.</param>
+    /// placement (<c>GrassDistanceCullPolicy.ReachSquared</c>); positive infinity leaves no grass out. A cell with
+    /// no grass within it answers from its list without grass (<see cref="WantsGrass" />).</param>
     /// <returns>The cell's placement array; each range added points into it. It is never written after it is built,
     /// so a caller may keep it and must not change it.</returns>
     internal RenderableReference[] QueryPlacementRanges(
@@ -781,7 +934,7 @@ internal sealed class WorldRenderCache : ITrackableResource
         ReferencePlacementQueryCounters? counters = null,
         float grassReachSquared = float.PositiveInfinity)
     {
-        var index = GetPlacementIndex(cell);
+        var index = GetPlacementIndex(cell, WantsGrass(cell, centerX, centerY, grassReachSquared));
         candidateCount = index.QueryRanges(centerX, centerY, radius, frustum, frustumMargin, destination, ringRadius,
             resolvedLocalRadius, maxResolvedLocalRadius, counters, grassReachSquared);
         return index.Placements;
@@ -793,18 +946,27 @@ internal sealed class WorldRenderCache : ITrackableResource
     ///     unvisited cells took 446 ms of one frame when the cull's two partitions built them as they reached them.
     ///     A cell's result does not depend on which thread builds it or in which order. The calling thread takes part,
     ///     and its join does not pump messages.
+    ///     <para>
+    ///         The three grass arguments are those of the queries that follow. A cell whose grass they want, and whose
+    ///         index was made without it, counts as missing: its grass is baked and its index replaced here.
+    ///     </para>
     /// </summary>
     /// <param name="cells">The cells about to be queried.</param>
     /// <param name="maxWorkers">The most threads to use, the caller's included.</param>
-    /// <returns>How many cells had no index.</returns>
-    internal int BuildMissingPlacementIndexes(IReadOnlyList<CellRecord> cells, int maxWorkers)
+    /// <param name="centerX">The viewer's X in the queries that follow.</param>
+    /// <param name="centerY">The viewer's Y in the queries that follow.</param>
+    /// <param name="grassReachSquared">Their squared grass reach; positive infinity wants every cell's grass.</param>
+    /// <returns>How many cells had no index, or none with the grass that is wanted.</returns>
+    internal int BuildMissingPlacementIndexes(IReadOnlyList<CellRecord> cells, int maxWorkers, float centerX = 0f,
+        float centerY = 0f, float grassReachSquared = float.PositiveInfinity)
     {
-        List<CellRecord>? missing = null;
+        List<(CellRecord Cell, bool WantGrass)>? missing = null;
         for (var i = 0; i < cells.Count; i++)
         {
-            if (!HasPlacementIndex(cells[i]))
+            var wantGrass = WantsGrass(cells[i], centerX, centerY, grassReachSquared);
+            if (!HasPlacementIndex(cells[i], wantGrass))
             {
-                (missing ??= []).Add(cells[i]);
+                (missing ??= []).Add((cells[i], wantGrass));
             }
         }
 
@@ -818,34 +980,65 @@ internal sealed class WorldRenderCache : ITrackableResource
         {
             for (var i = Interlocked.Increment(ref next); i < missing.Count; i = Interlocked.Increment(ref next))
             {
-                GetPlacementIndex(missing[i]);
+                GetPlacementIndex(missing[i].Cell, missing[i].WantGrass);
             }
         });
         return missing.Count;
     }
 
-    private ReferencePlacementSpatialIndex GetPlacementIndex(CellRecord cell)
+    /// <summary>
+    ///     The cell's index, built when it has none. With <paramref name="wantGrass" /> the index describes the cell's
+    ///     full list; without it the index may describe the list without grass. An index always carries the exact
+    ///     array its ranges point into (<see cref="ReferencePlacementSpatialIndex.Placements" />), so a reader has
+    ///     list and index as one pair whichever of the two it gets.
+    /// </summary>
+    private ReferencePlacementSpatialIndex GetPlacementIndex(CellRecord cell, bool wantGrass)
     {
-        if (_placementSpatialIndexes.TryGetValue(cell, out var index))
+        while (true)
         {
-            return index;
-        }
+            if (_placementSpatialIndexes.TryGetValue(cell, out var index))
+            {
+                if (!wantGrass || !CanDeferGrass(cell))
+                {
+                    return index;
+                }
 
-        if (IsCombinedArtCell(cell))
-        {
-            // A Fallout 4 cell with XCRI: installed under the art source's generation, as its list is.
-            return GetCombinedArtSpatialIndex(cell);
-        }
+                // GetPlacementList bakes a cell in full that was baked without its grass. A cell that has no
+                // grass keeps its array, and this index with it.
+                var full = GetPlacementList(cell);
+                if (ReferenceEquals(index.Placements, full))
+                {
+                    return index;
+                }
 
-        var mine = ReferencePlacementSpatialIndex.Build(GetPlacementList(cell));
-        if (!_placementSpatialIndexes.TryAdd(cell, mine))
-        {
-            return _placementSpatialIndexes[cell];
-        }
+                var withGrass = ReferencePlacementSpatialIndex.Build(full);
+                if (_placementSpatialIndexes.TryUpdate(cell, withGrass, index))
+                {
+                    TrackRemoved(index.EstimatedBytes);
+                    TrackInstalled(withGrass.EstimatedBytes);
+                    MergeMeshBoundsTerms(withGrass);
+                    return withGrass;
+                }
 
-        TrackInstalled(mine.EstimatedBytes);
-        MergeMeshBoundsTerms(mine);
-        return mine;
+                // Another thread replaced the index first: read it again.
+                continue;
+            }
+
+            if (IsCombinedArtCell(cell))
+            {
+                // A Fallout 4 cell with XCRI: installed under the art source's generation, as its list is.
+                return GetCombinedArtSpatialIndex(cell);
+            }
+
+            var mine = ReferencePlacementSpatialIndex.Build(
+                wantGrass ? GetPlacementList(cell) : GetPlacementListGrassOptional(cell));
+            if (_placementSpatialIndexes.TryAdd(cell, mine))
+            {
+                TrackInstalled(mine.EstimatedBytes);
+                MergeMeshBoundsTerms(mine);
+                return mine;
+            }
+        }
     }
 
     /// <summary>
@@ -878,7 +1071,11 @@ internal sealed class WorldRenderCache : ITrackableResource
         }
     }
 
-    private RenderableReference[] BuildPlacementList(CellRecord cell, out Vector3[]? hiddenCenters)
+    private RenderableReference[] BuildPlacementList(
+        CellRecord cell,
+        bool includeGrass,
+        out Vector3[]? hiddenCenters,
+        IReadOnlyList<RenderableReference>? bakedGrass = null)
     {
         hiddenCenters = null;
         var categoryIndex = CategoryIndex;
@@ -1025,60 +1222,66 @@ internal sealed class WorldRenderCache : ITrackableResource
         }
 
         // LAND/GRAS is not represented by REFR records. Scatter it into the same instanced-reference
-        // funnel so every shared grass NIF still resolves once and draws as one model batch.
-        if (GrassScatterProfile.ForGame(Game).Supported &&
-            LandTextureIndex is { Count: > 0 } landTextures && GrassIndex is { Count: > 0 } grasses)
+        // funnel so every shared grass NIF still resolves once and draws as one model batch. A caller
+        // that has made the scatter already hands it in.
+        if (includeGrass && (bakedGrass ?? BuildGrassPlacements(cell)) is { Count: > 0 } grassPlacements)
         {
-            var terrain = GetTerrain(cell);
-            if (terrain.HasTerrain)
-            {
-                // Oblivion: a candidate the jitter moved onto a neighbor cell stands on that cell's LAND (OB-GRASS).
-                Func<int, int, (CellRecord Cell, float[] Heights)?>? neighborCell = null;
-                if (Game == BethesdaGame.Oblivion && ExteriorCellsByGrid is { } exteriorCells &&
-                    cell.WorldspaceFormId is { } worldFormId)
-                {
-                    neighborCell = (neighborX, neighborY) =>
-                        exteriorCells.TryGetValue((worldFormId, neighborX, neighborY), out var neighbor) &&
-                        GetTerrain(neighbor) is { HasTerrain: true } neighborTerrain
-                            ? (neighbor, neighborTerrain.Heights)
-                            : null;
-                }
-
-                var grassPlacements = GrassPlacementBuilder.Build(
-                    cell,
-                    terrain.Heights,
-                    landTextures,
-                    grasses,
-                    Game,
-                    GetGrassWaterHeight(cell, DefaultWaterHeight, DefaultWaterRequiresCellHasWater),
-                    neighborCell);
-                if (grassPlacements.Count > 0) built.AddRange(grassPlacements);
-            }
+            built.AddRange(grassPlacements);
         }
 
-        // Sorted by (spatial bucket, ModelPath). The ModelPath half is the original reason: adjacent
-        // REFRs of the same model (road segments, fence posts, lamp poles) collapse into a single
-        // texture bind in ReferenceRenderer.BindSrvIfChanged, and identical paths still land together
-        // WITHIN a bucket. The bucket half is what lets ReferencePlacementSpatialIndex describe each
-        // bucket as a RANGE over this very array instead of copying every placement into a per-bucket
-        // array - the struct payload of the whole worldspace was resident twice.
+        // In list order (ReferencePlacementOrder): spatial bucket, then ModelPath. The
+        // bucket half is what lets ReferencePlacementSpatialIndex describe each bucket as a RANGE over
+        // this very array instead of copying every placement into a per-bucket array - the struct
+        // payload of the whole worldspace was resident twice.
         //
         // Sorting HERE rather than inside the index is deliberate: the array is published to other
         // threads through a ConcurrentDictionary the moment it is cached, and two threads racing to
         // build the index would otherwise sort the same array concurrently.
-        built.Sort(static (a, b) =>
-        {
-            var ak = ReferencePlacementSpatialIndex.BucketKeyOf(a);
-            var bk = ReferencePlacementSpatialIndex.BucketKeyOf(b);
-            var byX = ak.bx.CompareTo(bk.bx);
-            if (byX != 0) return byX;
-            var byY = ak.by.CompareTo(bk.by);
-            return byY != 0 ? byY : string.CompareOrdinal(a.ModelPath, b.ModelPath);
-        });
-        return built.Count == 0
-            ? Array.Empty<RenderableReference>()
-            : built.ToArray();
+        return ReferencePlacementOrder.Sort(CollectionsMarshal.AsSpan(built));
     }
+
+    /// <summary>
+    ///     The cell's grass scatter, in the order the scatter makes it; empty for a game without one, a cell without
+    ///     terrain, and when the land texture or grass records are missing.
+    /// </summary>
+    private IReadOnlyList<RenderableReference> BuildGrassPlacements(CellRecord cell)
+    {
+        if (!GrassScatterProfile.ForGame(Game).Supported ||
+            LandTextureIndex is not { Count: > 0 } landTextures || GrassIndex is not { Count: > 0 } grasses)
+        {
+            return [];
+        }
+
+        var terrain = GetTerrain(cell);
+        if (!terrain.HasTerrain)
+        {
+            return [];
+        }
+
+        // Oblivion: a candidate the jitter moved onto a neighbor cell stands on that cell's LAND (OB-GRASS).
+        Func<int, int, (CellRecord Cell, float[] Heights)?>? neighborCell = null;
+        if (Game == BethesdaGame.Oblivion && ExteriorCellsByGrid is { } exteriorCells &&
+            cell.WorldspaceFormId is { } worldFormId)
+        {
+            neighborCell = (neighborX, neighborY) =>
+                exteriorCells.TryGetValue((worldFormId, neighborX, neighborY), out var neighbor) &&
+                GetTerrain(neighbor) is { HasTerrain: true } neighborTerrain
+                    ? (neighbor, neighborTerrain.Heights)
+                    : null;
+        }
+
+        return GrassPlacementBuilder.Build(
+            cell,
+            terrain.Heights,
+            landTextures,
+            grasses,
+            Game,
+            GetGrassWaterHeight(cell, DefaultWaterHeight, DefaultWaterRequiresCellHasWater),
+            neighborCell);
+    }
+
+    /// <summary><see cref="GrassCellReach.OutsideCellMargin" /> with the inputs it was computed from.</summary>
+    private sealed record GrassMargin(BethesdaGame Game, IReadOnlyDictionary<uint, GrassRecord>? Grasses, float Value);
 
     /// <summary>
     ///     Every exterior cell of <paramref name="worlds" /> with a grid position and a worldspace, keyed by (worldspace,
@@ -1208,7 +1411,7 @@ internal sealed class ReferencePlacementSpatialIndex
         ((long)_grassRuns.Length * 8);
 
     /// <summary>The bucket a placement belongs to. Shared with the sort that groups them.</summary>
-    internal static (int bx, int by) BucketKeyOf(RenderableReference placement)
+    internal static (int bx, int by) BucketKeyOf(in RenderableReference placement)
     {
         return BucketKey(placement.BoundsCenter.X, placement.BoundsCenter.Y);
     }
@@ -1217,7 +1420,7 @@ internal sealed class ReferencePlacementSpatialIndex
     ///     Describes <paramref name="placements" /> as bucket ranges.
     ///     <para>
     ///         <b>Requires the array to be grouped by bucket already.</b> <c>BuildPlacementList</c>
-    ///         sorts it that way. This detects runs rather than grouping, so an ungrouped array does
+    ///         sorts it that way (<see cref="ReferencePlacementOrder" />). This detects runs rather than grouping, so an ungrouped array does
     ///         not fail - it silently yields many small buckets with repeated keys, which is slower
     ///         but still correct. That is why the ordering lives with the sort comparer, next to a
     ///         comment saying so, rather than being assumed here.
