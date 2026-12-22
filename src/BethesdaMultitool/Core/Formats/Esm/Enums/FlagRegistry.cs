@@ -325,7 +325,7 @@ public static class FlagRegistry
 
     public static readonly FlagBit[] BookFlags =
     [
-        new(0x01, "Teaches Skill"),
+        new(0x01, "Scroll"),
         new(0x02, "Can't Be Taken")
     ];
 

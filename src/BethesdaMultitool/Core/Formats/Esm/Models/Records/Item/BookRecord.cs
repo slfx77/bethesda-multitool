@@ -6,6 +6,9 @@ namespace BethesdaMultitool.Core.Formats.Esm.Models.Records.Item;
 /// </summary>
 public record BookRecord : IReflectedEsmModel
 {
+    /// <summary>The skill byte of a book that teaches nothing (-1 as the game reads it).</summary>
+    public const byte NoSkill = 0xFF;
+
     /// <summary>FormID of the book record.</summary>
     public uint FormId { get; init; }
 
@@ -27,11 +30,11 @@ public record BookRecord : IReflectedEsmModel
     /// <summary>Weight.</summary>
     public float Weight { get; init; }
 
-    /// <summary>Book flags (teaches skill, etc.).</summary>
+    /// <summary>Book flags (0x01 scroll, 0x02 can't be taken).</summary>
     public byte Flags { get; init; }
 
-    /// <summary>Skill taught by this book (if any).</summary>
-    public byte SkillTaught { get; init; }
+    /// <summary>The skill this book teaches, numbered from Barter, or <see cref="NoSkill" />.</summary>
+    public byte SkillTaught { get; init; } = NoSkill;
 
     /// <summary>Model path.</summary>
     public string? ModelPath { get; init; }
@@ -60,6 +63,9 @@ public record BookRecord : IReflectedEsmModel
     /// <summary>Whether the record was detected as big-endian (Xbox 360).</summary>
     public bool IsBigEndian { get; init; }
 
-    /// <summary>Whether this book teaches a skill.</summary>
-    public bool TeachesSkill => (Flags & 0x01) != 0;
+    /// <summary>
+    ///     Whether this book teaches a skill. The skill byte alone says so: every skill book of Fallout 3 and New Vegas
+    ///     stores its skill, every other book stores 255, and no book sets flag 0x01.
+    /// </summary>
+    public bool TeachesSkill => SkillTaught != NoSkill;
 }

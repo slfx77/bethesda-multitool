@@ -62,7 +62,7 @@ internal sealed class TextRecordHandler(RecordParserContext context) : RecordHan
         byte[]? textureHashData = null;
         ObjectBounds? bounds = null;
         byte flags = 0;
-        byte skillTaught = 0;
+        var skillTaught = BookRecord.NoSkill;
         var value = 0;
         float weight = 0;
 

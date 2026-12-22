@@ -285,6 +285,33 @@ public class RecordParserHandlerTests
         Assert.Equal(0x01, book.Flags);
     }
 
+    [Theory]
+    [InlineData(0x00, 0, true)]
+    [InlineData(0x00, 8, true)]
+    [InlineData(0x02, 13, true)]
+    [InlineData(0x00, 255, false)]
+    [InlineData(0x01, 255, false)]
+    [InlineData(null, 255, false)]
+    public void ParseBooks_TeachesASkill_WhenItsSkillByteNamesOne(int? flags, int skill, bool teaches)
+    {
+        (string, byte[])[] fields = flags is { } stored
+            ? [("EDID", NullTermString("SkillBook")), ("DATA", [(byte)stored, (byte)skill, 0, 0, 0, 0, 0, 0, 0, 0])]
+            : [("EDID", NullTermString("NoDataBook"))];
+        var recordBytes = BuildRecordBytes(0x00010002, "BOOK", false, fields);
+        var scanResult = MakeScanResult([
+            new DetectedMainRecord("BOOK", (uint)(recordBytes.Length - 24), 0, 0x00010002, 0, false)
+        ]);
+        using var mmf = MemoryMappedFile.CreateNew(null, recordBytes.Length);
+        using var accessor = mmf.CreateViewAccessor(0, recordBytes.Length);
+        accessor.WriteArray(0, recordBytes, 0, recordBytes.Length);
+
+        var book = Assert.Single(
+            new RecordParser(scanResult, accessor: accessor, fileSize: recordBytes.Length).ParseBooks());
+
+        Assert.Equal((byte)skill, book.SkillTaught);
+        Assert.Equal(teaches, book.TeachesSkill);
+    }
+
     [Fact]
     public void ParseNotes_WithAccessor_ParsesSubrecords()
     {

@@ -282,6 +282,12 @@ internal static class EsmPropertyFormatter
             return floats.Length > 0 ? $"[{floats.Length} values]" : null;
         }
 
+        // A book's skill by name; a book that teaches none has no row.
+        if (name == nameof(BookRecord.SkillTaught) && value is byte skill)
+        {
+            return skill == BookRecord.NoSkill ? null : resolver?.GetSkillName(skill) ?? $"Skill {skill}";
+        }
+
         // Format packed HCLR hair color as #RRGGBB (R, G, B)
         if (name == "HairColor" && value is uint hclr)
         {
