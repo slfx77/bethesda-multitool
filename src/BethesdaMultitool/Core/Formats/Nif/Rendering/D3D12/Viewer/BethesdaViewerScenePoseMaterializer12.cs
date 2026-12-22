@@ -348,28 +348,6 @@ internal static class BethesdaViewerScenePoseMaterializer12
         }
     }
 
-    /// <summary>
-    ///     Retail unskinned eyes transform the stored NiGeometryData sphere (00722AA0/0072A820).
-    ///     FaceGen changes positions without recomputing it. Keep this reflection input separate
-    ///     from the posed vertex bounds used for framing, culling, and ordinary draws.
-    /// </summary>
-    internal static NifLocalBounds? ResolveReviewedEyeBounds(DecodedBethesdaViewerScene12 scene, int partIndex)
-    {
-        if ((uint)partIndex >= (uint)scene.MeshParts.Count) return null;
-        var part = scene.MeshParts[partIndex];
-        if (!part.NativeSemantics.HasReviewedOblivionEyeSource || part.Skin is not null ||
-            part.NativeSemantics.OblivionEyeBounds is not { Radius: > 0f } bound ||
-            scene.AnimationClips.Any(clip =>
-                clip.GeometryMorphTracks?.Any(track => track.MeshPartIndex == partIndex) == true))
-        {
-            return null;
-        }
-
-        var world = ResolveRigidWorld(scene, partIndex, part.Name, part.NodeIndex);
-        var transformed = NifLocalBoundsResolver.TransformAuthored(bound, world, [], false);
-        return transformed is { Radius: > 0f } ? transformed : null;
-    }
-
     private static Matrix4x4 ResolveRigidWorld(
         DecodedBethesdaViewerScene12 scene,
         int partIndex,

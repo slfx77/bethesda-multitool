@@ -78,8 +78,7 @@ internal static class GrassShaderProfile
             BethesdaGame.Oblivion => new GameShaderPair(
                 true, "reference_grass_oblivion.vert.hlsl", "reference_grass_oblivion.frag.hlsl"),
 
-            // Everything else — including BethesdaGame.Unknown, which is what the headless NIF renderer
-            // passes (NifHeadlessRenderer hands ReferenceRenderer12 a default WorldRenderCache). The
+            // Everything else — including BethesdaGame.Unknown, the game of a default WorldRenderCache. The
             // fallback is STRUCTURAL rather than a branch at the call site: no pair simply means the
             // existing shared shaders are used, so no path needs to know a per-game shader might exist.
             // FO3/FNV grass is not here because it draws INSTANCED, not blended — its recovered pair

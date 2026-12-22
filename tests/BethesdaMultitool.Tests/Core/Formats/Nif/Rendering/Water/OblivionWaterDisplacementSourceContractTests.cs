@@ -5,29 +5,18 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Water;
 
 /// <summary>
 ///     D3D12 upload, shader ABI, and WinUI host integration are unavailable in the headless TFM.
-///     Scalar/texture behavior is covered separately by OblivionWaterDisplacementCompositionTests.
+///     Scalar behavior is covered separately by OblivionWaterDisplacementCompositionTests.
 /// </summary>
 public sealed class OblivionWaterDisplacementSourceContractTests
 {
     [Fact]
-    public void EverySceneLoadRebindsAfterSetGameAndUsesANoMipDiagnosticTexture()
+    public void EverySceneLoadClearsTheInputAfterSetGame()
     {
         var cells = SourceContract.ReadAppSource("WorldView3DControl.Cells.cs");
         Assert.Equal(2, SourceContract.CountOccurrences(cells,
-            "_water?.SetGame(_data.Game);\n        BindOblivionDisplacementDiagnostic();"));
-
-        var host = SourceContract.ReadAppSource("WorldView3DControl.WaterDisplacement.cs");
-        SourceContract.AssertOrder(host,
-            "_water.SetOblivionDisplacementTexture(null, 0f, 0f);",
-            "_data?.Game != BethesdaGame.Oblivion",
-            "Core.EnvironmentVariables.Viewer.OblivionWaterDisplacementProbe",
-            "mode == OblivionWaterDisplacementComposition.ProbeMode.Disabled",
-            "OblivionWaterDisplacementComposition.GenerateProbeTexture(mode)",
-            "GetOrCreateSyntheticBindlessIndex(",
-            "generateMips: false",
-            "_water.SetOblivionDisplacementTexture(\n            index,");
-        Assert.Contains("diagnostic:oblivion-water-displacement:rgba8-nomips:", host, StringComparison.Ordinal);
-        Assert.Contains("WATERDISPLACE simulation unavailable.", host, StringComparison.Ordinal);
+            "_water?.SetGame(_data.Game);\n        // WATER007's displacement input has no source;"));
+        Assert.Equal(2, SourceContract.CountOccurrences(cells,
+            "keeps the radius the receipts record.\n        _water?.SetOblivionDisplacementTexture(null, 0f, 0f);"));
     }
 
     [Fact]

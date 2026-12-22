@@ -70,7 +70,6 @@ internal static class NpcHeadTextureComposer
                         baseTexturePath,
                         authoredComposite,
                         NpcHeadTextureSource.AuthoredMap0,
-                        ClassicSkinAuthoredAlbedo.Create(npc.Game, baseTexturePath, npc.AuthoredFaceGenMap0Path),
                         new("Authored FaceGen Map0", [baseTexturePath, npc.AuthoredFaceGenMap0Path],
                             ObservedInputs:
                             [
@@ -188,7 +187,6 @@ internal static class NpcHeadTextureComposer
         string baseTexturePath,
         DecodedTexture texture,
         NpcHeadTextureSource source,
-        ClassicSkinAuthoredAlbedo? authoredAlbedo = null,
         BethesdaMultitool.Core.Assets.GeneratedAssetDependency? dependency = null)
     {
         // SKIN2000 samples BaseMap, FaceGenMap0, and FaceGenMap1 separately. The current scene
@@ -229,8 +227,7 @@ internal static class NpcHeadTextureComposer
             generatedTextureKey,
             source,
             map1Source,
-            map1Source == NpcFaceGenMap1Source.None ? null : map1Path ?? generatedTextureKey,
-            authoredAlbedo);
+            map1Source == NpcFaceGenMap1Source.None ? null : map1Path ?? generatedTextureKey);
     }
 
     /// <summary>Adds the Fallout detail map to a dependency: its path and read receipts, or the default tile.</summary>
@@ -266,5 +263,4 @@ internal readonly record struct NpcHeadTextureResolution(
     NpcHeadTextureSource Source,
     NpcFaceGenMap1Source FaceGenMap1Source = NpcFaceGenMap1Source.None,
     string? FaceGenMap1EffectivePath = null,
-    ClassicSkinAuthoredAlbedo? AuthoredAlbedo = null,
     FalloutFaceModResolution? FaceGenMap0Outcome = null);

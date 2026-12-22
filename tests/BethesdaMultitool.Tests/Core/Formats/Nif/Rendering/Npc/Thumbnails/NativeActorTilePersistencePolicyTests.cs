@@ -15,7 +15,7 @@ public sealed class NativeActorTilePersistencePolicyTests
     [Theory]
     [InlineData("FALLOUT_VIEWER_HDR", "1")]
     [InlineData("FALLOUT_VIEWER_SCENE_SAMPLES", "4")]
-    [InlineData("fallout_viewer_native_oblivion_eyes", "")]
+    [InlineData("fallout_viewer_native_a2c", "")]
     public void ViewerOverridesRefusePersistentPixels(string name, string value)
     {
         Assert.False(NativeActorTilePersistencePolicy.HasDefaultEnvironment(new Hashtable { [name] = value }));

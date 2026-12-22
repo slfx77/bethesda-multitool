@@ -5,8 +5,7 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Water;
 
 /// <summary>
 ///     Exact scalar/vector contract around TES4 WATER007's player-centred displacement-normal
-///     composition, plus deterministic diagnostic textures used while the WATERDISPLACE simulation
-///     itself remains unrecovered.
+///     composition. The WATERDISPLACE simulation that would supply its input is not drawn.
 /// </summary>
 internal static class OblivionWaterDisplacementComposition
 {
@@ -14,37 +13,8 @@ internal static class OblivionWaterDisplacementComposition
     // the special wading quad. FUN_0049E7F0 gates that quad on bUseWaterDisplacements @ 0x00B07090.
     internal const float WadingQuadWorldSize = 1024f;
 
-    // WATERDISPLACE005 uses a 1/256 texel step. This size is diagnostic input to the recovered
-    // WATER007 consumer, not a claim that the viewer reproduces the upstream simulation.
-    internal const int ProbeTextureSize = 256;
+    // The BlendRadius.x WaterRenderer12 holds after SetGame, before any input is bound.
     internal const float ProbeBlendRadius = 1f;
-
-    internal static ProbeMode ParseProbeMode(string? raw)
-    {
-        if (string.Equals(raw, "neutral-zero", StringComparison.OrdinalIgnoreCase))
-        {
-            return ProbeMode.NeutralZeroBlend;
-        }
-
-        return string.Equals(raw, "radial-impulse", StringComparison.OrdinalIgnoreCase)
-            ? ProbeMode.RadialImpulse
-            : ProbeMode.Disabled;
-    }
-
-    internal static float GetProbeBlendAmount(ProbeMode mode)
-    {
-        return mode == ProbeMode.RadialImpulse ? 1f : 0f;
-    }
-
-    internal static string GetProbeKey(ProbeMode mode)
-    {
-        return mode switch
-        {
-            ProbeMode.NeutralZeroBlend => "neutral-zero",
-            ProbeMode.RadialImpulse => "radial-impulse",
-            _ => "disabled"
-        };
-    }
 
     internal static bool IsSourceBound(BethesdaGame game, uint sourceIndex)
     {
@@ -103,53 +73,5 @@ internal static class OblivionWaterDisplacementComposition
             globalNormal,
             DecodeNormal(encodedDisplacementNormal),
             blendWeight));
-    }
-
-    /// <summary>
-    ///     Produces either the flat encoded normal used by the zero-blend binding control, or one
-    ///     analytic radial normal impulse. The latter is intentionally conspicuous and deterministic;
-    ///     it is a pipeline discriminator, not an artistic substitute for WATERDISPLACE000..007.
-    /// </summary>
-    internal static byte[] GenerateProbeTexture(ProbeMode mode)
-    {
-        if (mode == ProbeMode.Disabled)
-        {
-            throw new ArgumentOutOfRangeException(nameof(mode), mode, "Disabled probes have no texture.");
-        }
-
-        const int bytesPerPixel = 4;
-        var pixels = new byte[ProbeTextureSize * ProbeTextureSize * bytesPerPixel];
-        for (var y = 0; y < ProbeTextureSize; y++)
-        {
-            for (var x = 0; x < ProbeTextureSize; x++)
-            {
-                var normal = mode == ProbeMode.NeutralZeroBlend
-                    ? Vector3.UnitZ
-                    : GetRadialProbeNormal(x, y);
-                var pixel = (y * ProbeTextureSize + x) * bytesPerPixel;
-                pixels[pixel] = OblivionWaterSurfaceSynthesizer.EncodeUnorm8(normal.X);
-                pixels[pixel + 1] = OblivionWaterSurfaceSynthesizer.EncodeUnorm8(normal.Y);
-                pixels[pixel + 2] = OblivionWaterSurfaceSynthesizer.EncodeUnorm8(normal.Z);
-                pixels[pixel + 3] = byte.MaxValue;
-            }
-        }
-
-        return pixels;
-    }
-
-    private static Vector3 GetRadialProbeNormal(int x, int y)
-    {
-        var uv = new Vector2(
-            (x + 0.5f) / ProbeTextureSize,
-            (y + 0.5f) / ProbeTextureSize);
-        var signedPosition = (uv - new Vector2(0.5f)) * 2f;
-        return Vector3.Normalize(new Vector3(signedPosition, 1f));
-    }
-
-    internal enum ProbeMode
-    {
-        Disabled,
-        NeutralZeroBlend,
-        RadialImpulse
     }
 }

@@ -13,7 +13,7 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Viewer;
 public sealed class ModelTileCaptureSourceContractTests
 {
     /// <summary>
-    ///     The stated-backdrop reason keeps sky, the eye overlay, the alpha-to-coverage fallback and the active ADT
+    ///     The stated-backdrop reason keeps sky, the alpha-to-coverage fallback and the active ADT
     ///     material refused and never looks at blend factors; the transparent reason adds the blend check. Near miss:
     ///     sky admitted to the backdrop mode, or a blend that neither covers nor adds light admitted to the transparent
     ///     tile.
@@ -27,7 +27,6 @@ public sealed class ModelTileCaptureSourceContractTests
         foreach (var refused in new[]
                  {
                      "_sky.Length > 0",
-                     "_oblivionEyes.Length > 0",
                      "_alphaToCoverageFallbackCount > 0",
                      "RuntimeActiveAdtFlag"
                  })

@@ -154,8 +154,7 @@ public sealed class SkyrimDirectionalAmbientTransformTests
                 "BethesdaViewerFrameConstants12.cs"),
             SourceContract.ReadSource(
                 "src", "BethesdaMultitool", "Core", "Formats", "Nif", "Rendering", "D3D12", "Viewer",
-                "BethesdaViewerRenderSession12.cs"),
-            SourceContract.ReadSource("src", "BethesdaRendererProfiler", "NifHeadlessRenderer.cs")
+                "BethesdaViewerRenderSession12.cs")
         };
 
         Assert.All(manualWriters, source =>

@@ -55,10 +55,7 @@ internal sealed record DecodedBethesdaViewerSubmeshSemantics12(
     float[]? BindPosePositions,
     string? SourceNifPath,
     SkyObjectType? SkyType,
-    byte[]? AuthoredSkyVertexColors,
-    ClassicSkinAuthoredAlbedo? AuthoredSkinAlbedo = null,
-    bool HasReviewedOblivionEyeSource = false,
-    NifLocalBounds? OblivionEyeBounds = null);
+    byte[]? AuthoredSkyVertexColors);
 
 /// <summary>One stable scene mesh-part index and its GPU-ready/reference-native payloads.</summary>
 internal sealed record DecodedBethesdaViewerMeshPart12(
@@ -446,10 +443,7 @@ internal static class BethesdaViewerSceneDecoder12
             BethesdaViewerNativeSkyPolicy.IsDedicatedRawNifLayer(purpose, source.SkyType) &&
             source.VertexColors is { } skyVertexColors
                 ? (byte[])skyVertexColors.Clone()
-                : null,
-            source.AuthoredSkinAlbedo,
-            source.HasReviewedOblivionEyeSource,
-            source.OblivionEyeBounds);
+                : null);
     }
 
     private static DecodedBethesdaViewerSkinBinding12? SnapshotSkin(BethesdaViewerSkinBinding? source)

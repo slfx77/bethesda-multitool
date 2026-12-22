@@ -288,13 +288,6 @@ internal sealed class NifGpuTextureResolver : IDisposable
     private GpuTexturePayload? LoadTexture(string path, int level = 0)
     {
         path = AssetCacheIdentity.PathOf(path);
-        if (string.Equals(path, OblivionEyeCubePayload.RequestPath, StringComparison.OrdinalIgnoreCase))
-        {
-            // Resolve the original through the usual archive path, but keep the cube under a
-            // separate in-memory key. This avoids changing ordinary 2D users.
-            return OblivionEyeCubePayload.Create(LoadTexture(OblivionEyeCubePayload.SourcePath));
-        }
-
         // Variant markers are part of the cache key (distinct resolver/GPU entries) but not of the
         // archive/material path. The Starfield marker also selects CDB slot 1 rather than slot 0.
         var variants = SplitVariantKey(path);

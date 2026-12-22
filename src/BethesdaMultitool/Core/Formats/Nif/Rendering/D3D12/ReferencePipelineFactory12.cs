@@ -70,16 +70,11 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
     private ID3D12PipelineState? _directStarfieldDiffuseLitDoubleCutoutPso;
     private ID3D12PipelineState? _directClassicSkinBackPso;
     private ID3D12PipelineState? _directClassicSkinDoublePso;
-    private ReadOnlyMemory<byte>? _directClassicSkinVertexShader;
-    private ID3D12PipelineState? _directClassicSkinFactorOneBackPso;
-    private ID3D12PipelineState? _directClassicSkinFactorOneDoublePso;
     private readonly ShaderPipelineCache<bool> _wireframePipeline;
-    private readonly ShaderPipelineCache<(bool DoubleSided, bool FactorOne)> _independentSkinPipelines;
     private readonly ShaderPipelineCache<(bool DoubleSided, bool Decal, bool DepthTestOff)> _captureCoveragePipelines;
     private readonly ShaderPipelineCache<(ReferenceBlendPipelineKey Blend, bool DepthWrite)> _captureBlendPipelines;
     private readonly ShaderPipelineCache<(byte Source, byte Destination, bool Capture)> _bodyGlowPipelines;
     private readonly ShaderPipelineCache<bool> _projectedDecalPipeline;
-    private ID3D12PipelineState? _oblivionEyePso;
 
     // Borrowed PSO fields may alias; only the retained Shared families own native handles.
     private readonly List<ShaderPipelineResources> _pipelineFamilies = new(12);
@@ -121,8 +116,6 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
         {
         _grassRoute = TrackConstructionResource(new ReferenceShaderRoute12(rootSignature));
         _instancedGrassBlendRoute = TrackConstructionResource(new ReferenceShaderRoute12(rootSignature));
-        _independentSkinPipelines = TrackConstructionResource(
-            rootSignature.CreatePipelineCache<(bool DoubleSided, bool FactorOne)>());
         _wireframePipeline = TrackConstructionResource(rootSignature.CreatePipelineCache<bool>());
         _captureCoveragePipelines = TrackConstructionResource(
             rootSignature.CreatePipelineCache<(bool DoubleSided, bool Decal, bool DepthTestOff)>());
@@ -657,90 +650,6 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
         return pso is not null;
     }
 
-    /// <summary>
-    ///     Lazily resolves the explicitly requested diagnostic. Ordinary sessions never call this
-    ///     method. Its PSOs are separate cache entries; creation failure propagates to the requesting
-    ///     session instead of silently substituting an ordinary image for the diagnostic.
-    /// </summary>
-    public ID3D12PipelineState GetDirectClassicSkinFactorOnePso(bool doubleSided)
-    {
-        VerifyAccess();
-        ObjectDisposedException.ThrowIf(_disposed, this);
-        if (!DirectClassicSkinRequested || !DirectClassicSkinAvailable ||
-            _directClassicSkinVertexShader is null)
-        {
-            throw new InvalidOperationException(
-                "The skin factor-one diagnostic requires the complete Oblivion classic-skin pair.");
-        }
-
-        if (_directClassicSkinFactorOneBackPso is null || _directClassicSkinFactorOneDoublePso is null)
-        {
-            CreateDirectClassicSkinFactorOnePipelines(_directClassicSkinVertexShader.Value);
-        }
-
-        return (doubleSided ? _directClassicSkinFactorOneDoublePso : _directClassicSkinFactorOneBackPso)
-            ?? throw new InvalidOperationException("The skin factor-one diagnostic pipeline is unavailable.");
-    }
-
-    /// <summary>Returns the retained ordinary-skin state with the requested independent-albedo pixel entry.</summary>
-    /// <param name="doubleSided">Disables culling for the requested skin pipeline.</param>
-    /// <param name="factorOne">Uses the independent-albedo factor-one diagnostic pixel entry.</param>
-    /// <returns>A borrowed Shared-cached handle, with no compilation or native creation on a cache hit.</returns>
-    internal ID3D12PipelineState GetDirectClassicSkinIndependentPso(bool doubleSided, bool factorOne)
-    {
-        VerifyAccess();
-        ObjectDisposedException.ThrowIf(_disposed, this);
-        if (!DirectClassicSkinRequested || !DirectClassicSkinAvailable || _directClassicSkinVertexShader is null)
-        {
-            throw new InvalidOperationException("Independent skin sampling requires the complete Oblivion skin pipeline.");
-        }
-        var key = (DoubleSided: doubleSided, FactorOne: factorOne);
-        return _independentSkinPipelines.GetOrCreate(key, (self: this, key), static (state, family) =>
-        {
-            var pixelShader = CompileEmbeddedShader(
-                state.key.FactorOne ? "reference_classic_skin_independent_factor_one.frag.hlsl" : "reference_classic_skin_independent.frag.hlsl",
-                state.key.FactorOne ? "mainIndependentFactorOne" : "mainIndependent", "ps_5_1");
-            return state.self.CreatePipelineState(family, 0,
-                state.self._directClassicSkinVertexShader!.Value, pixelShader,
-                new ReferencePipelineRenderState12(state.key.DoubleSided, null, DepthWriteEnabled: true));
-        });
-    }
-
-    /// <summary>Returns the ordinary TES4 eye overlay: ONE/ONE blending, depth testing and no depth write or stencil.</summary>
-    /// <returns>A borrowed handle retained by its own Shared family.</returns>
-    internal ID3D12PipelineState GetOblivionEyePso()
-    {
-        VerifyAccess();
-        ObjectDisposedException.ThrowIf(_disposed, this);
-        if (_oblivionEyePso is not null) { return _oblivionEyePso; }
-        var pipelineResources = RetainPipelineFamily(1);
-        var published = false;
-        try
-        {
-            var vertexShader = CompileEmbeddedShader("reference_oblivion_eye.vert.hlsl", "main", "vs_5_1");
-            var pixelShader = CompileEmbeddedShader("reference_oblivion_eye.frag.hlsl", "main", "ps_5_1");
-            var blend = new D12.RenderTargetBlendDescription
-            {
-                BlendEnable = true,
-                SourceBlend = D12.Blend.One,
-                DestinationBlend = D12.Blend.One,
-                BlendOperation = D12.BlendOperation.Add,
-                SourceBlendAlpha = D12.Blend.One,
-                DestinationBlendAlpha = D12.Blend.One,
-                BlendOperationAlpha = D12.BlendOperation.Add,
-                RenderTargetWriteMask = D12.ColorWriteEnable.All
-            };
-            _oblivionEyePso = CreatePipelineState(pipelineResources, 0, vertexShader, pixelShader,
-                new ReferencePipelineRenderState12(DoubleSided: false, BlendAttachment: blend, DepthWriteEnabled: false));
-            published = true;
-            return _oblivionEyePso;
-        }
-        finally
-        {
-            if (!published) { ReleaseUnpublishedPipelineFamily(pipelineResources); }
-        }
-    }
-
     /// <summary>Depth-only shadow-pass PSO for opaque batches (instanced VS, no pixel shader).</summary>
     public ID3D12PipelineState ShadowOpaquePso { get; }
 
@@ -1041,7 +950,6 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
 
             _directClassicSkinBackPso = back;
             _directClassicSkinDoublePso = doubleSided;
-            _directClassicSkinVertexShader = vertexShader;
             published = true;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
@@ -1049,38 +957,6 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
             BethesdaMultitool.Core.Diagnostics.Logger.Instance.Warn(
                 "ReferencePipelineFactory12: direct classic-skin SKIN2000 specialization disabled: {0}",
                 ex.Message);
-        }
-        finally
-        {
-            if (!published && pipelineResources is not null)
-            {
-                ReleaseUnpublishedPipelineFamily(pipelineResources);
-            }
-        }
-    }
-
-    /// <summary>Creates both culling variants of the classic-skin factor-one diagnostic from cached vertex bytecode.</summary>
-    /// <param name="vertexShader">Read-only vertex bytecode borrowed during native pipeline creation.</param>
-    private void CreateDirectClassicSkinFactorOnePipelines(ReadOnlyMemory<byte> vertexShader)
-    {
-        ShaderPipelineResources? pipelineResources = null;
-        var published = false;
-        try
-        {
-            pipelineResources = RetainPipelineFamily(2);
-            // Reuse the exact ordinary SKIN vertex bytecode and all ordinary PSO state. Only the
-            // separately inventoried pixel entry replaces the final RGB lighting factor with one.
-            var pixelShader = CompileEmbeddedShader(
-                "reference_classic_skin_factor_one.frag.hlsl", "mainFactorOne", "ps_5_1");
-            var back = CreatePipelineState(pipelineResources, 0,
-                vertexShader, pixelShader, new ReferencePipelineRenderState12(
-                    DoubleSided: false, BlendAttachment: null, DepthWriteEnabled: true));
-            var doubleSided = CreatePipelineState(pipelineResources, 1,
-                vertexShader, pixelShader, new ReferencePipelineRenderState12(
-                    DoubleSided: true, BlendAttachment: null, DepthWriteEnabled: true));
-            _directClassicSkinFactorOneBackPso = back;
-            _directClassicSkinFactorOneDoublePso = doubleSided;
-            published = true;
         }
         finally
         {
@@ -1437,8 +1313,6 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
         _pipelineFamilies.Clear();
         _pendingPipelineRelease = null;
         _instancedGrassPipelineResources = null;
-        _directClassicSkinVertexShader = null;
-        _oblivionEyePso = null;
     }
 
     /// <summary>Registers route caches and retained Shared families, including incomplete families with pending cleanup.</summary>
@@ -1449,7 +1323,6 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
         retired.Add(_sharedRoute, "shared reference blend route");
         retired.Add(_grassRoute, "direct grass blend route");
         retired.Add(_instancedGrassBlendRoute, "instanced grass blend route");
-        retired.Add(_independentSkinPipelines, "independent classic-skin pipelines");
         retired.Add(_wireframePipeline, "mesh wireframe pipeline");
         retired.Add(_captureCoveragePipelines, "capture coverage pipelines");
         retired.Add(_captureBlendPipelines, "capture normal-over pipelines");

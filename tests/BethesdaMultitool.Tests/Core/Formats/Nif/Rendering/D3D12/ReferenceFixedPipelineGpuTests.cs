@@ -56,7 +56,7 @@ public sealed class ReferenceFixedPipelineGpuTests
         Assert.Equal(IntPtr.Zero, root.NativePointer);
     }
 
-    /// <summary>Requires the requested real game family and every lazy skin/eye owner to survive until explicit retirement.</summary>
+    /// <summary>Requires the game family and every optional pipeline owner to survive until retirement.</summary>
     /// <param name="game">Game whose existing optional pipelines are instantiated.</param>
     [Theory]
     [InlineData(BethesdaGame.Oblivion)]
@@ -79,7 +79,7 @@ public sealed class ReferenceFixedPipelineGpuTests
 
             if (game == BethesdaGame.Oblivion)
             {
-                CollectClassicSkinAndEye(factory, pipelines);
+                CollectClassicSkin(factory, pipelines);
             }
             else
             {
@@ -88,7 +88,7 @@ public sealed class ReferenceFixedPipelineGpuTests
 
             Assert.Equal(game switch
             {
-                BethesdaGame.Oblivion => 25, // Mandatory 16, ordinary skin 2, diagnostic 2, independent 4, eye 1.
+                BethesdaGame.Oblivion => 18, // Mandatory 16 plus the ordinary skin pair.
                 _ => 24 // Starfield: mandatory 16 plus four instanced and four direct variants.
             }, pipelines.Count);
             AssertAliveAndDistinct(pipelines);
@@ -173,10 +173,10 @@ public sealed class ReferenceFixedPipelineGpuTests
         return result;
     }
 
-    /// <summary>Creates the real lazy Oblivion variants and verifies repeated requests preserve their identities.</summary>
+    /// <summary>Collects the Oblivion ordinary skin pair, both culling forms.</summary>
     /// <param name="factory">Oblivion production factory with its complete ordinary skin pair.</param>
     /// <param name="pipelines">Distinct retained handles to inspect after factory disposal.</param>
-    private static void CollectClassicSkinAndEye(ReferencePipelineFactory12 factory, HashSet<ID3D12PipelineState> pipelines)
+    private static void CollectClassicSkin(ReferencePipelineFactory12 factory, HashSet<ID3D12PipelineState> pipelines)
     {
         for (var sided = 0; sided < 2; sided++)
         {
@@ -184,19 +184,7 @@ public sealed class ReferenceFixedPipelineGpuTests
             Assert.True(factory.TryGetDirectClassicSkinPso(doubleSided, out var ordinary));
             Assert.NotNull(ordinary);
             Assert.True(pipelines.Add(ordinary));
-            var diagnostic = factory.GetDirectClassicSkinFactorOnePso(doubleSided);
-            Assert.Same(diagnostic, factory.GetDirectClassicSkinFactorOnePso(doubleSided));
-            Assert.True(pipelines.Add(diagnostic));
-            for (var factor = 0; factor < 2; factor++)
-            {
-                var independent = factory.GetDirectClassicSkinIndependentPso(doubleSided, factor != 0);
-                Assert.Same(independent, factory.GetDirectClassicSkinIndependentPso(doubleSided, factor != 0));
-                Assert.True(pipelines.Add(independent));
-            }
         }
-        var eye = factory.GetOblivionEyePso();
-        Assert.Same(eye, factory.GetOblivionEyePso());
-        Assert.True(pipelines.Add(eye));
     }
 
     /// <summary>Checks all four Starfield specializations in both vertex ABIs.</summary>

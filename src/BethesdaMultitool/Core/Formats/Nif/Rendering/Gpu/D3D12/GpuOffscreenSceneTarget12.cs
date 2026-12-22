@@ -9,7 +9,7 @@ namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
 
 /// <summary>
 ///     A one-shot offscreen scene render target with a CPU readback path, used by every headless
-///     render (the profiler's <c>--render-nif</c>, <c>--capture-frame</c>, the 2D-map top-down
+///     render (the profiler's <c>--capture-frame</c>, the 2D-map top-down
 ///     overlay, and the 3D export). Renders into an HDR float scene color
 ///     (<see cref="GpuSceneFormats.SceneColor" />, MSAA), resolves it, runs the fullscreen
 ///     <see cref="GpuTonemapPass12" /> into an 8-bit <see cref="GpuSceneFormats.LdrOutput" /> target,

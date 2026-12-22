@@ -2,38 +2,11 @@ using System.Numerics;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Water;
 using BethesdaMultitool.Core.Games;
 using Xunit;
-using ProbeMode = BethesdaMultitool.Core.Formats.Nif.Rendering.Water.OblivionWaterDisplacementComposition.ProbeMode;
 
 namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Water;
 
 public sealed class OblivionWaterDisplacementCompositionTests
 {
-    [Theory]
-    [InlineData(null, 0)]
-    [InlineData("", 0)]
-    [InlineData("1", 0)]
-    [InlineData("retail", 0)]
-    [InlineData("neutral-zero", 1)]
-    [InlineData("NEUTRAL-ZERO", 1)]
-    [InlineData("radial-impulse", 2)]
-    public void OnlyExplicitDiagnosticNamesEnableAProbe(string? raw, int expected)
-    {
-        Assert.Equal((ProbeMode)expected, OblivionWaterDisplacementComposition.ParseProbeMode(raw));
-    }
-
-    [Fact]
-    public void ProbeIdentityAndAmountDistinguishDisabledNeutralAndImpulse()
-    {
-        Assert.Equal("disabled", OblivionWaterDisplacementComposition.GetProbeKey(ProbeMode.Disabled));
-        Assert.Equal("neutral-zero", OblivionWaterDisplacementComposition.GetProbeKey(ProbeMode.NeutralZeroBlend));
-        Assert.Equal("radial-impulse", OblivionWaterDisplacementComposition.GetProbeKey(ProbeMode.RadialImpulse));
-        Assert.Equal(0f, OblivionWaterDisplacementComposition.GetProbeBlendAmount(ProbeMode.Disabled));
-        Assert.Equal(0f, OblivionWaterDisplacementComposition.GetProbeBlendAmount(ProbeMode.NeutralZeroBlend));
-        Assert.Equal(1f, OblivionWaterDisplacementComposition.GetProbeBlendAmount(ProbeMode.RadialImpulse));
-        Assert.Throws<ArgumentOutOfRangeException>(() =>
-            OblivionWaterDisplacementComposition.GenerateProbeTexture(ProbeMode.Disabled));
-    }
-
     [Fact]
     public void WadingQuadUsesCameraRelative1024WorldUnitsAndNotGlobalNormalUv()
     {
@@ -120,37 +93,9 @@ public sealed class OblivionWaterDisplacementCompositionTests
     }
 
     [Fact]
-    public void ZeroBlendProbeRetainsAValidRouteButHasZeroWeight()
+    public void ZeroBlendRetainsAValidRouteButHasZeroWeight()
     {
         Assert.True(OblivionWaterDisplacementComposition.IsRouteEnabled(BethesdaGame.Oblivion, true, 23u, 1f));
-        Assert.Equal(0f, OblivionWaterDisplacementComposition.GetBlendWeight(
-            new Vector2(0.5f), 1f,
-            OblivionWaterDisplacementComposition.GetProbeBlendAmount(ProbeMode.NeutralZeroBlend)));
-    }
-
-    [Fact]
-    public void NeutralProbeIsACompleteOpaqueRgba8FlatNormalTexture()
-    {
-        var pixels = OblivionWaterDisplacementComposition.GenerateProbeTexture(ProbeMode.NeutralZeroBlend);
-        Assert.Equal(256 * 256 * 4, pixels.Length);
-        for (var i = 0; i < pixels.Length; i += 4)
-        {
-            Assert.Equal(128, pixels[i]);
-            Assert.Equal(128, pixels[i + 1]);
-            Assert.Equal(255, pixels[i + 2]);
-            Assert.Equal(255, pixels[i + 3]);
-        }
-    }
-
-    [Fact]
-    public void RadialProbeIsDeterministicWithOppositeCornerSlopesAndFlatCenter()
-    {
-        var pixels = OblivionWaterDisplacementComposition.GenerateProbeTexture(ProbeMode.RadialImpulse);
-        Assert.Equal(256 * 256 * 4, pixels.Length);
-        Assert.Equal(pixels, OblivionWaterDisplacementComposition.GenerateProbeTexture(ProbeMode.RadialImpulse));
-        Assert.Equal(new byte[] { 54, 54, 201, 255 }, pixels[..4]);
-        Assert.Equal(new byte[] { 201, 201, 201, 255 }, pixels[^4..]);
-        var center = (128 * 256 + 128) * 4;
-        Assert.Equal(new byte[] { 128, 128, 255, 255 }, pixels[center..(center + 4)]);
+        Assert.Equal(0f, OblivionWaterDisplacementComposition.GetBlendWeight(new Vector2(0.5f), 1f, 0f));
     }
 }

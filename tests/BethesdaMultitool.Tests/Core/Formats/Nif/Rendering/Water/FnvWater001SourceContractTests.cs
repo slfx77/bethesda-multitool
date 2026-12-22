@@ -513,12 +513,12 @@ public sealed class FnvWater001SourceContractTests
     }
 
     /// <summary>
-    ///     The offscreen export and headless profiler paths must partition too. They previously drew
-    ///     every blended submesh after water unconditionally, so an exported render of an underwater
-    ///     scene kept the bug even once the live viewer was fixed.
+    ///     The offscreen export path must partition too. It previously drew every blended submesh
+    ///     after water unconditionally, so an exported render of an underwater scene kept the bug
+    ///     even once the live viewer was fixed.
     /// </summary>
     [Fact]
-    public void ExportAndHeadlessPathsAlsoPartitionAroundWater()
+    public void ExportPathAlsoPartitionsAroundWater()
     {
         var export = SourceContract.ReadAppSource("WorldView3DControl.Export3D.cs");
         SourceContract.AssertOrder(
@@ -528,13 +528,6 @@ public sealed class FnvWater001SourceContractTests
             // Pinned clock (static-export ruling 2026-08-10); the ORDER around water is the contract.
             "_water.RenderAtTime(viewProj, cylinder, default, 0f, isPerspectiveProjection: false);",
             "_references.RenderBlendedDeferredAtOrAboveWater(_water, exportInputs.CameraPosition.Z);");
-
-        var headless = SourceContract.ReadSource(
-            "src", "BethesdaRendererProfiler", "NifHeadlessRenderer.cs");
-        Assert.Contains("references.RenderBlendedDeferredBelowWater(water, cameraPosition.Z);",
-            headless, StringComparison.Ordinal);
-        Assert.Contains("references.RenderBlendedDeferredAtOrAboveWater(water, cameraPosition.Z);",
-            headless, StringComparison.Ordinal);
     }
 
     private static string ReadRenderer()

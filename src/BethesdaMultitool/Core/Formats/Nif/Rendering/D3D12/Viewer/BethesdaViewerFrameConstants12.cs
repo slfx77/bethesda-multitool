@@ -11,7 +11,7 @@ namespace BethesdaMultitool;
 /// </summary>
 internal static class BethesdaViewerFrameConstants12
 {
-    // Keep the mandatory b3 upload aligned with NifHeadlessRenderer.BindFlatAtmosphere: ten base
+    // The mandatory b3 upload: ten base
     // vectors, four matrices, four shadow vectors, six directional-ambient vectors,
     // GrassSunColorScale, ClipPlane, then Skyrim's three matrix rows + mode. Zero lighting/fog fields select reference.frag's stable
     // 0.4 + 0.6*Lambert presentation light; the three non-zero W lanes retain HDR/emissive behavior
@@ -68,7 +68,7 @@ internal static class BethesdaViewerFrameConstants12
             Core.Formats.Nif.Rendering.Gpu.D3D12.GpuRootSignature12.Slots.AtmosphereCbv,
             allocation.GpuAddress);
 
-        // Match NifHeadlessRenderer.BindFlatAtmosphere completely. With a zero atmosphere light
+        // With a zero atmosphere light
         // count the reference shader never dereferences t9. The same deterministic allocation can
         // carry t10's required 1x1 tile header plus an empty mask.
         var emptyLights = ringBuffer.Allocate(frameIndex, EmptyPointLightBytes, 16);

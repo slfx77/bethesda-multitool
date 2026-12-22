@@ -387,8 +387,6 @@ public sealed class StarfieldDiffuseLitShaderIntegrationContractTests
         var livePipeline = SourceContract.ReadSource(
             "src", "BethesdaMultitool", "App", "Controls", "WorldView3D",
             "WorldView3DControl.Pipeline.cs");
-        var headless = SourceContract.ReadSource(
-            "src", "BethesdaRendererProfiler", "NifHeadlessRenderer.cs");
         var environment = SourceContract.ReadSource(
             "src", "BethesdaMultitool", "Core", "EnvironmentVariables.cs");
 
@@ -412,8 +410,6 @@ public sealed class StarfieldDiffuseLitShaderIntegrationContractTests
             "if (data is null) return;",
             "_references = new BethesdaMultitool.Core.Formats.Nif.Rendering.D3D12.ReferenceRenderer12(",
             "_deletionQueue12, data.Game,");
-        Assert.Contains("gpu, recorder, ring, rootSig, heap, meshCache, deletion, game)", headless,
-            StringComparison.Ordinal);
         Assert.Contains("ReferenceModernStandardShaderActive = _renderCache?.Game switch", renderer,
             StringComparison.Ordinal);
         Assert.Contains("BethesdaGame.Starfield => _pipelines.StarfieldDiffuseLitOpaqueAvailable",
@@ -423,7 +419,7 @@ public sealed class StarfieldDiffuseLitShaderIntegrationContractTests
     }
 
     [Fact]
-    public void SpecializedMainPsosCannotReachANonNeutralMirrorOrUndefinedHeadlessClipPlane()
+    public void SpecializedMainPsosCannotReachANonNeutralMirror()
     {
         var renderer = D3D12Source("ReferenceRenderer12.cs");
         var mirrorReplay = SourceContract.Extract(
@@ -434,39 +430,12 @@ public sealed class StarfieldDiffuseLitShaderIntegrationContractTests
             renderer,
             "public bool RenderShadowDepth(",
             "public bool RenderMirrorColor(");
-        var headless = SourceContract.ReadSource(
-            "src", "BethesdaRendererProfiler", "NifHeadlessRenderer.cs");
 
         Assert.Contains("var pso = _pipelines.GetMirrorPso(draw.Pso);", mirrorReplay,
             StringComparison.Ordinal);
         Assert.Contains("? _pipelines.ShadowAlphaTestPso", shadowReplay,
             StringComparison.Ordinal);
         Assert.Contains(": _pipelines.ShadowOpaquePso", shadowReplay,
-            StringComparison.Ordinal);
-
-        Assert.Contains(
-            "private const int AtmosphereClipPlaneFloat4Slot = AtmosphereConstantBufferLayout.ClipPlaneFloat4Slot;",
-            headless,
-            StringComparison.Ordinal);
-        Assert.Contains(
-            "private const int AtmosphereBytes = (int)AtmosphereConstantBufferLayout.ByteSize;",
-            headless,
-            StringComparison.Ordinal);
-        Assert.Contains("cb[AtmosphereClipPlaneFloat4Slot * 4 + 3] = 1f;", headless,
-            StringComparison.Ordinal);
-        Assert.Contains("Put(AtmosphereClipPlaneFloat4Slot, 0f, 0f, 0f, 1f);", headless,
-            StringComparison.Ordinal);
-        Assert.DoesNotContain(
-            "const int atmosphereBytes = 10 * 16 + 4 * 64 + 4 * 16 + 6 * 16;",
-            headless,
-            StringComparison.Ordinal);
-        Assert.Contains("case \"--game\": gameSpec = Next(args, ref i);", headless,
-            StringComparison.Ordinal);
-        Assert.Contains("value.Equals(\"FO76\", StringComparison.OrdinalIgnoreCase)", headless,
-            StringComparison.Ordinal);
-        Assert.Contains("new WorldRenderCache { Game = game }", headless,
-            StringComparison.Ordinal);
-        Assert.Contains("s.ReferenceModernStandardBatches", headless,
             StringComparison.Ordinal);
     }
 

@@ -1,6 +1,5 @@
 using BethesdaMultitool.Core.Formats.Nif;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Viewer;
-using BethesdaMultitool.Core.Games;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Viewer;
@@ -64,20 +63,6 @@ public sealed class BethesdaViewerClassicLevelPurposeTests
             System.Numerics.Vector2.Zero,
             BethesdaViewerPresentationPolicy.OrbitDegreesForPointerDelta(
                 new System.Numerics.Vector2(20f, 10f), BethesdaViewerScenePurpose.ClassicLevel));
-    }
-
-    /// <summary>
-    ///     The Oblivion eye comparison stays an NPC matter. Near miss: the gate widened to every non-raw purpose.
-    /// </summary>
-    [Fact]
-    public void LevelNeverTakesTheOblivionEyePath()
-    {
-        Assert.True(BethesdaViewerOblivionEyePolicy.IsEnabledFor(
-            true, BethesdaGame.Oblivion, BethesdaViewerScenePurpose.NpcAppearance, true, true, false));
-        Assert.False(BethesdaViewerOblivionEyePolicy.IsEnabledFor(
-            true, BethesdaGame.Oblivion, BethesdaViewerScenePurpose.ClassicMesh, true, true, false));
-        Assert.False(BethesdaViewerOblivionEyePolicy.IsEnabledFor(
-            true, BethesdaGame.Oblivion, BethesdaViewerScenePurpose.ClassicLevel, true, true, false));
     }
 
     /// <summary>

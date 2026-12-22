@@ -37,19 +37,8 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
     private const float RawSkyPreviewHour = 12f;
     private static readonly Logger Log = Logger.Instance;
 
-    // Capture once for this session. The app-wide pipeline cache owns resources, never this switch.
-    private readonly bool _classicSkinFactorOneRequested =
-        BethesdaViewerClassicSkinDiagnosticPolicy.IsRequested(Environment.GetEnvironmentVariable(
-            BethesdaViewerClassicSkinDiagnosticPolicy.EnvironmentVariable));
     private readonly List<RawSkyCandidate> _rawSkyCandidates = [];
     private readonly List<GpuTextureCache12.Entry> _waterTextureEntries = [];
-    private readonly bool _independentSkinAlbedoRequested =
-        BethesdaViewerClassicSkinAlbedoPolicy.IsRequested(Environment.GetEnvironmentVariable(
-            BethesdaViewerClassicSkinAlbedoPolicy.EnvironmentVariable));
-    private readonly Dictionary<int, ClassicSkinIndependentGpuBinding12> _independentSkinBindings = [];
-    private readonly bool _oblivionEyesRequested = BethesdaViewerOblivionEyePolicy.IsRequested(
-        Environment.GetEnvironmentVariable(BethesdaViewerOblivionEyePolicy.EnvironmentVariable));
-    private OblivionEyeGpuBinding12? _eyeBinding;
     private BethesdaViewerGhostLayer12? _ghostLayer;
     private BethesdaViewerScene? _scene;
     private DecodedBethesdaViewerScene12? _decodedScene;
@@ -116,8 +105,7 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
     ///     fallback, and no Starfield layer stack of the scene was refused by the texture budget (SF-LAYERS B21: such a
     ///     tile is shown but not stored).
     /// </summary>
-    internal bool HasDefaultTilePresentation => !_classicSkinFactorOneRequested &&
-        !_independentSkinAlbedoRequested && !_oblivionEyesRequested &&
+    internal bool HasDefaultTilePresentation =>
         _scene?.AnimationClips.Count == 0 && _speech is null && _animationUploadFallbackCount == 0 &&
         (_staticRenderer?.AlphaToCoverageFallbackCount ?? 0) == 0 &&
         !(_mesh?.Submeshes.Any(s => s.StarfieldLayerBudgetRefused) ?? false);
@@ -127,8 +115,7 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
     ///     embedded clip is admitted when it is the first, paused (the capture seeks it to display time zero),
     ///     with no neutral or Havok pose, and its pose neither failed nor fell back to the static pose.
     /// </summary>
-    internal bool HasDefaultModelTilePresentation => !_classicSkinFactorOneRequested &&
-        !_independentSkinAlbedoRequested && !_oblivionEyesRequested && _speech is null &&
+    internal bool HasDefaultModelTilePresentation => _speech is null &&
         _selectedNeutralClip is null && EffectiveHavokPose is null && !_animationPoseFailed &&
         (_scene?.AnimationClips.Count == 0 || (_selectedAnimationClipIndex == 0 && !_animationPlaying)) &&
         _animationUploadFallbackCount == 0 &&
@@ -976,8 +963,6 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
     internal bool TexturesSettled =>
         _mesh?.TexturesReady == true &&
         _waterTextureEntries.All(static entry => entry.IsReady) &&
-        _independentSkinBindings.Values.All(static binding => binding.IsReady) &&
-        (_eyeBinding?.IsReady ?? true) &&
         (_ghostLayer?.IsReady ?? true) &&
         _textureCache is
         {
@@ -1120,11 +1105,6 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
                     graphics.RingBuffer,
                     graphics.DescriptorHeap,
                     _textureCache.WhitePixel.BindlessIndex,
-                    _classicSkinFactorOneRequested,
-                    _independentSkinAlbedoRequested,
-                    AcquireIndependentSkinAlbedo,
-                    _oblivionEyesRequested,
-                    AcquireEyeCube,
                     part => _animatedPose?.IsPartVisible(part) ?? posed.IsPartVisible(part, _visibleMeshFrame),
                     part => _animatedPose?.GetPreparedPartCenter(part),
                     part => _animatedPose?.GetPreparedPartFront(part),
@@ -1132,15 +1112,6 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
                     _ghostLayer);
                 staticRendererMilliseconds =
                     Stopwatch.GetElapsedTime(staticRendererStarted).TotalMilliseconds;
-                Log.Info(
-                    "BethesdaSceneViewer: skin-factor-one diagnostic game={0} requested={1} " +
-                    "eligibleDraws={2} selectedDraws={3}",
-                    posed.Source.Game,
-                    _classicSkinFactorOneRequested,
-                    _staticRenderer.ClassicSkinEligibleDrawCount,
-                    _staticRenderer.ClassicSkinFactorOneDrawCount);
-                Log.Info("BethesdaSceneViewer: independent-skin diagnostic game={0} requested={1} selectedDraws={2}",
-                    posed.Source.Game, _independentSkinAlbedoRequested, _staticRenderer.IndependentSkinAlbedoDrawCount);
                 hasGeometry = _staticRenderer.DrawableCount > 0;
                 alphaToCoverageFallbackCount = _staticRenderer.AlphaToCoverageFallbackCount;
                 alphaToCoverageFallbackReason = _staticRenderer.AlphaToCoverageFallbackReason;
@@ -1646,19 +1617,6 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
             normalMapBindlessIndices: normalIndices.Count == 0 ? null : normalIndices);
     }
 
-    private ClassicSkinIndependentGpuBinding12 AcquireIndependentSkinAlbedo(int sourceIndex, ClassicSkinAuthoredAlbedo albedo)
-    {
-        if (_independentSkinBindings.TryGetValue(sourceIndex, out var existing)) return existing;
-        var binding = ClassicSkinIndependentGpuBinding12.Acquire(
-            _textureCache ?? throw new InvalidOperationException("The scene texture cache is unavailable."), albedo);
-        try { _independentSkinBindings.Add(sourceIndex, binding); }
-        catch { binding.Dispose(); throw; }
-        return binding;
-    }
-
-    private OblivionEyeGpuBinding12 AcquireEyeCube() => _eyeBinding ??= new OblivionEyeGpuBinding12(
-        _textureCache ?? throw new InvalidOperationException("The scene texture cache is unavailable."));
-
     private void ReleaseGpuScene(bool waitForIdle)
     {
         if (waitForIdle && !_sceneRetirementProven &&
@@ -1710,11 +1668,6 @@ internal sealed class BethesdaViewerRenderSession12 : IBethesdaSceneViewerRender
             }
         }
         _waterTextureEntries.Clear();
-        foreach (var binding in _independentSkinBindings.Values)
-            QueueRetiredSceneResource(binding, "independent skin textures");
-        _independentSkinBindings.Clear();
-        QueueRetiredSceneResource(_eyeBinding, "eye reflection cube");
-        _eyeBinding = null;
         QueueRetiredSceneResource(_ghostLayer, "glow over a ghost");
         _ghostLayer = null;
 

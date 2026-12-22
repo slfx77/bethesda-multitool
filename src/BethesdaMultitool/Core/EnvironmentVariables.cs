@@ -261,15 +261,6 @@ internal static class EnvironmentVariables
             "FALLOUT_VIEWER_OBLIVION_WATER_HIGH_RES";
 
         /// <summary>
-        ///     Diagnostic-only TES4 WATER007 displacement-normal input. "neutral-zero" binds a
-        ///     flat encoded normal with zero blend; "radial-impulse" binds a deterministic analytic
-        ///     normal with full blend. Unset/invalid disables the input. This does not claim to
-        ///     reproduce the still-unrecovered WATERDISPLACE simulation.
-        /// </summary>
-        public const string OblivionWaterDisplacementProbe =
-            "FALLOUT_VIEWER_OBLIVION_WATER_DISPLACEMENT_PROBE";
-
-        /// <summary>
         ///     Parallel establishment cull (default ON): the visible cells are partitioned
         ///     across the thread pool and the per-partition survivors merged in cell order. Set to "0"
         ///     for the single-threaded loop — the A/B lever for the cull's cost and for proving the

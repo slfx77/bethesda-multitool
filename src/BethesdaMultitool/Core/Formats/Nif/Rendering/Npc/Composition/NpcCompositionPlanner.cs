@@ -395,7 +395,6 @@ internal static class NpcCompositionPlanner
                 : null,
             EffectiveHeadTexturePath = effectiveHeadTexturePath,
             EffectiveHeadTextureSource = headTexture.Source,
-            AuthoredSkinAlbedo = headTexture.AuthoredAlbedo,
             EffectiveEarTexturePath = effectiveEarTexturePath,
             HairFilter = options.IncludeEquipment && NpcTextureHelpers.HasHatEquipment(npc.EquippedItems)
                 ? "Hat"

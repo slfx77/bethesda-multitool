@@ -68,7 +68,6 @@ internal static class NpcExportHeadAssembler
                             textureResolver,
                             familySourceDiffusePath,
                             headPlan.EffectiveHeadTexturePath);
-                        part.Submesh.AuthoredSkinAlbedo = headPlan.AuthoredSkinAlbedo;
                     }
                     else if (headPlan.EffectiveHeadTexturePath != null)
                     {
@@ -546,13 +545,6 @@ internal static class NpcExportHeadAssembler
             }
 
             List<Matrix4x4>? appliedTransforms = speechCapture is null ? null : [];
-
-            var reviewedEye = BethesdaViewerOblivionEyePolicy.IsReviewedSource(npc.Game, eyeRaw.Value.Data);
-            foreach (var submesh in eyeModel.Submeshes)
-            {
-                submesh.HasReviewedOblivionEyeSource = reviewedEye;
-                submesh.OblivionEyeBounds = reviewedEye ? submesh.LocalBounds : null;
-            }
 
             if (NpcRenderHelpers.TryGetRootRotationCompensation(eyeRaw.Value.Data, eyeRaw.Value.Info,
                     out var rootCompensation))

@@ -59,8 +59,6 @@
     <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\Viewer\BethesdaViewerSoftEffects12.cs" />
     <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\Viewer\BethesdaViewerGhostLayer12.cs" />
     <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\Viewer\BethesdaViewerStaticRenderer12.cs" />
-    <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\Viewer\ClassicSkinIndependentGpuBinding12.cs" />
-    <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\Viewer\OblivionEyeGpuBinding12.cs" />
     <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)D3D12\WaterRenderer12.cs" />
     <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)Gpu\D3D12\GpuBackBufferReadback12.cs" />
     <BmtWindowsGuiSource Include="$(BmtWindowsGuiRendering)Gpu\D3D12\GpuBackBufferReadbackResult.cs" />

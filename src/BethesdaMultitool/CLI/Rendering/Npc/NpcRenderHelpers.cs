@@ -97,8 +97,6 @@ internal static class NpcRenderHelpers
     /// </summary>
     internal static void TransformSubmesh(RenderableSubmesh sub, Matrix4x4 transform)
     {
-        sub.OblivionEyeBounds = NifLocalBoundsResolver.TransformAuthored(
-            sub.OblivionEyeBounds, transform, [], false);
         for (var i = 0; i < sub.Positions.Length; i += 3)
         {
             var v = Vector3.Transform(

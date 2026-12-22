@@ -66,7 +66,6 @@ public sealed class NativeD3D12ResourceOwnershipSourceContractTests
         Assert.Contains("retired.Add(_sharedRoute,", retirement, StringComparison.Ordinal);
         Assert.Contains("retired.Add(_grassRoute,", retirement, StringComparison.Ordinal);
         Assert.Contains("retired.Add(_instancedGrassBlendRoute,", retirement, StringComparison.Ordinal);
-        Assert.Contains("retired.Add(_independentSkinPipelines,", retirement, StringComparison.Ordinal);
         Assert.Contains("retired.Add(_pipelineFamilies[index],", retirement, StringComparison.Ordinal);
         Assert.DoesNotContain(".Dispose();", retirement, StringComparison.Ordinal);
         Assert.DoesNotContain("_ownedMirrorPsos", source, StringComparison.Ordinal);

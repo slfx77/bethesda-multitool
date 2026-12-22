@@ -51,12 +51,11 @@ public sealed class PlacedLightTileBindingSourceContractTests
     }
 
     [Fact]
-    public void Live_mirror_capture_and_headless_paths_bind_or_restore_ten()
+    public void Live_mirror_and_capture_paths_bind_or_restore_ten()
     {
         var pointLights = SourceContract.ReadAppSource("WorldView3DControl.PointLights.cs");
         var frame = SourceContract.ReadAppSource("WorldView3DControl.Frame.cs");
         var capture = SourceContract.ReadAppSource("WorldView3DControl.SceneCapture.cs");
-        var headless = SourceContract.ReadSource("src", "BethesdaRendererProfiler", "NifHeadlessRenderer.cs");
 
         Assert.Contains("PlacedLightTileCuller.Build(", pointLights, StringComparison.Ordinal);
         Assert.Contains("GpuRootSignature12.Slots.PointLightTilesSrv", pointLights, StringComparison.Ordinal);
@@ -68,7 +67,6 @@ public sealed class PlacedLightTileBindingSourceContractTests
         Assert.Contains("captureMainPointLightTiles);", capture, StringComparison.Ordinal);
         Assert.Contains("cameraOriginOverride: captureCameraRelative ? captureRenderOrigin : null,",
             capture, StringComparison.Ordinal);
-        Assert.Contains("GpuRootSignature12.Slots.PointLightTilesSrv", headless, StringComparison.Ordinal);
     }
 
     [Fact]

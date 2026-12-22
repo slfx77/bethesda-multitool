@@ -186,7 +186,8 @@ public sealed partial class WorldView3DControl
         _terrain?.LoadData(_cellGridLookup, _spatialIndex, _data.RenderCache);
         LoadDistantTerrain(_data, activeWorldspace?.EditorId);
         _water?.SetGame(_data.Game);
-        BindOblivionDisplacementDiagnostic();
+        // WATER007's displacement input has no source; clearing it keeps the radius the receipts record.
+        _water?.SetOblivionDisplacementTexture(null, 0f, 0f);
         _water?.SetFnvWaterMaterialCatalog(ResolveFnvWaterMaterialCatalog());
         BindLegacyAnimatedWaterFrames(appearance);
         _water?.SetOblivionDetailTexture(oblivionDetailIndex);
@@ -679,7 +680,8 @@ public sealed partial class WorldView3DControl
         _terrain?.LoadData(_cellGridLookup, _spatialIndex, _data.RenderCache);
         UnloadDistantTerrain();
         _water?.SetGame(_data.Game);
-        BindOblivionDisplacementDiagnostic();
+        // WATER007's displacement input has no source; clearing it keeps the radius the receipts record.
+        _water?.SetOblivionDisplacementTexture(null, 0f, 0f);
         _water?.SetFnvWaterMaterialCatalog(ResolveFnvWaterMaterialCatalog());
         var waterSelection = WaterAppearanceSelectionResolver.Resolve(
             cell: interior,

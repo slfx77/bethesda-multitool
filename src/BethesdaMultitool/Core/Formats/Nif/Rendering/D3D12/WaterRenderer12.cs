@@ -1160,8 +1160,8 @@ internal sealed class WaterRenderer12 : Abstractions.IWaterRenderer,
 
     /// <summary>
     ///     Supplies WATER007's local DisplacementMap normal and BlendRadius.xy. Retail creates and
-    ///     simulates this texture only when bUseWaterDisplacements is enabled; until that simulation
-    ///     is recovered, the host may bind only an explicitly-labelled deterministic probe.
+    ///     simulates this texture only when bUseWaterDisplacements is enabled; nothing simulates it
+    ///     here, so the host only clears it.
     /// </summary>
     public void SetOblivionDisplacementTexture(
         uint? displacementBindlessIndex,
