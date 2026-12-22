@@ -72,6 +72,58 @@ internal static class PlacedObjectCategoryResolver
     }
 
     /// <summary>
+    ///     Where one record was read: its plugin (the whole path as its tooltip) and its place in that file. The ID the
+    ///     file itself stores is shown only where the load order gives the record another, and a state only where the
+    ///     record is not simply the one in use. Nothing where no plugin holds it (a memory dump).
+    /// </summary>
+    internal static void AddSourceRows(List<EsmPropertyEntry> properties, string label, AssetRecordOwner owner, uint formId)
+    {
+        const string category = "Source";
+        if (owner.Plugin is not null)
+        {
+            properties.Add(new EsmPropertyEntry
+            {
+                Name = label + " Plugin",
+                Value = owner.Plugin,
+                ValueTooltip = owner.FilePath,
+                Category = category
+            });
+        }
+
+        if (owner.RecordOffset is { } offset)
+        {
+            properties.Add(new EsmPropertyEntry
+            {
+                Name = label + " File Offset",
+                Value = $"0x{offset:X8}",
+                Category = category
+            });
+        }
+
+        if (owner.FileLocalFormId is { } local && local != formId)
+        {
+            properties.Add(new EsmPropertyEntry
+            {
+                Name = label + " ID in Plugin",
+                Value = $"0x{local:X8}",
+                Category = category
+            });
+        }
+
+        var state = owner.Status switch
+        {
+            "Deleted" => "Deleted by this plugin",
+            "Ambiguous" => "Several records of one plugin have this ID",
+            "TypeConflict" => "Plugins give this ID to records of different types",
+            _ => null
+        };
+        if (state is not null)
+        {
+            properties.Add(new EsmPropertyEntry { Name = label + " State", Value = state, Category = category });
+        }
+    }
+
+    /// <summary>
     ///     Builds a property list for a placed object reference (identity, position, references, metadata).
     /// </summary>
     public static List<EsmPropertyEntry> BuildObjectProperties(
@@ -161,24 +213,8 @@ internal static class PlacedObjectCategoryResolver
         if (worldViewData is not null && !place)
         {
             var catalog = worldViewData.AssetRecords;
-            properties.Add(new EsmPropertyEntry { Name = "Record View", Value = catalog.Mode, Category = "Asset Provenance" });
-            AddOwner("Placement", catalog.PlacementOwner(obj));
-            AddOwner("Base", catalog.Owner(obj.BaseFormId));
-            if (obj.RecordType == "REFR" && !string.IsNullOrEmpty(modelPath)) AddOwner("Model", catalog.ModelOwner(obj, modelPath));
-
-            void AddOwner(string label, AssetRecordOwner owner)
-            {
-                properties.Add(new EsmPropertyEntry { Name = label + " Record", Value = owner.Status, Category = "Asset Provenance" });
-                if (owner.Plugin is not null)
-                    properties.Add(new EsmPropertyEntry { Name = label + " Plugin", Value = owner.Plugin, Category = "Asset Provenance" });
-                if (owner.FileLocalFormId is { } local)
-                    properties.Add(new EsmPropertyEntry { Name = label + " Local ID", Value = $"0x{local:X8}", Category = "Asset Provenance" });
-                if (owner.RecordOffset is { } offset)
-                    properties.Add(new EsmPropertyEntry { Name = label + " Offset", Value = $"0x{offset:X}", Category = "Asset Provenance" });
-                if (owner.FilePath is not null)
-                    properties.Add(new EsmPropertyEntry { Name = label + " Source", Value = owner.FilePath, Category = "Asset Provenance" });
-            }
-            properties.Add(new EsmPropertyEntry { Name = "Parsed Source Hash", Value = "Unavailable", Category = "Asset Provenance" });
+            AddSourceRows(properties, "Placement", catalog.PlacementOwner(obj), obj.FormId);
+            AddSourceRows(properties, "Base", catalog.Owner(obj.BaseFormId), obj.BaseFormId);
         }
 
         var useCount = worldViewData?.UsageIndex?.GetUseCount(obj.FormId) ?? 0;

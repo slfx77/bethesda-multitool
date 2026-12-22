@@ -538,6 +538,12 @@ internal static class PropertyPanelBuilder
                 TextWrapping = TextWrapping.Wrap,
                 IsTextSelectionEnabled = true
             };
+            if (!string.IsNullOrEmpty(prop.ValueTooltip))
+            {
+                ToolTipService.SetToolTip(valueText, prop.ValueTooltip);
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetHelpText(valueText, prop.ValueTooltip);
+            }
+
             Grid.SetRow(valueText, currentRow);
             Grid.SetColumn(valueText, 2);
             Grid.SetColumnSpan(valueText, 3);

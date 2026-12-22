@@ -41,6 +41,7 @@ public sealed class EsmPropertyEntry
         IsAdvanced = source.IsAdvanced;
         TotalCount = source.TotalCount;
         LinkTooltip = source.LinkTooltip;
+        ValueTooltip = source.ValueTooltip;
         OpensInDialogue = source.OpensInDialogue;
         CodeMeaning = source.CodeMeaning;
         CodeText = source.CodeText;
@@ -118,6 +119,9 @@ public sealed class EsmPropertyEntry
     ///     target's name alone: the link's tooltip.
     /// </summary>
     public string? LinkTooltip { get; init; }
+
+    /// <summary>More of a plain value than its text shows (the whole path of a file named in it): the value's tooltip.</summary>
+    public string? ValueTooltip { get; init; }
 
     /// <summary>
     ///     A row that opens <see cref="LinkedFormId" /> in the Dialogue tab ("Open all {0} in the Dialogue tab"),
