@@ -45,7 +45,7 @@ public sealed class ShutdownDiagnosticsSourceContractTests
         SourceContract.AssertOrder(source,
             "TaskScheduler.UnobservedTaskException += OnUnobservedTaskException;",
             "ConfigureErrorReporting();",
-            "Application.Start(",
+            "WindowSynchronizationContext.Start(",
             "TraceDispatcherShutdown(queue);",
             "_ = new FalloutApp();",
             "LogLifecycle(\"[GuiEntryPoint] Application.Start returned");

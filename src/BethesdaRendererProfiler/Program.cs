@@ -4,8 +4,8 @@ using BethesdaMultitool;
 using BethesdaMultitool.Core;
 using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Profiling;
-using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
+using Slfx77.Multitool.WinUI.Shell;
 using WinRT;
 
 namespace BethesdaRendererProfiler;
@@ -46,13 +46,7 @@ public static class Program
 
         ComWrappersSupport.InitializeComWrappers();
         FalloutApp.LaunchWindowFactory = () => new MainWindow(options, clockOrigin);
-        Application.Start(p =>
-        {
-            var context = new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread());
-            SynchronizationContext.SetSynchronizationContext(context);
-            var app = new FalloutApp();
-            _ = app;
-        });
+        WindowSynchronizationContext.Start(static () => _ = new FalloutApp());
     }
 
     /// <summary>Runs the bounded original-FLC diagnostic through the existing application window factory.</summary>
@@ -67,13 +61,7 @@ public static class Program
         }
         ComWrappersSupport.InitializeComWrappers();
         FalloutApp.LaunchWindowFactory = () => new FlicMediaProbeWindow(args[1], args[2], args[3]);
-        Application.Start(_ =>
-        {
-            SynchronizationContext.SetSynchronizationContext(
-                new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread()));
-            var app = new FalloutApp();
-            GC.KeepAlive(app);
-        });
+        WindowSynchronizationContext.Start(static () => _ = new FalloutApp());
     }
 
     [DllImport("kernel32.dll")]

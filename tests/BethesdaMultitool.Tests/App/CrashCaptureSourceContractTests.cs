@@ -44,7 +44,7 @@ public sealed class CrashCaptureSourceContractTests
             "ConfigureDiagnostics();",
             "AppDomain.CurrentDomain.UnhandledException += OnUnhandledException;",
             "TaskScheduler.UnobservedTaskException += OnUnobservedTaskException;",
-            "Application.Start(");
+            "WindowSynchronizationContext.Start(");
     }
 
     [Fact]

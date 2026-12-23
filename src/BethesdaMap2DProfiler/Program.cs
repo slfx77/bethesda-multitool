@@ -2,8 +2,8 @@ using System.Runtime.InteropServices;
 using BethesdaMultitool;
 using BethesdaMultitool.Core;
 using BethesdaMultitool.Core.Diagnostics;
-using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
+using Slfx77.Multitool.WinUI.Shell;
 using WinRT;
 
 namespace BethesdaMap2DProfiler;
@@ -35,13 +35,7 @@ public static class Program
 
         ComWrappersSupport.InitializeComWrappers();
         FalloutApp.LaunchWindowFactory = () => new MainWindow(options);
-        Application.Start(p =>
-        {
-            var context = new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread());
-            SynchronizationContext.SetSynchronizationContext(context);
-            var app = new FalloutApp();
-            _ = app;
-        });
+        WindowSynchronizationContext.Start(static () => _ = new FalloutApp());
     }
 
     [DllImport("kernel32.dll")]

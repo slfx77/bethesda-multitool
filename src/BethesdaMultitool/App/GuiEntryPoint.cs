@@ -3,6 +3,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
+using Slfx77.Multitool.WinUI.Shell;
 using WinRT;
 using BethesdaMultitool.Core.Diagnostics;
 using BethesdaMultitool.Core;
@@ -40,12 +41,9 @@ public static class GuiEntryPoint
         {
             Console.WriteLine("[BethesdaMultitool] Starting GUI mode...");
             ComWrappersSupport.InitializeComWrappers();
-            Application.Start(p =>
+            WindowSynchronizationContext.Start(static () =>
             {
-                _ = p;
                 var queue = DispatcherQueue.GetForCurrentThread();
-                var context = new DispatcherQueueSynchronizationContext(queue);
-                SynchronizationContext.SetSynchronizationContext(context);
                 TraceDispatcherShutdown(queue);
                 _ = new FalloutApp();
             });
