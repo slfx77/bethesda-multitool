@@ -2,6 +2,7 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering.Abstractions;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.D3D12;
 using BethesdaMultitool.Core.Games;
 using BethesdaMultitool.Tests.Helpers;
+using Slfx77.Multitool.WinUI.Direct3D12.Shaders;
 using Vortice.Direct3D12;
 using Xunit;
 
@@ -230,7 +231,7 @@ public sealed class ReferenceFixedPipelineGpuTests
         Assert.Same(writing, pass.Resolve(factory, key, depthWrite: true, grassRoute: false));
     }
 
-    /// <summary>Exercises real grass pairs, failed compilation and disabled fallback under explicit queue retirement.</summary>
+    /// <summary>Exercises real grass pairs, an unlisted pair and disabled fallback under queue retirement.</summary>
     /// <param name="fixture">Fixture owning the factory, native device and live sibling route.</param>
     private static void VerifyGrassReplacement(ReferencePipelineGpuFixture fixture)
     {
@@ -277,9 +278,10 @@ public sealed class ReferenceFixedPipelineGpuTests
         Assert.Same(instanced, factory.GetBlendPipeline(6, 7, true, grassRoute: true, instancedGrass: true));
 
         fixture.RetireGpu();
-        factory.SetGrassShaderProfile(missing);
-        factory.SetInstancedBlendGrassShaderProfile(missing);
+        Assert.Throws<ShaderPackException>(() => factory.SetGrassShaderProfile(missing));
+        Assert.Throws<ShaderPackException>(() => factory.SetInstancedBlendGrassShaderProfile(missing));
         factory.SetInstancedGrassShaderProfile(missing);
+        Assert.Throws<ShaderPackException>(() => factory.InstancedGrassShaderAvailable);
         Assert.False(factory.GrassShaderAvailable);
         Assert.False(factory.InstancedBlendGrassShaderAvailable);
         Assert.False(factory.InstancedGrassShaderAvailable);

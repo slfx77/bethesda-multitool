@@ -15,7 +15,7 @@ public sealed class FnvWater001SourceContractTests
             "src", "BethesdaMultitool", "Core", "Formats", "Nif", "Rendering", "D3D12",
             "WaterPipelineFactory12.cs");
 
-        Assert.Contains("\"water_fnv001.frag.hlsl\", \"main\", \"ps_5_1\"", factory, StringComparison.Ordinal);
+        Assert.Contains("\"water_fnv001.frag.hlsl\", \"main\"", factory, StringComparison.Ordinal);
         Assert.Matches(@"_psoFnvWater001DepthSample\s*=\s*\w+\.FnvWater001DepthSample;", source);
         Assert.DoesNotContain("_psoFnvWater001DepthSample.Dispose();", source, StringComparison.Ordinal);
         Assert.DoesNotContain("_psoFnvWater001 =", source, StringComparison.Ordinal);

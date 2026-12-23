@@ -26,12 +26,12 @@ public sealed class SkyrimWaterOpaqueSnapshotSourceContractTests
 
         var permutation = Assert.Single(ShaderPermutations.Water, candidate =>
             candidate.Purpose == "Skyrim BSWaterShader opaque-scene snapshot refraction");
-        Assert.Equal("water_fnv.frag.hlsl", permutation.File);
+        Assert.Equal("water_fnv.frag.hlsl", permutation.SourceName);
         Assert.Equal("main", permutation.EntryPoint);
         Assert.Equal("ps_5_1", permutation.Profile);
         Assert.Equal(
             ["SKYRIM_OPAQUE_REFRACTION=1", "WATER_HARDWARE_OCCLUSION=1"],
-            permutation.Macros.Select(macro => $"{macro.Name}={macro.Definition}").ToArray());
+            permutation.Definitions.Select(macro => $"{macro.Name}={macro.Definition}").ToArray());
     }
 
     [Fact]
@@ -73,7 +73,7 @@ public sealed class SkyrimWaterOpaqueSnapshotSourceContractTests
 
         SourceContract.AssertOrder(
             factory,
-            "var psSkyrimOpaqueSnapshotBytecode = CompileEmbeddedShader(",
+            "var psSkyrimOpaqueSnapshotBytecode = BethesdaShaders.Get(",
             "new ShaderMacro(\"SKYRIM_OPAQUE_REFRACTION\", \"1\")",
             "new ShaderMacro(\"WATER_HARDWARE_OCCLUSION\", \"1\")",
             "skyrimOpaqueSnapshotPsoDesc.BlendState = skyrimOpaqueSnapshotBlend;",

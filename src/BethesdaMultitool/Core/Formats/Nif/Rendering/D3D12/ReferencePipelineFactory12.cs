@@ -129,9 +129,9 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
         DirectStarfieldDiffuseLitRequested = StarfieldDiffuseLitRequested;
         DirectClassicSkinRequested = game == BethesdaGame.Oblivion;
 
-        var blendedVsBytecode = CompileEmbeddedShader("reference.vert.hlsl", "main", "vs_5_1");
-        var instancedVsBytecode = CompileEmbeddedShader("reference_instanced.vert.hlsl", "main", "vs_5_1");
-        var psBytecode = CompileEmbeddedShader("reference.frag.hlsl", "main", "ps_5_1");
+        var blendedVsBytecode = BethesdaShaders.Get("reference.vert.hlsl", "main");
+        var instancedVsBytecode = BethesdaShaders.Get("reference_instanced.vert.hlsl", "main");
+        var psBytecode = BethesdaShaders.Get("reference.frag.hlsl", "main");
         _sharedRoute = TrackConstructionResource(
             new ReferenceShaderRoute12(rootSignature, blendedVsBytecode, psBytecode));
         var basePsoGroup = BeginPsoGroup("base-opaque", game);
@@ -210,7 +210,7 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
         AlphaToCoverageAvailable = _gpu.SceneSampleCount > 1;
         if (AlphaToCoverageAvailable)
         {
-            var a2cPsBytecode = CompileEmbeddedShader("reference.frag.hlsl", "main", "ps_5_1",
+            var a2cPsBytecode = BethesdaShaders.Get("reference.frag.hlsl", "main",
                 new ShaderMacro("ALPHA_TO_COVERAGE", "1"));
             var alphaToCoveragePsoGroup = BeginPsoGroup("alpha-to-coverage", game);
             DirectOpaqueBackA2CPso = CreatePipelineState(fixedPipelineResources, 12,
@@ -264,15 +264,15 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
         // carries a light-perpendicular leaf-card basis (camera-facing cards can be edge-on to the
         // sun and cast nothing). Opaque batches need no pixel shader at all; alpha-tested batches
         // (foliage/leaf cards) run a minimal PS that discards the transparent cutout texels.
-        var shadowVsBytecode = CompileEmbeddedShader("reference_instanced.vert.hlsl", "main", "vs_5_1",
+        var shadowVsBytecode = BethesdaShaders.Get("reference_instanced.vert.hlsl", "main",
             new ShaderMacro("SHADOW_CARD_LIGHT_FACING", "1"));
-        var shadowPsBytecode = CompileEmbeddedShader("shadow.frag.hlsl", "main", "ps_5_1");
+        var shadowPsBytecode = BethesdaShaders.Get("shadow.frag.hlsl", "main");
         var shadowPsoGroup = BeginPsoGroup("shadow", game);
         ShadowOpaquePso = CreateShadowPipelineState(fixedPipelineResources, 22, shadowVsBytecode, psBytecode: null);
         ShadowAlphaTestPso = CreateShadowPipelineState(fixedPipelineResources, 23, shadowVsBytecode, shadowPsBytecode);
         // Static opaque casters whose general shadow VS reduces to the plain transform: position in, SV_Position out
         // (shadow_position.vert.hlsl; ShadowPositionOnlyPolicy decides which casters). Same rasterizer and depth state.
-        var shadowPositionVsBytecode = CompileEmbeddedShader("shadow_position.vert.hlsl", "main", "vs_5_1");
+        var shadowPositionVsBytecode = BethesdaShaders.Get("shadow_position.vert.hlsl", "main");
         ShadowPositionPso = CreateShadowPipelineState(fixedPipelineResources, 26, shadowPositionVsBytecode,
             psBytecode: null, ShadowPositionInputElements);
         CompletePsoGroup("shadow", game, shadowPsoGroup);
@@ -308,7 +308,7 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
         }
         if (AlphaToCoverageAvailable && !ReferenceEquals(OpaqueBackA2CPso, OpaqueBackPso))
         {
-            var a2cPsBytecodeMirror = CompileEmbeddedShader("reference.frag.hlsl", "main", "ps_5_1",
+            var a2cPsBytecodeMirror = BethesdaShaders.Get("reference.frag.hlsl", "main",
                 new ShaderMacro("ALPHA_TO_COVERAGE", "1"));
             var mirrorA2C = CreatePipelineState(fixedPipelineResources, 25,
                 instancedVsBytecode, a2cPsBytecodeMirror, new ReferencePipelineRenderState12(
@@ -447,8 +447,8 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
         var key = (DoubleSided: doubleSided, Decal: decal, DepthTestOff: depthTestOff);
         return _captureCoveragePipelines.GetOrCreate(key, (self: this, key), static (state, family) =>
         {
-            var vertexShader = CompileEmbeddedShader("reference.vert.hlsl", "main", "vs_5_1");
-            var pixelShader = CompileEmbeddedShader("reference.frag.hlsl", "main", "ps_5_1",
+            var vertexShader = BethesdaShaders.Get("reference.vert.hlsl", "main");
+            var pixelShader = BethesdaShaders.Get("reference.frag.hlsl", "main",
                 new ShaderMacro("ALPHA_TO_COVERAGE", "1"), new ShaderMacro("REFERENCE_CAPTURE_COVERAGE", "1"));
             var description = ReferencePipelineRecipe12.CreateCoverageCaptureDescription(
                 family.RootSignature, state.self._gpu.SceneSampleCount, vertexShader, pixelShader,
@@ -476,8 +476,8 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
             DepthWrite: depthWrite);
         return _captureBlendPipelines.GetOrCreate(key, (self: this, key, attachment), static (state, family) =>
         {
-            var vertexShader = CompileEmbeddedShader("reference.vert.hlsl", "main", "vs_5_1");
-            var pixelShader = CompileEmbeddedShader("reference.frag.hlsl", "main", "ps_5_1");
+            var vertexShader = BethesdaShaders.Get("reference.vert.hlsl", "main");
+            var pixelShader = BethesdaShaders.Get("reference.frag.hlsl", "main");
             return state.self.CreatePipelineState(family, 0, vertexShader, pixelShader,
                 new ReferencePipelineRenderState12(state.key.Blend.DoubleSided, state.attachment, state.key.DepthWrite,
                     Decal: state.key.Blend.Decal, DepthTestEnabled: !state.key.Blend.DepthTestOff));
@@ -496,8 +496,8 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
         return _bodyGlowPipelines.GetOrCreate((sourceBlend, destinationBlend, capture),
             (self: this, sourceBlend, destinationBlend, capture), static (state, family) =>
             {
-                var vertexShader = CompileEmbeddedShader("reference_body_glow.vert.hlsl", "main", "vs_5_1");
-                var pixelShader = CompileEmbeddedShader("reference_body_glow.frag.hlsl", "main", "ps_5_1");
+                var vertexShader = BethesdaShaders.Get("reference_body_glow.vert.hlsl", "main");
+                var pixelShader = BethesdaShaders.Get("reference_body_glow.frag.hlsl", "main");
                 var attachment = state.capture
                     ? ReferencePipelineRecipe12.CreateCaptureBlendAttachment(state.sourceBlend, state.destinationBlend)
                     : ReferencePipelineRecipe12.CreateBlendAttachment(state.sourceBlend, state.destinationBlend);
@@ -518,8 +518,8 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
         return _projectedDecalPipeline.GetOrCreate(true, this, static (factory, family) =>
         {
             var isDecal = new ShaderMacro("REFERENCE_PROJECTED_DECAL", "1");
-            var vertexShader = CompileEmbeddedShader("reference_instanced.vert.hlsl", "main", "vs_5_1", isDecal);
-            var pixelShader = CompileEmbeddedShader("reference.frag.hlsl", "main", "ps_5_1", isDecal);
+            var vertexShader = BethesdaShaders.Get("reference_instanced.vert.hlsl", "main", isDecal);
+            var pixelShader = BethesdaShaders.Get("reference.frag.hlsl", "main", isDecal);
             var description = ReferencePipelineRecipe12.CreateGraphicsDescription(family.RootSignature,
                 factory._gpu.SceneSampleCount, vertexShader, pixelShader,
                 new ReferencePipelineRenderState12(DoubleSided: false,
@@ -537,8 +537,8 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
         ObjectDisposedException.ThrowIf(_disposed, this);
         return _wireframePipeline.GetOrCreate(true, this, static (factory, family) =>
         {
-            var vs = CompileEmbeddedShader("reference.vert.hlsl", "main", "vs_5_1");
-            var ps = CompileEmbeddedShader("reference_wireframe.frag.hlsl", "main", "ps_5_1");
+            var vs = BethesdaShaders.Get("reference.vert.hlsl", "main");
+            var ps = BethesdaShaders.Get("reference_wireframe.frag.hlsl", "main");
             var description = ReferencePipelineRecipe12.CreateGraphicsDescription(family.RootSignature,
                 factory._gpu.SceneSampleCount, vs, ps, new ReferencePipelineRenderState12(true, null, true));
             var rasterizer = description.RasterizerState;
@@ -667,40 +667,32 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
         [GpuMeshBufferFactory12.InputElements[0]];
 
     /// <summary>
-    ///     Selects the per-game grass shader pair for the loaded game, compiling it on first use.
-    ///     Call once per ESM load, before any draw. A no-op when the profile is unchanged, and
-    ///     FAIL-SOFT: a compile failure logs and reverts to the shared shaders rather than throwing,
-    ///     because the caller's catch would take down the entire reference pipeline (and with it every
-    ///     placed object) over one game's grass.
+    ///     Selects the per-game grass shader pair for the loaded game. Call once per ESM load, before
+    ///     any draw. A no-op when the profile is unchanged.
     /// </summary>
-    public void SetGrassShaderProfile(GameShaderPair profile) =>
-        _grassRoute.Set(profile, nameof(ReferencePipelineFactory12) + " grass route");
+    public void SetGrassShaderProfile(GameShaderPair profile) => _grassRoute.Set(profile);
 
-    /// <summary>True when a per-game grass pair compiled and is available to <c>grassRoute</c> callers.</summary>
+    /// <summary>True when a per-game grass pair is available to <c>grassRoute</c> callers.</summary>
     public bool GrassShaderAvailable => _grassRoute.Active;
 
     /// <summary>
-    ///     Selects the per-game grass pair for the INSTANCED + BLENDED route, compiling its VS with
-    ///     GRASS_INSTANCED. Call once per ESM load, before any draw; FAIL-SOFT like every other route,
-    ///     so a compile failure just leaves <see cref="InstancedBlendGrassShaderAvailable" /> false and
-    ///     the renderer keeps grass on the per-draw path.
+    ///     Selects the per-game grass pair for the INSTANCED + BLENDED route, whose VS is the
+    ///     GRASS_INSTANCED one. Call once per ESM load, before any draw. A disabled pair leaves
+    ///     <see cref="InstancedBlendGrassShaderAvailable" /> false, and the renderer keeps grass on the
+    ///     per-draw path.
     /// </summary>
     public void SetInstancedBlendGrassShaderProfile(GameShaderPair profile) =>
-        _instancedGrassBlendRoute.Set(
-            profile,
-            nameof(ReferencePipelineFactory12) + " instanced blended grass route",
-            [new ShaderMacro("GRASS_INSTANCED", "1")]);
+        _instancedGrassBlendRoute.Set(profile, [new ShaderMacro("GRASS_INSTANCED", "1")]);
 
-    /// <summary>True when the instanced+blended grass pair compiled. The renderer MUST consult this
+    /// <summary>True when the game has an instanced+blended grass pair. The renderer MUST consult this
     /// before routing grass to the batch path — the two paths need different vertex shaders, so
     /// batching grass without this would draw it through a VS reading the wrong cbuffer layout.</summary>
     public bool InstancedBlendGrassShaderAvailable => _instancedGrassBlendRoute.Active;
 
     /// <summary>
     ///     Selects the per-game INSTANCED grass pair (the opaque cutout route FO3/FNV grass draws
-    ///     through). Compilation is deferred to the first grass draw; shader compilation failure
-    ///     retains the shared instanced fallback. A failed previous cleanup is retried even when
-    ///     the requested profile matches the old profile.
+    ///     through). Its pipelines are built at the first grass draw. A failed previous cleanup is
+    ///     retried even when the requested profile matches the old profile.
     /// </summary>
     /// <param name="profile">Shader pair selected by the game adapter.</param>
     /// <remarks>Retire GPU users of the previous profile before calling this method on the creating thread.</remarks>
@@ -717,7 +709,7 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
         _instancedGrassProfileChangePending = false;
     }
 
-    /// <summary>True when the per-game instanced grass pair compiled and its complete family is live.</summary>
+    /// <summary>True when the game has an instanced grass pair and its complete family is live.</summary>
     public bool InstancedGrassShaderAvailable => EnsureInstancedGrassPipelines();
 
     /// <summary>Returns the complete per-game grass cutout family, or the established shared A2C fallback.</summary>
@@ -733,7 +725,7 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
     }
 
     /// <summary>Builds one retained instanced grass family and publishes borrowed fields only after every variant exists.</summary>
-    /// <returns>False for disabled or uncompiled profiles, retaining the ordinary instanced fallback.</returns>
+    /// <returns>False for a disabled profile, retaining the ordinary instanced fallback.</returns>
     private bool EnsureInstancedGrassPipelines()
     {
         VerifyAccess();
@@ -748,9 +740,7 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
         var published = false;
         try
         {
-            var plain = _instancedGrassProfile.TryCompile(
-                nameof(ReferencePipelineFactory12) + " instanced grass route", [], []);
-            if (plain is not ({ } vs, { } ps)) { return false; }
+            if (_instancedGrassProfile.GetPrograms() is not ({ } vs, { } ps)) { return false; }
 
             var back = CreatePipelineState(pipelineResources, 0, vs, ps,
                 new ReferencePipelineRenderState12(DoubleSided: false, BlendAttachment: null, DepthWriteEnabled: true));
@@ -760,9 +750,8 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
             var doubleA2C = doubleSided;
             if (AlphaToCoverageAvailable)
             {
-                var a2c = _instancedGrassProfile.TryCompile(
-                    nameof(ReferencePipelineFactory12) + " instanced grass A2C route",
-                    [], [new ShaderMacro("ALPHA_TO_COVERAGE", "1")]);
+                var a2c = _instancedGrassProfile.GetPrograms(
+                    pixelMacros: [new ShaderMacro("ALPHA_TO_COVERAGE", "1")]);
                 if (a2c is not (_, { } a2cPs)) { return false; }
                 backA2C = CreatePipelineState(pipelineResources, 2, vs, a2cPs,
                     new ReferencePipelineRenderState12(DoubleSided: false, BlendAttachment: null,
@@ -935,11 +924,11 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
             pipelineResources = RetainPipelineFamily(2);
             // Only the TES4 FaceGen direct PSO receives the recovered centroid light/eye varyings.
             // The generic, FNV, modern and instanced vertex permutations retain their existing ABI.
-            var vertexShader = CompileEmbeddedShader(
-                "reference.vert.hlsl", "main", "vs_5_1",
+            var vertexShader = BethesdaShaders.Get(
+                "reference.vert.hlsl", "main",
                 new ShaderMacro("REFERENCE_OBLIVION_CLASSIC_SKIN", "1"));
-            var pixelShader = CompileEmbeddedShader(
-                "reference_classic_skin.frag.hlsl", "main", "ps_5_1");
+            var pixelShader = BethesdaShaders.Get(
+                "reference_classic_skin.frag.hlsl", "main");
 
             var back = CreatePipelineState(pipelineResources, 0,
                 vertexShader, pixelShader, new ReferencePipelineRenderState12(
@@ -975,26 +964,26 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
         try
         {
             pipelineResources = RetainPipelineFamily(4);
-            var backVs = CompileEmbeddedShader(
-                "reference_instanced.vert.hlsl", "main", "vs_5_1",
+            var backVs = BethesdaShaders.Get(
+                "reference_instanced.vert.hlsl", "main",
                 new ShaderMacro("REFERENCE_STARFIELD_DIFFUSE_LIT", "1"));
-            var cutoutVs = CompileEmbeddedShader(
-                "reference_instanced.vert.hlsl", "main", "vs_5_1",
+            var cutoutVs = BethesdaShaders.Get(
+                "reference_instanced.vert.hlsl", "main",
                 new ShaderMacro("REFERENCE_STARFIELD_DIFFUSE_LIT", "1"),
                 new ShaderMacro("REFERENCE_STARFIELD_DIFFUSE_LIT_ALPHA_GREATER", "1"));
-            var backPs = CompileEmbeddedShader(
-                "reference.frag.hlsl", "main", "ps_5_1",
+            var backPs = BethesdaShaders.Get(
+                "reference.frag.hlsl", "main",
                 new ShaderMacro("REFERENCE_STARFIELD_DIFFUSE_LIT", "1"));
-            var doublePs = CompileEmbeddedShader(
-                "reference.frag.hlsl", "main", "ps_5_1",
+            var doublePs = BethesdaShaders.Get(
+                "reference.frag.hlsl", "main",
                 new ShaderMacro("REFERENCE_STARFIELD_DIFFUSE_LIT", "1"),
                 new ShaderMacro("REFERENCE_STARFIELD_DIFFUSE_LIT_DOUBLE_SIDED", "1"));
-            var backCutoutPs = CompileEmbeddedShader(
-                "reference.frag.hlsl", "main", "ps_5_1",
+            var backCutoutPs = BethesdaShaders.Get(
+                "reference.frag.hlsl", "main",
                 new ShaderMacro("REFERENCE_STARFIELD_DIFFUSE_LIT", "1"),
                 new ShaderMacro("REFERENCE_STARFIELD_DIFFUSE_LIT_ALPHA_GREATER", "1"));
-            var doubleCutoutPs = CompileEmbeddedShader(
-                "reference.frag.hlsl", "main", "ps_5_1",
+            var doubleCutoutPs = BethesdaShaders.Get(
+                "reference.frag.hlsl", "main",
                 new ShaderMacro("REFERENCE_STARFIELD_DIFFUSE_LIT", "1"),
                 new ShaderMacro("REFERENCE_STARFIELD_DIFFUSE_LIT_ALPHA_GREATER", "1"),
                 new ShaderMacro("REFERENCE_STARFIELD_DIFFUSE_LIT_DOUBLE_SIDED", "1"));
@@ -1041,26 +1030,26 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
         try
         {
             pipelineResources = RetainPipelineFamily(4);
-            var backVs = CompileEmbeddedShader(
-                "reference.vert.hlsl", "main", "vs_5_1",
+            var backVs = BethesdaShaders.Get(
+                "reference.vert.hlsl", "main",
                 new ShaderMacro("REFERENCE_STARFIELD_DIFFUSE_LIT", "1"));
-            var cutoutVs = CompileEmbeddedShader(
-                "reference.vert.hlsl", "main", "vs_5_1",
+            var cutoutVs = BethesdaShaders.Get(
+                "reference.vert.hlsl", "main",
                 new ShaderMacro("REFERENCE_STARFIELD_DIFFUSE_LIT", "1"),
                 new ShaderMacro("REFERENCE_STARFIELD_DIFFUSE_LIT_ALPHA_GREATER", "1"));
-            var backPs = CompileEmbeddedShader(
-                "reference.frag.hlsl", "main", "ps_5_1",
+            var backPs = BethesdaShaders.Get(
+                "reference.frag.hlsl", "main",
                 new ShaderMacro("REFERENCE_STARFIELD_DIFFUSE_LIT", "1"));
-            var doublePs = CompileEmbeddedShader(
-                "reference.frag.hlsl", "main", "ps_5_1",
+            var doublePs = BethesdaShaders.Get(
+                "reference.frag.hlsl", "main",
                 new ShaderMacro("REFERENCE_STARFIELD_DIFFUSE_LIT", "1"),
                 new ShaderMacro("REFERENCE_STARFIELD_DIFFUSE_LIT_DOUBLE_SIDED", "1"));
-            var backCutoutPs = CompileEmbeddedShader(
-                "reference.frag.hlsl", "main", "ps_5_1",
+            var backCutoutPs = BethesdaShaders.Get(
+                "reference.frag.hlsl", "main",
                 new ShaderMacro("REFERENCE_STARFIELD_DIFFUSE_LIT", "1"),
                 new ShaderMacro("REFERENCE_STARFIELD_DIFFUSE_LIT_ALPHA_GREATER", "1"));
-            var doubleCutoutPs = CompileEmbeddedShader(
-                "reference.frag.hlsl", "main", "ps_5_1",
+            var doubleCutoutPs = BethesdaShaders.Get(
+                "reference.frag.hlsl", "main",
                 new ShaderMacro("REFERENCE_STARFIELD_DIFFUSE_LIT", "1"),
                 new ShaderMacro("REFERENCE_STARFIELD_DIFFUSE_LIT_ALPHA_GREATER", "1"),
                 new ShaderMacro("REFERENCE_STARFIELD_DIFFUSE_LIT_DOUBLE_SIDED", "1"));
@@ -1287,16 +1276,6 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
         _pendingPipelineRelease = null;
     }
 
-    /// <summary>Gets an embedded shader permutation through the application cache and Shared compiler.</summary>
-    /// <param name="name">Embedded shader file name.</param>
-    /// <param name="entryPoint">HLSL entry point.</param>
-    /// <param name="profile">Native compiler target profile.</param>
-    /// <param name="macros">Definitions selecting the shader permutation.</param>
-    /// <returns>Read-only cached DXBC passed directly to native pipeline creation without a payload copy.</returns>
-    private static ReadOnlyMemory<byte> CompileEmbeddedShader(
-        string name, string entryPoint, string profile, params ShaderMacro[] macros) =>
-        GpuShaderCompiler12.Compile(name, entryPoint, profile, macros);
-
     /// <summary>Releases caller-retired fixed pipelines and Shared route caches, retaining failed actions for retry.</summary>
     /// <remarks>Only family owners are released; borrowed aliases are never disposed. This method does not establish GPU retirement.</remarks>
     /// <exception cref="InvalidOperationException">Called from another managed thread.</exception>
@@ -1344,5 +1323,4 @@ internal sealed class ReferencePipelineFactory12 : IDisposable
             throw new InvalidOperationException("Reference pipelines must be accessed on their creating thread.");
         }
     }
-
 }

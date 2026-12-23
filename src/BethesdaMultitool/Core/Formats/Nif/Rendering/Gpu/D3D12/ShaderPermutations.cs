@@ -1,25 +1,13 @@
-// ShaderMacro lives in Vortice.Direct3D (Vortice.DirectX), NOT Vortice.D3DCompiler.
-
 using System.Globalization;
+using Slfx77.Multitool.WinUI.Direct3D12.Shaders;
 using Vortice.Direct3D;
+using Vortice.Direct3D12;
 
 namespace BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
 
-/// <summary>One compilable shader configuration: a file, an entry point, a profile, and its macros.</summary>
-/// <param name="File">Embedded shader file name, e.g. <c>reference.frag.hlsl</c>.</param>
-/// <param name="EntryPoint">HLSL entry function.</param>
-/// <param name="Profile">Shader model target, e.g. <c>ps_5_1</c>.</param>
-/// <param name="Macros">Preprocessor defines that select the variant.</param>
-/// <param name="Purpose">Why this permutation exists — shown in test failures.</param>
-internal readonly record struct ShaderPermutation(
-    string File,
-    string EntryPoint,
-    string Profile,
-    ShaderMacro[] Macros,
-    string Purpose);
-
 /// <summary>
-///     The authoritative inventory of every shader permutation the renderers compile.
+///     The authoritative inventory of every shader permutation the renderers draw with, and of the shader model each
+///     one is built for. BMT's build compiles exactly this list (<see cref="BethesdaShaders" />).
 ///     <para>
 ///         It exists because coverage kept rotting: the test named
 ///         <c>EveryRemainingEmbeddedRenderingEntryPointCompiles</c> was in fact a HAND-MAINTAINED list
@@ -29,9 +17,9 @@ internal readonly record struct ShaderPermutation(
 ///         3D view rather than a build failure.
 ///     </para>
 ///     <para>
-///         Tests iterate <see cref="All" /> to compile everything, and separately assert that every
-///         embedded entry-point shader appears here. Adding a shader without adding it here therefore
-///         FAILS A TEST instead of quietly going unverified.
+///         The build compiles everything in <see cref="All" />, and a test asserts that every embedded
+///         entry-point shader appears here. Adding a shader without adding it here therefore FAILS A
+///         TEST instead of quietly going unverified.
 ///     </para>
 /// </summary>
 internal static class ShaderPermutations
@@ -41,84 +29,84 @@ internal static class ShaderPermutations
     /// <summary>Placed objects (REFRs). The pixel shader also has an alpha-to-coverage variant.</summary>
     internal static IReadOnlyList<ShaderPermutation> Reference { get; } =
     [
-        new("reference.vert.hlsl", "main", "vs_5_1", None, "per-draw blended reference path"),
-        new("reference_instanced.vert.hlsl", "main", "vs_5_1", None, "instanced opaque reference path"),
-        new("reference_instanced.vert.hlsl", "main", "vs_5_1",
+        Program("reference.vert.hlsl", "main", None, "per-draw blended reference path"),
+        Program("reference_instanced.vert.hlsl", "main", None, "instanced opaque reference path"),
+        Program("reference_instanced.vert.hlsl", "main",
             [new ShaderMacro("REFERENCE_STARFIELD_DIFFUSE_LIT", "1")],
             "Starfield diffuse-lit compact stage-link signature: opaque"),
-        new("reference_instanced.vert.hlsl", "main", "vs_5_1",
+        Program("reference_instanced.vert.hlsl", "main",
             [
                 new ShaderMacro("REFERENCE_STARFIELD_DIFFUSE_LIT", "1"),
                 new ShaderMacro("REFERENCE_STARFIELD_DIFFUSE_LIT_ALPHA_GREATER", "1")
             ],
             "Starfield diffuse-lit compact stage-link signature: GREATER cutout"),
-        new("reference.vert.hlsl", "main", "vs_5_1",
+        Program("reference.vert.hlsl", "main",
             [new ShaderMacro("REFERENCE_STARFIELD_DIFFUSE_LIT", "1")],
             "direct-viewer Starfield diffuse-lit compact stage-link signature: opaque"),
-        new("reference.vert.hlsl", "main", "vs_5_1",
+        Program("reference.vert.hlsl", "main",
             [
                 new ShaderMacro("REFERENCE_STARFIELD_DIFFUSE_LIT", "1"),
                 new ShaderMacro("REFERENCE_STARFIELD_DIFFUSE_LIT_ALPHA_GREATER", "1")
             ],
             "direct-viewer Starfield diffuse-lit compact stage-link signature: GREATER cutout"),
-        new("reference_instanced.vert.hlsl", "main", "vs_5_1",
+        Program("reference_instanced.vert.hlsl", "main",
             [new ShaderMacro("SHADOW_CARD_LIGHT_FACING", "1")],
             "shadow-map replay: light-facing cards, wind compiled out"),
-        new("reference_instanced.vert.hlsl", "main", "vs_5_1",
+        Program("reference_instanced.vert.hlsl", "main",
             [new ShaderMacro("REFERENCE_PROJECTED_DECAL", "1")],
             "placed decals: how strongly each decal shows"),
-        new("reference.frag.hlsl", "main", "ps_5_1", None, "reference pixel shader"),
-        new("reference_wireframe.frag.hlsl", "main", "ps_5_1", None, "mesh preview triangle edges"),
-        new("reference.frag.hlsl", "main", "ps_5_1",
+        Program("reference.frag.hlsl", "main", None, "reference pixel shader"),
+        Program("reference_wireframe.frag.hlsl", "main", None, "mesh preview triangle edges"),
+        Program("reference.frag.hlsl", "main",
             [new ShaderMacro("REFERENCE_PROJECTED_DECAL", "1")],
             "placed decals: the reference shader on the surface that the scene's depth gives"),
-        new("reference.frag.hlsl", "main", "ps_5_1",
+        Program("reference.frag.hlsl", "main",
             [new ShaderMacro("ALPHA_TO_COVERAGE", "1")],
             "MSAA-only A2C variant; aliases the plain PSO when SceneSampleCount == 1"),
-        new("reference.frag.hlsl", "main", "ps_5_1",
+        Program("reference.frag.hlsl", "main",
             [new ShaderMacro("ALPHA_TO_COVERAGE", "1"), new ShaderMacro("REFERENCE_CAPTURE_COVERAGE", "1")],
             "transparent capture A2C: null coverage output and opaque covered scene samples"),
-        new("reference.frag.hlsl", "main", "ps_5_1",
+        Program("reference.frag.hlsl", "main",
             [new ShaderMacro("REFERENCE_STARFIELD_DIFFUSE_LIT", "1")],
             "Starfield diffuse-lit material: single-sided opaque"),
-        new("reference.frag.hlsl", "main", "ps_5_1",
+        Program("reference.frag.hlsl", "main",
             [
                 new ShaderMacro("REFERENCE_STARFIELD_DIFFUSE_LIT", "1"),
                 new ShaderMacro("REFERENCE_STARFIELD_DIFFUSE_LIT_DOUBLE_SIDED", "1")
             ],
             "Starfield diffuse-lit material: double-sided opaque"),
-        new("reference.frag.hlsl", "main", "ps_5_1",
+        Program("reference.frag.hlsl", "main",
             [
                 new ShaderMacro("REFERENCE_STARFIELD_DIFFUSE_LIT", "1"),
                 new ShaderMacro("REFERENCE_STARFIELD_DIFFUSE_LIT_ALPHA_GREATER", "1")
             ],
             "Starfield diffuse-lit material: single-sided GREATER cutout"),
-        new("reference.frag.hlsl", "main", "ps_5_1",
+        Program("reference.frag.hlsl", "main",
             [
                 new ShaderMacro("REFERENCE_STARFIELD_DIFFUSE_LIT", "1"),
                 new ShaderMacro("REFERENCE_STARFIELD_DIFFUSE_LIT_ALPHA_GREATER", "1"),
                 new ShaderMacro("REFERENCE_STARFIELD_DIFFUSE_LIT_DOUBLE_SIDED", "1")
             ],
             "Starfield diffuse-lit material: double-sided GREATER cutout"),
-        new("shadow.frag.hlsl", "main", "ps_5_1", None, "shadow cutout discard"),
-        new("shadow_position.vert.hlsl", "main", "vs_5_1", None, "shadow-map replay: static opaque casters, position only"),
+        Program("shadow.frag.hlsl", "main", None, "shadow cutout discard"),
+        Program("shadow_position.vert.hlsl", "main", None, "shadow-map replay: static opaque casters, position only"),
         // First per-game shader. Retail GRASS2020.vso / GRASS2002.pso light grass from the TERRAIN
         // normal with no surface normal at all, and compose ambient ADDITIVELY — neither expressible
         // as a uniform on the shared path. Selected by GrassShaderProfile.ForGame(Oblivion).
-        new("reference_grass_oblivion.vert.hlsl", "main", "vs_5_1", None, "Oblivion grass (GRASS2020.vso)"),
-        new("reference_grass_oblivion.vert.hlsl", "main", "vs_5_1",
+        Program("reference_grass_oblivion.vert.hlsl", "main", None, "Oblivion grass (GRASS2020.vso)"),
+        Program("reference_grass_oblivion.vert.hlsl", "main",
             [new ShaderMacro("GRASS_INSTANCED", "1")],
             "Oblivion grass: instanced + blended ABI"),
-        new("reference_grass_oblivion.frag.hlsl", "main", "ps_5_1", None, "Oblivion grass (GRASS2002.pso)"),
+        Program("reference_grass_oblivion.frag.hlsl", "main", None, "Oblivion grass (GRASS2002.pso)"),
         // Per-game shader #2, and the first on the INSTANCED axis. Retail FO3/FNV lights grass from
         // terrain data baked per instance at placement time (land normal + land-colour luminance),
         // composes ambient additively without vertex colour, boosts the sun term 1.5x, and shadows
         // only that sun term. Selected by GrassShaderProfile.InstancedForGame(FalloutNewVegas/3).
-        new("reference_grass_fnv.vert.hlsl", "main", "vs_5_1", None,
+        Program("reference_grass_fnv.vert.hlsl", "main", None,
             "FO3/FNV grass (GRASS2002.vso on the instanced ABI)"),
-        new("reference_grass_fnv.frag.hlsl", "main", "ps_5_1", None,
+        Program("reference_grass_fnv.frag.hlsl", "main", None,
             "FO3/FNV grass (GRASS2002.pso: sun*shadow + ambient)"),
-        new("reference_grass_fnv.frag.hlsl", "main", "ps_5_1",
+        Program("reference_grass_fnv.frag.hlsl", "main",
             [new ShaderMacro("ALPHA_TO_COVERAGE", "1")],
             "FO3/FNV grass MSAA A2C variant; aliases the plain PSO when SceneSampleCount == 1")
     ];
@@ -143,57 +131,80 @@ internal static class ShaderPermutations
     /// <summary>Sky, post-process, overlays and the sprite/skin path.</summary>
     internal static IReadOnlyList<ShaderPermutation> Other { get; } =
     [
-        new("sky_geo.vert.hlsl", "main", "vs_5_1", None, "sky gradient dome"),
-        new("sky_geo.frag.hlsl", "main", "ps_5_1", None, "sky gradient dome"),
-        new("sky_billboard.vert.hlsl", "main", "vs_5_1", None, "sun / moon billboards"),
-        new("sky_billboard.frag.hlsl", "main", "ps_5_1", None, "sun / moon billboards"),
-        new("viewer_backdrop.vert.hlsl", "main", "vs_5_1", None, "live model preview background picture"),
-        new("viewer_backdrop.frag.hlsl", "main", "ps_5_1", None, "live model preview background picture"),
-        new("level_vanburen.vert.hlsl", "main", "vs_5_1", None, "Van Buren level surface"),
-        new("level_vanburen.frag.hlsl", "main", "ps_5_1", None, "Van Buren level surface"),
-        new("level_vanburen.frag.hlsl", "mainInspection", "ps_5_1", None, "Van Buren level surface, for a click"),
-        new("tonemap.vert.hlsl", "main", "vs_5_1", None, "post-process fullscreen triangle"),
-        new("tonemap.frag.hlsl", "main", "ps_5_1", None, "tonemap composite"),
-        new("tonemap.frag.hlsl", "mainStraightAlpha", "ps_5_1", None, "straight-alpha actor capture composite"),
-        new("tonemap.frag.hlsl", "mainAddedLight", "ps_5_1", None, "actor capture composite with added light"),
-        new("tonemap.frag.hlsl", "mainAvg", "ps_5_1", None, "log-average luminance reduction"),
-        new("tonemap.frag.hlsl", "mainAdapt", "ps_5_1", None, "eye adaptation"),
-        new("bloom.frag.hlsl", "mainDownsample16", "ps_5_1", None, "bloom downsample"),
-        new("bloom.frag.hlsl", "mainSkyrimLuminance4", "ps_5_1", None, "Skyrim filtered luminance reduction"),
-        new("bloom.frag.hlsl", "mainSkyrimDownsample16", "ps_5_1", None, "Skyrim scalar luminance reduction"),
-        new("bloom.frag.hlsl", "mainFallout4Luminance16", "ps_5_1", None,
+        Program("sky_geo.vert.hlsl", "main", None, "sky gradient dome"),
+        Program("sky_geo.frag.hlsl", "main", None, "sky gradient dome"),
+        Program("sky_billboard.vert.hlsl", "main", None, "sun / moon billboards"),
+        Program("sky_billboard.frag.hlsl", "main", None, "sun / moon billboards"),
+        Program("viewer_backdrop.vert.hlsl", "main", None, "live model preview background picture"),
+        Program("viewer_backdrop.frag.hlsl", "main", None, "live model preview background picture"),
+        Program("level_vanburen.vert.hlsl", "main", None, "Van Buren level surface"),
+        Program("level_vanburen.frag.hlsl", "main", None, "Van Buren level surface"),
+        Program("level_vanburen.frag.hlsl", "mainInspection", None, "Van Buren level surface, for a click"),
+        Program("tonemap.vert.hlsl", "main", None, "post-process fullscreen triangle"),
+        Program("tonemap.frag.hlsl", "main", None, "tonemap composite"),
+        Program("tonemap.frag.hlsl", "mainStraightAlpha", None, "straight-alpha actor capture composite"),
+        Program("tonemap.frag.hlsl", "mainAddedLight", None, "actor capture composite with added light"),
+        Program("tonemap.frag.hlsl", "mainAvg", None, "log-average luminance reduction"),
+        Program("tonemap.frag.hlsl", "mainAdapt", None, "eye adaptation"),
+        Program("bloom.frag.hlsl", "mainDownsample16", None, "bloom downsample"),
+        Program("bloom.frag.hlsl", "mainSkyrimLuminance4", None, "Skyrim filtered luminance reduction"),
+        Program("bloom.frag.hlsl", "mainSkyrimDownsample16", None, "Skyrim scalar luminance reduction"),
+        Program("bloom.frag.hlsl", "mainFallout4Luminance16", None,
             "Fallout 4 decoded luminance reduction (FO4-NIGHT)"),
-        new("bloom.frag.hlsl", "main", "ps_5_1", None, "bloom bright-pass"),
-        new("bloom.frag.hlsl", "mainBlur", "ps_5_1", None, "bloom separable blur"),
-        new("bloom.frag.hlsl", "mainTes4BrightPass", "ps_5_1", None, "TES4 separate HDR bright-pass"),
-        new("bloom.frag.hlsl", "mainTes4Blur", "ps_5_1", None, "TES4 cumulative HDR blur axis"),
-        new("cellgrid.vert.hlsl", "main", "vs_5_1", None, "navmesh / selection / cell-grid overlays"),
-        new("cellgrid.frag.hlsl", "main", "ps_5_1", None, "navmesh / selection / cell-grid overlays"),
-        new("collision_line.vert.hlsl", "main", "vs_5_1", None, "collision cage + export framing"),
-        new("collision_line.frag.hlsl", "main", "ps_5_1", None, "collision cage + export framing"),
-        new("skin.vert.hlsl", "main", "vs_5_1", None, "CLI sprite/skin renderer"),
-        new("skin.frag.hlsl", "main", "ps_5_1", None, "CLI sprite/skin renderer"),
-        new("skin.frag.hlsl", "main", "ps_5_1",
+        Program("bloom.frag.hlsl", "main", None, "bloom bright-pass"),
+        Program("bloom.frag.hlsl", "mainBlur", None, "bloom separable blur"),
+        Program("bloom.frag.hlsl", "mainTes4BrightPass", None, "TES4 separate HDR bright-pass"),
+        Program("bloom.frag.hlsl", "mainTes4Blur", None, "TES4 cumulative HDR blur axis"),
+        Program("cellgrid.vert.hlsl", "main", None, "navmesh / selection / cell-grid overlays"),
+        Program("cellgrid.frag.hlsl", "main", None, "navmesh / selection / cell-grid overlays"),
+        Program("collision_line.vert.hlsl", "main", None, "collision cage + export framing"),
+        Program("collision_line.frag.hlsl", "main", None, "collision cage + export framing"),
+        Program("skin.vert.hlsl", "main", None, "CLI sprite/skin renderer"),
+        Program("skin.frag.hlsl", "main", None, "CLI sprite/skin renderer"),
+        Program("skin.frag.hlsl", "main",
             [new ShaderMacro("CLASSIC_SKIN2000", "1")],
             "CLI sprite renderer: Oblivion SKIN2000 FaceGen specialization"),
-        new("reference.vert.hlsl", "main", "vs_5_1",
+        Program("reference.vert.hlsl", "main",
             [new ShaderMacro("REFERENCE_OBLIVION_CLASSIC_SKIN", "1")],
             "native Actors viewer: Oblivion SKIN2000/2001 centroid light and eye"),
-        new("reference_classic_skin.frag.hlsl", "main", "ps_5_1", None,
+        Program("reference_classic_skin.frag.hlsl", "main", None,
             "native Actors viewer: Oblivion SKIN2000 FaceGen specialization"),
-        new("reference_body_glow.vert.hlsl", "main", "vs_5_1", None, "the glow over a Skyrim ghost"),
-        new("reference_body_glow.frag.hlsl", "main", "ps_5_1", None, "the glow over a Skyrim ghost")
+        Program("reference_body_glow.vert.hlsl", "main", None, "the glow over a Skyrim ghost"),
+        Program("reference_body_glow.frag.hlsl", "main", None, "the glow over a Skyrim ghost")
     ];
 
     /// <summary>Every permutation across every family.</summary>
     internal static IReadOnlyList<ShaderPermutation> All { get; } =
         [.. Reference, .. Water, .. Terrain, .. Other];
 
+    /// <summary>
+    ///     Makes one entry; the file's suffix (<c>.vert</c>, <c>.frag</c>, <c>.comp</c>) states its stage.
+    /// </summary>
+    /// <param name="file">Embedded shader file name, e.g. <c>reference.frag.hlsl</c>.</param>
+    /// <param name="entryPoint">HLSL entry function.</param>
+    /// <param name="macros">Preprocessor defines that select the variant.</param>
+    /// <param name="purpose">Why this permutation exists; shown in test failures.</param>
+    /// <param name="model">The shader model, which decides the compiler.</param>
+    /// <returns>The entry.</returns>
+    private static ShaderPermutation Program(string file, string entryPoint, ShaderMacro[] macros, string purpose,
+        ShaderModel model = ShaderModel.Model5_1)
+    {
+        var stage = Path.GetExtension(Path.GetFileNameWithoutExtension(file)) switch
+        {
+            ".vert" => ShaderStage.Vertex,
+            ".frag" => ShaderStage.Pixel,
+            ".comp" => ShaderStage.Compute,
+            _ => throw new ArgumentException($"The shader file '{file}' does not state its stage.", nameof(file))
+        };
+        return new ShaderPermutation(file, entryPoint, stage, model, ShaderCompileOptions.CompilerDefault, purpose,
+            macros);
+    }
+
     private static List<ShaderPermutation> BuildTerrain()
     {
         var list = new List<ShaderPermutation>
         {
-            new("terrain_textured.vert.hlsl", "main", "vs_5_1",
+            Program("terrain_textured.vert.hlsl", "main",
                 [new ShaderMacro("TERRAIN_BLEND_QUADS", "0")],
                 "terrain depth-only + sun-shadow: no layer weights fetched at all")
         };
@@ -206,16 +217,16 @@ internal static class ShaderPermutations
             var macros = (ShaderMacro[])
                 [new ShaderMacro("TERRAIN_BLEND_QUADS", quads.ToString(CultureInfo.InvariantCulture))];
             var purpose = $"terrain, {quads * 4}-slot cells";
-            list.Add(new ShaderPermutation("terrain_textured.vert.hlsl", "main", "vs_5_1", macros, purpose));
-            list.Add(new ShaderPermutation("terrain_textured.frag.hlsl", "main", "ps_5_1", macros, purpose));
+            list.Add(Program("terrain_textured.vert.hlsl", "main", macros, purpose));
+            list.Add(Program("terrain_textured.frag.hlsl", "main", macros, purpose));
         }
 
         // Fallout 76 terrain grids (FO76-CLIPMAP-DRAW K2): one vertex program for the color, mirror and shadow passes
-        // and one pixel program, no macros, exactly TerrainPipelineFactory12.CompileClipmapVertexShader and
-        // CompileClipmapPixelShader.
-        list.Add(new ShaderPermutation("fo76_clipmap.vert.hlsl", "main", "vs_5_1", None,
+        // and one pixel program, no macros, exactly TerrainPipelineFactory12.GetClipmapVertexShader and
+        // GetClipmapPixelShader.
+        list.Add(Program("fo76_clipmap.vert.hlsl", "main", None,
             "Fallout 76 terrain grids: the displaced fixed patch"));
-        list.Add(new ShaderPermutation("fo76_clipmap.frag.hlsl", "main", "ps_5_1", None,
+        list.Add(Program("fo76_clipmap.frag.hlsl", "main", None,
             "Fallout 76 terrain grids: BMT's per-texel land-texture mix"));
 
         return list;
@@ -225,10 +236,10 @@ internal static class ShaderPermutations
     {
         var list = new List<ShaderPermutation>
         {
-            new("water.vert.hlsl", "main", "vs_5_1", None, "water surface"),
-            new("water_noise.comp.hlsl", "mainScrollBlend", "cs_5_1", None, "FNV noise prepass: scroll+blend"),
-            new("water_noise.comp.hlsl", "mainNormal", "cs_5_1", None, "FNV noise prepass: normal"),
-            new("water_noise.comp.hlsl", "mainDownsample", "cs_5_1", None,
+            Program("water.vert.hlsl", "main", None, "water surface"),
+            Program("water_noise.comp.hlsl", "mainScrollBlend", None, "FNV noise prepass: scroll+blend"),
+            Program("water_noise.comp.hlsl", "mainNormal", None, "FNV noise prepass: normal"),
+            Program("water_noise.comp.hlsl", "mainDownsample", None,
                 "FNV noise prepass: mip downsample")
         };
 
@@ -250,8 +261,8 @@ internal static class ShaderPermutations
             {
                 var macros = new List<ShaderMacro>();
                 if (occlusion) macros.Add(new ShaderMacro("WATER_HARDWARE_OCCLUSION", "1"));
-                list.Add(new ShaderPermutation(
-                    file, "main", "ps_5_1", [.. macros],
+                list.Add(Program(
+                    file, "main", [.. macros],
                     occlusion ? $"{purpose} (hardware occlusion)" : purpose));
             }
         }
@@ -266,8 +277,8 @@ internal static class ShaderPermutations
                 new("FO76_WATER_OPTICS", "1")
             };
             if (occlusion) macros.Add(new ShaderMacro("WATER_HARDWARE_OCCLUSION", "1"));
-            list.Add(new ShaderPermutation(
-                "water_fo4.frag.hlsl", "main", "ps_5_1", [.. macros],
+            list.Add(Program(
+                "water_fo4.frag.hlsl", "main", [.. macros],
                 occlusion
                     ? "FO76 float-optics reference approximation (hardware occlusion)"
                     : "FO76 float-optics reference approximation"));
@@ -276,14 +287,14 @@ internal static class ShaderPermutations
         // The flat tinted plane for games with no recovered shader is off BOTH axes above: it reads
         // no scene depth, so there is no occlusion clip for WATER_HARDWARE_OCCLUSION to remove and
         // the second compile would be byte-identical (PermutationsAreDistinct would reject it).
-        list.Add(new ShaderPermutation(
-            "water_flat.frag.hlsl", "main", "ps_5_1", None,
+        list.Add(Program(
+            "water_flat.frag.hlsl", "main", None,
             "flat tinted plane: no recovered or source-backed shader (Unknown)"));
 
         // FNV WATER001 ships only in its hardware-occlusion form (the snapshot path needs the
         // read-only DSV), matching WaterRenderer12's single compile of it.
-        list.Add(new ShaderPermutation(
-            "water_fnv001.frag.hlsl", "main", "ps_5_1",
+        list.Add(Program(
+            "water_fnv001.frag.hlsl", "main",
             [new ShaderMacro("WATER_HARDWARE_OCCLUSION", "1")],
             "FNV WATER001 opaque-snapshot refraction (its own retail program)"));
 
@@ -291,8 +302,8 @@ internal static class ShaderPermutations
         // one. It is usable only with the host's scene-depth + opaque-snapshot pair, so (like
         // WATER001) it has no depth-free permutation. The macro enables the Skyrim output ABI
         // without duplicating the shared body/Fresnel/specular core.
-        list.Add(new ShaderPermutation(
-            "water_fnv.frag.hlsl", "main", "ps_5_1",
+        list.Add(Program(
+            "water_fnv.frag.hlsl", "main",
             [
                 new ShaderMacro("SKYRIM_OPAQUE_REFRACTION", "1"),
                 new ShaderMacro("WATER_HARDWARE_OCCLUSION", "1")

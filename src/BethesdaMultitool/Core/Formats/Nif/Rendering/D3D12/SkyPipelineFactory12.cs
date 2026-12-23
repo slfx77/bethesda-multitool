@@ -22,8 +22,8 @@ internal static class SkyPipelineFactory12
     public static (ID3D12PipelineState Gradient, ID3D12PipelineState Stars, ID3D12PipelineState Clouds)
         CreateGeometryPipelines(GpuDevice12 gpu, ShaderPipelineResources pipelineResources)
     {
-        var vs = GpuShaderCompiler12.Compile("sky_geo.vert.hlsl", "main", "vs_5_1");
-        var ps = GpuShaderCompiler12.Compile("sky_geo.frag.hlsl", "main", "ps_5_1");
+        var vs = BethesdaShaders.Get("sky_geo.vert.hlsl", "main");
+        var ps = BethesdaShaders.Get("sky_geo.frag.hlsl", "main");
         var gradient = CreateGeometryPipeline(gpu, pipelineResources, 0, vs, ps, blendEnabled: false, additive: false);
         var stars = CreateGeometryPipeline(gpu, pipelineResources, 1, vs, ps, blendEnabled: true, additive: true);
         var clouds = CreateGeometryPipeline(gpu, pipelineResources, 2, vs, ps, blendEnabled: true, additive: false);
@@ -38,8 +38,8 @@ internal static class SkyPipelineFactory12
     public static (ID3D12PipelineState Additive, ID3D12PipelineState Alpha)
         CreateBillboardPipelines(GpuDevice12 gpu, ShaderPipelineResources pipelineResources)
     {
-        var vs = GpuShaderCompiler12.Compile("sky_billboard.vert.hlsl", "main", "vs_5_1");
-        var ps = GpuShaderCompiler12.Compile("sky_billboard.frag.hlsl", "main", "ps_5_1");
+        var vs = BethesdaShaders.Get("sky_billboard.vert.hlsl", "main");
+        var ps = BethesdaShaders.Get("sky_billboard.frag.hlsl", "main");
 
         // Depth OFF (DSV stays bound — terrain follows in the same pass and overwrites these).
         var depth = new D12.DepthStencilDescription

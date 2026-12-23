@@ -47,16 +47,16 @@ internal sealed class ReferenceShaderRoute12 : IDisposable
     /// <summary>Gets whether both shader stages are available for this route.</summary>
     internal bool Active => !_disposed && _vsBytecode is not null && _psBytecode is not null;
 
-    /// <summary>Replaces the caller-retired profile, preserving the shared fallback on shader compilation failure.</summary>
+    /// <summary>Replaces the caller-retired profile.</summary>
     /// <param name="profile">Game-specific shader pair, or a disabled pair selecting the shared fallback.</param>
-    /// <param name="consumerName">Diagnostic context passed to the existing shader compiler.</param>
     /// <param name="vsMacros">Optional vertex-only macros selecting the direct or instanced ABI.</param>
     /// <remarks>Unchanged profiles are no-ops unless earlier cache retirement failed. A failed clear keeps this
-    /// route inactive and retryable; a failed compile resets the profile so the same request may retry.</remarks>
+    /// route inactive and retryable, as does a program that the shader pack cannot serve.</remarks>
     /// <exception cref="AggregateException">Prior cache releases remain pending.</exception>
     /// <exception cref="ObjectDisposedException">The route has been disposed.</exception>
     /// <exception cref="InvalidOperationException">Called from another thread.</exception>
-    internal void Set(GameShaderPair profile, string consumerName, ShaderMacro[]? vsMacros = null)
+    /// <exception cref="ShaderPackException">The shader pack cannot serve the pair.</exception>
+    internal void Set(GameShaderPair profile, ShaderMacro[]? vsMacros = null)
     {
         VerifyAccess();
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -66,19 +66,14 @@ internal sealed class ReferenceShaderRoute12 : IDisposable
         _vsBytecode = null;
         _psBytecode = null;
         ClearCaches();
-        _profile = profile;
+        _profile = default;
         _profileChangePending = false;
-        if (!profile.Enabled) { return; }
-
-        var compiled = vsMacros is { Length: > 0 }
-            ? profile.TryCompile(consumerName, vsMacros, [])
-            : profile.TryCompile(consumerName);
-        if (compiled is null)
+        if (profile.GetPrograms(vsMacros) is { } programs)
         {
-            _profile = default;
-            return;
+            (_vsBytecode, _psBytecode) = programs;
         }
-        (_vsBytecode, _psBytecode) = compiled.Value;
+
+        _profile = profile;
     }
 
     /// <summary>Returns a route-local borrowed pipeline, creating an owned slot-zero family only on a miss.</summary>

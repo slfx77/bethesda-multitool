@@ -6,6 +6,7 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering.D3D12;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
 using BethesdaMultitool.Core.Games;
+using BethesdaMultitool.Tests.Helpers;
 using Slfx77.Multitool.Core.Lifetime;
 using Vortice.Direct3D;
 using Vortice.Direct3D12;
@@ -69,11 +70,11 @@ internal sealed class ReferencePipelineGpuFixture : IDisposable
             _gpu = Own(CreateSampledDevice(sampleCount), 5);
             _recorder = Own(new GpuCommandRecorder12(_gpu), 0);
             _root = Own(GpuRootSignature12.Create(_gpu), 4);
-            _vertexShader = GpuShaderCompiler12.CompileSource(
+            _vertexShader = ShaderProbeCompiler.Compile(
                 OracleSource, "reference-pipeline-oracle.hlsl", "VertexMain", "vs_5_1");
-            _pixelShader = GpuShaderCompiler12.CompileSource(
+            _pixelShader = ShaderProbeCompiler.Compile(
                 OracleSource, "reference-pipeline-oracle.hlsl", "PixelMain", "ps_5_1");
-            var alternatePixelShader = GpuShaderCompiler12.CompileSource(
+            var alternatePixelShader = ShaderProbeCompiler.Compile(
                 OracleSource, "reference-pipeline-oracle.hlsl", "AlternatePixelMain", "ps_5_1");
             Primary = Own(new ReferenceShaderRoute12(_root, _vertexShader, _pixelShader), 3);
             Alternate = Own(new ReferenceShaderRoute12(_root, _vertexShader, alternatePixelShader), 3);
@@ -250,7 +251,7 @@ internal sealed class ReferencePipelineGpuFixture : IDisposable
     /// <returns>A fixture-owned two-output pipeline.</returns>
     internal ID3D12PipelineState CreateSeparatedCoveragePipeline()
     {
-        var shader = GpuShaderCompiler12.CompileSource(
+        var shader = ShaderProbeCompiler.Compile(
             OracleSource, "reference-pipeline-oracle.hlsl", "CoverageMain", "ps_5_1");
         var description = ReferencePipelineRecipe12.CreateCoverageCaptureDescription(
             Root, SampleCount, _vertexShader, shader,
@@ -347,7 +348,7 @@ internal sealed class ReferencePipelineGpuFixture : IDisposable
         _recorder.WaitForGpuIdle();
         Production.Set(enabled
             ? new GameShaderPair(true, "reference.vert.hlsl", "reference.frag.hlsl")
-            : default, "ReferencePipelineGpuFixture");
+            : default);
     }
 
     /// <summary>Requests the specified WARP sample count independently of the caller's interactive viewport override.</summary>

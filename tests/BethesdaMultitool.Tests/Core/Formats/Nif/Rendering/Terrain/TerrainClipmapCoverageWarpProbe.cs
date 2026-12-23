@@ -8,6 +8,7 @@ using BethesdaMultitool.Core.Formats.Nif.Rendering.Atmosphere;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.D3D12;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
 using BethesdaMultitool.Core.WorldData.TerrainClipmap;
+using BethesdaMultitool.Tests.Helpers;
 using Slfx77.Multitool.WinUI.Direct3D12.Shaders;
 using Vortice.Direct3D;
 using Vortice.Direct3D12;
@@ -95,12 +96,12 @@ internal sealed class TerrainClipmapCoverageWarpProbe : IDisposable
             _recorder = new GpuCommandRecorder12(_gpu);
             _root = GpuRootSignature12.Create(_gpu);
             _family = _root.CreatePipelineResources(2);
-            var vertexProgram = GpuShaderCompiler12.CompileSource(VertexSource(quads), VertexSourceName, "main",
+            var vertexProgram = ShaderProbeCompiler.Compile(VertexSource(quads), VertexSourceName, "main",
                 "vs_5_1");
 
             // The color pipeline lands in slot 0 of the family (the mirror twin in slot 1); Capture fetches it there.
             _ = TerrainPipelineFactory12.BuildColorPair(_gpu, _family, 0, vertexProgram,
-                TerrainPipelineFactory12.CompileClipmapPixelShader(),
+                TerrainPipelineFactory12.GetClipmapPixelShader(),
                 new InputLayoutDescription(Array.Empty<InputElementDescription>()));
             VerifyDevice("pipeline creation");
 

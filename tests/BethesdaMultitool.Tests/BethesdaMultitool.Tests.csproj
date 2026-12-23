@@ -23,7 +23,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\BethesdaMultitool\BethesdaMultitool.csproj" />
+    <ProjectReference Include="..\..\src\BethesdaMultitool\BethesdaMultitool.csproj">
+      <ShaderPackProducer>true</ShaderPackProducer>
+    </ProjectReference>
     <!-- EsmAnalyzer is referenced so its text adapters (e.g. the OpenMW esmtool dump parser) can be
          unit-tested directly; it exposes internals to this assembly via InternalsVisibleTo. -->
     <ProjectReference Include="..\..\tools\EsmAnalyzer\EsmAnalyzer.csproj" />
@@ -122,5 +124,8 @@
     <Compile Include="..\..\src\BethesdaAudioTranscriber\Models\TranscriptionStatus.cs"
              Link="AudioTranscriber\TranscriptionStatus.cs" />
   </ItemGroup>
+
+  <!-- The tests read and draw with the programs that ship, so BMT's shader pack goes beside them. -->
+  <Import Project="..\..\eng\BethesdaShaderPack.targets" />
 
 </Project>

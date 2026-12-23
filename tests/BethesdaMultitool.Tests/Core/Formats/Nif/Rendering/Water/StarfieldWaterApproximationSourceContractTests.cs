@@ -58,15 +58,16 @@ public sealed class StarfieldWaterApproximationSourceContractTests
     public void ShaderInventoryCoversPlainAndHardwareOcclusionPermutations()
     {
         var permutations = ShaderPermutations.Water
-            .Where(permutation => permutation.File == "water_starfield.frag.hlsl")
+            .Where(permutation => permutation.SourceName == "water_starfield.frag.hlsl")
             .ToArray();
 
         Assert.Equal(2, permutations.Length);
         Assert.Single(permutations,
-            permutation => permutation.Macros.All(macro => macro.Name != "WATER_HARDWARE_OCCLUSION"));
+            permutation => permutation.Definitions.All(macro => macro.Name != "WATER_HARDWARE_OCCLUSION"));
         Assert.Single(permutations,
             permutation =>
-                permutation.Macros.Any(macro => macro.Name == "WATER_HARDWARE_OCCLUSION" && macro.Definition == "1"));
+                permutation.Definitions.Any(macro =>
+                    macro.Name == "WATER_HARDWARE_OCCLUSION" && macro.Definition == "1"));
     }
 
     [Fact]

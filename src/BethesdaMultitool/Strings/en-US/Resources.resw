@@ -3565,8 +3565,8 @@ Creature type: {3}</value></data>
   <data name="Cli_ConvertNifCommand_Create_recursiveOption_Help" xml:space="preserve"><value>Process directories recursively</value></data>
   <data name="Cli_ConvertNifCommand_Create_verboseOption_Help" xml:space="preserve"><value>Enable verbose output</value></data>
   <data name="Cli_ConvertNifCommand_Create_overwriteOption_Help" xml:space="preserve"><value>Overwrite existing files</value></data>
-  <data name="Cli_BuildShaderBytecodePackCommand_Create_outputArgument_Help" xml:space="preserve"><value>Destination .dxbcpack sidecar path</value></data>
-  <data name="Cli_BuildShaderBytecodePackCommand_Create_command_Help" xml:space="preserve"><value>Compile the authoritative renderer shader inventory into a validated DXBC sidecar</value></data>
+  <data name="Cli_WriteShaderListCommand_Create_outputArgument_Help" xml:space="preserve"><value>Path of the .shaderwork file</value></data>
+  <data name="Cli_WriteShaderListCommand_Create_command_Help" xml:space="preserve"><value>Build step: write the renderer's shader list and sources for the shader pack tool</value></data>
   <data name="Cli_DialogueAudioCatalogCommand_Create_command_Help" xml:space="preserve"><value>Catalog voice assets, original INFO matches, and orphan audio</value></data>
   <data name="Cli_DialogueAudioCatalogCommand_Create_source_Help" xml:space="preserve"><value>Archive or game data directory</value></data>
   <data name="Cli_DialogueAudioCatalogCommand_Create_plugins_Help" xml:space="preserve"><value>Original ESM/ESP files to join (repeat for multiple files)</value></data>

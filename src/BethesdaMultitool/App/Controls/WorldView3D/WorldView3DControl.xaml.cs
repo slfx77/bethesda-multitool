@@ -179,6 +179,9 @@ public sealed partial class WorldView3DControl : UserControl, IDisposable, IAsyn
     /// </summary>
     private bool _backendFailedAfterDeviceCreation;
 
+    /// <summary>What the view says when a missing or damaged shader pack made backend init fail; otherwise null.</summary>
+    private string? _shaderPackFailure;
+
     private bool _bloomEnabled = true;
     private uint? _boundWaterAppearanceFormId;
     private bool _canopyShadowsEnabled = true;

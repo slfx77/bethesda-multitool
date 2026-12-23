@@ -354,7 +354,7 @@ public sealed class FalloutHairAlphaPolicyTests
             "depthWriteEnabled,");
         var capture = SourceContract.Extract(factory, "    internal ID3D12PipelineState GetCaptureBlendPipeline(",
             "    internal ID3D12PipelineState GetWireframePipeline()");
-        Assert.Contains("CompileEmbeddedShader(\"reference.frag.hlsl\", \"main\", \"ps_5_1\")", capture,
+        Assert.Contains("BethesdaShaders.Get(\"reference.frag.hlsl\", \"main\")", capture,
             StringComparison.Ordinal);
         Assert.DoesNotContain("ALPHA_TO_COVERAGE", capture, StringComparison.Ordinal);
         SourceContract.AssertContainsIgnoringWhitespace(

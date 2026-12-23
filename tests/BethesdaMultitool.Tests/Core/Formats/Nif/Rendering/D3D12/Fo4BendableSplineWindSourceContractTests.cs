@@ -107,8 +107,8 @@ public sealed class Fo4BendableSplineWindSourceContractTests
             StringComparison.Ordinal);
         SourceContract.AssertOrder(
             pipeline,
-            "CompileEmbeddedShader(\"reference_instanced.vert.hlsl\", \"main\", \"vs_5_1\")",
-            "CompileEmbeddedShader(\"reference_instanced.vert.hlsl\", \"main\", \"vs_5_1\",",
+            "BethesdaShaders.Get(\"reference_instanced.vert.hlsl\", \"main\")",
+            "BethesdaShaders.Get(\"reference_instanced.vert.hlsl\", \"main\",",
             "new ShaderMacro(\"SHADOW_CARD_LIGHT_FACING\", \"1\"))");
     }
 

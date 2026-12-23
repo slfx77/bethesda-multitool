@@ -1,0 +1,44 @@
+<!-- SPDX-License-Identifier: 0BSD -->
+<Project>
+  <!--
+    Puts BMT's shader pack beside a program that draws with BMT's renderers but is not BMT itself: the two profilers
+    and the tests. The importing project marks its reference to BethesdaMultitool with ShaderPackProducer=true.
+    BethesdaMultitool's own build writes the pack (GetBethesdaShaderPack returns it), so this never compiles one.
+    The programs look for the pack in AppContext.BaseDirectory, so a single-file publish keeps it outside the bundle.
+  -->
+  <Target Name="CopyBethesdaShaderPack" AfterTargets="Build"
+          Condition="$([MSBuild]::IsOSPlatform('Windows')) and '$(DesignTimeBuild)' != 'true'">
+    <ItemGroup>
+      <_ShaderPackProducer Include="@(_MSBuildProjectReferenceExistent)"
+                           Condition="'%(_MSBuildProjectReferenceExistent.ShaderPackProducer)' == 'true'" />
+    </ItemGroup>
+    <Error Condition="'@(_ShaderPackProducer->Count())' != '1'"
+           Text="Exactly one ProjectReference must be marked with ShaderPackProducer." />
+    <!-- The reference's own metadata, as ResolveProjectReferences uses it: a solution may map this project and the
+         producer to different platforms, and another set of properties would build the producer a second time. -->
+    <MSBuild Projects="@(_ShaderPackProducer)" Targets="GetBethesdaShaderPack" RebaseOutputs="false"
+             Properties="%(_ShaderPackProducer.SetConfiguration);
+                         %(_ShaderPackProducer.SetPlatform);
+                         %(_ShaderPackProducer.SetTargetFramework)"
+             RemoveProperties="%(_ShaderPackProducer.GlobalPropertiesToRemove);
+                               $(_GlobalPropertiesToRemoveFromProjectReferences)">
+      <Output TaskParameter="TargetOutputs" ItemName="_BethesdaShaderPackSource" />
+    </MSBuild>
+    <Error Condition="'@(_BethesdaShaderPackSource->Count())' != '1'"
+           Text="BethesdaMultitool did not return its shader pack." />
+    <Copy SourceFiles="@(_BethesdaShaderPackSource)" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true">
+      <Output TaskParameter="CopiedFiles" ItemName="_BethesdaShaderPack" />
+    </Copy>
+    <ItemGroup>
+      <FileWrites Include="@(_BethesdaShaderPack)" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="PublishBethesdaShaderPack" AfterTargets="ComputeResolvedFilesToPublishList"
+          DependsOnTargets="CopyBethesdaShaderPack" Condition="$([MSBuild]::IsOSPlatform('Windows'))">
+    <ItemGroup>
+      <ResolvedFileToPublish Include="@(_BethesdaShaderPack)" RelativePath="%(Filename)%(Extension)"
+                             CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    </ItemGroup>
+  </Target>
+</Project>

@@ -520,27 +520,20 @@ public sealed class FnvTerrainNormalMapTests
     }
 
     /// <summary>
-    ///     Compiles possibly-mutated terrain shader text through the PRODUCTION compiler.
-    ///     <para>
-    ///         Now GATED. This was the one place that ran a real 373-line FXC compile in the DEFAULT
-    ///         suite, with its own always-on flag constant and its own <c>Compiler.Compile</c> call —
-    ///         a fourth variant of the flag decision, and by far the most expensive single operation
-    ///         in a run that is supposed to stay fast. Gating it costs nothing in coverage: CI now
-    ///         sets <c>RUN_SHADER_COMPILE_TESTS=1</c>, and <c>EveryShaderPermutationCompiles</c>
-    ///         compiles the unmutated shader regardless.
-    ///     </para>
+    ///     Compiles possibly-mutated terrain shader text. Gated, because a 373-line FXC compile is slow;
+    ///     the build compiles the unmutated shader for the shader pack.
     /// </summary>
     private static void CompileTerrainFragmentShader(string source)
     {
         ShaderCompileTestGuard.SkipUnlessEnabled();
-        var bytecode = GpuShaderCompiler12.CompileSource(
+        var bytecode = ShaderProbeCompiler.Compile(
             source, "terrain_textured.frag.hlsl", "main", "ps_5_1");
         Assert.NotEmpty(bytecode);
     }
 
     private static string ReadEmbeddedShader(string name)
     {
-        return GpuShaderCompiler12.ReadSource(name);
+        return EmbeddedShaderSourceProvider.ReadSource(name);
     }
 
     private static string Slice(string source, string startMarker, string endMarker)

@@ -1,110 +1,12 @@
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
 using BethesdaMultitool.Tests.Helpers;
-using Vortice.Direct3D;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Shaders;
 
-[Trait("Category", TestCategories.ShaderCompile)]
-public sealed class RenderingShaderCompilationTests
+/// <summary>Source-text contracts of the reference, bloom and tonemap programs.</summary>
+public sealed class RenderingShaderSourceContractTests
 {
-    [Fact]
-    public void FnvTallGrassReferenceRoutesCompileForNormalInstancedAndShadowPasses()
-    {
-        Compile("reference.vert.hlsl", "main", "vs_5_1", []);
-        Compile("reference_instanced.vert.hlsl", "main", "vs_5_1", []);
-        Compile(
-            "reference_instanced.vert.hlsl",
-            "main",
-            "vs_5_1",
-            [new ShaderMacro("SHADOW_CARD_LIGHT_FACING", "1")]);
-        Compile("reference.frag.hlsl", "main", "ps_5_1", []);
-        // Grass-cutout alpha-to-coverage PS variant (paired with the A2C opaque PSOs, MSAA only).
-        Compile("reference.frag.hlsl", "main", "ps_5_1", [new ShaderMacro("ALPHA_TO_COVERAGE", "1")]);
-        Compile("shadow.frag.hlsl", "main", "ps_5_1", []);
-    }
-
-    /// <summary>
-    ///     TES4 grass ships BOTH ABIs from one shader text: GRASS_INSTANCED reads the world matrix
-    ///     from the t8 instance buffer (the batched route the renderer uses by default), and the
-    ///     undefined variant reads it from the head of b1 (the per-draw route kept for billboarded or
-    ///     alpha-controller submeshes). Compiling only one would let the other rot silently, and the
-    ///     failure mode is not a crash — it is a vertex shader reading a world matrix out of
-    ///     AlphaState, i.e. grass in the wrong place.
-    /// </summary>
-    [Fact]
-    public void Tes4GrassCompilesOnBothTheInstancedAndPerDrawAbis()
-    {
-        Compile("reference_grass_oblivion.vert.hlsl", "main", "vs_5_1", []);
-        Compile(
-            "reference_grass_oblivion.vert.hlsl",
-            "main",
-            "vs_5_1",
-            [new ShaderMacro("GRASS_INSTANCED", "1")]);
-        Compile("reference_grass_oblivion.frag.hlsl", "main", "ps_5_1", []);
-    }
-
-    [Fact]
-    public void FnvActiveAdtBaseSls2000SharedReferenceRoutesCompile()
-    {
-        // Runtime material bits choose the bounded active SLS2000 equation inside one PS, while both
-        // direct/blended and instanced VSes supply its normalized tangent-space light. The classic
-        // parallax route draws through these same three programs, so it is covered here too rather
-        // than by a second test with an identical body.
-        Compile("reference.vert.hlsl", "main", "vs_5_1", []);
-        Compile("reference_instanced.vert.hlsl", "main", "vs_5_1", []);
-        Compile("reference.frag.hlsl", "main", "ps_5_1", []);
-    }
-
-    /// <summary>
-    ///     Compiles EVERY permutation the renderers build, by iterating the same production table the
-    ///     factories are documented against — so test coverage cannot drift from what actually ships.
-    ///     <para>
-    ///         This replaces two hand-maintained lists. One was named
-    ///         <c>EveryRemainingEmbeddedRenderingEntryPointCompiles</c> but was in fact 26 literal
-    ///         tuples, so a newly added shader had zero coverage until someone remembered it. The
-    ///         other carried a phantom <c>FO76_WATER</c> macro that appeared in no <c>.hlsl</c> file —
-    ///         a byte-identical duplicate of the FO4 permutation. The later <c>FO76_WATER_OPTICS</c>
-    ///         axis is different: it emits a real dual-source output and is a production permutation.
-    ///     </para>
-    ///     <para>
-    ///         <see cref="ShaderInventoryTests.EveryEntryShaderIsReachedByAPermutation" /> keeps the
-    ///         table honest (and runs UNGATED, so it holds even in CI).
-    ///     </para>
-    /// </summary>
-    [Fact]
-    public void EveryShaderPermutationCompiles()
-    {
-        var failures = new List<string>();
-        foreach (var permutation in ShaderPermutations.All)
-        {
-            try
-            {
-                Compile(permutation.File, permutation.EntryPoint, permutation.Profile, permutation.Macros);
-            }
-            catch (Exception ex) when (ex is InvalidOperationException or FileNotFoundException)
-            {
-                // Collect rather than fail fast: one broken permutation should not hide the others.
-                failures.Add($"{permutation.File} [{permutation.EntryPoint}/{permutation.Profile}] " +
-                             $"({permutation.Purpose}): {ex.Message}");
-            }
-        }
-
-        Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));
-    }
-
-    [Fact]
-    public void Fallout76FloatOpticsPermutationsCompile()
-    {
-        var permutations = ShaderPermutations.Water
-            .Where(permutation =>
-                permutation.Macros.Any(macro => macro.Name == "FO76_WATER_OPTICS" && macro.Definition == "1"));
-        foreach (var permutation in permutations)
-        {
-            Compile(permutation.File, permutation.EntryPoint, permutation.Profile, permutation.Macros);
-        }
-    }
-
     [Fact]
     public void FnvClassicBloomUsesAxisScaleInsteadOfDiagonalTapCoordinates()
     {
@@ -341,13 +243,6 @@ public sealed class RenderingShaderCompilationTests
     }
 
     [Fact]
-    public void FnvClassicEnvironmentMappingEntryPointCompiles()
-    {
-        // This entry point is also the runtime compile gate for the new bindless cube/mask branch.
-        Compile("reference.frag.hlsl", "main", "ps_5_1", []);
-    }
-
-    [Fact]
     public void FnvClassicParallaxUsesRecoveredSm3004UvEquationAcrossReferenceDrawPaths()
     {
         var source = ReadEmbeddedShader("reference.frag.hlsl");
@@ -377,21 +272,8 @@ public sealed class RenderingShaderCompilationTests
         Assert.DoesNotContain("ParallaxScale", parallax, StringComparison.OrdinalIgnoreCase);
     }
 
-    /// <summary>
-    ///     Compiles through the PRODUCTION compiler rather than a local copy. The copy this replaces
-    ///     had its own resource lookup and its own regex-based rule for the unbounded-descriptor flag
-    ///     — a third variant of a decision the runtime made two other ways — so a test could validate
-    ///     a configuration that never ships. Sharing the code makes that impossible.
-    /// </summary>
-    private static void Compile(string name, string entryPoint, string profile, ShaderMacro[] macros)
-    {
-        ShaderCompileTestGuard.SkipUnlessEnabled();
-        var bytecode = GpuShaderCompiler12.Compile(name, entryPoint, profile, macros);
-        Assert.False(bytecode.IsEmpty);
-    }
-
     private static string ReadEmbeddedShader(string name)
     {
-        return GpuShaderCompiler12.ReadSource(name);
+        return EmbeddedShaderSourceProvider.ReadSource(name);
     }
 }

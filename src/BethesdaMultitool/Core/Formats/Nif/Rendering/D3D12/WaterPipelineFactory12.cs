@@ -21,12 +21,12 @@ internal static class WaterPipelineFactory12
     internal static WaterPipelineSet12 CreateBasePipelines(
         GpuDevice12 gpu, ShaderPipelineResources pipelineResources)
     {
-        var noiseScrollBlendBytecode = CompileEmbeddedShader(
-            "water_noise.comp.hlsl", "mainScrollBlend", "cs_5_1");
-        var noiseNormalBytecode = CompileEmbeddedShader(
-            "water_noise.comp.hlsl", "mainNormal", "cs_5_1");
-        var noiseDownsampleBytecode = CompileEmbeddedShader(
-            "water_noise.comp.hlsl", "mainDownsample", "cs_5_1");
+        var noiseScrollBlendBytecode = BethesdaShaders.Get(
+            "water_noise.comp.hlsl", "mainScrollBlend");
+        var noiseNormalBytecode = BethesdaShaders.Get(
+            "water_noise.comp.hlsl", "mainNormal");
+        var noiseDownsampleBytecode = BethesdaShaders.Get(
+            "water_noise.comp.hlsl", "mainDownsample");
         var noiseScrollBlend = pipelineResources.CreateCompute(0,
             new ComputePipelineStateDescription
             {
@@ -46,11 +46,11 @@ internal static class WaterPipelineFactory12
                 ComputeShader = noiseDownsampleBytecode,
             });
 
-        var vsBytecode = CompileEmbeddedShader("water.vert.hlsl", "main", "vs_5_1");
+        var vsBytecode = BethesdaShaders.Get("water.vert.hlsl", "main");
         // Each game selects its shader file; Fallout 76 adds the float-optics/dual-source macro
         // on the Fallout 4 file. All direct variants are eager because loading data can change
         // the active game without rebuilding pipelines.
-        var psBytecode = CompileEmbeddedShader("water_fnv.frag.hlsl", "main", "ps_5_1");
+        var psBytecode = BethesdaShaders.Get("water_fnv.frag.hlsl", "main");
 
         var rasterizer = new D12.RasterizerDescription
         {
@@ -139,25 +139,25 @@ internal static class WaterPipelineFactory12
             RenderTargetWriteMask = D12.ColorWriteEnable.All,
         };
 
-        var psOblivionBytecode = CompileEmbeddedShader(
-            "water_oblivion.frag.hlsl", "main", "ps_5_1");
-        var psFo4Bytecode = CompileEmbeddedShader(
-            "water_fo4.frag.hlsl", "main", "ps_5_1");
-        var psFo76OpticsBytecode = CompileEmbeddedShader(
-            "water_fo4.frag.hlsl", "main", "ps_5_1",
+        var psOblivionBytecode = BethesdaShaders.Get(
+            "water_oblivion.frag.hlsl", "main");
+        var psFo4Bytecode = BethesdaShaders.Get(
+            "water_fo4.frag.hlsl", "main");
+        var psFo76OpticsBytecode = BethesdaShaders.Get(
+            "water_fo4.frag.hlsl", "main",
             new ShaderMacro("FO76_WATER_OPTICS", "1"));
-        var psMorrowindBytecode = CompileEmbeddedShader(
-            "water_morrowind.frag.hlsl", "main", "ps_5_1");
-        var psStarfieldBytecode = CompileEmbeddedShader(
-            "water_starfield.frag.hlsl", "main", "ps_5_1");
+        var psMorrowindBytecode = BethesdaShaders.Get(
+            "water_morrowind.frag.hlsl", "main");
+        var psStarfieldBytecode = BethesdaShaders.Get(
+            "water_starfield.frag.hlsl", "main");
         // Games without a recovered water shader use the flat fallback.
-        var psFlatBytecode = CompileEmbeddedShader(
-            "water_flat.frag.hlsl", "main", "ps_5_1");
-        var psFnvWater001Bytecode = CompileEmbeddedShader(
-            "water_fnv001.frag.hlsl", "main", "ps_5_1",
+        var psFlatBytecode = BethesdaShaders.Get(
+            "water_flat.frag.hlsl", "main");
+        var psFnvWater001Bytecode = BethesdaShaders.Get(
+            "water_fnv001.frag.hlsl", "main",
             new ShaderMacro("WATER_HARDWARE_OCCLUSION", "1"));
-        var psSkyrimOpaqueSnapshotBytecode = CompileEmbeddedShader(
-            "water_fnv.frag.hlsl", "main", "ps_5_1",
+        var psSkyrimOpaqueSnapshotBytecode = BethesdaShaders.Get(
+            "water_fnv.frag.hlsl", "main",
             new ShaderMacro("SKYRIM_OPAQUE_REFRACTION", "1"),
             new ShaderMacro("WATER_HARDWARE_OCCLUSION", "1"));
 
@@ -202,24 +202,24 @@ internal static class WaterPipelineFactory12
         // pixel-rate occlusion clip (binary keep/kill there left bright fringes around meshes in
         // front of water). Hosts must bind the read-only DSV while depth sits in
         // DepthRead | PixelShaderResource; depth state and formats intentionally match _pso.
-        var psDepthSampleBytecode = CompileEmbeddedShader(
-            "water_fnv.frag.hlsl", "main", "ps_5_1",
+        var psDepthSampleBytecode = BethesdaShaders.Get(
+            "water_fnv.frag.hlsl", "main",
             new ShaderMacro("WATER_HARDWARE_OCCLUSION", "1"));
-        var psOblivionDepthSampleBytecode = CompileEmbeddedShader(
-            "water_oblivion.frag.hlsl", "main", "ps_5_1",
+        var psOblivionDepthSampleBytecode = BethesdaShaders.Get(
+            "water_oblivion.frag.hlsl", "main",
             new ShaderMacro("WATER_HARDWARE_OCCLUSION", "1"));
-        var psFo4DepthSampleBytecode = CompileEmbeddedShader(
-            "water_fo4.frag.hlsl", "main", "ps_5_1",
+        var psFo4DepthSampleBytecode = BethesdaShaders.Get(
+            "water_fo4.frag.hlsl", "main",
             new ShaderMacro("WATER_HARDWARE_OCCLUSION", "1"));
-        var psFo76OpticsDepthSampleBytecode = CompileEmbeddedShader(
-            "water_fo4.frag.hlsl", "main", "ps_5_1",
+        var psFo76OpticsDepthSampleBytecode = BethesdaShaders.Get(
+            "water_fo4.frag.hlsl", "main",
             new ShaderMacro("FO76_WATER_OPTICS", "1"),
             new ShaderMacro("WATER_HARDWARE_OCCLUSION", "1"));
-        var psMorrowindDepthSampleBytecode = CompileEmbeddedShader(
-            "water_morrowind.frag.hlsl", "main", "ps_5_1",
+        var psMorrowindDepthSampleBytecode = BethesdaShaders.Get(
+            "water_morrowind.frag.hlsl", "main",
             new ShaderMacro("WATER_HARDWARE_OCCLUSION", "1"));
-        var psStarfieldDepthSampleBytecode = CompileEmbeddedShader(
-            "water_starfield.frag.hlsl", "main", "ps_5_1",
+        var psStarfieldDepthSampleBytecode = BethesdaShaders.Get(
+            "water_starfield.frag.hlsl", "main",
             new ShaderMacro("WATER_HARDWARE_OCCLUSION", "1"));
         psoDesc.PixelShader = psDepthSampleBytecode;
         var depthSample = pipelineResources.CreateGraphics(10, psoDesc);
@@ -311,14 +311,4 @@ internal static class WaterPipelineFactory12
         CachedPSO = source.CachedPSO,
         Flags = source.Flags,
     };
-
-    /// <summary>Obtains a cached shader permutation through the application cache and Shared compiler.</summary>
-    /// <param name="name">Embedded shader file name.</param>
-    /// <param name="entryPoint">HLSL entry point.</param>
-    /// <param name="profile">Compiler target profile.</param>
-    /// <param name="defines">Definitions selecting the shader permutation.</param>
-    /// <returns>Cached DXBC passed to native pipeline creation without a payload copy.</returns>
-    private static ReadOnlyMemory<byte> CompileEmbeddedShader(
-        string name, string entryPoint, string profile, params ShaderMacro[] defines) =>
-        GpuShaderCompiler12.Compile(name, entryPoint, profile, defines);
 }

@@ -3,6 +3,7 @@
 using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
+using BethesdaMultitool.Tests.Helpers;
 using Slfx77.Multitool.Core.Lifetime;
 using Slfx77.Multitool.WinUI.Direct3D12.Shaders;
 using Vortice.Direct3D12;
@@ -59,7 +60,7 @@ internal sealed class Bc6hWarpProbe : IDisposable
                 new[] { Table(DescriptorRangeType.ShaderResourceView), Table(DescriptorRangeType.UnorderedAccessView) },
                 Array.Empty<StaticSamplerDescription>())));
             ShaderSource = MakeShader(_blockCount * 4, control);
-            var shader = GpuShaderCompiler12.CompileSource(ShaderSource, "bc6h-oracle.comp.hlsl", "main", "cs_5_1");
+            var shader = ShaderProbeCompiler.Compile(ShaderSource, "bc6h-oracle.comp.hlsl", "main", "cs_5_1");
             _pipelines.CreateCompute(0, new ComputePipelineStateDescription
             {
                 RootSignature = _pipelines.RootSignature,

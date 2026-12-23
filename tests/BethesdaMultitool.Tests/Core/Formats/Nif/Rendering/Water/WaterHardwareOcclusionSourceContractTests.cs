@@ -85,7 +85,7 @@ public sealed class WaterHardwareOcclusionSourceContractTests
             "new ShaderMacro(\"WATER_HARDWARE_OCCLUSION\", \"1\")"));
         SourceContract.AssertOrder(
             renderer,
-            "var psDepthSampleBytecode = CompileEmbeddedShader(",
+            "var psDepthSampleBytecode = BethesdaShaders.Get(",
             "psoDesc.PixelShader = psDepthSampleBytecode;",
             "var depthSample = pipelineResources.CreateGraphics(10, psoDesc);",
             "psoDesc.PixelShader = psFnvWater001Bytecode;",

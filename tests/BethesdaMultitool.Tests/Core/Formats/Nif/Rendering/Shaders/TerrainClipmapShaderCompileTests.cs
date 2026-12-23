@@ -15,11 +15,10 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Shaders;
 /// <summary>
 ///     The two programs of the Fallout 76 terrain grids (<c>fo76_clipmap.vert.hlsl</c>, <c>fo76_clipmap.frag.hlsl</c>;
 ///     FO76-CLIPMAP-DRAW K2). Default suite: every constant the programs share with C# is the C# one, the two programs
-///     declare one identical per-draw block, the block writer puts every term at its offset, the bytecode pack lists
+///     declare one identical per-draw block, the block writer puts every term at its offset, the shader list holds
 ///     both programs, the near terrain's program holds no fold, and the pixel program clips the finer window per
-///     sample (FO76-GROUND-SEAMS). <c>RUN_SHADER_COMPILE_TESTS=1</c>: both compile, the compiled block has the C#
-///     layout in both stages, the vertex program reads no input element, and the pixel program writes coverage and
-///     takes no sample index.
+///     sample (FO76-GROUND-SEAMS). As compiled in the shader pack: the block has the C# layout in both stages, the
+///     vertex program reads no input element, and the pixel program writes coverage and takes no sample index.
 /// </summary>
 public sealed class TerrainClipmapShaderCompileTests
 {
@@ -232,11 +231,12 @@ public sealed class TerrainClipmapShaderCompileTests
     [Fact]
     public void Permutations_ListBothProgramsWithoutMacros_AndTheFoldIsGone()
     {
-        var keys = GpuShaderBytecodePack12.CurrentPermutationKeys();
-        Assert.Contains(GpuShaderCompiler12.BuildCacheKey(VertexFile, "main", "vs_5_1", []), keys);
-        Assert.Contains(GpuShaderCompiler12.BuildCacheKey(PixelFile, "main", "ps_5_1", []), keys);
+        Assert.Empty(Assert.Single(ShaderPermutations.All, permutation => permutation.SourceName == VertexFile)
+            .Definitions);
+        Assert.Empty(Assert.Single(ShaderPermutations.All, permutation => permutation.SourceName == PixelFile)
+            .Definitions);
         Assert.DoesNotContain(ShaderPermutations.All,
-            permutation => permutation.Macros.Any(macro => macro.Name == "TERRAIN_LOD_FOLD"));
+            permutation => permutation.Definitions.Any(macro => macro.Name == "TERRAIN_LOD_FOLD"));
 
         var nearTerrain = SourceContract.ReadShaderSource("terrain_textured.vert.hlsl");
         Assert.DoesNotContain("TERRAIN_LOD_FOLD", nearTerrain, StringComparison.Ordinal);
@@ -330,16 +330,13 @@ public sealed class TerrainClipmapShaderCompileTests
             new byte[TerrainPipelineFactory12.ClipmapDrawConstantsBytes], levels, world, new uint[2]));
     }
 
-    [Trait("Category", TestCategories.ShaderCompile)]
     [Theory]
     [MemberData(nameof(GridPrograms))]
     public void BothProgramsCompile_WithTheCSharpDrawBlock(string file)
     {
-        ShaderCompileTestGuard.SkipUnlessEnabled();
-
         var bytecode = file == VertexFile
-            ? TerrainPipelineFactory12.CompileClipmapVertexShader()
-            : TerrainPipelineFactory12.CompileClipmapPixelShader();
+            ? TerrainPipelineFactory12.GetClipmapVertexShader()
+            : TerrainPipelineFactory12.GetClipmapPixelShader();
         Assert.False(bytecode.IsEmpty);
         using var reflection = Compiler.Reflect<ID3D12ShaderReflection>(bytecode.Span);
 
@@ -352,13 +349,10 @@ public sealed class TerrainClipmapShaderCompileTests
         }
     }
 
-    [Trait("Category", TestCategories.ShaderCompile)]
     [Fact]
     public void VertexProgram_ReadsOnlySystemValues()
     {
-        ShaderCompileTestGuard.SkipUnlessEnabled();
-
-        var bytecode = TerrainPipelineFactory12.CompileClipmapVertexShader();
+        var bytecode = TerrainPipelineFactory12.GetClipmapVertexShader();
         using var reflection = Compiler.Reflect<ID3D12ShaderReflection>(bytecode.Span);
 
         // SV_VertexID and SV_InstanceID only: the grid pipelines bind no input layout.
@@ -374,13 +368,10 @@ public sealed class TerrainClipmapShaderCompileTests
     ///     (sample-frequency execution would show there). Near misses: the coverage output dropped by a refactor; an
     ///     SV_SampleIndex input that makes the whole ground shade per sample.
     /// </summary>
-    [Trait("Category", TestCategories.ShaderCompile)]
     [Fact]
     public void PixelProgram_WritesCoverage_AndRunsPerPixel()
     {
-        ShaderCompileTestGuard.SkipUnlessEnabled();
-
-        var bytecode = TerrainPipelineFactory12.CompileClipmapPixelShader();
+        var bytecode = TerrainPipelineFactory12.GetClipmapPixelShader();
         Assert.False(bytecode.IsEmpty);
         using var reflection = Compiler.Reflect<ID3D12ShaderReflection>(bytecode.Span);
 

@@ -159,8 +159,8 @@ internal sealed class CollisionDebugRenderer12 : IDisposable
             deletionQueue.EnqueueDispose,
             MaxLineVertices);
 
-        var vsBytecode = CompileEmbeddedShader("collision_line.vert.hlsl", "main", "vs_5_1");
-        var psBytecode = CompileEmbeddedShader("collision_line.frag.hlsl", "main", "ps_5_1");
+        var vsBytecode = BethesdaShaders.Get("collision_line.vert.hlsl", "main");
+        var psBytecode = BethesdaShaders.Get("collision_line.frag.hlsl", "main");
 
         // Depth DISABLED: the collision cage is a comparison overlay — it must stay visible through the
         // meshes it sits inside (you're checking the cage matches/spans the visible geometry), like the
@@ -393,14 +393,6 @@ internal sealed class CollisionDebugRenderer12 : IDisposable
     {
         return GpuMeshBufferFactory12.CreateUploadBuffer<Vector3>(_gpu, vertices.AsSpan(0, count));
     }
-
-    /// <summary>Gets an embedded shader permutation through the application cache and Shared compiler.</summary>
-    /// <param name="name">Embedded shader file name.</param>
-    /// <param name="entryPoint">HLSL entry point.</param>
-    /// <param name="profile">Native compiler target profile.</param>
-    /// <returns>Read-only cached DXBC passed directly to native pipeline creation without a payload copy.</returns>
-    private static ReadOnlyMemory<byte> CompileEmbeddedShader(string name, string entryPoint, string profile) =>
-        GpuShaderCompiler12.Compile(name, entryPoint, profile);
 
     [StructLayout(LayoutKind.Sequential)]
     private struct CollisionUniforms

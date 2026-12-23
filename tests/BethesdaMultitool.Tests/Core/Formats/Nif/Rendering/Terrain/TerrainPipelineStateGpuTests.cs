@@ -59,8 +59,8 @@ public sealed class TerrainPipelineStateGpuTests
         using var rootSignature = GpuRootSignature12.Create(device);
 
         var macros = Macros(blendQuadCount);
-        var vertexShader = GpuShaderCompiler12.Compile("terrain_textured.vert.hlsl", "main", "vs_5_1", macros);
-        var pixelShader = GpuShaderCompiler12.Compile("terrain_textured.frag.hlsl", "main", "ps_5_1", macros);
+        var vertexShader = BethesdaShaders.Get("terrain_textured.vert.hlsl", "main", macros);
+        var pixelShader = BethesdaShaders.Get("terrain_textured.frag.hlsl", "main", macros);
 
         var description = new GraphicsPipelineStateDescription
         {
@@ -105,8 +105,8 @@ public sealed class TerrainPipelineStateGpuTests
         var description = new GraphicsPipelineStateDescription
         {
             RootSignature = rootSignature.RootSignature,
-            VertexShader = GpuShaderCompiler12.Compile(
-                "terrain_textured.vert.hlsl", "main", "vs_5_1", Macros(0)),
+            VertexShader = BethesdaShaders.Get(
+                "terrain_textured.vert.hlsl", "main", Macros(0)),
             InputLayout = new InputLayoutDescription(elements),
             PrimitiveTopologyType = PrimitiveTopologyType.Triangle,
             RasterizerState = RasterizerDescription.CullNone,
@@ -139,8 +139,8 @@ public sealed class TerrainPipelineStateGpuTests
         var description = new GraphicsPipelineStateDescription
         {
             RootSignature = rootSignature.RootSignature,
-            VertexShader = GpuShaderCompiler12.Compile("terrain_textured.vert.hlsl", "main", "vs_5_1", widest),
-            PixelShader = GpuShaderCompiler12.Compile("terrain_textured.frag.hlsl", "main", "ps_5_1", widest),
+            VertexShader = BethesdaShaders.Get("terrain_textured.vert.hlsl", "main", widest),
+            PixelShader = BethesdaShaders.Get("terrain_textured.frag.hlsl", "main", widest),
             InputLayout = new InputLayoutDescription(TerrainVertexLayout.ElementsFor(1)),
             PrimitiveTopologyType = PrimitiveTopologyType.Triangle,
             RasterizerState = RasterizerDescription.CullNone,

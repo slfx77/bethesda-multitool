@@ -49,8 +49,8 @@ internal sealed class ExportFramingOverlay : IDisposable
         _recorder = recorder;
         _ringBuffer = ringBuffer;
 
-        var vsBytecode = CompileEmbeddedShader("collision_line.vert.hlsl", "main", "vs_5_1");
-        var psBytecode = CompileEmbeddedShader("collision_line.frag.hlsl", "main", "ps_5_1");
+        var vsBytecode = BethesdaShaders.Get("collision_line.vert.hlsl", "main");
+        var psBytecode = BethesdaShaders.Get("collision_line.frag.hlsl", "main");
 
         // Depth DISABLED: a preview overlay must stay visible through terrain/meshes (like the
         // collision cage / selection highlight). It never writes depth, so later layers are unaffected.
@@ -170,14 +170,6 @@ internal sealed class ExportFramingOverlay : IDisposable
         _scenePso.Dispose();
         _ldrPso.Dispose();
     }
-
-    /// <summary>Gets an embedded shader permutation through the application cache and Shared compiler.</summary>
-    /// <param name="name">Embedded shader file name.</param>
-    /// <param name="entryPoint">HLSL entry point.</param>
-    /// <param name="profile">Native compiler target profile.</param>
-    /// <returns>Read-only cached DXBC passed directly to native pipeline creation without a payload copy.</returns>
-    private static ReadOnlyMemory<byte> CompileEmbeddedShader(string name, string entryPoint, string profile) =>
-        GpuShaderCompiler12.Compile(name, entryPoint, profile);
 
     [StructLayout(LayoutKind.Sequential)]
     private struct FramingUniforms

@@ -12,7 +12,7 @@ public sealed class CliLaunchModeTests
     [InlineData("render")]
     [InlineData("capture-shadowkey-native")]
     [InlineData("esm")]
-    [InlineData("build-shader-bytecode-pack")]
+    [InlineData("write-shader-list")]
     public void Registered_root_command_selects_cli_without_legacy_flag(string command)
     {
         Assert.True(Program.ShouldRunCli([command, "--help"]));

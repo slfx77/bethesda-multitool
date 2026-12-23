@@ -66,9 +66,9 @@ public sealed class SkyrimWaterOpticsSourceContractTests
     {
         var permutation = Assert.Single(ShaderPermutations.Water, candidate =>
             candidate.Purpose == "Skyrim BSWaterShader opaque-scene snapshot refraction");
-        Assert.Equal("water_fnv.frag.hlsl", permutation.File);
+        Assert.Equal("water_fnv.frag.hlsl", permutation.SourceName);
         Assert.Equal(ExpectedSkyrimMacros,
-            permutation.Macros.Select(macro => $"{macro.Name}={macro.Definition}"));
+            permutation.Definitions.Select(macro => $"{macro.Name}={macro.Definition}"));
         Assert.NotEmpty(SourceContract.ReadShaderSource("water_skyrim_optics.hlsli"));
     }
 }

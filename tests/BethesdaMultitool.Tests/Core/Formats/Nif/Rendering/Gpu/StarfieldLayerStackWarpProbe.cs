@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
+using BethesdaMultitool.Tests.Helpers;
 using Slfx77.Multitool.Core.Lifetime;
 using Slfx77.Multitool.WinUI.Direct3D12.Shaders;
 using Vortice.Direct3D12;
@@ -81,7 +82,7 @@ internal sealed class StarfieldLayerStackWarpProbe : IDisposable
                 RootSignatureFlags.None,
                 new[] { Table(DescriptorRangeType.ShaderResourceView), Table(DescriptorRangeType.UnorderedAccessView) },
                 Array.Empty<StaticSamplerDescription>())));
-            var shader = GpuShaderCompiler12.CompileSource(
+            var shader = ShaderProbeCompiler.Compile(
                 shaderSource, "starfield-layer-stack-probe.comp.hlsl", "main", "cs_5_1");
             _pipelines.CreateCompute(0, new ComputePipelineStateDescription
             {

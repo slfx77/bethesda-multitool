@@ -93,20 +93,11 @@ public sealed class OblivionClassicSkin2000SourceContractTests
     [Fact]
     public void BothPixelPermutationsAreAuthoritativeShippedPackEntries()
     {
-        var classicMacro = new ShaderMacro("CLASSIC_SKIN2000", "1");
-        var spriteKey = GpuShaderCompiler12.BuildCacheKey(
-            "skin.frag.hlsl", "main", "ps_5_1", [classicMacro]);
-        var viewerKey = GpuShaderCompiler12.BuildCacheKey(
-            "reference_classic_skin.frag.hlsl", "main", "ps_5_1", []);
-        var shippedKeys = GpuShaderBytecodePack12.CurrentPermutationKeys();
-
-        Assert.Contains(spriteKey, shippedKeys);
-        Assert.Contains(viewerKey, shippedKeys);
         Assert.Single(ShaderPermutations.Other, permutation =>
-            permutation.File == "skin.frag.hlsl" &&
-            permutation.Macros.Any(macro => macro.Name == "CLASSIC_SKIN2000"));
+            permutation.SourceName == "skin.frag.hlsl" &&
+            permutation.Definitions.Any(macro => macro.Name == "CLASSIC_SKIN2000"));
         Assert.Single(ShaderPermutations.Other, permutation =>
-            permutation.File == "reference_classic_skin.frag.hlsl");
+            permutation.SourceName == "reference_classic_skin.frag.hlsl");
     }
 
     [Fact]
@@ -132,7 +123,7 @@ public sealed class OblivionClassicSkin2000SourceContractTests
         Assert.Contains("DirectClassicSkinRequested = game == BethesdaGame.Oblivion;", factory,
             StringComparison.Ordinal);
         Assert.Contains(
-            "\"reference_classic_skin.frag.hlsl\", \"main\", \"ps_5_1\"",
+            "\"reference_classic_skin.frag.hlsl\", \"main\"",
             factory,
             StringComparison.Ordinal);
         Assert.DoesNotContain("skin light transmission", materializer,

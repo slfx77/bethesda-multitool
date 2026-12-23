@@ -103,51 +103,25 @@ internal static class TerrainPipelineFactory12
     /// <summary>The whole per-draw block at <c>b1</c>: 1,392 bytes.</summary>
     public const int ClipmapDrawConstantsBytes = ClipmapSlotDiffuseOffset + (ClipmapTextureSlotLimit * sizeof(uint));
 
-    /// <summary>Gets an embedded shader permutation through the application cache and Shared compiler.</summary>
-    /// <param name="name">Embedded shader file name.</param>
-    /// <param name="entryPoint">HLSL entry point.</param>
-    /// <param name="profile">Native compiler target profile.</param>
-    /// <returns>Read-only cached DXBC passed directly to native pipeline creation without a payload copy.</returns>
-    public static ReadOnlyMemory<byte> CompileEmbeddedShader(string name, string entryPoint, string profile) =>
-        GpuShaderCompiler12.Compile(name, entryPoint, profile);
-
     /// <summary>Terrain vertex shader reading <paramref name="blendQuadCount" /> layer-weight quads.</summary>
     /// <returns>Read-only cached vertex bytecode for the requested layer-weight layout.</returns>
-    public static ReadOnlyMemory<byte> CompileVertexShader(int blendQuadCount) =>
-        GpuShaderCompiler12.Compile(VertexShaderFile, "main", "vs_5_1", BlendQuadMacros(blendQuadCount));
+    public static ReadOnlyMemory<byte> GetVertexShader(int blendQuadCount) =>
+        BethesdaShaders.Get(VertexShaderFile, "main", BlendQuadMacros(blendQuadCount));
 
     /// <summary>The terrain grids' vertex program (color, mirror and shadow passes).</summary>
     /// <returns>Read-only cached vertex bytecode.</returns>
-    public static ReadOnlyMemory<byte> CompileClipmapVertexShader() =>
-        GpuShaderCompiler12.Compile(ClipmapVertexShaderFile, "main", "vs_5_1");
+    public static ReadOnlyMemory<byte> GetClipmapVertexShader() =>
+        BethesdaShaders.Get(ClipmapVertexShaderFile, "main");
 
     /// <summary>The terrain grids' pixel program.</summary>
     /// <returns>Read-only cached pixel bytecode.</returns>
-    public static ReadOnlyMemory<byte> CompileClipmapPixelShader() =>
-        GpuShaderCompiler12.Compile(ClipmapPixelShaderFile, "main", "ps_5_1");
+    public static ReadOnlyMemory<byte> GetClipmapPixelShader() =>
+        BethesdaShaders.Get(ClipmapPixelShaderFile, "main");
 
     /// <summary>Terrain pixel shader for the same count. Never compiled at 0 — see the class remarks.</summary>
     /// <returns>Read-only cached pixel bytecode for the requested layer-weight layout.</returns>
-    public static ReadOnlyMemory<byte> CompilePixelShader(int blendQuadCount) =>
-        GpuShaderCompiler12.Compile(PixelShaderFile, "main", "ps_5_1", BlendQuadMacros(blendQuadCount));
-
-    /// <summary>
-    ///     Warms <see cref="GpuShaderCompiler12" />'s process-lifetime bytecode cache for a
-    ///     permutation, so the render thread pays only <c>CreateGraphicsPipelineState</c> when the
-    ///     first cell of that width uploads.
-    ///     <para>
-    ///         Called from the background cell-build tasks, which is where a permutation is first
-    ///         KNOWN to be needed and the one place the FXC compile costs nothing visible. Safe off
-    ///         the render thread: the compiler holds no GPU state, its cache is a
-    ///         <c>ConcurrentDictionary</c>, and each compile now owns its include handler (a shared
-    ///         one was the 2026-08-24 <c>X1505</c> race).
-    ///     </para>
-    /// </summary>
-    public static void PrecompileBlendPermutation(int blendQuadCount)
-    {
-        CompileVertexShader(blendQuadCount);
-        CompilePixelShader(blendQuadCount);
-    }
+    public static ReadOnlyMemory<byte> GetPixelShader(int blendQuadCount) =>
+        BethesdaShaders.Get(PixelShaderFile, "main", BlendQuadMacros(blendQuadCount));
 
     private static ShaderMacro[] BlendQuadMacros(int blendQuadCount) =>
         [new ShaderMacro(BlendQuadMacro, blendQuadCount.ToString(CultureInfo.InvariantCulture))];
@@ -195,8 +169,8 @@ internal static class TerrainPipelineFactory12
         GpuDevice12 gpu,
         ShaderPipelineResources pipelineResources)
     {
-        return BuildColorPair(gpu, pipelineResources, ClipmapColorPipelineSlot, CompileClipmapVertexShader(),
-            CompileClipmapPixelShader(), new InputLayoutDescription(Array.Empty<InputElementDescription>()));
+        return BuildColorPair(gpu, pipelineResources, ClipmapColorPipelineSlot, GetClipmapVertexShader(),
+            GetClipmapPixelShader(), new InputLayoutDescription(Array.Empty<InputElementDescription>()));
     }
 
     /// <summary>
@@ -207,7 +181,7 @@ internal static class TerrainPipelineFactory12
     /// <returns>The borrowed shadow handle retained by the family.</returns>
     public static ID3D12PipelineState BuildClipmapShadowPipelineState(ShaderPipelineResources pipelineResources)
     {
-        return BuildShadow(pipelineResources, ClipmapShadowPipelineSlot, CompileClipmapVertexShader(),
+        return BuildShadow(pipelineResources, ClipmapShadowPipelineSlot, GetClipmapVertexShader(),
             new InputLayoutDescription(Array.Empty<InputElementDescription>()));
     }
 

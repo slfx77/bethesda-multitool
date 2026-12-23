@@ -56,7 +56,7 @@ public sealed class NativeD3D12ResourceOwnershipSourceContractTests
             "pipelineResources.Dispose();", "_constructionTransaction?.Forget(pipelineResources);",
             "_pipelineFamilies.Remove(pipelineResources);");
         var retry = SourceContract.Extract(source,
-            "private void RetryPendingPipelineRelease()", "private static ReadOnlyMemory<byte> CompileEmbeddedShader(");
+            "private void RetryPendingPipelineRelease()", "public void Dispose()");
         SourceContract.AssertOrder(retry,
             "ReleasePipelineFamily(_pendingPipelineRelease);", "_pendingPipelineRelease = null;");
         SourceContract.AssertOrder(dispose,

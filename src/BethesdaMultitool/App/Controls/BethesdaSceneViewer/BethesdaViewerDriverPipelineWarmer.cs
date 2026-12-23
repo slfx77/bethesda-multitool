@@ -12,7 +12,7 @@ namespace BethesdaMultitool;
 ///     swap-chain surface) and the base reference families (<see cref="ReferencePipelineFactory12" />, made per game
 ///     by the viewer context). Nothing built here is handed over: these objects refuse use from any thread but their
 ///     creator, and the tonemap pass belongs to one surface. What stays is in the existing process-wide caches the
-///     viewer reads when it builds its own: the DXBC cache of <see cref="GpuShaderCompiler12" /> and the display
+///     viewer reads when it builds its own: the pack of <see cref="BethesdaShaders" /> and the display
 ///     driver's pipeline cache, which outlives the released pipelines (and their device).
 /// </summary>
 /// <remarks>

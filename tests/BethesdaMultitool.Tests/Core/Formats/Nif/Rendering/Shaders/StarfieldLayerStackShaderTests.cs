@@ -5,6 +5,7 @@ using BethesdaMultitool.Core.Formats.Nif.Materials;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
 using BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Gpu;
 using BethesdaMultitool.Tests.Helpers;
+using Slfx77.Multitool.WinUI.Direct3D12.Shaders;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Shaders;
@@ -61,8 +62,8 @@ public sealed class StarfieldLayerStackShaderTests
     {
         ShaderCompileTestGuard.SkipUnlessEnabled();
 
-        var pixel = GpuShaderCompiler12.CompileSource(PixelProbeSource, "starfield-layer-stack.frag.hlsl", "main", "ps_5_1");
-        var compute = GpuShaderCompiler12.CompileSource(
+        var pixel = ShaderProbeCompiler.Compile(PixelProbeSource, "starfield-layer-stack.frag.hlsl", "main", "ps_5_1");
+        var compute = ShaderProbeCompiler.Compile(
             ComputeProbeSource, "starfield-layer-stack.comp.hlsl", "main", "cs_5_1");
 
         Assert.NotEmpty(pixel);
@@ -79,28 +80,24 @@ public sealed class StarfieldLayerStackShaderTests
     ///     include is asserted first.
     /// </summary>
     [Fact]
-    [Trait("Category", TestCategories.ShaderCompile)]
     public void ReferenceStarfieldFamily_CompilesWithTheStackDrawInclude()
     {
-        ShaderCompileTestGuard.SkipUnlessEnabled();
         Assert.Contains(
             "#include \"starfield_layer_stack_draw.hlsli\"",
-            GpuShaderCompiler12.ReadSource("reference.frag.hlsl"),
+            EmbeddedShaderSourceProvider.ReadSource("reference.frag.hlsl"),
             StringComparison.Ordinal);
 
         var variants = ShaderPermutations.Reference
             .Where(permutation =>
-                permutation.File == "reference.frag.hlsl" &&
+                permutation.SourceName == "reference.frag.hlsl" &&
                 permutation.Profile == "ps_5_1" &&
-                permutation.Macros.Any(macro =>
+                permutation.Definitions.Any(macro =>
                     macro.Name == "REFERENCE_STARFIELD_DIFFUSE_LIT" && macro.Definition == "1"))
             .ToArray();
         Assert.Equal(4, variants.Length);
         foreach (var variant in variants)
         {
-            var bytecode = GpuShaderCompiler12.Compile(
-                variant.File, variant.EntryPoint, variant.Profile, variant.Macros);
-            Assert.False(bytecode.IsEmpty, variant.Purpose);
+            Assert.False(ProgramOf(variant).IsEmpty, variant.Purpose);
         }
     }
 
@@ -114,10 +111,8 @@ public sealed class StarfieldLayerStackShaderTests
     ///     the material color (the two registers swap), or omits it (no match).
     /// </summary>
     [Fact]
-    [Trait("Category", TestCategories.ShaderCompile)]
     public void ReferenceStarfieldFamily_VertexOutputsLinkToThePixelInputsByRegister()
     {
-        ShaderCompileTestGuard.SkipUnlessEnabled();
         var pixels = StarfieldReferencePermutations("reference.frag.hlsl", "ps_5_1");
         Assert.Equal(4, pixels.Length);
         var pairs = 0;
@@ -129,8 +124,8 @@ public sealed class StarfieldLayerStackShaderTests
             {
                 var vertex = vertices.Single(candidate =>
                     HasMacro(candidate, StarfieldCutoutMacro) == HasMacro(pixel, StarfieldCutoutMacro));
-                var outputs = ReadSignature(CompilePermutation(vertex).Span, output: true);
-                var inputs = ReadSignature(CompilePermutation(pixel).Span, output: false);
+                var outputs = ReadSignature(ProgramOf(vertex).Span, output: true);
+                var inputs = ReadSignature(ProgramOf(pixel).Span, output: false);
                 Assert.Single(inputs, element =>
                     string.Equals(element.Name, "TEXCOORD", StringComparison.OrdinalIgnoreCase) && element.Index == 14);
                 foreach (var input in inputs.Where(element => element.SystemValue == 0))
@@ -159,20 +154,19 @@ public sealed class StarfieldLayerStackShaderTests
     {
         return ShaderPermutations.Reference
             .Where(permutation =>
-                permutation.File == file && permutation.Profile == profile &&
+                permutation.SourceName == file && permutation.Profile == profile &&
                 HasMacro(permutation, StarfieldFamilyMacro))
             .ToArray();
     }
 
     private static bool HasMacro(ShaderPermutation permutation, string name)
     {
-        return permutation.Macros.Any(macro => macro.Name == name && macro.Definition == "1");
+        return permutation.Definitions.Any(macro => macro.Name == name && macro.Definition == "1");
     }
 
-    private static ReadOnlyMemory<byte> CompilePermutation(ShaderPermutation permutation)
+    private static ReadOnlyMemory<byte> ProgramOf(ShaderPermutation permutation)
     {
-        return GpuShaderCompiler12.Compile(
-            permutation.File, permutation.EntryPoint, permutation.Profile, permutation.Macros);
+        return BethesdaShaders.Get(permutation.SourceName, permutation.EntryPoint, [.. permutation.Definitions]);
     }
 
     // The DXBC container: "DXBC", a 16-byte checksum, version, total size, chunk count at 28, chunk offsets from 32;

@@ -113,9 +113,9 @@ internal static class VanBurenLevelPipelines
         ArgumentNullException.ThrowIfNull(pipelines);
         ArgumentNullException.ThrowIfNull(input);
         ArgumentNullException.ThrowIfNull(depthFormats);
-        var vertex = GpuShaderCompiler12.Compile(VertexShader, "main", "vs_5_1");
-        var color = GpuShaderCompiler12.Compile(PixelShader, "main", "ps_5_1");
-        var inspection = GpuShaderCompiler12.Compile(PixelShader, InspectionEntry, "ps_5_1");
+        var vertex = BethesdaShaders.Get(VertexShader, "main");
+        var color = BethesdaShaders.Get(PixelShader, "main");
+        var inspection = BethesdaShaders.Get(PixelShader, InspectionEntry);
         pipelines.Initialize(new VersionedRootSignatureDescription(RootSignature()));
         for (var depth = 0; depth < depthFormats.Count; depth++)
         {

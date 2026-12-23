@@ -206,8 +206,8 @@ internal sealed class GpuTonemapPass12 : IDisposable, IGpuCommandSubmissionParti
             _pipelineResources.Initialize(new VersionedRootSignatureDescription(desc));
             _rootSignature = _pipelineResources.RootSignature;
 
-            var vs = CompileEmbeddedShader("tonemap.vert.hlsl", "main", "vs_5_1");
-            var ps = CompileEmbeddedShader("tonemap.frag.hlsl", "main", "ps_5_1");
+            var vs = BethesdaShaders.Get("tonemap.vert.hlsl", "main");
+            var ps = BethesdaShaders.Get("tonemap.frag.hlsl", "main");
 
             var blend = new BlendDescription { AlphaToCoverageEnable = false, IndependentBlendEnable = false };
             blend.RenderTarget[0] = new RenderTargetBlendDescription
@@ -245,22 +245,22 @@ internal sealed class GpuTonemapPass12 : IDisposable, IGpuCommandSubmissionParti
             _pso = _pipelineResources.CreateGraphics(0, psoDesc);
 
             var straightAlphaDescription = psoDesc;
-            straightAlphaDescription.PixelShader = CompileEmbeddedShader(
-                "tonemap.frag.hlsl", "mainStraightAlpha", "ps_5_1");
+            straightAlphaDescription.PixelShader = BethesdaShaders.Get(
+                "tonemap.frag.hlsl", "mainStraightAlpha");
             _straightAlphaPso = _pipelineResources.CreateGraphics(10, straightAlphaDescription);
             var addedLightDescription = psoDesc;
-            addedLightDescription.PixelShader = CompileEmbeddedShader("tonemap.frag.hlsl", "mainAddedLight", "ps_5_1");
+            addedLightDescription.PixelShader = BethesdaShaders.Get("tonemap.frag.hlsl", "mainAddedLight");
             _addedLightPso = _pipelineResources.CreateGraphics(12, addedLightDescription);
 
             // The modern stand-in still computes a sparse average in mainAvg. Engine modes instead run
             // their recursive reductions below; Skyrim's mainAdapt also fuses the final retail step.
-            var avgPs = CompileEmbeddedShader("tonemap.frag.hlsl", "mainAvg", "ps_5_1");
+            var avgPs = BethesdaShaders.Get("tonemap.frag.hlsl", "mainAvg");
             var avgPsoDesc = psoDesc;
             avgPsoDesc.PixelShader = avgPs;
             avgPsoDesc.RenderTargetFormats = new[] { Format.R16G16B16A16_Float };
             _avgPso = _pipelineResources.CreateGraphics(1, avgPsoDesc);
 
-            var adaptPs = CompileEmbeddedShader("tonemap.frag.hlsl", "mainAdapt", "ps_5_1");
+            var adaptPs = BethesdaShaders.Get("tonemap.frag.hlsl", "mainAdapt");
             var adaptPsoDesc = psoDesc;
             adaptPsoDesc.PixelShader = adaptPs;
             adaptPsoDesc.RenderTargetFormats = new[] { Format.R16G16B16A16_Float };
@@ -268,20 +268,20 @@ internal sealed class GpuTonemapPass12 : IDisposable, IGpuCommandSubmissionParti
 
             // Recovered engine bloom: explicit DownSample16, then the two rows inside the selected
             // ImageSpaceEffectBlur effect: vertical BrightPassBlur followed by horizontal plain blur.
-            var downsamplePs = CompileEmbeddedShader("bloom.frag.hlsl", "mainDownsample16", "ps_5_1");
+            var downsamplePs = BethesdaShaders.Get("bloom.frag.hlsl", "mainDownsample16");
             var downsamplePsoDesc = psoDesc;
             downsamplePsoDesc.PixelShader = downsamplePs;
             downsamplePsoDesc.RenderTargetFormats = new[] { Format.R16G16B16A16_Float };
             _downsamplePso = _pipelineResources.CreateGraphics(3, downsamplePsoDesc);
 
-            var skyrimLuminancePs = CompileEmbeddedShader(
-                "bloom.frag.hlsl", "mainSkyrimLuminance4", "ps_5_1");
+            var skyrimLuminancePs = BethesdaShaders.Get(
+                "bloom.frag.hlsl", "mainSkyrimLuminance4");
             var skyrimLuminancePsoDesc = downsamplePsoDesc;
             skyrimLuminancePsoDesc.PixelShader = skyrimLuminancePs;
             _skyrimLuminancePso = _pipelineResources.CreateGraphics(4, skyrimLuminancePsoDesc);
 
-            var skyrimDownsamplePs = CompileEmbeddedShader(
-                "bloom.frag.hlsl", "mainSkyrimDownsample16", "ps_5_1");
+            var skyrimDownsamplePs = BethesdaShaders.Get(
+                "bloom.frag.hlsl", "mainSkyrimDownsample16");
             var skyrimDownsamplePsoDesc = downsamplePsoDesc;
             skyrimDownsamplePsoDesc.PixelShader = skyrimDownsamplePs;
             _skyrimDownsamplePso = _pipelineResources.CreateGraphics(5, skyrimDownsamplePsoDesc);
@@ -289,30 +289,30 @@ internal sealed class GpuTonemapPass12 : IDisposable, IGpuCommandSubmissionParti
             // Fallout 4's first reduction level (FO4-NIGHT R2): 16 point taps decoded by 2.2 and projected to luma.
             // Its later levels reuse the scalar 16-tap box above (the same fDownSample1024NoFiltering table, C16).
             var fallout4LuminancePsoDesc = downsamplePsoDesc;
-            fallout4LuminancePsoDesc.PixelShader = CompileEmbeddedShader(
-                "bloom.frag.hlsl", "mainFallout4Luminance16", "ps_5_1");
+            fallout4LuminancePsoDesc.PixelShader = BethesdaShaders.Get(
+                "bloom.frag.hlsl", "mainFallout4Luminance16");
             _fallout4LuminancePso = _pipelineResources.CreateGraphics(11, fallout4LuminancePsoDesc);
 
-            var bloomPs = CompileEmbeddedShader("bloom.frag.hlsl", "main", "ps_5_1");
+            var bloomPs = BethesdaShaders.Get("bloom.frag.hlsl", "main");
             var bloomPsoDesc = psoDesc;
             bloomPsoDesc.PixelShader = bloomPs;
             bloomPsoDesc.RenderTargetFormats = new[] { Format.R16G16B16A16_Float };
             _bloomPso = _pipelineResources.CreateGraphics(6, bloomPsoDesc);
 
-            var blurPs = CompileEmbeddedShader("bloom.frag.hlsl", "mainBlur", "ps_5_1");
+            var blurPs = BethesdaShaders.Get("bloom.frag.hlsl", "mainBlur");
             var blurPsoDesc = psoDesc;
             blurPsoDesc.PixelShader = blurPs;
             blurPsoDesc.RenderTargetFormats = new[] { Format.R16G16B16A16_Float };
             _blurPso = _pipelineResources.CreateGraphics(7, blurPsoDesc);
 
-            var tes4BrightPassPs = CompileEmbeddedShader(
-                "bloom.frag.hlsl", "mainTes4BrightPass", "ps_5_1");
+            var tes4BrightPassPs = BethesdaShaders.Get(
+                "bloom.frag.hlsl", "mainTes4BrightPass");
             var tes4BrightPassPsoDesc = psoDesc;
             tes4BrightPassPsoDesc.PixelShader = tes4BrightPassPs;
             tes4BrightPassPsoDesc.RenderTargetFormats = new[] { Format.R16G16B16A16_Float };
             _tes4BrightPassPso = _pipelineResources.CreateGraphics(8, tes4BrightPassPsoDesc);
 
-            var tes4BlurPs = CompileEmbeddedShader("bloom.frag.hlsl", "mainTes4Blur", "ps_5_1");
+            var tes4BlurPs = BethesdaShaders.Get("bloom.frag.hlsl", "mainTes4Blur");
             var tes4BlurPsoDesc = psoDesc;
             tes4BlurPsoDesc.PixelShader = tes4BlurPs;
             tes4BlurPsoDesc.RenderTargetFormats = new[] { Format.R16G16B16A16_Float };
@@ -1163,16 +1163,6 @@ internal sealed class GpuTonemapPass12 : IDisposable, IGpuCommandSubmissionParti
 
         brightPassBlurTexture?.Dispose();
         bloomTexture?.Dispose();
-    }
-
-    /// <summary>Gets an embedded shader permutation through the application cache and Shared compiler.</summary>
-    /// <param name="name">Embedded shader file name.</param>
-    /// <param name="entryPoint">HLSL entry point.</param>
-    /// <param name="profile">Native compiler target profile.</param>
-    /// <returns>Read-only cached DXBC passed directly to native pipeline creation without a payload copy.</returns>
-    private static ReadOnlyMemory<byte> CompileEmbeddedShader(string name, string entryPoint, string profile)
-    {
-        return GpuShaderCompiler12.Compile(name, entryPoint, profile);
     }
 
     private readonly record struct TonemapLogicalHistoryState(

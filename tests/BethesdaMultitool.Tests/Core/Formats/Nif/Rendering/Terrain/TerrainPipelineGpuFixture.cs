@@ -115,7 +115,7 @@ internal sealed class TerrainPipelineGpuFixture : IDisposable
     /// <returns>The two borrowed production handles.</returns>
     internal (ID3D12PipelineState Pso, ID3D12PipelineState MirrorPso) ColorPipelines(int width) =>
         TerrainPipelineFactory12.BuildColorPipelineStates(_gpu, Pipelines, width,
-            TerrainPipelineFactory12.CompileVertexShader(width), TerrainPipelineFactory12.CompilePixelShader(width),
+            TerrainPipelineFactory12.GetVertexShader(width), TerrainPipelineFactory12.GetPixelShader(width),
             TerrainVertexLayout.ElementsFor(width));
 
     /// <summary>Creates the zero-weight depth or single-sample shadow pipeline through its production factory.</summary>
@@ -123,9 +123,9 @@ internal sealed class TerrainPipelineGpuFixture : IDisposable
     /// <returns>The family-owned native pipeline.</returns>
     internal ID3D12PipelineState DepthPipeline(bool shadow) => shadow
         ? TerrainPipelineFactory12.BuildShadowPipelineState(Pipelines,
-            TerrainPipelineFactory12.CompileVertexShader(0), TerrainVertexLayout.ElementsFor(0))
+            TerrainPipelineFactory12.GetVertexShader(0), TerrainVertexLayout.ElementsFor(0))
         : TerrainPipelineFactory12.BuildDepthOnlyPipelineState(_gpu, Pipelines,
-            TerrainPipelineFactory12.CompileVertexShader(0), TerrainVertexLayout.ElementsFor(0));
+            TerrainPipelineFactory12.GetVertexShader(0), TerrainVertexLayout.ElementsFor(0));
 
     /// <summary>Releases a proven-idle family and creates another family against the same live world root.</summary>
     internal void RecreateFamily()

@@ -271,7 +271,7 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
             // The two depth passes are the only PSOs built eagerly: they are quad-count 0, so one vertex
             // shader covers every cell no matter how many layers it paints, and both are wanted before
             // the first cell exists. The color and mirror PSOs arrive with their first cell.
-            var depthVsBytecode = TerrainPipelineFactory12.CompileVertexShader(0);
+            var depthVsBytecode = TerrainPipelineFactory12.GetVertexShader(0);
             var depthElements = TerrainVertexLayout.ElementsFor(0);
             _depthOnlyPso = TerrainPipelineFactory12.BuildDepthOnlyPipelineState(
                 gpu, _pipelineResources, depthVsBytecode, depthElements);
@@ -355,11 +355,8 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
     ///     The colour PSO for a cell of <paramref name="blendQuadCount" /> layer-weight quads,
     ///     building it (and its mirror twin) on first use.
     ///     <para>
-    ///         Reached from cell upload rather than from the draw loop, so the compile lands on the
-    ///         path that is already time-budgeted and never mid-draw. The FXC compile itself has
-    ///         usually already happened on the background build task that produced the cell — see
-    ///         <see cref="TerrainPipelineFactory12.PrecompileBlendPermutation" /> — leaving only
-    ///         <c>CreateGraphicsPipelineState</c> here.
+    ///         Reached from cell upload rather than from the draw loop, so <c>CreateGraphicsPipelineState</c>
+    ///         lands on the path that is already time-budgeted and never mid-draw.
     ///     </para>
     /// </summary>
     /// <param name="blendQuadCount">Requested layer-weight width, clamped to the supported terrain range.</param>
@@ -377,8 +374,8 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
             _gpu,
             _pipelineResources,
             quads,
-            TerrainPipelineFactory12.CompileVertexShader(quads),
-            TerrainPipelineFactory12.CompilePixelShader(quads),
+            TerrainPipelineFactory12.GetVertexShader(quads),
+            TerrainPipelineFactory12.GetPixelShader(quads),
             elements);
         _colorPsoByQuads[quads] = pso;
         _mirrorPsoByQuads[quads] = mirrorPso;
@@ -1800,14 +1797,6 @@ internal sealed class TerrainRenderer12 : Abstractions.ITerrainRenderer
         {
             var built = TerrainCellCpuBuilder.BuildCellCpu(
                 key, cell, context.Cells, context.RenderCache, context.GridSize, context.Topology, context.Generation);
-            if (!built.Unusable)
-            {
-                // Warm the bytecode for this cell's blend width here, off the render thread. The
-                // render thread then only has to create the pipeline object when the cell
-                // uploads, instead of running FXC inside a frame.
-                TerrainPipelineFactory12.PrecompileBlendPermutation(built.BlendQuadCount);
-            }
-
             StoreBuildResult(key, built);
         }
         catch (Exception ex)

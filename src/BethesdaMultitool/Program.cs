@@ -62,7 +62,7 @@ public static class Program
         "analyze",
         "report",
         "version-track",
-        "build-shader-bytecode-pack"
+        "write-shader-list"
     };
 
     /// <summary>
@@ -296,8 +296,7 @@ public static class Program
         rootCommand.Subcommands.Add(AnalyzeCommand.Create());
         rootCommand.Subcommands.Add(ReportCommand.Create());
         rootCommand.Subcommands.Add(VersionTrackCommand.Create());
-        rootCommand.Subcommands.Add(
-            BuildShaderBytecodePackCommand.Create());
+        rootCommand.Subcommands.Add(WriteShaderListCommand.Create());
 
         CliOptionValueGrammar.Apply(rootCommand);
         return rootCommand;

@@ -179,21 +179,6 @@ public sealed class Tes4GrassShaderTests
         Assert.Equal(1, SourceContract.CountOccurrences(compact, "?_grassRoute:_sharedRoute;"));
         Assert.Equal(1, SourceContract.CountOccurrences(
             compact, "?_instancedGrassBlendRoute:_sharedRoute;"));
-
-        // Compile failure must degrade to the shared shaders, never throw: the caller's catch would
-        // otherwise take down the whole reference pipeline (every placed object) over one game's
-        // grass. TryCompile is the fail-soft seam (logs + returns null), and the route resets its
-        // stored profile so a later Set of the same pair retries instead of no-oping.
-        Assert.Contains("profile.TryCompile(consumerName)", route, StringComparison.Ordinal);
-        Assert.Contains("_profile = default;", route, StringComparison.Ordinal);
-        var pair = SourceContract.ReadSource(
-            "src", "BethesdaMultitool", "Core", "Formats", "Nif", "Rendering", "Abstractions",
-            "GameShaderPair.cs");
-        Assert.Contains(
-            "catch (Exception ex) when (ex is InvalidOperationException or FileNotFoundException)",
-            pair,
-            StringComparison.Ordinal);
-        Assert.Contains("return null;", pair, StringComparison.Ordinal);
     }
 
     [Fact]

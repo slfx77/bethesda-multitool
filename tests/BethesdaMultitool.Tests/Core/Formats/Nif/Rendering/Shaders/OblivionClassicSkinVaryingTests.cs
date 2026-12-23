@@ -123,24 +123,10 @@ public sealed class OblivionClassicSkinVaryingTests
         var pair = SourceContract.Extract(factory, "private void TryCreateDirectClassicSkinPipelines()",
             "private void TryCreateStarfieldDiffuseLitPipelines()");
         SourceContract.AssertOrder(pair,
-            "\"reference.vert.hlsl\", \"main\", \"vs_5_1\",",
+            "\"reference.vert.hlsl\", \"main\",",
             "new ShaderMacro(\"REFERENCE_OBLIVION_CLASSIC_SKIN\", \"1\")",
-            "\"reference_classic_skin.frag.hlsl\", \"main\", \"ps_5_1\"");
+            "\"reference_classic_skin.frag.hlsl\", \"main\"");
         Assert.Single(ShaderPermutations.All,
-            permutation => permutation.Macros.Any(macro => macro.Name == "REFERENCE_OBLIVION_CLASSIC_SKIN"));
-        var key = GpuShaderCompiler12.BuildCacheKey("reference.vert.hlsl", "main", "vs_5_1",
-            [new ShaderMacro("REFERENCE_OBLIVION_CLASSIC_SKIN", "1")]);
-        Assert.Contains(key, GpuShaderBytecodePack12.CurrentPermutationKeys());
-    }
-
-    [Fact]
-    [Trait("Category", TestCategories.ShaderCompile)]
-    public void RecoveredPairAndUnchangedGenericVertex_CompileThroughTheProductionCompiler()
-    {
-        ShaderCompileTestGuard.SkipUnlessEnabled();
-        Assert.False(GpuShaderCompiler12.Compile("reference.vert.hlsl", "main", "vs_5_1",
-            new ShaderMacro("REFERENCE_OBLIVION_CLASSIC_SKIN", "1")).IsEmpty);
-        Assert.False(GpuShaderCompiler12.Compile("reference_classic_skin.frag.hlsl", "main", "ps_5_1").IsEmpty);
-        Assert.False(GpuShaderCompiler12.Compile("reference.vert.hlsl", "main", "vs_5_1").IsEmpty);
+            permutation => permutation.Definitions.Any(macro => macro.Name == "REFERENCE_OBLIVION_CLASSIC_SKIN"));
     }
 }

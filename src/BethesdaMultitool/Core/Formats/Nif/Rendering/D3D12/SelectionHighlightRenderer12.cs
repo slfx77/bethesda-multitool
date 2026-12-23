@@ -51,8 +51,8 @@ internal sealed class SelectionHighlightRenderer12 : IDisposable
         _recorder = recorder;
         _ringBuffer = ringBuffer;
 
-        var vsBytecode = CompileEmbeddedShader("cellgrid.vert.hlsl", "main", "vs_5_1");
-        var psBytecode = CompileEmbeddedShader("cellgrid.frag.hlsl", "main", "ps_5_1");
+        var vsBytecode = BethesdaShaders.Get("cellgrid.vert.hlsl", "main");
+        var psBytecode = BethesdaShaders.Get("cellgrid.frag.hlsl", "main");
 
         var inputElements = new[]
         {
@@ -197,14 +197,6 @@ internal sealed class SelectionHighlightRenderer12 : IDisposable
         _pso.Dispose();
         _ldrPso.Dispose();
     }
-
-    /// <summary>Gets an embedded shader permutation through the application cache and Shared compiler.</summary>
-    /// <param name="name">Embedded shader file name.</param>
-    /// <param name="entryPoint">HLSL entry point.</param>
-    /// <param name="profile">Native compiler target profile.</param>
-    /// <returns>Read-only cached DXBC passed directly to native pipeline creation without a payload copy.</returns>
-    private static ReadOnlyMemory<byte> CompileEmbeddedShader(string name, string entryPoint, string profile) =>
-        GpuShaderCompiler12.Compile(name, entryPoint, profile);
 
     [StructLayout(LayoutKind.Sequential)]
     private struct HighlightUniforms

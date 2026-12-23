@@ -1,6 +1,7 @@
 using BethesdaMultitool.Core;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Profiling;
+using Slfx77.Multitool.WinUI.Direct3D12.Shaders;
 
 namespace BethesdaMultitool;
 
@@ -222,15 +223,15 @@ public sealed partial class WorldView3DControl
         }
         catch (Exception ex)
         {
-            // ERROR, and the WHOLE exception rather than just .Message: a shader-compile failure
-            // arrives here as an InvalidOperationException whose FXC diagnostics (the X#### code and
-            // the offending line) live in the message body and inner exception. Logging .Message
-            // alone discarded exactly the text needed to diagnose it. The caller
-            // (Lifecycle.cs OnLoaded) surfaces "3D view unavailable" to the user.
+            // ERROR, and the WHOLE exception rather than just .Message: a rejected shader pack
+            // arrives here with the reason (a digest, a stale list) in its inner exception. The caller
+            // (Lifecycle.cs OnLoaded) surfaces "3D view unavailable" to the user, with the pack's
+            // file and reason when the pack is at fault.
             Log.Error("WorldView3DControl: D3D12 backend init failed: {0}", ex);
             // Record how far init got BEFORE disposal nulls _gpu12 — the caller uses this to
             // tell "no device could be created" apart from "device fine, later stage failed".
             _backendFailedAfterDeviceCreation = _gpu12 is not null;
+            _shaderPackFailure = ex is ShaderPackException ? "3D view unavailable: " + ex.Message : null;
             DisposeD3D12Backend();
             return false;
         }

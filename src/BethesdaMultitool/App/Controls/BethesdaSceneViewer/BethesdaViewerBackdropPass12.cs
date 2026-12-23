@@ -174,8 +174,8 @@ internal sealed class BethesdaViewerBackdropPass12 : IDisposable
 
     private static ID3D12PipelineState CreatePipeline(GpuDevice12 gpu, ShaderPipelineResources pipelineResources)
     {
-        var vs = GpuShaderCompiler12.Compile("viewer_backdrop.vert.hlsl", "main", "vs_5_1");
-        var ps = GpuShaderCompiler12.Compile("viewer_backdrop.frag.hlsl", "main", "ps_5_1");
+        var vs = BethesdaShaders.Get("viewer_backdrop.vert.hlsl", "main");
+        var ps = BethesdaShaders.Get("viewer_backdrop.frag.hlsl", "main");
         var blend = new D12.BlendDescription { AlphaToCoverageEnable = false, IndependentBlendEnable = false };
         blend.RenderTarget[0] = new D12.RenderTargetBlendDescription
         {

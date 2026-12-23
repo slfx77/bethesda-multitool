@@ -82,10 +82,10 @@ internal sealed unsafe class GpuSpriteRenderer12 : IDisposable
             _ownedResources.Add(() => _fenceEvent?.Dispose(), "sprite completion event", 3);
             _pipelineResources = new ShaderPipelineResources(gpu.Device, GpuSpritePipelineKey.Capacity);
             _fenceEvent = new AutoResetEvent(false);
-            _vsBytecode = CompileEmbeddedShader("skin.vert.hlsl", "main", "vs_5_1");
-            _psBytecode = CompileEmbeddedShader("skin.frag.hlsl", "main", "ps_5_1");
-            _classicSkinPsBytecode = CompileEmbeddedShader(
-                "skin.frag.hlsl", "main", "ps_5_1", new ShaderMacro("CLASSIC_SKIN2000", "1"));
+            _vsBytecode = BethesdaShaders.Get("skin.vert.hlsl", "main");
+            _psBytecode = BethesdaShaders.Get("skin.frag.hlsl", "main");
+            _classicSkinPsBytecode = BethesdaShaders.Get(
+                "skin.frag.hlsl", "main", new ShaderMacro("CLASSIC_SKIN2000", "1"));
             _inputElements = GpuMeshBufferFactory12.InputElements;
             _pipelineResources.Initialize(CreateRootSignatureDescription());
             _rootSignature = _pipelineResources.RootSignature;
@@ -1163,21 +1163,6 @@ internal sealed unsafe class GpuSpriteRenderer12 : IDisposable
         }
 
         return sum / count;
-    }
-
-    /// <summary>Gets an embedded shader permutation through the application cache and Shared compiler.</summary>
-    /// <param name="name">Embedded shader file name.</param>
-    /// <param name="entryPoint">HLSL entry point.</param>
-    /// <param name="profile">Native compiler target profile.</param>
-    /// <param name="macros">Definitions selecting the shader permutation.</param>
-    /// <returns>Read-only cached DXBC passed directly to native pipeline creation without a payload copy.</returns>
-    private static ReadOnlyMemory<byte> CompileEmbeddedShader(
-        string name,
-        string entryPoint,
-        string profile,
-        params ShaderMacro[] macros)
-    {
-        return GpuShaderCompiler12.Compile(name, entryPoint, profile, macros);
     }
 
     // ---- Per-render structures ----------------------------------------------------------

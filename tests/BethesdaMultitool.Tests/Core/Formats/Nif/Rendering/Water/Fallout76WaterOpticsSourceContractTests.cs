@@ -5,8 +5,8 @@ using Xunit;
 namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Water;
 
 /// <summary>
-///     Compiler-free contracts for the Windows-only FO76 water path. Shader compilation separately
-///     walks <see cref="ShaderPermutations.All" /> when its opt-in gate is enabled.
+///     Compiler-free contracts for the Windows-only FO76 water path. The build compiles every program of
+///     <see cref="ShaderPermutations.All" />.
 /// </summary>
 public sealed class Fallout76WaterOpticsSourceContractTests
 {
@@ -132,17 +132,18 @@ public sealed class Fallout76WaterOpticsSourceContractTests
     public void ShaderInventoryCoversPlainAndHardwareOcclusionOpticsPermutations()
     {
         var permutations = ShaderPermutations.Water
-            .Where(permutation => permutation.File == "water_fo4.frag.hlsl")
+            .Where(permutation => permutation.SourceName == "water_fo4.frag.hlsl")
             .Where(permutation =>
-                permutation.Macros.Any(macro => macro.Name == "FO76_WATER_OPTICS" && macro.Definition == "1"))
+                permutation.Definitions.Any(macro => macro.Name == "FO76_WATER_OPTICS" && macro.Definition == "1"))
             .ToArray();
 
         Assert.Equal(2, permutations.Length);
         Assert.Single(permutations,
-            permutation => permutation.Macros.All(macro => macro.Name != "WATER_HARDWARE_OCCLUSION"));
+            permutation => permutation.Definitions.All(macro => macro.Name != "WATER_HARDWARE_OCCLUSION"));
         Assert.Single(permutations,
             permutation =>
-                permutation.Macros.Any(macro => macro.Name == "WATER_HARDWARE_OCCLUSION" && macro.Definition == "1"));
+                permutation.Definitions.Any(macro =>
+                    macro.Name == "WATER_HARDWARE_OCCLUSION" && macro.Definition == "1"));
     }
 
     private static string ReadRenderer()

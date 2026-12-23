@@ -13,7 +13,7 @@ namespace BethesdaMultitool;
 
 /// <summary>
 ///     Prepares, once per GUI process and on one background thread, what the first native viewer of any
-///     tab otherwise builds on the UI thread: the shipped DXBC pack, the process-wide viewer device, and the
+///     tab otherwise builds on the UI thread: the shader pack, the process-wide viewer device, and the
 ///     driver's copy of the window-independent pipelines. The first
 ///     <see cref="BethesdaSceneViewerGraphicsContext12.TryAcquire" /> adopts the device, so the process still has one
 ///     viewer device; whatever goes wrong leaves one log line and the unchanged on-demand path.
@@ -209,7 +209,7 @@ internal static class BethesdaViewerGraphicsWarmup
     /// </summary>
     private static void RunTypeInitializersOnCallingThread()
     {
-        RuntimeHelpers.RunClassConstructor(typeof(GpuShaderCompiler12).TypeHandle);
+        RuntimeHelpers.RunClassConstructor(typeof(BethesdaShaders).TypeHandle);
         RuntimeHelpers.RunClassConstructor(typeof(ShaderPermutations).TypeHandle);
         RuntimeHelpers.RunClassConstructor(typeof(GpuDevice12).TypeHandle);
         RuntimeHelpers.RunClassConstructor(typeof(GpuTonemapPass12).TypeHandle);
@@ -318,7 +318,7 @@ internal static class BethesdaViewerGraphicsWarmup
         }
 
         var step = Stopwatch.GetTimestamp();
-        var packLoaded = GpuShaderCompiler12.PreloadShippedPack();
+        BethesdaShaders.Load();
         var packMilliseconds = Stopwatch.GetElapsedTime(step).TotalMilliseconds;
 
         // The pack load can outlast a viewer's bounded wait or the window close; the slot is final once closed,
@@ -354,8 +354,7 @@ internal static class BethesdaViewerGraphicsWarmup
             }
 
             outcome = string.Create(System.Globalization.CultureInfo.InvariantCulture,
-                $"pack {(packLoaded ? "loaded" : "absent, source compilation")} {packMilliseconds:F0} ms, " +
-                $"device {deviceMilliseconds:F0} ms on {gpu.DeviceName}, " +
+                $"pack {packMilliseconds:F0} ms, device {deviceMilliseconds:F0} ms on {gpu.DeviceName}, " +
                 $"pipelines {completed}/{BethesdaViewerDriverPipelineWarmer.StepCount} steps " +
                 $"{pipelineMilliseconds:F0} ms");
             return gpu;

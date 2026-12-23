@@ -27,21 +27,6 @@
     <PublishSingleFile>true</PublishSingleFile>
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
     <ErrorOnDuplicatePublishOutputFiles>false</ErrorOnDuplicatePublishOutputFiles>
-    <ShaderBytecodePackFileName>BethesdaMultitool.Shaders.dxbcpack</ShaderBytecodePackFileName>
-    <!-- The optional top-down 3D path hosts WorldView3DControl in this project's TargetDir, so its
-         referenced renderer pack must remain a physical sibling of this executable. -->
-    <PropagateShaderBytecodePackFromProjectReference
-        Condition="'$(PropagateShaderBytecodePackFromProjectReference)' == '' and
-                   '$(BuildTestsOnly)' != 'true' and
-                   '$(DesignTimeBuild)' != 'true' and
-                   ('$(GenerateShaderBytecodePackOnBuild)' == '' or '$(GenerateShaderBytecodePackOnBuild)' == 'true') and
-                   $([MSBuild]::IsOSPlatform('Windows'))">true</PropagateShaderBytecodePackFromProjectReference>
-    <_ShaderBytecodePackPropagationEnabled
-        Condition="'$(PropagateShaderBytecodePackFromProjectReference)' == 'true' and
-                   '$(BuildTestsOnly)' != 'true' and
-                   '$(DesignTimeBuild)' != 'true' and
-                   '$(GenerateShaderBytecodePackOnBuild)' != 'false' and
-                   $([MSBuild]::IsOSPlatform('Windows'))">true</_ShaderBytecodePackPropagationEnabled>
   </PropertyGroup>
 
   <!-- Fast test builds (-p:BuildTestsOnly=true) drop the BethesdaMultitool net10.0-windows TFM
@@ -58,7 +43,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\BethesdaMultitool\BethesdaMultitool.csproj">
-      <ShaderBytecodePackProducer>true</ShaderBytecodePackProducer>
+      <ShaderPackProducer>true</ShaderPackProducer>
     </ProjectReference>
   </ItemGroup>
 
@@ -83,63 +68,14 @@
       <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)"
                              Condition="$([System.String]::new('%(ResolvedFileToPublish.FullPath)').StartsWith('$(_ReferencedAppProjectDirectory)', System.StringComparison.OrdinalIgnoreCase)) AND
                                         !$([System.String]::new('%(ResolvedFileToPublish.FullPath)').StartsWith('$(_ReferencedAppBinDirectory)', System.StringComparison.OrdinalIgnoreCase)) AND
-                                        '%(ResolvedFileToPublish.Filename)%(ResolvedFileToPublish.Extension)' != '$(ShaderBytecodePackFileName)' AND
+                                        '%(ResolvedFileToPublish.Filename)%(ResolvedFileToPublish.Extension)' != 'bethesda.shaderpack' AND
                                         '%(ResolvedFileToPublish.Filename)%(ResolvedFileToPublish.Extension)' != 'neutral.shaderpack' AND
                                         !$([System.String]::new('%(ResolvedFileToPublish.FullPath)').Contains('.nuget'))" />
     </ItemGroup>
   </Target>
 
-  <!-- Reuse BethesdaMultitool's explicit producer target rather than guessing its configuration /
-       platform output path. The ordinary ProjectReference build has completed before this hook.
-       Match ResolveProjectReferences property metadata so solution configuration/platform mappings
-       are retained when the profiler and producer use different platforms. -->
-  <Target Name="CopyShaderBytecodePackFromBethesdaMultitool"
-          AfterTargets="Build"
-          Condition="'$(_ShaderBytecodePackPropagationEnabled)' == 'true'">
-    <ItemGroup>
-      <_ShaderBytecodePackProducerProject Include="@(_MSBuildProjectReferenceExistent)"
-          Condition="'%(_MSBuildProjectReferenceExistent.ShaderBytecodePackProducer)' == 'true'" />
-    </ItemGroup>
-    <Error Condition="'@(_ShaderBytecodePackProducerProject)' == ''"
-           Text="No ProjectReference is marked as the shader-bytecode-pack producer." />
-    <Error Condition="'@(_ShaderBytecodePackProducerProject->Count())' != '1'"
-           Text="Exactly one ProjectReference must be marked as the shader-bytecode-pack producer." />
-    <MSBuild Projects="@(_ShaderBytecodePackProducerProject)"
-             Targets="GetShaderBytecodePackOutput"
-             Properties="%(_ShaderBytecodePackProducerProject.SetConfiguration); %(_ShaderBytecodePackProducerProject.SetPlatform); %(_ShaderBytecodePackProducerProject.SetTargetFramework)"
-             RemoveProperties="%(_ShaderBytecodePackProducerProject.GlobalPropertiesToRemove)$(_GlobalPropertiesToRemoveFromProjectReferences)"
-             BuildInParallel="false"
-             RebaseOutputs="false">
-      <Output TaskParameter="TargetOutputs" ItemName="_Map2DShaderBytecodePackSource" />
-    </MSBuild>
-    <Error Condition="'@(_Map2DShaderBytecodePackSource->Count())' != '1'"
-           Text="BethesdaMultitool did not return exactly one generated shader bytecode pack." />
-    <Copy SourceFiles="@(_Map2DShaderBytecodePackSource)"
-          DestinationFolder="$(TargetDir)"
-          SkipUnchangedFiles="true">
-      <Output TaskParameter="CopiedFiles" ItemName="_Map2DShaderBytecodePack" />
-    </Copy>
-    <ItemGroup>
-      <FileWrites Include="@(_Map2DShaderBytecodePack)" />
-    </ItemGroup>
-  </Target>
-
-  <!-- Single-file publication keeps the runtime-looked-up pack external to the bundle. -->
-  <Target Name="IncludeShaderBytecodePackInMap2DProfilerPublish"
-          AfterTargets="ComputeResolvedFilesToPublishList"
-          DependsOnTargets="CopyShaderBytecodePackFromBethesdaMultitool"
-          Condition="'$(_ShaderBytecodePackPropagationEnabled)' == 'true'">
-    <Error Condition="'@(_Map2DShaderBytecodePack->Count())' != '1'"
-           Text="The map profiler shader bytecode pack was not copied before publish item resolution." />
-    <ItemGroup>
-      <ResolvedFileToPublish Include="@(_Map2DShaderBytecodePack)">
-        <RelativePath>%(_Map2DShaderBytecodePack.Filename)%(_Map2DShaderBytecodePack.Extension)</RelativePath>
-        <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
-        <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
-      </ResolvedFileToPublish>
-    </ItemGroup>
-  </Target>
-
+  <!-- The profiler draws with BMT's renderers, so BMT's shader pack goes beside it. -->
+  <Import Project="../../eng/BethesdaShaderPack.targets" Condition="'$(BuildTestsOnly)' != 'true'" />
   <Import Project="../../shared/Multitool.Shared/build/Multitool.ShaderPack.targets"
           Condition="'$(BuildTestsOnly)' != 'true' and '$(DesignTimeBuild)' != 'true'" />
 

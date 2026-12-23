@@ -9,7 +9,7 @@ namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.Shaders;
 ///     HLSL and the Windows-only world renderer cannot run headless, so these pins hold the fog code's decode and
 ///     plumbing to the constants <see cref="ClassicFogRule" /> declares (FNV-SKYFX): the shader decodes with the same
 ///     masks, the soft-particle neutral reads the blend equation alone, and the world renderer and the mesh cache carry
-///     the NoLighting identity. RenderingShaderCompilationTests covers compilation.
+///     the NoLighting identity. The build compiles it for the shader pack.
 /// </summary>
 public sealed class ClassicFogRuleSourceContractTests
 {

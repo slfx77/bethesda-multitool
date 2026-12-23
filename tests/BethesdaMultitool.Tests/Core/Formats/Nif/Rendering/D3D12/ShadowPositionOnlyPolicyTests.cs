@@ -153,7 +153,7 @@ public sealed class ShadowPositionOnlyPolicyTests
             "ReferenceRenderer12.cs");
 
         Assert.Contains(ShaderPermutations.All, permutation =>
-            permutation.File == "shadow_position.vert.hlsl" && permutation.Profile == "vs_5_1");
+            permutation.SourceName == "shadow_position.vert.hlsl" && permutation.Profile == "vs_5_1");
         Assert.Contains("[GpuMeshBufferFactory12.InputElements[0]];", factory, StringComparison.Ordinal);
         Assert.Contains("ShadowPositionPso = CreateShadowPipelineState(fixedPipelineResources, 26, " +
                         "shadowPositionVsBytecode,\n            psBytecode: null, ShadowPositionInputElements);",

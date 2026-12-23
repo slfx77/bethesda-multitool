@@ -150,7 +150,6 @@ public sealed class TerrainVertexLayoutTests
         Assert.True(slotZeroBytes <= 16, $"terrain slot 0 grew back to {slotZeroBytes} bytes");
     }
 
-    [Trait("Category", TestCategories.ShaderCompile)]
     [Theory]
     [MemberData(nameof(BlendQuadCounts))]
     public void The_layout_supplies_every_input_the_compiled_vertex_shader_declares(int blendQuadCount)
@@ -158,10 +157,8 @@ public sealed class TerrainVertexLayoutTests
         // The check a source pin cannot make: reflect the ACTUAL compiled signature. An input the
         // shader declares and the layout omits is the one mismatch D3D12 rejects outright, so this
         // is the difference between a startup failure in the user's hands and a failing test here.
-        ShaderCompileTestGuard.SkipUnlessEnabled();
-
-        var bytecode = GpuShaderCompiler12.Compile(
-            "terrain_textured.vert.hlsl", "main", "vs_5_1",
+        var bytecode = BethesdaShaders.Get(
+            "terrain_textured.vert.hlsl", "main",
             new ShaderMacro("TERRAIN_BLEND_QUADS", blendQuadCount.ToString(CultureInfo.InvariantCulture)));
         using var reflection = Compiler.Reflect<ID3D12ShaderReflection>(bytecode.Span);
 
@@ -192,7 +189,6 @@ public sealed class TerrainVertexLayoutTests
         Assert.True(unread.Length == 0, $"layout supplies inputs the shader never reads: {string.Join(", ", unread)}");
     }
 
-    [Trait("Category", TestCategories.ShaderCompile)]
     [Theory]
     [MemberData(nameof(ColorBlendQuadCounts))]
     public void The_pixel_shader_reads_exactly_what_its_vertex_shader_writes(int blendQuadCount)
@@ -200,13 +196,11 @@ public sealed class TerrainVertexLayoutTests
         // VSOutput and PSInput are separate declarations behind the same macro. If one gained a
         // guard the other did not, the PSO would fail to link — but only for that one width, which
         // could easily be a width no worldspace on this machine happens to use.
-        ShaderCompileTestGuard.SkipUnlessEnabled();
-
         ShaderMacro[] macros = [new("TERRAIN_BLEND_QUADS", blendQuadCount.ToString(CultureInfo.InvariantCulture))];
         using var vertex = Compiler.Reflect<ID3D12ShaderReflection>(
-            GpuShaderCompiler12.Compile("terrain_textured.vert.hlsl", "main", "vs_5_1", macros).Span);
+            BethesdaShaders.Get("terrain_textured.vert.hlsl", "main", macros).Span);
         using var pixel = Compiler.Reflect<ID3D12ShaderReflection>(
-            GpuShaderCompiler12.Compile("terrain_textured.frag.hlsl", "main", "ps_5_1", macros).Span);
+            BethesdaShaders.Get("terrain_textured.frag.hlsl", "main", macros).Span);
 
         var written = Signature(vertex, true);
         var read = Signature(pixel, false);

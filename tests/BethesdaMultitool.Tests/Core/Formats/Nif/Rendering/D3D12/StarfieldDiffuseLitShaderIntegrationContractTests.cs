@@ -1,5 +1,6 @@
 using BethesdaMultitool.Core.Formats.Nif.Rendering.Gpu.D3D12;
 using BethesdaMultitool.Tests.Helpers;
+using Slfx77.Multitool.WinUI.Direct3D12.Shaders;
 using Xunit;
 
 namespace BethesdaMultitool.Tests.Core.Formats.Nif.Rendering.D3D12;
@@ -36,7 +37,7 @@ public sealed class StarfieldDiffuseLitShaderIntegrationContractTests
             .Where(permutation =>
                 IsStarfieldDiffuseLit(permutation) &&
                 permutation.Profile == "vs_5_1" &&
-                permutation.File == "reference_instanced.vert.hlsl")
+                permutation.SourceName == "reference_instanced.vert.hlsl")
             .ToArray();
         Assert.Equal(
             new[] { FamilyMacro, $"{FamilyMacro},{CutoutMacro}" },
@@ -47,7 +48,7 @@ public sealed class StarfieldDiffuseLitShaderIntegrationContractTests
             .Where(permutation =>
                 IsStarfieldDiffuseLit(permutation) &&
                 permutation.Profile == "vs_5_1" &&
-                permutation.File == "reference.vert.hlsl")
+                permutation.SourceName == "reference.vert.hlsl")
             .ToArray();
         Assert.Equal(
             new[] { FamilyMacro, $"{FamilyMacro},{CutoutMacro}" },
@@ -281,7 +282,7 @@ public sealed class StarfieldDiffuseLitShaderIntegrationContractTests
         Assert.Equal(2, SourceContract.CountOccurrences(
             create, $"new ShaderMacro(\"{DoubleSidedMacro}\", \"1\")"));
         Assert.Equal(2, SourceContract.CountOccurrences(
-            create, "\"reference_instanced.vert.hlsl\", \"main\", \"vs_5_1\""));
+            create, "\"reference_instanced.vert.hlsl\", \"main\""));
         Assert.Contains("backVs, backPs, new ReferencePipelineRenderState12(\n                    DoubleSided: false", create, StringComparison.Ordinal);
         Assert.Contains("backVs, doublePs, new ReferencePipelineRenderState12(\n                    DoubleSided: true", create, StringComparison.Ordinal);
         Assert.Contains("cutoutVs, backCutoutPs, new ReferencePipelineRenderState12(\n                    DoubleSided: false", create,
@@ -331,7 +332,7 @@ public sealed class StarfieldDiffuseLitShaderIntegrationContractTests
             "TryCreateStarfieldDiffuseLitPipelines();",
             "TryCreateDirectStarfieldDiffuseLitPipelines();");
         Assert.Equal(2, SourceContract.CountOccurrences(
-            directCreate, "\"reference.vert.hlsl\", \"main\", \"vs_5_1\""));
+            directCreate, "\"reference.vert.hlsl\", \"main\""));
         Assert.DoesNotContain("reference_instanced.vert.hlsl", directCreate, StringComparison.Ordinal);
         Assert.Equal(4, SourceContract.CountOccurrences(directCreate, "BlendAttachment: null"));
         Assert.Equal(4, SourceContract.CountOccurrences(directCreate, "DepthWriteEnabled: true"));
@@ -371,8 +372,10 @@ public sealed class StarfieldDiffuseLitShaderIntegrationContractTests
         Assert.Contains("_mirrorPsoMap[_starfieldDiffuseLitBackCutoutPso] = mirrorBack;", source,
             StringComparison.Ordinal);
         Assert.Contains("_mirrorPsoMap[_starfieldDiffuseLitDoubleCutoutPso] = OpaqueDoublePso;", source,
-            StringComparison.Ordinal);        SourceContract.AssertOrder(create, "pipelineResources = RetainPipelineFamily(4);", "CompileEmbeddedShader(");
-        SourceContract.AssertOrder(directCreate, "pipelineResources = RetainPipelineFamily(4);", "CompileEmbeddedShader(");
+            StringComparison.Ordinal);
+        SourceContract.AssertOrder(create, "pipelineResources = RetainPipelineFamily(4);", "BethesdaShaders.Get(");
+        SourceContract.AssertOrder(
+            directCreate, "pipelineResources = RetainPipelineFamily(4);", "BethesdaShaders.Get(");
         Assert.Contains("retired.Add(_pipelineFamilies[index],", retirement, StringComparison.Ordinal);
         Assert.DoesNotContain(".Dispose();", retirement, StringComparison.Ordinal);
 
@@ -481,33 +484,33 @@ public sealed class StarfieldDiffuseLitShaderIntegrationContractTests
 
     private static bool IsStarfieldDiffuseLit(ShaderPermutation permutation)
     {
-        return permutation.Macros.Any(macro => macro.Name == FamilyMacro && macro.Definition == "1");
+        return permutation.Definitions.Any(macro => macro.Name == FamilyMacro && macro.Definition == "1");
     }
 
     private static string VariantKey(ShaderPermutation permutation)
     {
-        return string.Join(",", permutation.Macros
+        return string.Join(",", permutation.Definitions
             .Select(macro => macro.Name)
             .Order(StringComparer.Ordinal));
     }
 
     private static void AssertReferencePixelShader(ShaderPermutation permutation)
     {
-        Assert.Equal("reference.frag.hlsl", permutation.File);
+        Assert.Equal("reference.frag.hlsl", permutation.SourceName);
         Assert.Equal("main", permutation.EntryPoint);
         Assert.Equal("ps_5_1", permutation.Profile);
     }
 
     private static void AssertReferenceInstancedVertexShader(ShaderPermutation permutation)
     {
-        Assert.Equal("reference_instanced.vert.hlsl", permutation.File);
+        Assert.Equal("reference_instanced.vert.hlsl", permutation.SourceName);
         Assert.Equal("main", permutation.EntryPoint);
         Assert.Equal("vs_5_1", permutation.Profile);
     }
 
     private static void AssertReferenceDirectVertexShader(ShaderPermutation permutation)
     {
-        Assert.Equal("reference.vert.hlsl", permutation.File);
+        Assert.Equal("reference.vert.hlsl", permutation.SourceName);
         Assert.Equal("main", permutation.EntryPoint);
         Assert.Equal("vs_5_1", permutation.Profile);
     }

@@ -432,8 +432,8 @@ internal sealed class GpuRootSignature12 : IDisposable
         // arrays below (`Texture2D textures[] : register(t0, space1)` sampled through
         // NonUniformResourceIndex) are ordinary unbounded descriptor RANGES: they need only
         // Resource Binding Tier 2, guaranteed at feature level 12_0, plus the
-        // D3DCOMPILE_ENABLE_UNBOUNDED_DESCRIPTOR_TABLES flag GpuShaderCompiler12 already
-        // applies to every shader.
+        // D3DCOMPILE_ENABLE_UNBOUNDED_DESCRIPTOR_TABLES flag that ShaderPermutations' compile
+        // options give every shader.
         //
         // Setting it made CreateRootSignature fail with E_INVALIDARG on EVERY Windows 10 build
         // (their in-box D3D12 runtime caps at SM 6.5 and we ship no Agility SDK), and on

@@ -63,14 +63,14 @@ public sealed partial class WorldView3DControl
             if (!TryInitD3D12Backend())
             {
                 // Distinguish "no device at all" from "device fine, something after it failed"
-                // (root signature, shader compile, PSO build). Reporting every backend failure
+                // (shader pack, root signature, PSO build). Reporting every backend failure
                 // as an adapter problem sends diagnosis down the wrong path — it is what masked
                 // the SM 6.6 root-signature flag that blanked the view on all of Windows 10.
-                ShowStatus(_backendFailedAfterDeviceCreation
+                ShowStatus(_shaderPackFailure ?? (_backendFailedAfterDeviceCreation
                     ? "3D view unavailable: the Direct3D 12 backend failed to initialize after the " +
-                      "device was created (shader, root signature, or pipeline setup). See the log."
+                      "device was created (root signature or pipeline setup). See the log."
                     : "3D view unavailable: no Direct3D 12 device could be created " +
-                      "(needs a GPU or WARP at feature level 12_0+). The log lists every adapter probed.");
+                      "(needs a GPU or WARP at feature level 12_0+). The log lists every adapter probed."));
                 return;
             }
 
